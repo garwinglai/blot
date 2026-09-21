@@ -52,11 +52,18 @@ export async function runSchedule(admin, schedule) {
   //    someone pauses the campaign in Ads Manager. Trusting it would spend a credit
   //    analysing a campaign that stopped days ago and email a report about it. Bounded
   //    and fail-open, so a slow Meta costs the stored status, not the run.
+  //    ⚠️ SCOPED TO THE OWNER, and that is a tenancy boundary rather than a tidy
+  //    filter. This runs on the admin client, which bypasses RLS, so without the
+  //    user_id match a schedule row carrying someone else's campaign id would be
+  //    analysed and the read delivered to whoever owns the schedule. The API refuses
+  //    to write such a row (both POST and PATCH check ownership), and this is the
+  //    second lock: a row that got there any other way finds nothing and pauses.
   const readCampaign = () =>
     admin
       .from("campaigns")
       .select("id, name, status, meta_campaign_id, product_id")
       .eq("id", entityId)
+      .eq("user_id", userId)
       .maybeSingle();
 
   let { data: campaign } = await readCampaign();

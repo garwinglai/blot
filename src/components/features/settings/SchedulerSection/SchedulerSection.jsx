@@ -7,6 +7,7 @@ import { useCampaigns } from "@/hooks/campaign";
 import SchedulerEmpty from "./SchedulerEmpty";
 import ScheduleRow from "./ScheduleRow";
 import ScheduleModal from "./ScheduleModal";
+import DeleteAgentModal from "./DeleteAgentModal";
 
 /**
  * Settings > Auto Agent. The owner's standing instructions for what Blot watches.
@@ -25,10 +26,12 @@ import ScheduleModal from "./ScheduleModal";
  * attached.
  */
 export default function SchedulerSection() {
-  const { schedules, loading, createSchedule, setActive, deleteSchedule } = useSchedules();
+  const { schedules, loading, createSchedule, updateSchedule, setActive, deleteSchedule } = useSchedules();
   const { campaigns } = useCampaigns();
-  const [modalOpen, setModalOpen] = useState(false);
-  const [busyId, setBusyId] = useState(null);
+  // null, or { mode: "create" } / { mode: "edit", schedule } / { mode: "delete", schedule }
+  const [dialog, setDialog] = useState(null);
+  // { id, action } — per action, so only the button pressed spins. See ScheduleRow.
+  const [busy, setBusy] = useState(null);
 
   // Only a live campaign can be watched — the server enforces it too, this just
   // keeps the picker from offering something it would then refuse.
@@ -36,17 +39,30 @@ export default function SchedulerSection() {
     (c) => c.status === "live" && c.meta_campaign_id,
   );
 
-  const withBusy = async (id, fn) => {
-    setBusyId(id);
-    try { await fn(); } catch (err) { console.error("[scheduler]", err.message); } finally { setBusyId(null); }
+  /**
+   * ⚠️ AN AGENT'S OWN CAMPAIGN IS ALWAYS IN ITS PICKER, live or not. Editing one that
+   * watches a since-paused campaign would otherwise open on an empty picker, and the
+   * owner would have to re-pick a campaign to change the time. The server still
+   * refuses to MOVE an agent onto a campaign that isn't live.
+   */
+  const pickerCampaigns = (schedule) => {
+    const own = schedule?.campaigns;
+    if (!own || liveCampaigns.some((c) => c.id === own.id)) return liveCampaigns;
+    return [...liveCampaigns, own];
   };
 
-  const remove = (schedule) => {
-    // An agent is a standing instruction, and deleting one silently stops the
-    // reports someone relies on. Cheap to recreate, so a confirm is enough.
-    if (!window.confirm(`Delete "${schedule.name}"? Blot will stop reporting on this campaign.`)) return;
-    withBusy(schedule.id, () => deleteSchedule(schedule.id));
+  const toggle = async (schedule) => {
+    setBusy({ id: schedule.id, action: "toggle" });
+    try {
+      await setActive(schedule.id, !schedule.is_active);
+    } catch (err) {
+      console.error("[scheduler]", err.message);
+    } finally {
+      setBusy(null);
+    }
   };
+
+  const busyFor = (id) => (busy?.id === id ? busy.action : null);
 
   return (
     <div>
@@ -55,7 +71,7 @@ export default function SchedulerSection() {
           <h2 className="text-lg font-medium text-ink">Auto Agent</h2>
           <p className="text-sm text-slate">Have Blot watch a campaign and report back</p>
         </div>
-        <Button onClick={() => setModalOpen(true)} className="shrink-0">Create agent</Button>
+        <Button onClick={() => setDialog({ mode: "create" })} className="shrink-0">Create agent</Button>
       </div>
 
       {loading ? (
@@ -70,20 +86,39 @@ export default function SchedulerSection() {
             <ScheduleRow
               key={s.id}
               schedule={s}
-              busy={busyId === s.id}
-              onToggle={(sch) => withBusy(sch.id, () => setActive(sch.id, !sch.is_active))}
-              onDelete={remove}
+              busy={busyFor(s.id)}
+              onEdit={(sch) => setDialog({ mode: "edit", schedule: sch })}
+              onToggle={toggle}
+              onDelete={(sch) => setDialog({ mode: "delete", schedule: sch })}
             />
           ))}
         </div>
       )}
 
-      <ScheduleModal
-        isOpen={modalOpen}
-        onClose={() => setModalOpen(false)}
-        campaigns={liveCampaigns}
-        onCreate={createSchedule}
-      />
+      {/* ⚠️ Keyed and mounted only while open, so the form starts from the agent being
+          edited. A modal kept mounted holds the state of whatever was opened first,
+          which is how an edit dialog ends up showing the previous agent's times. */}
+      {(dialog?.mode === "create" || dialog?.mode === "edit") && (
+        <ScheduleModal
+          key={dialog.schedule?.id || "new"}
+          isOpen
+          schedule={dialog.schedule || null}
+          campaigns={pickerCampaigns(dialog.schedule)}
+          onClose={() => setDialog(null)}
+          onSubmit={(form) => (
+            dialog.mode === "edit" ? updateSchedule(dialog.schedule.id, form) : createSchedule(form)
+          )}
+        />
+      )}
+
+      {dialog?.mode === "delete" && (
+        <DeleteAgentModal
+          isOpen
+          schedule={dialog.schedule}
+          onClose={() => setDialog(null)}
+          onConfirm={(sch) => deleteSchedule(sch.id)}
+        />
+      )}
     </div>
   );
 }

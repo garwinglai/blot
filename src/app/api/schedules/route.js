@@ -11,6 +11,7 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { validateScheduleInput } from "@/lib/scheduler/scheduleInput";
 import { nextRunAt } from "@/lib/scheduler/nextRunAt";
+import { findWatchableCampaign } from "@/lib/scheduler/watchableCampaign";
 
 export async function GET() {
   const { user, error: authError, supabase } = await getAuthUser();
@@ -40,20 +41,8 @@ export async function POST(request) {
 
   // The campaign has to be the owner's, and it has to be live. Checked server-side
   // because the picker's "live only" filter is a convenience, not a rule.
-  const { data: campaign } = await supabase
-    .from("campaigns")
-    .select("id, status, meta_campaign_id")
-    .eq("id", check.value.campaign_entity_id)
-    .eq("user_id", user.id)
-    .maybeSingle();
-
-  if (!campaign) return NextResponse.json({ error: "That campaign doesn't exist." }, { status: 404 });
-  if (campaign.status !== "live" || !campaign.meta_campaign_id) {
-    return NextResponse.json(
-      { error: "Blot can only watch a campaign that's live on Meta." },
-      { status: 400 },
-    );
-  }
+  const watchable = await findWatchableCampaign(supabase, user.id, check.value.campaign_entity_id);
+  if (!watchable.ok) return NextResponse.json({ error: watchable.error }, { status: watchable.status });
 
   const next = nextRunAt({
     cadence: check.value.cadence,

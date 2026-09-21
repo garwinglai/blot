@@ -24,6 +24,7 @@ export default function IconButton({
   size = "sm",
   round = false,
   disabled = false,
+  loading = false,
   className = "",
   type = "button",
   onClick,
@@ -36,14 +37,22 @@ export default function IconButton({
       type={type}
       title={title === undefined ? label : title || undefined}
       aria-label={label}
-      disabled={disabled}
+      disabled={disabled || loading}
+      // ⚠️ Announced, not just drawn. A spinner replacing an icon tells a sighted
+      // person the button is working and a screen reader nothing at all.
+      aria-busy={loading || undefined}
       onClick={onClick}
       className={`inline-flex items-center justify-center shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-plum/60 disabled:cursor-not-allowed ${
         round ? "rounded-full" : "rounded-md"
       } ${BUTTON_VARIANTS[variant] || BUTTON_VARIANTS.subtle} ${scale.box} ${className}`}
       {...props}
     >
-      <Icon className={scale.icon} />
+      {loading ? (
+        // Same spinner as Button's loading state — one idea, drawn one way.
+        <span className={`rounded-full border-2 border-current border-t-transparent animate-spin ${scale.icon}`} />
+      ) : (
+        <Icon className={scale.icon} />
+      )}
     </button>
   );
 }

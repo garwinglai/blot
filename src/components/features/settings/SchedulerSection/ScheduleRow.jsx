@@ -1,6 +1,6 @@
 "use client";
 
-import { PauseIcon, PlayIcon, TrashIcon } from "@heroicons/react/24/outline";
+import { PauseIcon, PencilSquareIcon, PlayIcon, TrashIcon } from "@heroicons/react/24/outline";
 import { IconButton } from "@/components/ui/IconButton";
 import { describeSchedule, zoneLabel, zoneDiffersFromViewer } from "@/lib/scheduler/describeSchedule";
 
@@ -34,7 +34,15 @@ const PAUSED_BECAUSE = {
   meta_disconnected: "Paused: Blot can't reach your Meta account",
 };
 
-export default function ScheduleRow({ schedule, onToggle, onDelete, busy }) {
+/**
+ * One agent in the list.
+ *
+ * ⚠️ `busy` IS PER ACTION, not per row. Pausing and deleting are different waits with
+ * different outcomes, and a single flag would spin every button on the row for
+ * whichever one was pressed — which reads as "the whole row is doing something" when
+ * only one thing is.
+ */
+export default function ScheduleRow({ schedule, onEdit, onToggle, onDelete, busy = null }) {
   const campaign = schedule.campaigns;
   const active = schedule.is_active;
   const nextRun = active ? formatNextRun(schedule.next_run_at, schedule.timezone) : null;
@@ -50,7 +58,7 @@ export default function ScheduleRow({ schedule, onToggle, onDelete, busy }) {
         <p className="text-xs text-slate mt-1">{describeSchedule(schedule)}</p>
         {nextRun && <p className="text-xs text-slate mt-0.5">Next report {nextRun}</p>}
         {pausedNote && <p className="text-xs text-apricot-deep mt-0.5">{pausedNote}</p>}
-        {/* The last outcome, so a schedule that has been quietly failing is visible
+        {/* The last outcome, so an agent that has been quietly failing is visible
             here rather than only in a log nobody on this screen can read. */}
         {active && schedule.last_run_status === "failed" && (
           <p className="text-xs text-apricot-deep mt-0.5">Last report didn&rsquo;t run. Blot will try again.</p>
@@ -59,18 +67,26 @@ export default function ScheduleRow({ schedule, onToggle, onDelete, busy }) {
 
       <div className="flex items-center gap-1 shrink-0">
         {/* `label` IS the accessible name and the tooltip — see IconButton. Naming the
-            schedule in it matters here: a list of identical pause buttons is unusable
-            to a screen reader otherwise. */}
+            agent in it matters here: a list of identical buttons is unusable to a
+            screen reader otherwise. */}
+        <IconButton
+          icon={PencilSquareIcon}
+          onClick={() => onEdit(schedule)}
+          disabled={!!busy}
+          label={`Edit ${schedule.name}`}
+        />
         <IconButton
           icon={active ? PauseIcon : PlayIcon}
           onClick={() => onToggle(schedule)}
-          disabled={busy}
+          loading={busy === "toggle"}
+          disabled={!!busy}
           label={active ? `Pause ${schedule.name}` : `Turn on ${schedule.name}`}
         />
         <IconButton
           icon={TrashIcon}
           onClick={() => onDelete(schedule)}
-          disabled={busy}
+          loading={busy === "delete"}
+          disabled={!!busy}
           label={`Delete ${schedule.name}`}
         />
       </div>

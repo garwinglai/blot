@@ -15,6 +15,7 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { validateScheduleInput } from "@/lib/scheduler/scheduleInput";
 import { nextRunAt } from "@/lib/scheduler/nextRunAt";
+import { findWatchableCampaign } from "@/lib/scheduler/watchableCampaign";
 
 const TIMING_FIELDS = ["cadence", "weekday", "day_of_month", "hour", "minute", "timezone"];
 
@@ -35,6 +36,16 @@ export async function PATCH(request, { params }) {
 
   const check = validateScheduleInput(body, { partial: true });
   if (!check.ok) return NextResponse.json({ error: check.error }, { status: 400 });
+
+  // ⚠️ A CHANGED CAMPAIGN IS RE-CHECKED, EXACTLY AS ON CREATE. Without this, PATCH
+  // would accept any campaign UUID — including one belonging to another account —
+  // and the sweep would analyse it and deliver the read to whoever owns the schedule.
+  // The `user_id` match is the tenancy boundary; `live` is the same rule create
+  // applies, so an agent cannot be edited into watching something create refused.
+  if (check.value.campaign_entity_id && check.value.campaign_entity_id !== current.campaign_entity_id) {
+    const watchable = await findWatchableCampaign(supabase, user.id, check.value.campaign_entity_id);
+    if (!watchable.ok) return NextResponse.json({ error: watchable.error }, { status: watchable.status });
+  }
 
   const patch = { ...check.value, updated_at: new Date().toISOString() };
 
