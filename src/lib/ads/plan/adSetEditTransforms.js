@@ -14,7 +14,7 @@ import { getAdSets, adSetContainerPartial } from "./adSetAccessors";
 import { CLEARED_ON_EVENT_CHANGE } from "./optimizationEventLabels";
 import { preservedLeadsEvent } from "./resolveOptimization";
 import { normalizeToBlotObjective } from "@/lib/ads/business/objectiveMapping";
-import { intentToPlanGeo } from "./planEditTransforms";
+import { intentToPlanGeo, buildBudgetUpdate } from "./planEditTransforms";
 import { ATTRIBUTION_DEFAULT } from "./attributionPresets";
 import { buildAdSetName } from "./naming";
 
@@ -149,17 +149,41 @@ export function buildAdSetNameUpdate(planData, index, name) {
 }
 
 /**
- * Set ONE ad set's audience (per-ad-set twin of buildAudienceUpdate). Advantage+
- * hands targeting to Meta (flag only); detailed targeting is a hard age range +
- * gender. Written flat (age_min/age_max/genders) to match the push + display read.
- * genders: [] = all, [1] = men, [2] = women. Mirrors the plan-level normalization.
+ * Set ONE ad set's audience. The two modes store DIFFERENT things, because Meta
+ * obeys different things in each.
+ *
+ * ⚠️ ADVANTAGE+ HAS EXACTLY ONE AGE CONTROL: A MINIMUM, AND NO HIGHER THAN 25.
+ * Everything else demographic — the maximum, the gender — is a suggestion Meta
+ * delivers past, so storing one only ships a preference nobody can rely on and
+ * nobody can see. Turning Advantage+ on therefore CLEARS the maximum and the
+ * genders: a range set while it was off used to survive the toggle, stay on the
+ * targeting, and go out with the push, with no way to clear it but a round trip
+ * through Off.
+ *
+ * With Advantage+ off, the range is real: both ends and the gender are hard
+ * constraints, and Meta will not look past them.
+ *
+ * Written flat (age_min/age_max/genders) to match the push + display read.
+ * genders: [] = all, [1] = men, [2] = women.
  */
+export const ADVANTAGE_MIN_AGE_CEILING = 25;
+
 export function buildAdSetAudienceUpdate(planData, index, { advantage, ageMin, ageMax, genders } = {}) {
   const next = getAdSets(planData).map((a, i) => {
     if (i !== index) return a;
     const t = a?.targeting || {};
     if (advantage !== false) {
-      return { ...a, targeting: { ...t, advantage_audience: true } };
+      const floor = Math.round(Number(ageMin) || 0);
+      return {
+        ...a,
+        targeting: {
+          ...t,
+          advantage_audience: true,
+          age_min: floor >= 18 ? Math.min(ADVANTAGE_MIN_AGE_CEILING, floor) : 18,
+          age_max: null,
+          genders: [],
+        },
+      };
     }
     const lo = Math.min(65, Math.max(13, Math.round(Number(ageMin) || 18)));
     const hi = Math.min(65, Math.max(lo, Math.round(Number(ageMax) || 65)));
@@ -202,14 +226,69 @@ export function buildAdSetGeoUpdate(planData, index, intent) {
 }
 
 /**
- * Set ONE ad set's daily budget (cents). Only meaningful under ad-set budgets
- * (ABO) — with a campaign budget (CBO) Meta distributes automatically, so the UI
- * gates editing. budget_cents wins at push over budget_split_pct; we leave the
- * split in place so a lifetime campaign's per-ad-set share is untouched.
+ * Set EVERY ad set's own budget at once (cents each, by index) under ABO.
+ *
+ * ⚠️ META HAS NO CAMPAIGN POT UNDER ABO, SO THE PLAN TOTAL IS AN OUTPUT HERE.
+ * Ad set budgets are independent: raise one and the campaign simply spends more,
+ * Meta never takes it from a sibling. But every number Blot reasons with — the
+ * cost per result it projects, the learning-phase read, the pacing — is computed
+ * off plan-level daily_budget_cents, so that total is re-derived from the sum.
+ * Left at the old figure, the plan quietly promises $50-a-day results on $70 a
+ * day of spend.
+ *
+ * budget_split_pct is re-derived from the same amounts, so the readers still on
+ * the split (push's lifetime branch, the plan brief) agree with the dollars.
  */
-export function buildAdSetBudgetUpdate(planData, index, dailyCents) {
-  const cents = Math.max(0, Math.round(Number(dailyCents) || 0));
-  const next = getAdSets(planData).map((a, i) => (i === index ? { ...a, budget_cents: cents } : a));
+export function buildAdSetBudgetsUpdate(planData, centsByIndex = []) {
+  const adSets = getAdSets(planData);
+  const amounts = adSets.map((_, i) => Math.max(0, Math.round(Number(centsByIndex[i]) || 0)));
+  const total = amounts.reduce((sum, c) => sum + c, 0);
+  const next = adSets.map((a, i) => ({
+    ...a,
+    budget_cents: amounts[i],
+    budget_split_pct: total > 0 ? Math.round((amounts[i] / total) * 100) : a?.budget_split_pct,
+  }));
+  const isLifetime = planData?.budget_period === "lifetime" || planData?.budget_period === "total";
+  return {
+    ...adSetContainerPartial(planData, next),
+    ...(total > 0
+      ? buildBudgetUpdate(planData, { period: isLifetime ? "lifetime" : "daily", cents: total })
+      : {}),
+  };
+}
+
+/**
+ * Set ONE ad set's budget (cents), holding its siblings at what they already
+ * spend. A sibling with no amount of its own is materialized at the share its
+ * split implies — under ABO it needs a real number anyway, and writing the
+ * number it was already going to get is the only way the re-derived total can
+ * be true.
+ */
+export function buildAdSetBudgetUpdate(planData, index, cents) {
+  const isLifetime = planData?.budget_period === "lifetime" || planData?.budget_period === "total";
+  const total = (isLifetime
+    ? (planData?.lifetime_budget_cents ?? planData?.budget_cents)
+    : (planData?.daily_budget_cents ?? planData?.budget_cents)) || 0;
+  const amounts = getAdSets(planData).map((a, i, arr) => {
+    if (i === index) return cents;
+    if (Number(a?.budget_cents) > 0) return a.budget_cents;
+    const pct = Number(a?.budget_split_pct) > 0 ? Number(a.budget_split_pct) : 100 / (arr.length || 1);
+    return Math.round((total * pct) / 100);
+  });
+  return buildAdSetBudgetsUpdate(planData, amounts);
+}
+
+/**
+ * Set ONE ad set's spend limits — Meta's daily floor and ceiling for an ad set
+ * whose money is held at the CAMPAIGN (CBO). The API is explicit that both need
+ * "daily budget specified in the Campaign", so these are the CBO counterpart to
+ * an ABO budget, not an extra on top of one. Either side clears with null.
+ */
+export function buildAdSetSpendLimitsUpdate(planData, index, { minCents = null, maxCents = null } = {}) {
+  const clean = (v) => (Number(v) > 0 ? Math.round(Number(v)) : null);
+  const next = getAdSets(planData).map((a, i) => (i === index
+    ? { ...a, daily_min_spend_target_cents: clean(minCents), daily_spend_cap_cents: clean(maxCents) }
+    : a));
   return adSetContainerPartial(planData, next);
 }
 
@@ -260,42 +339,96 @@ export function buildAdSetInterestsUpdate(planData, index, interests) {
 }
 
 /** Valid Meta ad platforms for manual placement. Order = display order. */
-export const PLACEMENT_PLATFORMS = ["facebook", "instagram", "audience_network", "messenger"];
+export const PLACEMENT_PLATFORMS = ["facebook", "instagram", "threads", "audience_network", "messenger"];
 
 /**
- * Position options per platform (Meta's *_positions field values). Order =
- * display order. This is a curated common subset — enough to hand-pick where an
- * ad shows within a platform, without surfacing every rare Meta position. An ad
- * set that keeps ALL of a platform's positions is stored as "no positions"
- * (omitted at push), which tells Meta to use every valid one.
+ * Every position Meta's placement targeting accepts, per platform, in display
+ * order. An ad set that keeps ALL of a platform's positions is stored as "no
+ * positions" (omitted at push), which tells Meta to use every valid one.
+ *
+ * ⚠️ THESE ARE META'S OWN ENUM VALUES AND A WRONG ONE FAILS THE LAUNCH, not the
+ * form. `messenger_home` used to be offered here as "Inbox" and Meta no longer
+ * accepts it — picking it built an ad set the push could not create.
+ *
+ * ⚠️ sponsored_messages IS DELIBERATELY ABSENT. Meta allows it with no other
+ * placement at all ("you cannot use sponsored_messages with the other
+ * placements"), so it is a different campaign, not a checkbox on this one.
  */
 export const PLACEMENT_POSITIONS = {
   facebook: [
     { key: "feed", label: "Feed" },
+    { key: "profile_feed", label: "Profile feed" },
     { key: "facebook_reels", label: "Reels" },
+    { key: "facebook_reels_overlay", label: "Reels overlay" },
     { key: "story", label: "Stories" },
     { key: "video_feeds", label: "Video feeds" },
     { key: "marketplace", label: "Marketplace" },
     { key: "instream_video", label: "In-stream video" },
     { key: "search", label: "Search results" },
     { key: "right_hand_column", label: "Right column" },
+    { key: "notification", label: "Notifications" },
   ],
   instagram: [
     { key: "stream", label: "Feed" },
+    { key: "profile_feed", label: "Profile feed" },
     { key: "reels", label: "Reels" },
+    { key: "profile_reels", label: "Profile reels" },
     { key: "story", label: "Stories" },
     { key: "explore", label: "Explore" },
-    { key: "profile_feed", label: "Profile feed" },
+    { key: "explore_home", label: "Explore home" },
+    { key: "ig_search", label: "Search results" },
+  ],
+  threads: [
+    { key: "threads_stream", label: "Feed" },
   ],
   audience_network: [
     { key: "classic", label: "Native, banner & interstitial" },
     { key: "rewarded_video", label: "Rewarded video" },
   ],
   messenger: [
-    { key: "messenger_home", label: "Inbox" },
     { key: "story", label: "Stories" },
   ],
 };
+
+/**
+ * Meta's two placement dependencies: a position that cannot run on its own.
+ *
+ * ⚠️ THE API REFUSES THE COMBINATION, IT DOES NOT SILENTLY WIDEN IT. Threads
+ * "must select the Instagram stream placement as well", and notifications
+ * "cannot be selected by itself — you must also select Facebook feed". The
+ * editor says so before the save; the transform drops the dependant if it
+ * arrives without its requirement, so no path can store a plan that fails at
+ * launch.
+ */
+export const PLACEMENT_REQUIRES = [
+  {
+    platform: "threads",
+    position: "threads_stream",
+    needsPlatform: "instagram",
+    needsPosition: "stream",
+    why: "Meta only runs Threads ads alongside the Instagram Feed.",
+  },
+  {
+    platform: "facebook",
+    position: "notification",
+    needsPlatform: "facebook",
+    needsPosition: "feed",
+    why: "Meta only runs notification ads alongside the Facebook Feed.",
+  },
+];
+
+/**
+ * Whether a platform/position pair has the companion Meta demands. `positions`
+ * is the editor's map of platform → chosen position keys; a platform with an
+ * empty list is running every position, so it satisfies any requirement of its
+ * own.
+ */
+export function placementRequirementMet(rule, platforms, positions) {
+  if (!platforms.includes(rule.needsPlatform)) return false;
+  const chosen = positions?.[rule.needsPlatform];
+  if (!Array.isArray(chosen) || chosen.length === 0) return true;
+  return chosen.includes(rule.needsPosition);
+}
 
 /** The four Meta targeting keys that carry position restrictions. */
 const POSITION_KEYS = PLACEMENT_PLATFORMS.map((p) => `${p}_positions`);
@@ -310,9 +443,30 @@ const POSITION_KEYS = PLACEMENT_PLATFORMS.map((p) => `${p}_positions`);
  * persisted. Invalid platform / position names are dropped.
  */
 export function buildAdSetPlacementsUpdate(planData, index, { automatic, platforms, positions } = {}) {
-  const picked = automatic
+  let picked = automatic
     ? []
     : [...new Set((Array.isArray(platforms) ? platforms : []).filter((p) => PLACEMENT_PLATFORMS.includes(p)))];
+  const chosen = { ...(positions || {}) };
+
+  // Drop anything Meta would refuse for want of its companion placement. A
+  // dependant platform (Threads) goes entirely; a dependant position (a
+  // notification) leaves the rest of its platform running.
+  for (const rule of PLACEMENT_REQUIRES) {
+    if (automatic || !picked.includes(rule.platform)) continue;
+    const list = chosen[rule.platform];
+    const running = !Array.isArray(list) || list.length === 0 || list.includes(rule.position);
+    if (!running || placementRequirementMet(rule, picked, chosen)) continue;
+    if (PLACEMENT_POSITIONS[rule.platform].length === 1) {
+      picked = picked.filter((p) => p !== rule.platform);
+    } else if (Array.isArray(list)) {
+      chosen[rule.platform] = list.filter((k) => k !== rule.position);
+    } else {
+      chosen[rule.platform] = PLACEMENT_POSITIONS[rule.platform]
+        .map((o) => o.key)
+        .filter((k) => k !== rule.position);
+    }
+  }
+
   const next = getAdSets(planData).map((a, i) => {
     if (i !== index) return a;
     const t = { ...(a?.targeting || {}) };
@@ -323,7 +477,7 @@ export function buildAdSetPlacementsUpdate(planData, index, { automatic, platfor
     if (!automatic) {
       for (const p of picked) {
         const all = PLACEMENT_POSITIONS[p].map((o) => o.key);
-        const sel = [...new Set((positions?.[p] || []).filter((k) => all.includes(k)))];
+        const sel = [...new Set((chosen[p] || []).filter((k) => all.includes(k)))];
         // Persist only a strict subset — full or empty means "all positions".
         if (sel.length && sel.length < all.length) t[`${p}_positions`] = sel;
       }
@@ -432,6 +586,13 @@ export function buildAddAdSet(planData, config = {}) {
   }
   const copy = {
     ...base,
+    // ⚠️ NEVER INHERIT THE PREVIOUS SET'S MONEY. Under ABO a cloned budget_cents
+    // is a silent doubling of daily spend — the campaign has no pot to take it
+    // from — and cloned spend limits fence a set nobody has looked at yet. The
+    // even re-split below is the only budget a new set gets.
+    budget_cents: undefined,
+    daily_min_spend_target_cents: null,
+    daily_spend_cap_cents: null,
     role: config?.role || "prospecting",
     ad_set_id_local: `local_adset_${n}`,
     name_override: null, // a fresh ad set names itself, never inherits the parent's rename

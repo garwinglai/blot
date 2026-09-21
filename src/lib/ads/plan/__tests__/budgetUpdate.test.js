@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildBudgetUpdate, convertBudgetCadence } from "../planEditTransforms";
+import { buildBudgetUpdate, convertBudgetCadence, buildBudgetLevelUpdate, buildBudgetSharingUpdate } from "../planEditTransforms";
 
 /**
  * The budget is four fields that must agree. These pin the agreement, because a
@@ -47,5 +47,50 @@ describe("convertBudgetCadence", () => {
 
   it("leaves the amount alone with no duration to convert through", () => {
     expect(convertBudgetCadence(10000, { from: "daily", to: "lifetime", durationDays: null })).toBe(10000);
+  });
+});
+
+describe("buildBudgetLevelUpdate — CBO and ABO", () => {
+  const plan = (adSets, extra = {}) => ({
+    daily_budget_cents: 6000,
+    delivery_type: "MANUAL_CBO_ADVANTAGE_AUDIENCE",
+    campaigns: [{ delivery_type: "MANUAL_CBO_ADVANTAGE_AUDIENCE", ad_sets: adSets }],
+    ...extra,
+  });
+
+  // ⚠️ META WILL NOT TAKE AN ABO AD SET WITH NO BUDGET, so the switch hands each
+  // one the share it was already spending — the campaign's total is unchanged
+  // the instant the level flips.
+  it("seeds every ad set from its split when switching to ad set budgets", () => {
+    const out = buildBudgetLevelUpdate(plan([{ budget_split_pct: 75 }, { budget_split_pct: 25 }]), "adset");
+    expect(out.campaigns[0].ad_sets.map((a) => a.budget_cents)).toEqual([4500, 1500]);
+    expect(out.budget_level).toBe("adset");
+    expect(out.campaigns[0].delivery_type).toBe("MANUAL_ABO_ADVANTAGE_AUDIENCE");
+  });
+
+  it("splits evenly when the ad sets carry no split, and keeps an amount already set", () => {
+    const out = buildBudgetLevelUpdate(plan([{}, { budget_cents: 1000 }]), "adset");
+    expect(out.campaigns[0].ad_sets.map((a) => a.budget_cents)).toEqual([3000, 1000]);
+  });
+
+  it("answers Meta's budget sharing question with a no by default", () => {
+    const out = buildBudgetLevelUpdate(plan([{}]), "adset");
+    expect(out.adset_budget_sharing).toBe(false);
+    expect(out.campaigns[0].adset_budget_sharing).toBe(false);
+  });
+
+  it("going back to a campaign budget swaps the delivery type and seeds nothing", () => {
+    const out = buildBudgetLevelUpdate(plan([{ budget_split_pct: 50 }], { budget_level: "adset" }), "campaign");
+    expect(out.budget_level).toBe("campaign");
+    expect(out.delivery_type).toBe("MANUAL_CBO_ADVANTAGE_AUDIENCE");
+    // The ad sets pass through untouched — no amounts are invented for a level
+    // that has no use for them.
+    expect(out.campaigns[0].ad_sets).toEqual([{ budget_split_pct: 50 }]);
+  });
+
+  it("carries budget sharing to every campaign", () => {
+    const out = buildBudgetSharingUpdate(plan([{}]), true);
+    expect(out.adset_budget_sharing).toBe(true);
+    expect(out.campaigns[0].adset_budget_sharing).toBe(true);
   });
 });

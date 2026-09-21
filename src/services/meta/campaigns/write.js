@@ -38,9 +38,12 @@ export async function createCampaign(accessToken, adAccountId, params) {
     body.spend_cap = String(Math.round(params.spendCapCents));
   }
   body.special_ad_categories = JSON.stringify(params.specialAdCategories || []);
-  // ABO (no campaign budget) requires this field explicitly
+  // ABO (no campaign budget) REQUIRES this field explicitly from v24.0: may an
+  // ad set lend up to 20% of its daily budget to a sibling that is doing better?
+  // The plan answers it (default no, which is what ABO means to most buyers);
+  // Meta can only ever turn it OFF later, never on, so the launch answer sticks.
   if (!params.dailyBudget && !params.lifetimeBudget) {
-    body.is_adset_budget_sharing_enabled = "false";
+    body.is_adset_budget_sharing_enabled = params.adsetBudgetSharing ? "true" : "false";
   }
   // Advantage+ Shopping Campaigns: Meta auto-picks audiences/placements/budget
   // distribution; required fields are smart_promotion_type and a promoted_object

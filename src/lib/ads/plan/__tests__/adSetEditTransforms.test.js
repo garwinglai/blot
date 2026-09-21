@@ -2,10 +2,12 @@ import { describe, it, expect } from "vitest";
 import {
   buildAdSetDestinationUpdate, buildAddAdSet, buildRemoveAdSet,
   buildAdSetAudienceUpdate, buildAdSetGeoUpdate, buildAdSetBudgetUpdate,
+  buildAdSetBudgetsUpdate, buildAdSetSpendLimitsUpdate,
   buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate, buildAdSetInterestsUpdate,
   buildAdSetOptimizationEventUpdate, buildAdSetDaypartingUpdate, buildAdSetLanguagesUpdate,
   buildAdSetAttributionUpdate, buildAdSetNameUpdate, buildSetAdSetCount,
 } from "../adSetEditTransforms";
+import { PLACEMENT_POSITIONS } from "../adSetEditTransforms";
 import { buildAdSetName } from "../naming";
 import { getAdSets, getAdSetDestination } from "../adSetAccessors";
 
@@ -284,6 +286,27 @@ describe("buildAdSetAudienceUpdate — changes ONE ad set's demographics", () =>
     expect(sets[1].targeting.age_min).toBe(18); // other ad set untouched
   });
 
+  // ⚠️ A MAXIMUM AND A GENDER ARE ONLY SUGGESTIONS UNDER ADVANTAGE+, so a range
+  // set while it was off used to survive the toggle and go out with the push —
+  // shown on the page as if Meta would honour it, with no way to clear it but a
+  // round trip through Off.
+  it("turning Advantage+ on clears the maximum and the gender, keeping the minimum", () => {
+    const plan = v5([{ name: "A", targeting: { advantage_audience: false, age_min: 21, age_max: 40, genders: [2] } }]);
+    const t = getAdSets(apply(plan, buildAdSetAudienceUpdate(plan, 0, { advantage: true, ageMin: 21 })))[0].targeting;
+    expect(t.age_min).toBe(21);
+    expect(t.age_max).toBeNull();
+    expect(t.genders).toEqual([]);
+  });
+
+  it("holds the Advantage+ minimum to Meta's ceiling of 25, and 18 means no minimum", () => {
+    const plan = v5([{ name: "A", targeting: {} }]);
+    const high = getAdSets(apply(plan, buildAdSetAudienceUpdate(plan, 0, { advantage: true, ageMin: 45 })))[0].targeting;
+    expect(high.age_min).toBe(25);
+
+    const none = getAdSets(apply(plan, buildAdSetAudienceUpdate(plan, 0, { advantage: true })))[0].targeting;
+    expect(none.age_min).toBe(18);
+  });
+
   it("sets a detailed age/gender range, clamped and normalized", () => {
     const plan = v5([{ name: "A", targeting: {} }]);
     const next = apply(plan, buildAdSetAudienceUpdate(plan, 0, { advantage: false, ageMin: 10, ageMax: 80, genders: [2, 9] }));
@@ -296,16 +319,21 @@ describe("buildAdSetAudienceUpdate — changes ONE ad set's demographics", () =>
 });
 
 describe("buildAdSetBudgetUpdate — sets ONE ad set's daily budget", () => {
-  it("sets budget_cents on the target ad set only, leaving the split intact", () => {
+  // ⚠️ ABO HAS NO CAMPAIGN POT, so one ad set's raise is not another's cut —
+  // the sibling holds its spend and the PLAN TOTAL is what moves. A sibling
+  // running on a split percentage is written out at the amount that split was
+  // already worth, because an ABO ad set cannot launch on a percentage.
+  it("raises one ad set, holds the sibling, and re-derives the plan total", () => {
     const plan = v5([
       { name: "A", budget_split_pct: 50 },
       { name: "B", budget_split_pct: 50 },
-    ]);
-    const next = apply(plan, buildAdSetBudgetUpdate(plan, 0, 2500));
-    const sets = getAdSets(next);
-    expect(sets[0].budget_cents).toBe(2500);
-    expect(sets[0].budget_split_pct).toBe(50); // split untouched (lifetime still works)
-    expect(sets[1].budget_cents).toBeUndefined(); // other ad set untouched
+    ], { daily_budget_cents: 5000 });
+    const update = buildAdSetBudgetUpdate(plan, 0, 3000);
+    const sets = getAdSets(apply(plan, update));
+    expect(sets[0].budget_cents).toBe(3000);
+    expect(sets[1].budget_cents).toBe(2500); // held at what its split was worth
+    expect(update.daily_budget_cents).toBe(5500); // $55/day is what Meta will spend
+    expect(sets[0].budget_split_pct).toBe(55); // split follows the dollars
   });
 
   it("floors negatives/garbage to 0", () => {
@@ -360,7 +388,7 @@ describe("buildAdSetPlacementsUpdate — sets ONE ad set's placements", () => {
       platforms: ["instagram", "facebook"],
       positions: {
         instagram: ["reels", "story"], // subset → persisted
-        facebook: ["feed", "facebook_reels", "story", "video_feeds", "marketplace", "instream_video", "search", "right_hand_column"], // all → omitted
+        facebook: PLACEMENT_POSITIONS.facebook.map((o) => o.key), // all → omitted
       },
     }));
     const t = getAdSets(next)[0].targeting;
@@ -415,5 +443,113 @@ describe("buildAdSetGeoUpdate — changes ONE ad set's region", () => {
     expect(sets[1].targeting.geo_locations.regions).toEqual(["CA", "NY"]);
     expect(sets[1].targeting.countries).toEqual([]); // states are exclusive
     expect(sets[0].targeting.countries).toEqual(["US"]); // other ad set untouched
+  });
+});
+
+describe("buildAdSetBudgetsUpdate — every ABO budget in one write", () => {
+  it("re-derives the plan total and the splits from the amounts", () => {
+    const plan = v5([{ name: "A" }, { name: "B" }], { daily_budget_cents: 5000, schedule: { duration_days: 10 } });
+    const update = buildAdSetBudgetsUpdate(plan, [4000, 2000]);
+    const sets = getAdSets(apply(plan, update));
+
+    expect(sets.map((a) => a.budget_cents)).toEqual([4000, 2000]);
+    expect(sets.map((a) => a.budget_split_pct)).toEqual([67, 33]);
+    // ⚠️ THE TOTAL IS AN OUTPUT. Meta spends the sum, so the plan's budget —
+    // what every projection Blot quotes is computed from — follows it.
+    expect(update.daily_budget_cents).toBe(6000);
+    expect(update.budget_cents).toBe(60000); // 10 days at the new pace
+  });
+
+  it("writes lifetime amounts on a lifetime campaign", () => {
+    const plan = v5([{ name: "A" }], { budget_period: "lifetime", lifetime_budget_cents: 50000, schedule: { duration_days: 10 } });
+    const update = buildAdSetBudgetsUpdate(plan, [70000]);
+    expect(update.lifetime_budget_cents).toBe(70000);
+    expect(update.daily_budget_cents).toBe(7000);
+  });
+
+  it("leaves the plan total alone when nothing is allocated yet", () => {
+    const plan = v5([{ name: "A" }], { daily_budget_cents: 5000 });
+    const update = buildAdSetBudgetsUpdate(plan, [0]);
+    expect(update.daily_budget_cents).toBeUndefined();
+    expect(getAdSets(apply(plan, update))[0].budget_cents).toBe(0);
+  });
+});
+
+describe("buildAdSetSpendLimitsUpdate — the CBO floor and ceiling", () => {
+  it("sets one ad set's limits and clears them with null", () => {
+    const plan = v5([{ name: "A" }, { name: "B" }]);
+    const on = getAdSets(apply(plan, buildAdSetSpendLimitsUpdate(plan, 0, { minCents: 1000, maxCents: 4000 })));
+    expect(on[0].daily_min_spend_target_cents).toBe(1000);
+    expect(on[0].daily_spend_cap_cents).toBe(4000);
+    expect(on[1].daily_min_spend_target_cents).toBeUndefined();
+
+    const off = getAdSets(apply(plan, buildAdSetSpendLimitsUpdate(plan, 0, { minCents: null, maxCents: 0 })));
+    expect(off[0].daily_min_spend_target_cents).toBeNull();
+    expect(off[0].daily_spend_cap_cents).toBeNull();
+  });
+});
+
+describe("buildAddAdSet — a new ad set brings no money with it", () => {
+  // ⚠️ A CLONED budget_cents IS A SILENT DOUBLING. ABO has no pot to take it
+  // from, so an inherited $50 makes the campaign spend $100 a day while the
+  // owner thinks they added an ad set, not a budget.
+  it("never inherits the previous set's amount or spend limits", () => {
+    const plan = v5([{ name: "A", budget_cents: 5000, daily_spend_cap_cents: 6000 }], { daily_budget_cents: 5000 });
+    const sets = getAdSets(apply(plan, buildAddAdSet(plan)));
+    expect(sets).toHaveLength(2);
+    expect(sets[1].budget_cents).toBeUndefined();
+    expect(sets[1].daily_spend_cap_cents).toBeNull();
+  });
+});
+
+describe("placement dependencies — the combinations Meta refuses", () => {
+  const place = (plan, payload) => getAdSets(apply(plan, buildAdSetPlacementsUpdate(plan, 0, payload)))[0].targeting;
+
+  // ⚠️ "To use the Threads threads_stream placement, you must select the
+  // Instagram stream placement as well." Meta rejects the ad set otherwise, so
+  // a plan that cannot launch must never be stored.
+  it("drops Threads when the Instagram Feed is not running", () => {
+    const plan = v5([{ name: "A", targeting: {} }]);
+    const withoutIg = place(plan, { automatic: false, platforms: ["facebook", "threads"] });
+    expect(withoutIg.publisher_platforms).toEqual(["facebook"]);
+
+    const igElsewhere = place(plan, {
+      automatic: false,
+      platforms: ["instagram", "threads"],
+      positions: { instagram: ["reels"] }, // Instagram runs, but not its Feed
+    });
+    expect(igElsewhere.publisher_platforms).toEqual(["instagram"]);
+  });
+
+  it("keeps Threads when the Instagram Feed is running", () => {
+    const plan = v5([{ name: "A", targeting: {} }]);
+    const t = place(plan, {
+      automatic: false,
+      platforms: ["instagram", "threads"],
+      positions: { instagram: ["stream", "reels"] },
+    });
+    expect(t.publisher_platforms).toEqual(["instagram", "threads"]);
+  });
+
+  // Notifications cannot run alone either — but Facebook itself still can, so
+  // only the position is dropped.
+  it("drops the notification position but leaves Facebook running", () => {
+    const plan = v5([{ name: "A", targeting: {} }]);
+    const t = place(plan, {
+      automatic: false,
+      platforms: ["facebook"],
+      positions: { facebook: ["marketplace", "notification"] },
+    });
+    expect(t.publisher_platforms).toEqual(["facebook"]);
+    expect(t.facebook_positions).toEqual(["marketplace"]);
+  });
+
+  // ⚠️ messenger_home WAS OFFERED AS "Inbox" AND META NO LONGER ACCEPTS IT —
+  // picking it built an ad set the push could not create.
+  it("no longer accepts the retired Messenger inbox position", () => {
+    expect(PLACEMENT_POSITIONS.messenger.map((o) => o.key)).toEqual(["story"]);
+    const plan = v5([{ name: "A", targeting: {} }]);
+    const t = place(plan, { automatic: false, platforms: ["messenger"], positions: { messenger: ["messenger_home"] } });
+    expect(t.messenger_positions).toBeUndefined();
   });
 });

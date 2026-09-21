@@ -271,3 +271,28 @@ describe("describeMissing", () => {
     expect(describeMissing(r)).toEqual([]);
   });
 });
+
+describe("ad set budgets (ABO)", () => {
+  const abo = (adSets) => plan({
+    budget_level: "adset",
+    campaigns: [{ objective: "OUTCOME_SALES", budget_level: "adset", ad_sets: adSets }],
+  });
+
+  // ⚠️ PUSH ONLY FINDS THIS OUT AFTER IT HAS CREATED THE CAMPAIGN ON META. The
+  // draft has to say it first, in the tree, next to the ad set that is short.
+  it("flags an ad set that has no budget of its own", () => {
+    const out = buildCompleteness({ planData: abo([adSet()]), creatives: [completeAd(0)] });
+    expect(out.adSets[0].missing.map((m) => m.key)).toContain("budget");
+    expect(out.ok).toBe(false);
+  });
+
+  it("is satisfied once every ad set has an amount", () => {
+    const out = buildCompleteness({ planData: abo([adSet({ budget_cents: 2500 })]), creatives: [completeAd(0)] });
+    expect(out.adSets[0].missing).toEqual([]);
+  });
+
+  it("asks nothing of an ad set under a campaign budget", () => {
+    const out = buildCompleteness({ planData: plan(), creatives: [completeAd(0)] });
+    expect(out.adSets[0].missing.map((m) => m.key)).not.toContain("budget");
+  });
+});

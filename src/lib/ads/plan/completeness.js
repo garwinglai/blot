@@ -45,6 +45,25 @@ function hasBudget(planData) {
 }
 
 /**
+ * Who holds the money. ABO (ad-set budgets) means every ad set needs its own
+ * non-zero amount before Meta will take the campaign — see hasAdSetBudget.
+ */
+function isAdSetBudgeted(planData) {
+  return (planData?.campaigns?.[0]?.budget_level || planData?.budget_level) === "adset";
+}
+
+/**
+ * ⚠️ AN ABO AD SET WITHOUT AN AMOUNT IS A LAUNCH FAILURE, NOT A BLANK FIELD.
+ * Meta requires daily_budget or lifetime_budget above zero on an ad set the
+ * campaign is not paying for, and push only finds out AFTER it has created the
+ * campaign object. The split percentage is not an answer: it is a share of a
+ * campaign budget that ABO does not have.
+ */
+function hasAdSetBudget(adSet) {
+  return Number(adSet?.budget_cents || 0) > 0;
+}
+
+/**
  * A real schedule. No start date is the COMMON complete case — campaigns push
  * to Meta paused and begin when the owner activates them — so a duration alone
  * counts. Mirrors formatSchedule's "—" condition without importing the editor.
@@ -200,8 +219,11 @@ export function buildCompleteness({ planData, creatives = [] } = {}) {
   // one legal event. Where Meta allows exactly one, asking is theatre.
   const eventIsAChoice = optimizationEventOptions(objective).length > 1;
 
+  const abo = isAdSetBudgeted(planData);
+
   const adSets = rawAdSets.map((adSet, index) => {
     const missing = [];
+    if (abo && !hasAdSetBudget(adSet)) missing.push({ key: "budget", label: "Budget" });
     if (!hasGeo(adSet)) missing.push({ key: "geo", label: "Region" });
     if (eventIsAChoice && !(adSet?.optimization_event || planData.optimization_event)) {
       missing.push({ key: "optimization_event", label: "Conversion event" });

@@ -225,21 +225,69 @@ function swapBudgetLevel(deliveryType, level) {
 }
 
 /**
- * Set budget control: CBO (campaign budget, Meta allocates) vs ABO (fixed
- * per-ad-set budgets). Writes budget_level + a delivery_type whose CBO/ABO
- * token matches, keeping the Advantage+/plain audience suffix intact.
+ * Seed every ad set with its own amount, from the campaign total and the split
+ * it already carries. An ad set that already has an amount keeps it.
+ *
+ * ⚠️ AN ABO AD SET WITH NO BUDGET CANNOT LAUNCH. Meta requires daily_budget or
+ * lifetime_budget above zero on an ad set the campaign isn't paying for, so the
+ * moment the plan flips to ad-set budgets, every set needs a number — including
+ * on the chat path, where nobody is looking at the budget panel.
+ */
+function seedAdSetBudgets(planData) {
+  const isLifetime = planData?.budget_period === "lifetime" || planData?.budget_period === "total";
+  const total = (isLifetime
+    ? (planData?.lifetime_budget_cents ?? planData?.budget_cents)
+    : (planData?.daily_budget_cents ?? planData?.budget_cents)) || 0;
+  return fanOutAdSets(planData, (a, i, arr) => {
+    if (Number(a?.budget_cents) > 0) return a;
+    const pct = Number(a?.budget_split_pct) > 0 ? Number(a.budget_split_pct) : 100 / (arr.length || 1);
+    return { ...a, budget_cents: Math.round((total * pct) / 100) };
+  });
+}
+
+/**
+ * Set budget control: CBO (campaign budget, Meta allocates) vs ABO (each ad set
+ * holds its own). Writes budget_level + a delivery_type whose CBO/ABO token
+ * matches, keeping the Advantage+/plain audience suffix intact.
+ *
+ * Going to ABO seeds the per-ad-set amounts and answers Meta's budget-sharing
+ * question with a No — from v24.0 the campaign create call MUST carry
+ * is_adset_budget_sharing_enabled when the budgets sit on the ad sets, and the
+ * safe answer is the one that keeps each ad set's money its own.
  */
 export function buildBudgetLevelUpdate(planData, level) {
   const lvl = level === "adset" ? "adset" : "campaign";
-  const update = { budget_level: lvl };
+  const base = lvl === "adset" ? seedAdSetBudgets(planData) : {};
+  const update = { ...base, budget_level: lvl };
   if (Array.isArray(planData.campaigns)) {
-    update.campaigns = planData.campaigns.map((c) => ({
+    const carrier = Array.isArray(base.campaigns) ? base.campaigns : planData.campaigns;
+    update.campaigns = carrier.map((c) => ({
       ...c,
       budget_level: lvl,
       delivery_type: swapBudgetLevel(c.delivery_type, lvl),
+      ...(lvl === "adset" && c.adset_budget_sharing == null ? { adset_budget_sharing: false } : {}),
     }));
   }
+  if (lvl === "adset" && planData.adset_budget_sharing == null) update.adset_budget_sharing = false;
   if (planData.delivery_type) update.delivery_type = swapBudgetLevel(planData.delivery_type, lvl);
+  return update;
+}
+
+/**
+ * Meta's ad set budget sharing: each ad set may lend up to 20% of its daily
+ * budget to a sibling that is doing better. ABO only — Meta rejects it under a
+ * campaign budget — and it needs two ad sets to mean anything.
+ *
+ * ⚠️ CAMPAIGN-CREATE ONLY, SO THIS IS A DRAFT DECISION. Meta cannot turn sharing
+ * ON mid-flight (only off), which is why it is a plan field pushed at launch
+ * rather than something we offer to change on a live campaign.
+ */
+export function buildBudgetSharingUpdate(planData, enabled) {
+  const on = Boolean(enabled);
+  const update = { adset_budget_sharing: on };
+  if (Array.isArray(planData.campaigns)) {
+    update.campaigns = planData.campaigns.map((c) => ({ ...c, adset_budget_sharing: on }));
+  }
   return update;
 }
 

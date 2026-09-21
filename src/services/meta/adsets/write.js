@@ -80,6 +80,13 @@ export async function createAdSet(accessToken, adAccountId, params) {
     body.bid_strategy = params.bidStrategy || "LOWEST_COST_WITHOUT_CAP";
     if (params.bidAmount != null) body.bid_amount = String(params.bidAmount);
   }
+  // Ad set spend limits — the floor and ceiling on what a CAMPAIGN budget may
+  // hand this ad set in a day. Meta accepts them only while the campaign holds
+  // the budget ("to use this field, daily budget must be specified in the
+  // Campaign"), so the caller sends them on the CBO path and never beside an
+  // ad set budget of its own.
+  if (params.dailyMinSpendTarget != null) body.daily_min_spend_target = String(params.dailyMinSpendTarget);
+  if (params.dailySpendCap != null) body.daily_spend_cap = String(params.dailySpendCap);
   if (params.promotedObject) body.promoted_object = JSON.stringify(params.promotedObject);
   // destination_type tells Meta where the conversion happens. We set it
   // explicitly for the Instant Form lead path (ON_AD) — Meta's default

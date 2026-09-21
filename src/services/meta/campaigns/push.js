@@ -35,6 +35,7 @@ import { resolveCityKeys } from "@/services/meta/geo/resolveCityKeys";
 import { noopPushLog } from "./pushLogger";
 import { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
 import { getAdSetDestination, getAdSetLeadFormId } from "@/lib/ads/plan/adSetAccessors";
+import { PLACEMENT_PLATFORMS, PLACEMENT_POSITIONS } from "@/lib/ads/plan/adSetEditTransforms";
 import { adPageLink } from "@/lib/ads/plan/pageLinkRule";
 import { normalizeWebUrl } from "@/lib/utils/webUrl";
 import { isUnresolvedAudience } from "@/lib/ads/business/retentionAudience";
@@ -269,6 +270,30 @@ async function pushSingleCampaign({
       campaignParams.catalogId = campaignEntry.catalog_id;
     }
   }
+  /**
+   * ⚠️ ONE BID DECISION, TWO PLACES META TAKES IT. Under CBO it belongs on the
+   * campaign; under ABO it belongs on every ad set — the Marketing API is
+   * explicit: "If you enable campaign budget optimization, you should set
+   * bid_strategy at the parent campaign level."
+   *
+   * ABO USED TO DROP IT ENTIRELY. The ad sets went out with no bid strategy, so
+   * a cost cap the owner set in campaign settings never reached Meta and every
+   * ad set launched on highest volume — spending the budget at whatever the
+   * auction charged, which is the opposite of what a cap is for.
+   */
+  const bidStrategy = campaignEntry.bid_strategy
+    || planData.campaign?.bid_strategy
+    || planData.bid_strategy
+    || "LOWEST_COST_WITHOUT_CAP";
+  const bid = {
+    strategy: bidStrategy,
+    isCap: bidStrategy === "COST_CAP"
+      || bidStrategy === "LOWEST_COST_WITH_BID_CAP"
+      || bidStrategy === "BID_CAP"
+      || bidStrategy === "TARGET_COST",
+    amountCents: campaignEntry.bid_amount_cents ?? planData.campaign?.bid_amount_cents ?? null,
+  };
+
   // CBO: budget on campaign level
   if (isCBO) {
     if (isLifetime) {
@@ -279,21 +304,21 @@ async function pushSingleCampaign({
     } else {
       campaignParams.dailyBudget = campaignEntry.budget_cents;
     }
-    // CBO REQUIRES the bid strategy at the campaign level. Resolve it from the
-    // plan and always set it explicitly — leaving it off makes Meta inherit the
-    // ad account default, which may be a cap strategy that then rejects ad set
-    // creation with "Bid Amount Required" (subcode 1815857).
-    const bidStrategy = campaignEntry.bid_strategy
-      || planData.campaign?.bid_strategy
-      || planData.bid_strategy
-      || "LOWEST_COST_WITHOUT_CAP";
-    campaignParams.bidStrategy = bidStrategy;
-    const isCapStrategy = bidStrategy === "COST_CAP"
-      || bidStrategy === "LOWEST_COST_WITH_BID_CAP"
-      || bidStrategy === "BID_CAP"
-      || bidStrategy === "TARGET_COST";
-    const bidAmountCents = campaignEntry.bid_amount_cents ?? planData.campaign?.bid_amount_cents ?? null;
-    if (isCapStrategy && bidAmountCents != null) campaignParams.bidAmount = bidAmountCents;
+    // CBO REQUIRES the bid strategy at the campaign level. Always set it
+    // explicitly — leaving it off makes Meta inherit the ad account default,
+    // which may be a cap strategy that then rejects ad set creation with "Bid
+    // Amount Required" (subcode 1815857).
+    campaignParams.bidStrategy = bid.strategy;
+    if (bid.isCap && bid.amountCents != null) campaignParams.bidAmount = bid.amountCents;
+  } else {
+    // ABO: the budgets live on the ad sets, so Meta needs an answer to budget
+    // sharing on the campaign create — each ad set may lend up to 20% of its
+    // daily budget to a sibling that is doing better. Required from v24.0
+    // whenever the budget sits at the ad set; the plan decides, defaulting to
+    // no, which is what "each ad set holds its own budget" means.
+    campaignParams.adsetBudgetSharing = Boolean(
+      campaignEntry.adset_budget_sharing ?? planData.adset_budget_sharing,
+    );
   }
   log("campaign_create_start", {
     label, isCBO, isDCO, objective: metaObjective,
@@ -313,7 +338,7 @@ async function pushSingleCampaign({
   try {
     return await pushAdSetsAndAds({
       accessToken, adAccountId, pageId, igUserId, campaignEntry, planData,
-      pixelId, ctaType, isLifetime, isCBO, isDCO, metaCampaignId, label,
+      pixelId, ctaType, isLifetime, isCBO, isDCO, bid, metaCampaignId, label,
       experiments, generatedAds,
       defensiveExclusionAudienceId, log, launchedAt, timeZone,
     });
@@ -355,7 +380,7 @@ async function resolveUnresolvedAudiences(entries, { accessToken, adAccountId })
 
 async function pushAdSetsAndAds({
   accessToken, adAccountId, pageId, igUserId, campaignEntry, planData,
-  pixelId, ctaType, isLifetime, isCBO, isDCO, metaCampaignId, label,
+  pixelId, ctaType, isLifetime, isCBO, isDCO, bid, metaCampaignId, label,
   experiments, generatedAds,
   defensiveExclusionAudienceId, log = noopPushLog, launchedAt, timeZone,
 }) {
@@ -451,12 +476,23 @@ async function pushAdSetsAndAds({
       );
     }
 
-    // Age + gender are per-ad-set targeting. Send them whenever set — Advantage+
-    // Audience treats them as constraints it won't go below, and detailed
-    // targeting honors them exactly. Empty genders = all, so omit it.
-    if (typeof t.age_min === "number") targeting.age_min = t.age_min;
-    if (typeof t.age_max === "number") targeting.age_max = t.age_max;
-    if (Array.isArray(t.genders) && t.genders.length) targeting.genders = t.genders;
+    /**
+     * Age + gender are per-ad-set targeting.
+     *
+     * ⚠️ ADVANTAGE+ AUDIENCE HAS EXACTLY ONE AGE CONTROL: A MINIMUM, CAPPED AT
+     * 25. The maximum and the gender are suggestions it delivers past, so
+     * sending them there would launch a narrowing the settings page does not
+     * show — the page only offers a minimum in that mode. Plans built before
+     * this (and by the LLM builders) can still carry a stale range, so the
+     * filter lives HERE, at the one door to Meta, rather than only in the
+     * editor. With Advantage+ off, all three are hard and go as they are.
+     */
+    const advantageOn = t.advantage_audience !== false;
+    if (typeof t.age_min === "number") {
+      targeting.age_min = advantageOn ? Math.min(25, t.age_min) : t.age_min;
+    }
+    if (typeof t.age_max === "number" && !advantageOn) targeting.age_max = t.age_max;
+    if (Array.isArray(t.genders) && t.genders.length && !advantageOn) targeting.genders = t.genders;
 
     // Placements. No publisher_platforms = Advantage+ Placements (automatic) —
     // Meta's default and recommendation, so we omit it and let Meta deliver
@@ -464,8 +500,15 @@ async function pushAdSetsAndAds({
     // we leave positions unset so Meta uses all valid positions for each.
     if (Array.isArray(t.publisher_platforms) && t.publisher_platforms.length) {
       targeting.publisher_platforms = t.publisher_platforms;
-      for (const key of ["facebook_positions", "instagram_positions", "audience_network_positions", "messenger_positions"]) {
-        if (Array.isArray(t[key]) && t[key].length) targeting[key] = t[key];
+      // ⚠️ FILTERED AGAINST META'S CURRENT ENUM, because a plan stored months ago
+      // can name a position Meta has since retired (messenger_home, the old
+      // "Inbox") and one bad value fails the whole ad set create. Dropping it
+      // widens that platform to all its positions, which is the safe direction.
+      for (const platform of PLACEMENT_PLATFORMS) {
+        const key = `${platform}_positions`;
+        const valid = (PLACEMENT_POSITIONS[platform] || []).map((o) => o.key);
+        const sent = Array.isArray(t[key]) ? t[key].filter((k) => valid.includes(k)) : [];
+        if (sent.length) targeting[key] = sent;
       }
     }
 
@@ -552,27 +595,39 @@ async function pushAdSetsAndAds({
       advantageAudience: wantsAdvantageAudience,
       excludedCustomAudiences: plannedExclusions,
       customAudiences: includedAudiences,
-      // CBO: campaign owns the bid strategy — pass null so the ad set doesn't
-      // send a conflicting one. ABO: undefined → write.js applies the no-cap
-      // default (or the ad set's own bid_strategy if we wire it later).
-      bidStrategy: isCBO ? null : undefined,
+      // CBO: the campaign owns the bid strategy — pass null so the ad set
+      // doesn't send a conflicting one. ABO: the ad set IS where Meta takes it.
+      bidStrategy: isCBO ? null : bid.strategy,
+      ...(!isCBO && bid.isCap && bid.amountCents != null ? { bidAmount: bid.amountCents } : {}),
     };
 
     // ABO: budget on ad sets. CBO: no budget on ad sets (campaign controls it).
     if (!isCBO) {
+      // The ad set's OWN amount wins in both cadences — it is what the budget
+      // panel writes and what the owner typed. The split is the fallback for
+      // plans built before the amounts existed; without it Meta rejects with
+      // subcode 1487061 "Missing Daily Budget".
+      const own = typeof adSet.budget_cents === "number" && adSet.budget_cents > 0 ? adSet.budget_cents : 0;
       if (isLifetime) {
-        params.lifetimeBudget = Math.round(planData.budget_cents * (campaignEntry.budget_pct || 100) / 100 * (adSet.budget_split_pct || 100) / 100);
+        params.lifetimeBudget = own || Math.round(planData.budget_cents * (campaignEntry.budget_pct || 100) / 100 * (adSet.budget_split_pct || 100) / 100);
+        if (!params.lifetimeBudget || params.lifetimeBudget <= 0) {
+          throw new Error(
+            `Lifetime budget is $0 for ad set "${adSetName}". Set a budget for every ad set in the plan before launching.`,
+          );
+        }
       } else {
-        // v5 ad sets carry budget_split_pct only — derive daily budget from
-        // the plan-level daily total when the ad set doesn't ship its own
-        // budget_cents. Without this fallback, Meta rejects with subcode
-        // 1487061 "Missing Daily Budget".
-        if (typeof adSet.budget_cents === "number" && adSet.budget_cents > 0) {
-          params.dailyBudget = adSet.budget_cents;
+        if (own) {
+          params.dailyBudget = own;
         } else {
+          // ⚠️ A MISSING SPLIT IS AN EVEN SHARE, NEVER THE WHOLE BUDGET. Falling
+          // back to 100% gave EVERY set with no split the campaign's full daily
+          // amount, so a two-ad-set plan launched at double the spend the owner
+          // approved. One ad set divides by one and is unchanged.
           const planDailyCents = planData.daily_budget_cents || planData.budget_cents || 0;
           const campPct = campaignEntry.budget_pct || 100;
-          const setPct = adSet.budget_split_pct || 100;
+          const setPct = Number(adSet.budget_split_pct) > 0
+            ? Number(adSet.budget_split_pct)
+            : 100 / (adSets.length || 1);
           params.dailyBudget = Math.round((planDailyCents * campPct * setPct) / 10000);
         }
         if (!params.dailyBudget || params.dailyBudget <= 0) {
@@ -580,6 +635,18 @@ async function pushAdSetsAndAds({
             `Daily budget is $0 for ad set "${adSetName}". Set a daily budget in the plan before launching.`,
           );
         }
+      }
+    } else {
+      // CBO: the ad set has no budget, but it may have a floor and a ceiling on
+      // what the campaign is allowed to hand it. Meta only accepts these while
+      // the campaign holds the budget — "to use this field, daily budget must be
+      // specified in the Campaign" — which is why they are the CBO counterpart
+      // to an ABO amount rather than an extra alongside one.
+      if (Number(adSet.daily_min_spend_target_cents) > 0) {
+        params.dailyMinSpendTarget = Math.round(adSet.daily_min_spend_target_cents);
+      }
+      if (Number(adSet.daily_spend_cap_cents) > 0) {
+        params.dailySpendCap = Math.round(adSet.daily_spend_cap_cents);
       }
     }
 

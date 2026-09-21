@@ -44,6 +44,15 @@ export function ageSummary(adSet) {
   return `${lo} to ${hi >= 65 ? "65+" : hi}`;
 }
 
+/**
+ * The one age control Advantage+ respects. 18 is Meta's own floor, so it reads
+ * as no restriction rather than as a setting.
+ */
+export function minimumAgeSummary(adSet) {
+  const lo = adSet?.targeting?.age_min;
+  return typeof lo === "number" && lo > 18 ? `${lo} and over` : "No minimum";
+}
+
 /** Detailed targeting. Empty is a decision (broad), not a blank. */
 export function interestsSummary(adSet) {
   const list = adSet?.targeting?.interests;
@@ -92,16 +101,33 @@ export function daypartingSummary(adSet) {
   return `${daysLabel(dp.days)}, ${hourLabel(dp.start_hour)} to ${hourLabel(dp.end_hour)}`;
 }
 
-/** What this ad set spends a day, and who decides it. */
-export function budgetSummary(adSet, { budgetLevel, planDailyCents }) {
+/**
+ * The ad set's spending limits as one line — Meta's own "None added" when there
+ * are none, because that is what Ads Manager shows and what the owner is
+ * comparing against.
+ */
+export function spendLimitsSummary(adSet) {
+  const min = Number(adSet?.daily_min_spend_target_cents) > 0 ? adSet.daily_min_spend_target_cents : null;
+  const max = Number(adSet?.daily_spend_cap_cents) > 0 ? adSet.daily_spend_cap_cents : null;
+  const amount = (c) => `$${(c / 100).toFixed(2)}`;
+  if (min && max) return `${amount(min)} to ${amount(max)} a day`;
+  if (min) return `At least ${amount(min)} a day`;
+  if (max) return `Up to ${amount(max)} a day`;
+  return "None added";
+}
+
+/** What this ad set spends, and who decides it. */
+export function budgetSummary(adSet, { budgetLevel, planDailyCents, isLifetime = false }) {
   if (budgetLevel !== "adset") {
     return planDailyCents > 0
       ? `$${(planDailyCents / 100).toFixed(2)} daily, from the campaign`
       : "From the campaign";
   }
   if (typeof adSet?.budget_cents === "number" && adSet.budget_cents > 0) {
-    return `$${(adSet.budget_cents / 100).toFixed(2)} daily`;
+    return `$${(adSet.budget_cents / 100).toFixed(2)} ${isLifetime ? "total" : "daily"}`;
   }
-  if (typeof adSet?.budget_split_pct === "number") return `${adSet.budget_split_pct}% of the campaign budget`;
+  // ⚠️ A SPLIT IS NOT A BUDGET UNDER ABO. It is a share of a campaign budget
+  // this campaign does not have, so it reads as unset until it has dollars —
+  // which is also what completeness flags before launch.
   return "Not set";
 }
