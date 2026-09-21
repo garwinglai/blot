@@ -3,11 +3,14 @@
 import {
   SettingField, MoneyInput, SelectDrawer,
 } from "@/components/features/ads/AdCampaign/CampaignDetailPage/SettingsKit";
+import { labelBidStrategy } from "@/lib/ads/plan/planBidStrategy";
 
+// The names come from planBidStrategy so this picker and every surface that reports a
+// bid strategy back call it the same thing. The descriptions belong here.
 export const BID_STRATEGIES = [
-  { value: "LOWEST_COST_WITHOUT_CAP", label: "Highest volume", description: "Spend the whole budget on as many results as it can get. Cost per result moves with the auction." },
-  { value: "COST_CAP", label: "Cost per result goal", description: "Average out to about your number. Meta buys fewer results rather than expensive ones, so it may underspend." },
-  { value: "LOWEST_COST_WITH_BID_CAP", label: "Bid cap", description: "A hard ceiling on each auction bid. For buyers who know their numbers — it will not spend the budget if the ceiling is low." },
+  { value: "LOWEST_COST_WITHOUT_CAP", label: labelBidStrategy("LOWEST_COST_WITHOUT_CAP"), description: "Spend the whole budget on as many results as it can get. Cost per result moves with the auction." },
+  { value: "COST_CAP", label: labelBidStrategy("COST_CAP"), description: "Average out to about your number. Meta buys fewer results rather than expensive ones, so it may underspend." },
+  { value: "LOWEST_COST_WITH_BID_CAP", label: labelBidStrategy("LOWEST_COST_WITH_BID_CAP"), description: "A hard ceiling on each auction bid. For buyers who know their numbers — it will not spend the budget if the ceiling is low." },
 ];
 
 export const isCapStrategy = (s) => s === "COST_CAP" || s === "LOWEST_COST_WITH_BID_CAP";

@@ -38,9 +38,14 @@ describe("planAdSetBidStrategy", () => {
 });
 
 describe("labelBidStrategy", () => {
-  it("says what each code means in words", () => {
-    expect(labelBidStrategy("LOWEST_COST_WITHOUT_CAP")).toBe("Lowest cost (no cap)");
-    expect(labelBidStrategy("COST_CAP")).toBe("Cost cap");
+  // ⚠️ META'S CURRENT NAMES, NOT THE OLD ONES. Telling an owner their bid strategy is
+  // "Lowest cost" when their own Ads Manager says "Highest volume" makes them work out
+  // which of the two is wrong. Blot had three different sets of these.
+  it("uses the words Ads Manager uses today", () => {
+    expect(labelBidStrategy("LOWEST_COST_WITHOUT_CAP")).toBe("Highest volume");
+    expect(labelBidStrategy("COST_CAP")).toBe("Cost per result goal");
+    expect(labelBidStrategy("LOWEST_COST_WITH_BID_CAP")).toBe("Bid cap");
+    expect(labelBidStrategy("LOWEST_COST_WITH_MIN_ROAS")).toBe("ROAS goal");
   });
 
   it("passes an unknown code through rather than inventing a name for it", () => {

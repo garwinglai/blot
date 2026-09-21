@@ -18,10 +18,10 @@
  * one for a field is what Blot last believed was running. The plan is only the
  * baseline until the first entry exists.
  *
- *   analysis 1   plan Lowest cost, live Cost cap, nothing seen  → record
- *   analysis 2   live Cost cap, last seen Cost cap              → silent
- *   analysis 3   live Bid cap, last seen Cost cap               → record
- *   analysis 4   live Lowest cost again, last seen Bid cap      → record, "put back"
+ *   analysis 1   plan Highest volume, live Cost goal, none seen → record
+ *   analysis 2   live Cost goal, last seen Cost goal            → silent
+ *   analysis 3   live Bid cap, last seen Cost goal              → record
+ *   analysis 4   live Highest volume again, last seen Bid cap   → record, "put back"
  *
  * That last line falls out for free and is worth having.
  *

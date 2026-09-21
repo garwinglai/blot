@@ -3,6 +3,8 @@
 // what's locked once the campaign is created. Budget amounts intentionally live
 // on ObjectiveCard — this card carries the budget *structure*, not the dollars.
 
+import { labelBidStrategy } from "@/lib/ads/plan/planBidStrategy";
+
 // Meta returns a max-int sentinel for "no spend cap"; anything above any real
 // cap means uncapped, so we hide the row rather than print a garbage number.
 const NO_CAP_SENTINEL = 100_000_000_00; // $100M in cents
@@ -56,14 +58,10 @@ function formatBudget(campaign) {
   return `${type}, optimized across the campaign`;
 }
 
+// Named in one place, because this card sits beside the editor that sets it and the
+// two disagreeing on what COST_CAP is called is worse than either name on its own.
 function formatBidStrategy(strategy) {
-  const map = {
-    LOWEST_COST_WITHOUT_CAP: "Lowest cost",
-    LOWEST_COST_WITH_BID_CAP: "Lowest cost (bid cap)",
-    COST_CAP: "Cost cap",
-    LOWEST_COST_WITH_MIN_ROAS: "Min ROAS",
-  };
-  return map[strategy] || titleCase(strategy);
+  return strategy ? labelBidStrategy(strategy) : titleCase(strategy);
 }
 
 function formatSpendCap(spendCap) {

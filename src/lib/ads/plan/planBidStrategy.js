@@ -12,13 +12,29 @@
 
 import { getAdSetsFromPlan } from "@/lib/ads/draft";
 
-/** Meta's codes, in the owner's words. */
+/**
+ * Meta's codes in the words Ads Manager uses TODAY.
+ *
+ * ⚠️ NOT THE OLD NAMES. Meta renamed these: LOWEST_COST_WITHOUT_CAP is "Highest
+ * volume", not "Lowest cost", and COST_CAP is "Cost per result goal", not "Cost cap".
+ * Blot carried three different sets of names for the same four codes — the editor had
+ * these, two other surfaces had the pre-rename ones. Telling an owner their bid
+ * strategy is "Lowest cost" when their own Ads Manager says "Highest volume" makes
+ * them check which of the two is wrong, and this avatar reads that as a toy.
+ *
+ * ⚠️ BID STRATEGY IS NOT BUYING TYPE. Buying type is auction vs reservation and is
+ * fixed at campaign creation. This is the Highest volume / Cost per result goal
+ * dropdown, and it IS editable on a live campaign.
+ */
+const BID_STRATEGY_LABELS = {
+  LOWEST_COST_WITHOUT_CAP: "Highest volume",
+  COST_CAP: "Cost per result goal",
+  LOWEST_COST_WITH_BID_CAP: "Bid cap",
+  LOWEST_COST_WITH_MIN_ROAS: "ROAS goal",
+};
+
 export function labelBidStrategy(code) {
-  if (code === "LOWEST_COST_WITHOUT_CAP") return "Lowest cost (no cap)";
-  if (code === "LOWEST_COST_WITH_BID_CAP") return "Lowest cost (with cap)";
-  if (code === "LOWEST_COST_WITH_MIN_ROAS") return "Minimum return on ad spend";
-  if (code === "COST_CAP") return "Cost cap";
-  return code || "not set";
+  return BID_STRATEGY_LABELS[code] || code || "not set";
 }
 
 /** The campaign-level (CBO) bid strategy recorded in plan_data, or null. */

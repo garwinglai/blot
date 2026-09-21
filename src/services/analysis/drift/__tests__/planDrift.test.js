@@ -51,8 +51,10 @@ describe("detectDrift — the four runs", () => {
       field: "bid_strategy", entityType: "campaign", entityId: "120c",
       from: "LOWEST_COST_WITHOUT_CAP", to: "COST_CAP",
     });
-    expect(out[0].reason).toContain("Lowest cost (no cap)");
-    expect(out[0].reason).toContain("Cost cap");
+    // The reason has to read in the same words as Ads Manager, or the owner cannot
+    // match the entry to the dropdown they changed.
+    expect(out[0].reason).toContain("Highest volume");
+    expect(out[0].reason).toContain("Cost per result goal");
   });
 
   it("2. says nothing on the next run, though the plan still differs", () => {
