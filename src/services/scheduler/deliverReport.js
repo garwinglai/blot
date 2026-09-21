@@ -57,14 +57,17 @@ export async function deliverReport(admin, { schedule, campaign, result, email }
     if (error) console.warn("[scheduler] report notification failed:", error.message);
   }
 
+  // ⚠️ THE EMAIL CARRIES NO VERDICT, unlike the notification above. In the app the
+  // read is one click away and the recommendations are approvable; in an inbox a
+  // conclusion arrives with none of the funnel or per-ad numbers behind it, and
+  // nothing can be done about it there anyway. So the email says an analysis ran and
+  // points at it. See scheduledReport.
   if (schedule.notify_email && email) {
     await sendScheduledReportEmail({
       to: email,
       scheduleName: schedule.name,
       campaignName: campaign.name || "your campaign",
       campaignEntityId: campaign.id,
-      headline,
-      summary,
     }).catch((err) => console.warn("[scheduler] report email failed:", err?.message));
   }
 }

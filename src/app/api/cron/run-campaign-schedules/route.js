@@ -7,12 +7,12 @@
  * function ceiling. Same shape as resume-creative-builds, and for the same reason.
  *
  * ⚠️ WHY A DRAIN AND NOT A FAN-OUT. One analysis is a live Meta read plus the most
- * expensive LLM call in the app, so a handful fills the 300s budget. Firing a request
- * per schedule and not awaiting it would be faster and wrong: Vercel freezes a
- * function the moment it returns, so the detached work dies mid-flight. Real
- * parallelism here needs a durable queue, and the signal to build one is concrete —
- * when a morning's schedules stop clearing inside the hour, this drains about 36 an
- * hour and it is time to move.
+ * expensive LLM call in the app — 277 seconds, measured — so only a couple fit in one
+ * invocation. Firing a request per schedule and not awaiting it would be faster and
+ * wrong: Vercel freezes a function the moment it returns, so the detached work dies
+ * mid-flight. Real parallelism needs a durable queue (Vercel Queues), and the signal
+ * to build one is concrete: this clears about 24 reports an hour, so when a single
+ * hour's schedules stop clearing inside that hour, it is time to move.
  *
  * ⚠️ THIS IS THE ONLY THING WATCHING A CAMPAIGN. The nightly sweep over every live
  * plan was removed; monitoring is opt-in now. So a failure here is not a degraded
@@ -29,30 +29,37 @@ import { runSchedule } from "@/services/scheduler/runSchedule";
 import { alertOps, isDegradedRun } from "@/services/analysis/monitor/monitorReliability";
 
 export const runtime = "nodejs";
-export const maxDuration = 300;
+/**
+ * ⚠️ 800, NOT 300. 300 is the platform DEFAULT, not the Pro maximum — Pro allows 800s
+ * on fluid compute, generally available. A measured report takes 277s, so at 300 a
+ * single normal run finished with 23 seconds to spare and any slow morning would have
+ * been killed mid-analysis, after its credit was spent. 800 turns that from a coin
+ * flip into ~3x headroom, and lets a second report run in the same sweep.
+ *
+ * It costs nothing to raise: fluid compute bills active CPU and provisioned memory,
+ * and pauses billing while the function waits on I/O — which is most of a report,
+ * since the model call and the page audit are both waiting. A longer ceiling permits
+ * a longer run, it does not buy one.
+ */
+export const maxDuration = 800;
 
 /**
- * ⚠️ ONE REPORT PER SWEEP, MEASURED RATHER THAN GUESSED. A full run timed live on
+ * ⚠️ TWO REPORTS PER SWEEP, MEASURED RATHER THAN GUESSED. A full run timed live on
  * 2026-09-21 took 277 SECONDS — 118s of it the model, the rest a live Meta read, the
- * landing-page audit and the PageSpeed wait. That is very nearly the whole 300s
- * function ceiling, so "three per run" was fiction: the second would have been
- * started with no budget left and killed mid-analysis, after its credit was spent.
+ * landing-page audit and the PageSpeed wait. Two fit inside the 800s ceiling with
+ * room to spare; three do not.
  *
- * It also has to be the CLAIM limit, not just the loop limit. Claiming three and
- * running one would leave two rows claimed and unprocessed, stuck until their lease
- * expired twenty minutes later — a delay invented by the sweep itself.
- *
- * So: one claimed, one run, and a backlog drains one per sweep. At a 5-minute
- * cadence that is ~12 reports an hour. THAT is the number to compare against a busy
- * morning when deciding it is time for a durable queue — not the 36 an untimed guess
- * suggested. Raise this the day a report gets materially faster, not before.
+ * This is the CLAIM limit, not just the loop limit: claiming more than the sweep can
+ * run would leave the extras claimed and unprocessed, stuck until their lease expired
+ * twenty minutes later — a delay invented by the sweep itself. Two claimed, two run,
+ * and the guard below still refuses to start the second unless the budget covers it.
  */
-const MAX_PER_RUN = 1;
-// What one report is assumed to need. Kept as an explicit guard so that raising
-// MAX_PER_RUN can never silently start a report the budget cannot finish.
+const MAX_PER_RUN = 2;
+// What one report is assumed to need, from the measured 277s. An explicit guard, so
+// raising MAX_PER_RUN can never silently start a report the budget cannot finish.
 const WORST_CASE_REPORT_MS = 280 * 1000;
-// maxDuration is 300s; leave room to write the finishing state and the heartbeat.
-const FUNCTION_BUDGET_MS = 290 * 1000;
+// maxDuration is 800s; leave room to write the finishing state and the heartbeat.
+const FUNCTION_BUDGET_MS = 790 * 1000;
 
 export async function GET(request) {
   if (!isAuthorizedCron(request)) {
