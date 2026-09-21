@@ -34,6 +34,8 @@ import { upsertLedgerItems, ledgerDedupeKey } from "@/services/analysis/ledgerUp
 import { loadConfirmedFacts, buildLedgerContinuity } from "./confirmedFacts";
 import { buildPlanSummary } from "./planSummary";
 import { reconcilePlanBudgets } from "@/services/analysis/reconcilePlanBudgets";
+import { detectDrift } from "@/services/analysis/drift/planDrift";
+import { recordDrift } from "@/services/analysis/drift/recordDrift";
 import { measureCampaign } from "./measurement";
 import { persistLivingState } from "./persistLivingState";
 import { funnelEstimator } from "@/lib/ai/agents/strategist/funnelEstimator";
@@ -145,6 +147,23 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
       if (drift.reconciled) business.plan = buildPlanSummary(business.planRow.plan_data);
     } catch (err) {
       console.warn("[analysis] budget reconcile failed:", err?.message);
+    }
+
+    // Fields that are NOT reconciled, only noticed. Bid strategy is the plan's own
+    // decision, so Meta's version does not overwrite it — the gap between what was
+    // intended and what is running is the thing worth showing. Recorded once per
+    // change rather than once per run: see planDrift for why that needs a ledger.
+    try {
+      const drifts = detectDrift({
+        planData: business.planRow?.plan_data,
+        auditLog: business.planRow?.audit_log,
+        metaCampaignId,
+        campaignDetail: fresh.campaignDetail,
+        adSetSummaries: fresh.adSetSummaries,
+      });
+      if (drifts.length) await recordDrift(adminClient, business.planRow, drifts);
+    } catch (err) {
+      console.warn("[analysis] drift detection failed:", err?.message);
     }
     const industryBenchmark = await resolveProductBenchmark({
       context: business.context,
@@ -959,7 +978,10 @@ async function resolveBusinessContext(adminClient, userId, entity) {
   }
   const { data: plan } = await adminClient
     .from("campaign_plans")
-    .select("id, plan_data, version")
+    // ⚠️ `audit_log` IS THE DRIFT LEDGER, not decoration. detectDrift reads the last
+    // value Blot recorded for a field out of it; without it every run would report the
+    // same Ads Manager change as if it were new.
+    .select("id, plan_data, version, audit_log")
     .eq("user_id", userId)
     .eq("campaign_entity_id", entity.id)
     .order("created_at", { ascending: false })
@@ -1067,7 +1089,9 @@ async function resolveBusinessContext(adminClient, userId, entity) {
   // fees, or returns — so a profit verdict is gross profit, framed honestly.
   // planRow carries the row id + version so the analyzer can write its evolved
   // living_state back (P7). null when there's no plan (imported, no inferred plan).
-  const planRow = plan?.id ? { id: plan.id, plan_data: pd, version: plan.version } : null;
+  const planRow = plan?.id
+    ? { id: plan.id, plan_data: pd, version: plan.version, audit_log: plan.audit_log || [] }
+    : null;
   return { context, product, plan: buildPlanSummary(pd), planRow, note: context.margin_pct ? GROSS_MARGIN_NOTE : PROFIT_UNCONFIRMED_NOTE, confirmedFacts: factsList };
 }
 

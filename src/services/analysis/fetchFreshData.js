@@ -348,6 +348,9 @@ function summarizeAdSets(adSets) {
     learningStatus: as.learningStatus,
     dailyBudget: as.dailyBudget,
     lifetimeBudget: as.lifetimeBudget,
+    // Under ABO the bid strategy lives HERE, not on the campaign, so a campaign-level
+    // read alone reports "not set" for every ad set the owner actually tuned.
+    bidStrategy: as.bidStrategy || null,
     targeting: summarizeTargeting(as.targeting),
     // Automatic (Advantage+) vs manual placements — tells Blot whether a placement cut is
     // even a sane move (with Advantage+, Meta already reallocates and cuts usually hurt).

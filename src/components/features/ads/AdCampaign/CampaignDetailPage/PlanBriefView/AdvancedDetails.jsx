@@ -4,6 +4,7 @@ import { useState } from "react";
 import { formatMoney } from "@/lib/utils/money";
 import { useMoney } from "@/contexts/CurrencyContext";
 import { describeAuditEntry } from "@/lib/ads/plan/describeAuditEntry";
+import { labelBidStrategy } from "@/lib/ads/plan/planBidStrategy";
 
 export default function AdvancedDetails({ vm, v5, auditLog }) {
   const [tab, setTab] = useState("reasoning");
@@ -135,13 +136,6 @@ function labelEvent(event) {
   if (event === "INSTALL") return "App install";
   if (event === "LINK_CLICK") return "Link click";
   return event;
-}
-
-function labelBidStrategy(s) {
-  if (s === "LOWEST_COST_WITHOUT_CAP") return "Lowest cost (no cap)";
-  if (s === "LOWEST_COST_WITH_BID_CAP") return "Lowest cost (with cap)";
-  if (s === "COST_CAP") return "Cost cap";
-  return s;
 }
 
 function decisionWhy(entry, vm, currency = "USD") {

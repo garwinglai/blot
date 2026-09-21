@@ -69,6 +69,15 @@ const TITLE_OF_ACTION = {
   set_account_spend_cap: "Account spend cap changed",
 };
 
+/**
+ * A `drift_detected` entry is titled by the field that moved, not by the action. One
+ * title for every kind of drift would make six different changes read identically in
+ * the one place someone goes to find out what changed.
+ */
+const TITLE_OF_DRIFT_FIELD = {
+  bid_strategy: "Bid strategy changed",
+};
+
 const TITLE_OF_TYPE = {
   timeline_reshape: "Timeline reshaped",
   angle_backfill_pre_push: "Angles and hooks frozen before push",
@@ -76,6 +85,12 @@ const TITLE_OF_TYPE = {
   user_override: "Overridden by you",
   blot_fill: "Draft filled by Blot",
 };
+
+/** A drift field with no title of its own still reads as a change, not as "Undefined". */
+function driftTitle(field) {
+  const name = humanize(field);
+  return name ? `${name} changed` : null;
+}
 
 /** Turn a snake_case action nobody wrote a title for into something readable. */
 function humanize(token) {
@@ -99,7 +114,8 @@ export function describeAuditEntry(entry) {
   const actor = auditActor(e);
 
   let title =
-    TITLE_OF_ACTION[e.action]
+    (e.action === "drift_detected" && (TITLE_OF_DRIFT_FIELD[e.field] || driftTitle(e.field)))
+    || TITLE_OF_ACTION[e.action]
     || TITLE_OF_TYPE[e.type]
     || e.title
     || humanize(e.action)

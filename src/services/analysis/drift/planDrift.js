@@ -1,0 +1,125 @@
+/**
+ * What changed in Ads Manager that Blot has not already written down.
+ *
+ * ## Why this is a ledger read and not a comparison
+ *
+ * Budget converges: Blot finds the live number, writes it into the plan, and the next
+ * analysis sees no difference. It silences itself.
+ *
+ * The fields here deliberately do NOT converge. `plan_data` is the record of what the
+ * owner INTENDED, and the gap between intent and reality is the thing a media buyer is
+ * paid to notice, so overwriting it would destroy the only evidence anything moved.
+ * Which means a plain "live differs from plan" test is true forever, and a daily agent
+ * would write the same row every morning until the change history is thirty identical
+ * lines and no use to anyone.
+ *
+ * ⚠️ SO THE BASELINE IS THE LAST THING BLOT SAW, NOT THE PLAN. The audit log already
+ * is the ledger: every drift entry carries the value it moved `to`, so the most recent
+ * one for a field is what Blot last believed was running. The plan is only the
+ * baseline until the first entry exists.
+ *
+ *   analysis 1   plan Lowest cost, live Cost cap, nothing seen  → record
+ *   analysis 2   live Cost cap, last seen Cost cap              → silent
+ *   analysis 3   live Bid cap, last seen Cost cap               → record
+ *   analysis 4   live Lowest cost again, last seen Bid cap      → record, "put back"
+ *
+ * That last line falls out for free and is worth having.
+ *
+ * ⚠️ A NULL LIVE VALUE IS NOT A CHANGE. Meta reports no campaign-level bid strategy on
+ * an ABO campaign and none on an ad set under CBO, because it lives at the other
+ * grain. Reading that as "changed to nothing" would cry wolf on every run, on the one
+ * surface whose whole worth is that it never does.
+ *
+ * Pure. The writing lives in recordDrift.js.
+ */
+
+import { planCampaignBidStrategy, planAdSetBidStrategy, labelBidStrategy } from "@/lib/ads/plan/planBidStrategy";
+
+/** Entries this module writes and reads back. */
+export const DRIFT_ACTION = "drift_detected";
+
+/**
+ * What Blot last saw for one field on one entity, or null if it has never recorded it.
+ *
+ * Scans backwards because the log is append-only and the newest entry wins.
+ */
+export function lastObservedValue(auditLog, field, entityId = null) {
+  const log = Array.isArray(auditLog) ? auditLog : [];
+  for (let i = log.length - 1; i >= 0; i -= 1) {
+    const e = log[i];
+    if (e?.action !== DRIFT_ACTION || e.field !== field) continue;
+    // Six ad sets share a field name, so the entity is part of the key.
+    if ((e.entity_id || null) !== (entityId || null)) continue;
+    return e.to ?? null;
+  }
+  return null;
+}
+
+/**
+ * @param {object} args
+ * @param {object} args.planData
+ * @param {Array} args.auditLog
+ * @param {string} args.metaCampaignId
+ * @param {object|null} args.campaignDetail - fresh.campaignDetail
+ * @param {Array|null} args.adSetSummaries - fresh.adSetSummaries
+ * @returns {Array<{field, entityType, entityId, entityName, from, to, reason}>}
+ */
+export function detectDrift({ planData, auditLog, metaCampaignId, campaignDetail, adSetSummaries }) {
+  if (!planData || !metaCampaignId) return [];
+  const drifts = [];
+
+  // Campaign grain (CBO). Meta reports null here for an ABO campaign.
+  consider(drifts, {
+    field: "bid_strategy",
+    entityType: "campaign",
+    entityId: metaCampaignId,
+    entityName: null,
+    live: campaignDetail?.bidStrategy || null,
+    planned: planCampaignBidStrategy(planData),
+    auditLog,
+  });
+
+  // Ad set grain (ABO). Null on every ad set of a CBO campaign.
+  for (const as of adSetSummaries || []) {
+    const id = as?.id ? String(as.id) : null;
+    if (!id) continue;
+    consider(drifts, {
+      field: "bid_strategy",
+      entityType: "adset",
+      entityId: id,
+      entityName: as.name || null,
+      live: as.bidStrategy || null,
+      planned: planAdSetBidStrategy(planData, id),
+      auditLog,
+    });
+  }
+
+  return drifts;
+}
+
+/** One field on one entity: has it moved since Blot last looked. */
+function consider(out, { field, entityType, entityId, entityName, live, planned, auditLog }) {
+  if (!live) return;
+  const baseline = lastObservedValue(auditLog, field, entityId) ?? planned;
+  // Nothing planned and nothing recorded means there is no "before" to have moved
+  // from. The first analysis of an imported campaign is not a change.
+  if (!baseline || baseline === live) return;
+  out.push({
+    field,
+    entityType,
+    entityId,
+    entityName,
+    from: baseline,
+    to: live,
+    reason: reasonFor({ field, entityType, entityName, from: baseline, to: live }),
+  });
+}
+
+function reasonFor({ field, entityType, entityName, from, to }) {
+  if (field === "bid_strategy") {
+    const where = entityType === "adset" && entityName ? ` on ad set "${entityName}"` : "";
+    return `Bid strategy${where} changed in Ads Manager from ${labelBidStrategy(from)} to ${labelBidStrategy(to)}. `
+      + "Blot has left the plan as it was, so you can see what was intended.";
+  }
+  return `${field} changed in Ads Manager from ${from} to ${to}.`;
+}

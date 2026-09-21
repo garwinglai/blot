@@ -69,6 +69,26 @@ describe("describeAuditEntry", () => {
     expect(describeAuditEntry(null).title).toBe("Plan event");
   });
 
+  it("titles a drift entry by the field that moved", () => {
+    // One title for every kind of drift would make six different changes read
+    // identically in the one place someone goes to find out what changed.
+    expect(describeAuditEntry({
+      action: "drift_detected", by: "meta", field: "bid_strategy",
+      entity_type: "campaign", reason: "Bid strategy changed in Ads Manager.",
+    })).toMatchObject({ actor: "meta", title: "Bid strategy changed" });
+  });
+
+  it("gives a drift field nobody titled a readable name anyway", () => {
+    expect(describeAuditEntry({ action: "drift_detected", by: "meta", field: "attribution_window" }).title)
+      .toBe("Attribution window changed");
+  });
+
+  it("says which ad set drifted", () => {
+    expect(describeAuditEntry({
+      action: "drift_detected", by: "meta", field: "bid_strategy", entity_type: "adset",
+    }).title).toBe("Bid strategy changed (ad set)");
+  });
+
   it("names exactly three actors", () => {
     // A fourth would need its own colour in the timeline, so adding one is deliberate.
     expect(Object.keys(ACTOR_LABELS)).toEqual(["blot", "user", "meta"]);
