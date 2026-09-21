@@ -10,8 +10,13 @@ describe("testReads", () => {
   it("says how much data a budget brings in and what each read needs, with no dates", () => {
     const sales = describeTestReads({ budgetCents: 30000, costCents: 4000, noun: "sale" });
     expect(sales).toBe(
-      "At $300 a day and a $40 goal per sale, the budget brings in about 53 sales a week. A first read of what a sale really costs needs about 25 of them, and calling a winner needs about 25 for each side compared.",
+      "At $300 a day and a $40 goal per sale, the budget brings in about 53 sales a week. A first read of what a sale really costs needs about 10 of them, and calling a winner needs about 25 for each side compared.",
     );
+    // ⚠️ THE TWO NUMBERS MUST DIFFER, AND THIS USED TO ASSERT 25 FOR BOTH. Pricing one result
+    // is a point estimate the analyzer trusts at 10 (RESULTS_TO_PRICE_ONE); calling a winner is
+    // a comparison and needs 25 per side. Quoting 25 for both made the document promise a
+    // stricter first read than the analyzer actually applies, and a live read said the quieter
+    // number straight back to the owner. See resultFloors.js.
     expect(describeTestReads({ budgetCents: 30000, costCents: 4000, cpmCents: 1500 }))
       .toMatch(/At about \$15 per 1,000 views it buys about 140,000 views a week, and comparing how ads pull attention needs about 5,000 views each\.$/);
     expect(sales).not.toMatch(/\d+ days?\b/);

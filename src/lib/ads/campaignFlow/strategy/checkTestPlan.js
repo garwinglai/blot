@@ -7,10 +7,9 @@
  * a window stretched until the math reaches a call stops being a horizon the owner can
  * plan around and becomes the formula's. Pure.
  */
-import { RESULTS_TO_CALL } from "../research/testReads";
+import { RESULTS_TO_CALL, RESULTS_TO_PRICE } from "../research/testReads";
 
 const NOUN = { SALES: "sale", LEADS: "lead" };
-const count = (n) => Number(n).toLocaleString("en-US");
 
 export function checkTestPlan({ strategy, math }) {
   const plan = strategy.test_plan;
@@ -24,13 +23,17 @@ export function checkTestPlan({ strategy, math }) {
 
   if (plan.compares !== "nothing" && math.sides_compared < 2) {
     errors.push(`The test plan compares ${plan.compares}, but the strategy has one ${side}. Compare nothing, or add a second ${side}.`);
-  } else if (plan.compares !== "nothing" && plan.judged_on === "results" && math.results_per_side < RESULTS_TO_CALL) {
+  } else if (plan.compares !== "nothing" && math.results_per_side < RESULTS_TO_CALL) {
+    // ⚠️ NO LONGER GATED ON judged_on, WHICH IS GONE. It used to fire only for a plan that
+    // had forecast "results", and a plan that had forecast an early click-rate call got a
+    // different warning about views instead — so the one case that most needed saying (the
+    // window will not reach a call) was silently skipped for exactly the thin budgets that
+    // could not reach one. Every comparison is judged on results now, so every short window
+    // says so.
     warnings.push({ code: "call_after_window", say: `At the goal cost each ${side} brings in about ${math.results_per_side} ${noun}s over the ${days}-day window, and calling a winner takes about ${RESULTS_TO_CALL} each, so the window gives an early read and the call comes once the data gets there.` });
-  } else if (plan.judged_on === "views_then_results" && math.views_per_side != null && math.views_per_side < math.min_views_to_compare) {
-    warnings.push({ code: "attention_read_after_window", say: `Each ${side} is seen about ${count(math.views_per_side)} times over the ${days}-day window, and comparing how they pull attention takes about ${count(math.min_views_to_compare)}, so that read comes once the views get there.` });
   }
 
-  if (math.results_over_window < RESULTS_TO_CALL) {
+  if (math.results_over_window < RESULTS_TO_PRICE) {
     warnings.push({ code: "few_results_overall", say: `The whole ${days}-day window brings in about ${math.results_over_window} ${noun}s, so the cost per ${noun} it finds is an early signal to adjust from, not yet a number to plan on.` });
   }
   return { errors, warnings };

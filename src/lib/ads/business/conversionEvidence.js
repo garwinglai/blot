@@ -9,7 +9,7 @@ import { normalizeToBlotObjective } from "./objectiveMapping";
 import { recommendedLearningDailyCents } from "./mathHelpers";
 
 /** What Meta needs each week before an ad set stops guessing. */
-const LEARNING_EVENTS_PER_WEEK = 50;
+import { META_LEARNING_EVENTS_PER_WEEK as LEARNING_EVENTS_PER_WEEK } from "./resultFloors";
 
 /** Meta conversion events that mean money changed hands on the site. */
 const PURCHASE_EVENTS = ["PURCHASE"];

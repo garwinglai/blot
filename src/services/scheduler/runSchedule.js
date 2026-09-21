@@ -18,7 +18,6 @@
 
 import { analyzeCampaign } from "@/services/analysis/onDemand/analyzeCampaign";
 import { checkAnalysisCooldown } from "@/services/analysis/analysisCooldown";
-import { measureActionOutcomes } from "@/services/analysis/measureActionOutcomes";
 import { refreshMetaStatuses } from "@/services/meta/campaigns/refreshStatuses";
 import { rowsForUser } from "@/lib/ads/pixel/pixelIntegrationRows";
 import { defaultAdAccountRow } from "@/lib/ads/meta/defaultAdAccount";
@@ -152,17 +151,11 @@ export async function runSchedule(admin, schedule) {
     return finish(admin, schedule, { status: "skipped", error: result?.error || "no data yet" });
   }
 
-  // 6. Close the action → outcome loop, which used to ride the daily metrics cron.
-  //    The analysis above just refreshed this user's ledger, so this is the moment
-  //    their past moves can be judged: did the budget increase actually work.
-  //    Best-effort — Blot's learning must never cost the owner their report.
-  //
-  //    Budget drift is NOT handled here: `analyzeCampaign` reconciles the plan against
-  //    the live Meta budget itself, so every read fixes it — the owner's own Analyze
-  //    included, not just a scheduled one.
-  try {
-    await measureActionOutcomes(admin, userId);
-  } catch (err) { console.warn("[scheduler] outcome measurement failed:", err?.message); }
+  // 6. Nothing to close here any more, and that is the point: `analyzeCampaign` now measures
+  //    past moves and reconciles plan budgets itself, so EVERY read does it — the owner's own
+  //    Analyze included, not only a scheduled one. This used to be the sole caller of
+  //    measureActionOutcomes, which meant an owner without a schedule never had a move judged.
+  //    Do not restore it here; a second sweep in the same run would be a no-op.
 
   await deliverReport(admin, { schedule, campaign, result, email: user?.email || null });
 

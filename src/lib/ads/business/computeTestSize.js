@@ -22,9 +22,13 @@
  *   - platform_max_ads_per_ad_set: 50 — Meta's hard cap per ad set.
  */
 
-const MIN_CONVERSIONS_PER_AD = 25;
-const LEARNING_EVENTS_PER_WEEK = 50;
-const PLATFORM_MAX_ADS_PER_AD_SET = 50;
+// The floors live in resultFloors.js — one place, named for the question each answers.
+// Aliased on the way in so this module's own long-standing export names keep working.
+import {
+  RESULTS_TO_CALL_A_WINNER as MIN_CONVERSIONS_PER_AD,
+  META_LEARNING_EVENTS_PER_WEEK as LEARNING_EVENTS_PER_WEEK,
+  PLATFORM_MAX_ADS_PER_AD_SET,
+} from "./resultFloors";
 
 /**
  * @param {Object} params

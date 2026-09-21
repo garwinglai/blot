@@ -27,7 +27,8 @@
  * stated flatly. Source: Meta Business Help Center, "About the learning phase".
  * Mirrored from gatherFacts so both layers speak one language about it.
  */
-export const LEARNING_EVENTS_PER_WEEK = 50;
+import { META_LEARNING_EVENTS_PER_WEEK as LEARNING_EVENTS_PER_WEEK } from "@/lib/ads/business/resultFloors";
+export { LEARNING_EVENTS_PER_WEEK };
 
 /** 50 events a week is 7.14 a day, so the daily budget has to clear 7.14 x CPA. */
 export const LEARNING_BUDGET_MULTIPLE = LEARNING_EVENTS_PER_WEEK / 7;

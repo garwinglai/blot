@@ -249,14 +249,22 @@ export function readBenchmarks(planData) {
 }
 
 /**
- * The conditions the daily monitor will actually fire on.
+ * The standard this campaign is held to — the checks a read judges it against.
  *
- * ⚠️ THE PAGE MAY NOT PROMISE A WATCH THAT DOES NOT RUN, so this hands the plan
- * straight to `deriveWatchConditions` — the same function `/api/cron/monitor-campaign-plans`
- * evaluates. It lives here rather than in the component because picking these fields
- * off `plan_data` is plan-shape knowledge, and every other reader on this page keeps
- * that knowledge in one file.
+ * ⚠️ THIS USED TO SAY "the conditions the daily monitor will actually fire on … the same
+ * function `/api/cron/monitor-campaign-plans` evaluates". THAT CRON IS GONE (2026-09
+ * cleanup) and nothing evaluates these deterministically today: `deriveWatchConditions`
+ * is read for its PROSE — by this page, and by `seedLivingState` to give a fresh plan a
+ * watch-list the first analysis can build on. The machine half (`evaluateWatchTriggers`)
+ * has no caller; see the note on it before assuming a tripwire exists.
  *
+ * So the original rule — THE PAGE MAY NOT PROMISE A WATCH THAT DOES NOT RUN — now lands
+ * on the copy around the table rather than on this function: Monitoring.jsx says these are
+ * the standard, not proof something is watching, because a campaign with no Scheduler agent
+ * is one nobody is checking. Keep that true.
+ *
+ * It lives here rather than in the component because picking these fields off `plan_data`
+ * is plan-shape knowledge, and every other reader on this page keeps that in one file.
  * A missing input costs the section, never the page.
  */
 export function readWatchConditions(planData) {

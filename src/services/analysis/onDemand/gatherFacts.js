@@ -30,7 +30,8 @@ export const MIN_IMPRESSIONS = 500;
 export const MIN_CLICKS = 20;
 // Below this many conversions a CVR / CPA read is directionally weak — we still
 // report it but flag low confidence so the LLM hedges instead of acting hard.
-export const MIN_CONVERSIONS_FOR_ECON = 10;
+import { RESULTS_TO_PRICE_ONE as MIN_CONVERSIONS_FOR_ECON } from "@/lib/ads/business/resultFloors";
+export { MIN_CONVERSIONS_FOR_ECON };
 // A funnel step needs at least this many people reaching it before its drop-off
 // rate is trustworthy enough to be called "the leak". A 0-out-of-3 step looks
 // catastrophic but is noise — without this floor the bottleneck lands on it.
@@ -41,7 +42,8 @@ export const MIN_STAGE_VOLUME = 20;
 // threshold we invented — it is the denominator that turns a daily budget from a
 // number into a constraint. Source: Meta Business Help Center, "About the learning
 // phase". Reviewed 2026-08.
-export const META_LEARNING_EVENTS_PER_WEEK = 50;
+import { META_LEARNING_EVENTS_PER_WEEK } from "@/lib/ads/business/resultFloors";
+export { META_LEARNING_EVENTS_PER_WEEK };
 
 function safeRate(numerator, denominator) {
   if (!denominator || denominator <= 0) return null;

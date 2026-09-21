@@ -17,7 +17,9 @@ import { buildFunnelProjection } from "./funnelProjection";
 import { projectExpectedResultCost } from "@/lib/ai/agents/strategist/adaptiveStrategist/projectExpectedResultCost";
 import { toMetaObjective } from "./objectiveMapping";
 
-export const LEARNING_EVENTS_PER_WEEK = 50;
+import { META_LEARNING_EVENTS_PER_WEEK as LEARNING_EVENTS_PER_WEEK } from "./resultFloors";
+// Re-exported under this module's long-standing name, because callers import it from here.
+export { LEARNING_EVENTS_PER_WEEK };
 
 /**
  * What a budget buys at a cost per result, and whether that is enough for Meta to finish

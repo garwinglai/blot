@@ -3,10 +3,15 @@
  *
  * Every executed move lands a decision_log row with a "before" snapshot (pre_metrics).
  * Nothing ever measured the "after", so decision_log.outcome / post_metrics sat empty and
- * Blot could log what it did but never learn whether it worked. This sweep, run daily by the
- * sync-metrics cron AFTER fresh metrics land (so it reuses the same refreshed ledger — no
- * extra Meta calls, no second cron), reads each matured move's own settled metrics and writes
- * a verdict.
+ * Blot could log what it did but never learn whether it worked. This sweep reads each matured
+ * move's own settled metrics and writes a verdict.
+ *
+ * ⚠️ IT RUNS FROM `analyzeCampaign`, ONCE PER READ — not from a cron, and not from the
+ * scheduler. The sync-metrics cron this used to ride was deleted in the 2026-09 cleanup, and
+ * for a while `runSchedule` was the only caller, which meant an owner without a paid schedule
+ * never had a single move judged. The read is the right home: it refreshes the ledger this
+ * sweep depends on moments earlier, and it is the one thing that happens on every campaign
+ * somebody actually looks at.
  *
  * Settling-aware: a move is only judged once it is old enough that Meta's conversion
  * attribution (7-day click tail) has largely landed — max(monitor window, MIN_SETTLE_DAYS).

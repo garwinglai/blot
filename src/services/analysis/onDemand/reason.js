@@ -736,7 +736,9 @@ const SYSTEM_PROMPT = [
   "  out the few ADS or ad sets that need attention and saying what to do. Principles, not a template:",
   "  - ⚠️ YOUR FIRST PARAGRAPH IS THE VERDICT, and it is lifted out and shown on its own line at the",
   "    top of the report, so write it to stand alone: 1-2 sentences of PLAIN PROSE (no heading above",
-  "    it, no bullet, no table, nothing before it), then a blank line. Do NOT open with a",
+  "    it, no bullet, no table, nothing before it), then a blank line. Keep it UNDER 400 CHARACTERS —",
+  "    it also becomes a notification title and a line in the campaigns list, and past that it stops",
+  "    being a verdict and starts being the read. Do NOT open with a",
   "    scene-setter about the read itself ('this is a retrospective', 'this is your first full read',",
   "    'here is what happened over the six days') and do NOT file the verdict under a '## The verdict'",
   "    heading further down — the owner knows what they clicked, and whatever you write first is what",
@@ -1115,8 +1117,27 @@ export function buildReasonRequest(factSheet, context = {}) {
   };
 }
 
-// A verdict is 1-2 sentences. Past this a paragraph is part of the read, not a headline for it.
-const VERDICT_MAX_CHARS = 420;
+/**
+ * How long a paragraph may be and still be lifted whole as the verdict.
+ *
+ * ⚠️ THIS CAP USED TO DISCARD THE VERDICT ENTIRELY, AND IT FIRED ON 43% OF REAL READS.
+ * Measured 2026-09-21 by re-running this function over every analysis ever written: of the
+ * seven reads that produced a real body, three lost their verdict, and all three lost it to
+ * length alone at 458, 460 and 540 characters. Every one was a well-formed verdict.
+ *
+ * The loss was invisible where you would look for it and severe everywhere else. The Report
+ * tab degrades cleanly (the body still opens with the verdict, so the page reads fine), which
+ * is exactly why it went unnoticed — while `assembleCampaignsOverview` lost its verdict line,
+ * `buildCampaignContext` never told chat what Blot concluded, `fetchPriorAnalyses` handed the
+ * NEXT run a snapshot with no prior read in it, and the scheduler's notification — designed to
+ * be the verdict and nothing else — fell back to "Your campaign report is ready".
+ *
+ * So two changes, and the second matters more than the number: the cap now sits above what the
+ * model actually writes, and going over it DEGRADES rather than drops (see splitRead — the
+ * first sentence is lifted and the remainder stays at the head of the body). A silent drop is
+ * never the right answer for a field five surfaces read.
+ */
+const VERDICT_MAX_CHARS = 600;
 // Markdown structure at the start of any line in the lead: heading, quote, table row, fence, a
 // bullet (`-`/`*`/`+` FOLLOWED BY A SPACE, so `**bold**` and a hyphenated word both pass) or a
 // numbered item (`1.`/`1)`, so a verdict opening "3 of your 4 ads..." passes).
@@ -1130,11 +1151,14 @@ const MD_STRUCTURE = /^\s*([#>|`]|[-*+]\s|\d+[.)]\s)/;
  * separately — see the AnalysisSchema note for why that drifted — it is the body's opening
  * paragraph, lifted out here.
  *
- * Extraction is deliberately CONSERVATIVE: it lifts only a paragraph that really looks like a
- * standalone verdict, and returns an empty headline with the body untouched for anything else.
- * The report's headline slot is conditional, so on a no-lift the read simply leads with its own
- * first line and nothing is lost on screen. A wrong lift is the expensive outcome — it would
- * either promote a table row to the verdict or print the same sentence twice.
+ * Extraction stays CONSERVATIVE about SHAPE: markdown structure in the opening paragraph is
+ * refused outright, because promoting a table row or a heading to the verdict is the expensive
+ * wrong answer. It is no longer conservative about LENGTH — an over-long paragraph is still a
+ * verdict, so it degrades to its first sentence instead of being thrown away (see
+ * VERDICT_MAX_CHARS for the 43% this cost).
+ *
+ * Nothing is ever duplicated and nothing is ever lost: whatever is not lifted stays at the head
+ * of the body.
  */
 export function splitRead(body) {
   if (typeof body !== "string") return { headline: "", body: "" };
@@ -1145,9 +1169,33 @@ export function splitRead(body) {
   const lead = text.slice(0, brk).trim();
   const rest = text.slice(brk).trim();
   if (!lead || !rest) return { headline: "", body: text };
-  if (lead.length > VERDICT_MAX_CHARS) return { headline: "", body: text };
+  // Shape first, and it is absolute: a structural lead is not a verdict at any length, so it
+  // must not reach the sentence fallback below either.
   if (lead.split("\n").some((l) => MD_STRUCTURE.test(l))) return { headline: "", body: text };
-  return { headline: lead, body: rest };
+  if (lead.length <= VERDICT_MAX_CHARS) return { headline: lead, body: rest };
+  // Too long to show whole. Lift the sentence it opens with and leave the rest of the paragraph
+  // where it was, so the verdict slot is filled and the read still says everything it said.
+  const cut = firstSentence(lead);
+  if (!cut || cut.sentence.length > VERDICT_MAX_CHARS) return { headline: "", body: text };
+  return { headline: cut.sentence, body: `${cut.remainder}\n\n${rest}` };
+}
+
+/**
+ * The sentence a paragraph opens with, and everything after it. Null when there is no sentence
+ * boundary to cut on, or nothing left over — either way there is no honest split.
+ *
+ * ⚠️ THE WHITESPACE LOOKAHEAD IS WHAT KEEPS "$24.58" AND "2.39x" WHOLE. A bare `[.!?]` cuts a
+ * verdict in the middle of its own number, which is the one thing worse than a long verdict.
+ * `reportCopy.splitHeadline` guards the same way for notification titles; it is deliberately not
+ * shared with this, because it also strips markdown and cuts at a hundred characters — right for
+ * a phone's notification row, wrong for a rendered prose line.
+ */
+function firstSentence(text) {
+  const m = text.match(/^([\s\S]*?[.!?])\s+(\S[\s\S]*)$/);
+  if (!m) return null;
+  const sentence = m[1].trim();
+  const remainder = m[2].trim();
+  return sentence && remainder ? { sentence, remainder } : null;
 }
 
 // Coerce the free-string health field onto the allowed set, lift the verdict out of the body,

@@ -24,7 +24,7 @@ import { getAverageSeasonalityForRange } from "./seasonality";
 
 const REPEAT_RATE_THRESHOLD = 0.25;       // OPINION (DTC benchmark)
 const MIN_COHORT_SIZE = 1000;             // OPINION (meaningful retention audience)
-const LEARNING_EVENTS_PER_WEEK = 50;      // FACT (Meta learning threshold)
+import { META_LEARNING_EVENTS_PER_WEEK as LEARNING_EVENTS_PER_WEEK } from "./resultFloors";
 const RETENTION_BUDGET_SPLIT = 0.25;      // OPINION (75/25 default split)
 
 /**

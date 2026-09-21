@@ -62,9 +62,14 @@ const ASKS = {
      * another snapshot — and the visitor has just exported a CSV by hand to get
      * this one, which is the friction the answer removes.
      *
-     * ⚠️ "EVERY MORNING" IS A CLAIM WITH CODE BEHIND IT. sync-metrics pulls at
-     * 06:00 and monitor-campaign-plans sweeps every live plan at 07:30, notifying
-     * when a watch condition trips. Checked before it was written down.
+     * ⚠️ "DAILY" IS A CLAIM WITH CODE BEHIND IT, AND THE CODE MOVED. It used to rest
+     * on two crons — sync-metrics at 06:00 and monitor-campaign-plans sweeping every
+     * live plan at 07:30 — and BOTH were deleted in the 2026-09 cleanup. What carries
+     * the claim now is the Scheduler: the owner creates a daily agent per campaign and
+     * `run-campaign-schedules` runs the full read on their own morning, in their own
+     * timezone. Still true, and still checked — but it is OPT-IN now, not something
+     * that happens to every campaign by default. Do not restore the word "automatic"
+     * here without re-reading `services/scheduler/runSchedule.js` first.
      */
     ask: "Want Blot diagnosing your campaigns daily against your actual offer and margins, and telling you what to change?",
   },

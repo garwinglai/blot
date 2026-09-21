@@ -26,6 +26,7 @@ import { guardRecommendations } from "./guard";
 import { upsertDiagnoses } from "@/services/analysis/upsertRows";
 import { persistCampaignLedger } from "@/services/analysis/persistLedger";
 import { maybeCrystallizeLearnings } from "@/services/analysis/crystallizeLearnings";
+import { measureActionOutcomes } from "@/services/analysis/measureActionOutcomes";
 import { fetchPriorKnowledgeForProduct } from "@/services/analysis/fetchPriorKnowledge";
 import { upsertLifecycleResults, lifecycleDedupeKey } from "@/services/analysis/lifecycleUpsert";
 import { cohortFromFresh, summarizeAdWinners } from "@/services/analysis/evaluateAdWinners";
@@ -201,6 +202,27 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
       const gateRecordable = isRecordableLearning(gateFacts.significance, gateFacts.objective_profile);
       await maybeCrystallizeLearnings({ adminClient, userId, metaCampaignId, fresh, significant: gateRecordable });
     } catch {}
+    /**
+     * Judge the moves the owner already made — the action → outcome loop.
+     *
+     * ⚠️ THIS ONLY RAN FOR OWNERS PAYING FOR A SCHEDULED AGENT, AND THERE WERE NONE.
+     * `runSchedule` was its single caller, so an owner who clicks Analyze themselves never had
+     * a move measured: `decision_log.outcome` stayed null for ever. That is not a silent gap —
+     * `buildActionLedger` reports a move past its monitoring window as `status: "evaluated"`,
+     * and the prompt tells the read "an 'evaluated' move is fair to judge, so close the loop".
+     * So the analyst was being asked to grade a move nothing had measured, on every read.
+     *
+     * It belongs here because THIS is the moment the data exists: `persistCampaignLedger` above
+     * just refreshed the daily rows the sweep reads, and `fetchPriorAnalyses` below is what
+     * carries the verdicts into the prompt — so a move measured now is judged in the very read
+     * that measured it. Cheap (DB only, no Meta, no LLM), idempotent on `measured_at`, and in
+     * its own try so Blot's learning can never cost the owner their report.
+     */
+    try {
+      await measureActionOutcomes(adminClient, userId);
+    } catch (err) {
+      console.warn("[analysis] outcome measurement failed:", err?.message);
+    }
   }
 
   // 4. gatherFacts — the deterministic hierarchical fact sheet.

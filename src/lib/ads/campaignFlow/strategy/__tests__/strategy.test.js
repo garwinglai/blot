@@ -2,13 +2,14 @@ import { describe, it, expect } from "vitest";
 import { strategyInputSchema } from "../strategySchema";
 import { computeStrategyMath } from "../strategyMath";
 import { checkStrategy } from "../checkStrategy";
+import { checkTestPlan } from "../checkTestPlan";
 import { readStrategyRecord, currentStrategy } from "../strategyRecord";
 
 const BLOT = { id: "p1", title: "Blot", product_type: "subscription", price_cents: 5900, margin_percent: 75 };
 
 const ad = (over = {}) => ({
   angle: "Fire your agency", angle_strategy: "cost_value", buyer_reason: "they pay $3k a month for slow work",
-  awareness: "solution_aware", hook: "Your agency costs more than your ads.", primary_text: "x", headline: "y",
+  awareness: "solution_aware", hook: "Your agency costs more than your ads.", primary_text: "x", headline: "y", description: "z",
   creative_source: "generate", asset_id: null, from_owner: false, ...over,
 });
 
@@ -24,7 +25,7 @@ const strategy = (over = {}) => strategyInputSchema.parse({
   buyer: { who: "owners", does_today: "run ads themselves", believes: "agencies are the only upgrade", friction: "trust", trigger: "a bad month" },
   awareness: "solution_aware", offer: null,
   ads: [ad(), ad({ angle: "Launch in a minute", angle_strategy: "time_saving" })],
-  test_plan: { question: "which angle brings buyers cheaper", compares: "angles", judged_on: "results" },
+  test_plan: { question: "which angle brings buyers cheaper", compares: "angles" },
   structure_why: "two ads, one per angle, so each gets half the budget",
   findings: [{ claim: "Their page has no proof above the fold", source: "page" }],
   opening: "A test.", tradeoffs: "", fix_before_launch: [], still_open: [], 
@@ -92,7 +93,7 @@ describe("checkStrategy", () => {
   const sections = { page: { read: false, site_copy: [] }, creatives: { shared: [{ asset_id: "a1" }] }, economics: { priced: true } };
 
   describe("the page link, by Meta's rule", () => {
-    const base = { test_plan: { question: "q", compares: "nothing", judged_on: "results" }, findings: [{ claim: "x", source: "owner" }] };
+    const base = { test_plan: { question: "q", compares: "nothing" }, findings: [{ claim: "x", source: "owner" }] };
     const run = (s, extra = {}) => checkStrategy({ strategy: s, sections, math: computeStrategyMath({ strategy: s, priced, product: BLOT, nowIso: NOW }), priced, ...extra });
 
     it("sends leads to a form when there is no page, unless the owner asked for their site", () => {
@@ -125,7 +126,7 @@ describe("checkStrategy", () => {
   });
 
   it("refuses an image the owner never shared", () => {
-    const s = strategy({ test_plan: { question: "q", compares: "nothing", judged_on: "results" }, findings: [{ claim: "x", source: "owner" }], ads: [ad({ creative_source: "owner_asset", asset_id: "zzz" })] });
+    const s = strategy({ test_plan: { question: "q", compares: "nothing" }, findings: [{ claim: "x", source: "owner" }], ads: [ad({ creative_source: "owner_asset", asset_id: "zzz" })] });
     const { errors } = checkStrategy({ strategy: s, sections, math: computeStrategyMath({ strategy: s, priced, product: BLOT, nowIso: NOW }), priced });
     expect(errors).toEqual(["Ad 1 uses asset zzz, which the owner never shared in this conversation."]);
   });
@@ -172,7 +173,7 @@ describe("checkStrategy", () => {
   it("refuses a raw photo run as a finished ad, a city campaign with no city, and an offer pinned past the set", () => {
     const withPhoto = { ...sections, creatives: { shared: [{ asset_id: "a1", kind: "photo" }], references: [] } };
     const s = strategy({
-      test_plan: { question: "q", compares: "nothing", judged_on: "results" }, 
+      test_plan: { question: "q", compares: "nothing" }, 
       findings: [{ claim: "x", source: "owner" }],
       ads: [ad({ creative_source: "owner_asset", asset_id: "a1" })],
       geo: { scope: "city", cities: [], states: [], countries: [], radius_miles: null },
@@ -187,12 +188,16 @@ describe("checkStrategy", () => {
   });
 
   it("warns about tradeoffs without blocking", () => {
-    const s = strategy({ test_plan: { question: "q", compares: "nothing", judged_on: "results" }, findings: [{ claim: "x", source: "owner" }], daily_budget_cents: 5000, ads: [ad(), ad({ angle: "Cheaper than a hire" })] });
+    const s = strategy({ test_plan: { question: "q", compares: "nothing" }, findings: [{ claim: "x", source: "owner" }], daily_budget_cents: 5000, ads: [ad(), ad({ angle: "Cheaper than a hire" })] });
     const thin = { ...priced, budget_verdict: "inadequate" };
     const { errors, warnings } = checkStrategy({ strategy: s, sections, math: computeStrategyMath({ strategy: s, priced: thin, product: BLOT, nowIso: NOW }), priced: thin, pageUrl: "https://blot.dev" });
     expect(errors).toEqual([]);
     // Learning is read at the goal: $50 a day at a $40 goal is 8.75 results a week, well under the 50 Meta wants.
-    expect(warnings.map((w) => w.code)).toEqual(["duplicate_motivation", "budget_below_learning_floor", "few_results_overall"]);
+    // ⚠️ `few_results_overall` USED TO BE ASSERTED HERE AND WAS THE CONTRADICTION, NOT A CATCH.
+    // 14 days at that pace is ~17 sales, and the analyzer prices a result at 10 — so it would
+    // call that cost readable while this warning told the owner it was "not yet a number to plan
+    // on". The warning now fires under 10, where the analyzer agrees with it.
+    expect(warnings.map((w) => w.code)).toEqual(["duplicate_motivation", "budget_below_learning_floor"]);
   });
 
   /**
@@ -205,16 +210,34 @@ describe("checkStrategy", () => {
     const p = { ...priced, projected: { ...priced.projected, cents: 13600, range: { low: 11000, mid: 13600, high: 16000 }, cpm_cents: 1500 } };
     const check = (plan) => checkStrategy({ strategy: { ...s, test_plan: plan }, sections, math: computeStrategyMath({ strategy: { ...s, test_plan: plan }, priced: p, product: BLOT, nowIso: NOW }), priced: p });
     // $200 a day at $136 is 20 sales over 14 days: 5 per angle across 4, and a call takes 25 each.
-    const angles = check({ question: "q", compares: "angles", judged_on: "results" });
+    const angles = check({ question: "q", compares: "angles" });
     expect(angles.errors).toEqual([]);
     expect(angles.warnings.find((w) => w.code === "call_after_window").say).toBe(
       "At the goal cost each angle brings in about 5 sales over the 14-day window, and calling a winner takes about 25 each, so the window gives an early read and the call comes once the data gets there.",
     );
-    const early = check({ question: "q", compares: "ads", judged_on: "views_then_results" });
+    // ⚠️ THIS PLAN USED TO BE TOLD ABOUT VIEWS INSTEAD. While `judged_on` existed, a plan
+    // that had forecast an early click-rate call got a warning about how long the ATTENTION
+    // read would take, and was never told its window would not reach a call on results —
+    // the one thing it most needed to hear. Every comparison is judged on results now, so
+    // both warnings land.
+    const early = check({ question: "q", compares: "ads" });
     expect(early.errors).toEqual([]);
-    expect(early.warnings.find((w) => w.code === "few_results_overall").say).toBe("The whole 14-day window brings in about 20 sales, so the cost per sale it finds is an early signal to adjust from, not yet a number to plan on.");
+    expect(early.warnings.find((w) => w.code === "call_after_window")).toBeTruthy();
+    expect(early.warnings.find((w) => w.code === "attention_read_after_window")).toBeUndefined();
+    // 20 sales over the window clears the 10 it takes to price one, so there is nothing to warn
+    // about here — the window is short for a WINNER (5 per angle against 25), which is exactly
+    // what call_after_window above says. Two floors, two warnings, and only the true one fires.
+    expect(early.warnings.find((w) => w.code === "few_results_overall")).toBeUndefined();
+    // And it still fires when the whole window genuinely cannot price one result.
+    const tiny = check({ question: "q", compares: "nothing" });
+    const tinyMath = computeStrategyMath({ strategy: { ...s, daily_budget_cents: 3000, test_plan: { question: "q", compares: "nothing" } }, priced: p, product: BLOT, nowIso: NOW });
+    expect(tinyMath.results_over_window).toBeLessThan(10);
+    expect(checkTestPlan({ strategy: { ...s, daily_budget_cents: 3000, test_plan: { question: "q", compares: "nothing" } }, math: tinyMath })
+      .warnings.find((w) => w.code === "few_results_overall").say)
+      .toContain("is an early signal to adjust from");
+    expect(tiny.errors).toEqual([]);
     // Comparing sides still needs two of them: that one is a contradiction.
-    const one = strategy({ findings: [{ claim: "x", source: "owner" }], ads: [ad()], test_plan: { question: "q", compares: "angles", judged_on: "results" } });
+    const one = strategy({ findings: [{ claim: "x", source: "owner" }], ads: [ad()], test_plan: { question: "q", compares: "angles" } });
     expect(checkStrategy({ strategy: one, sections, math: computeStrategyMath({ strategy: one, priced, product: BLOT, nowIso: NOW }), priced }).errors)
       .toContain("The test plan compares angles, but the strategy has one angle. Compare nothing, or add a second angle.");
   });
@@ -222,7 +245,7 @@ describe("checkStrategy", () => {
   it("sends back a sentence Blot's copy repeats across angles, for any brand", () => {
     const close = (angle, text, over) => ad({ angle, primary_text: text, ...over });
     const check = (ads) => {
-      const s = strategy({ test_plan: { question: "q", compares: "nothing", judged_on: "results" }, findings: [{ claim: "x", source: "owner" }], ads });
+      const s = strategy({ test_plan: { question: "q", compares: "nothing" }, findings: [{ claim: "x", source: "owner" }], ads });
       return checkStrategy({ strategy: s, sections, math: computeStrategyMath({ strategy: s, priced, product: BLOT, nowIso: NOW }), priced }).errors;
     };
     expect(check([

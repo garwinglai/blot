@@ -377,6 +377,20 @@ const EVALUATORS = {
  * (the deterministic "why") and its `decision` (the pre-committed next step) so the
  * notification can read like a pointer, not an order.
  *
+ * ⚠️ NOTHING IN THE PRODUCT CALLS THIS TODAY, AND THAT IS NOT AN OVERSIGHT TO TIDY AWAY.
+ * Its only caller was `/api/cron/monitor-campaign-plans`, deleted in the 2026-09 cleanup when
+ * monitoring became the owner's own Scheduler. So no watch condition is evaluated
+ * deterministically anywhere: `deriveWatchConditions` is read for its PROSE (the plan page's
+ * Monitoring table, and `seedLivingState`'s opening watch-list), and the judgment about whether
+ * a condition has tripped is made by the analyzer's LLM from the fact sheet instead.
+ *
+ * It is kept rather than deleted because the scheduled read is the obvious next home for it —
+ * a daily agent that knows which watch-plan stretch it is in wants exactly these evaluators,
+ * guards included (the day-3 ramp allowance on pacing, the significance requirement on cost,
+ * the null-metric-is-not-a-trip rule). Rebuilding that from scratch would reintroduce the bugs
+ * each guard was added for. Until then: do not read a `trigger` on a condition as evidence that
+ * something is watching it, and do not write copy that promises one.
+ *
  * @param {Array} conditions - from deriveWatchConditions
  * @param {MonitorSnapshot} snapshot
  * @returns {Array<{ key, tripped: true, observed, message, decision }>}

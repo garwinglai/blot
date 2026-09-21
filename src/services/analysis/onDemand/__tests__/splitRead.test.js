@@ -66,10 +66,55 @@ describe("splitRead — the verdict is a slice of the read, not a second opinion
     }
   });
 
-  it("refuses a lead that is a paragraph of read rather than a verdict", () => {
-    const long = `${"word ".repeat(120).trim()}.\n\nRest.`;
-    expect(splitRead(long).headline).toBe("");
-    expect(splitRead(long).body).toBe(long);
+  it("lifts the verdicts that real reads actually write", () => {
+    /**
+     * ⚠️ THESE THREE ARE VERBATIM FROM PRODUCTION, AND ALL THREE USED TO BE THROWN AWAY.
+     * Re-running splitRead over every analysis Blot had ever written (2026-09-21) showed the
+     * 420-char cap firing on 3 of the 7 reads that produced a real body — at 458, 460 and 540
+     * characters. Every one was a well-formed verdict, and losing it blanked the campaigns
+     * overview, chat context, the next run's continuity and the scheduler's notification.
+     * Keep them here as fixtures: they are the length the model writes, so a future cap that
+     * drops them fails this test instead of shipping.
+     */
+    const real = [
+      "ROAS climbed to 2.51x over the last 7 days (up 72% from 1.46x the week before) at $38.41 a purchase, so the trend is genuinely good — but two things cap it: your ad account hit its spending limit and is throttled account-wide, and the main Ellie Pad page opens on the $99 three-pack when your ads imply a $37 single, which is exactly where checkouts leak. And with no product cost linked I can report ROAS but cannot tell you if any of this is actually profit.",
+      "Nothing in the numbers has changed my read, so I won't pretend it has: over 7 days and $345, the ads did their job — a 2.8% link CTR, roughly 3x the 0.9% benchmark — but the campaign only ever produced **1 lead**, so cost per lead was never a readable number. At 0.14 leads a day it was about 63 days from the ~10 leads Meta needs to trust a cost figure. You paused it correctly. The thing to fix before relaunch isn't the creative; it's volume and the page.",
+      "The campaign ended after $345 and one lead, and the honest read hasn't changed: delivery was genuinely good but the run never bought enough volume to price a lead. A 2.84% click rate is about 3x benchmark, yet a $156 CPM from a narrow US audience meant $345 only bought 63 link clicks — nowhere near the volume you'd need to trust a cost-per-lead number. The new page read is on file now, and it clears the page of the crime I once accused it of: the offer works, it just needs a faster phone load and some social proof before you relaunch.",
+    ];
+    for (const verdict of real) {
+      expect(verdict.length).toBeGreaterThan(420); // the cap that used to drop it
+      const { headline, body } = splitRead(`${verdict}\n\n## Next\n\nThe rest of the read.`);
+      expect(headline, `should lift a ${verdict.length}-char verdict`).toBe(verdict);
+      expect(body).toBe("## Next\n\nThe rest of the read.");
+    }
+  });
+
+  it("degrades a paragraph-of-read to its opening sentence instead of dropping it", () => {
+    // Past the cap the paragraph is no longer a verdict, but it is still the verdict's HOME —
+    // throwing it away is what cost 43% of reads their headline. So lift the sentence it opens
+    // with and leave the remainder at the top of the body: nothing duplicated, nothing lost.
+    const long = `You are losing money. ${"Every word after this is read, not verdict. ".repeat(20)}\n\nRest.`;
+    const { headline, body } = splitRead(long);
+    expect(headline).toBe("You are losing money.");
+    expect(body.startsWith("Every word after this is read, not verdict.")).toBe(true);
+    expect(body.endsWith("Rest.")).toBe(true);
+    expect(headline).not.toContain("Every word"); // the split landed on the sentence boundary
+  });
+
+  it("does not cut a verdict in the middle of its own number", () => {
+    // A bare [.!?] split would end the headline at "$24." — worse than a long verdict.
+    const long = `Profitable at $24.58 against a $31.90 break-even, 2.39x ROAS. ${"More read here. ".repeat(40)}\n\nRest.`;
+    expect(splitRead(long).headline).toBe(
+      "Profitable at $24.58 against a $31.90 break-even, 2.39x ROAS.",
+    );
+  });
+
+  it("still refuses when an over-long lead has no sentence boundary to cut on", () => {
+    // No stop anywhere means there is no honest split, so the body survives whole rather than
+    // the headline taking an arbitrary slice of it.
+    const runOn = `${"word ".repeat(200).trim()}\n\nRest.`;
+    expect(splitRead(runOn).headline).toBe("");
+    expect(splitRead(runOn).body).toBe(runOn);
   });
 
   it("never lifts when there is no rest to leave behind", () => {
