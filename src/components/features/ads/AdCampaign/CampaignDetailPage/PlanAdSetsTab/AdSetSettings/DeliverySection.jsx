@@ -6,31 +6,19 @@ import {
 import { placementsSummary } from "@/lib/ads/plan/adSetSummaries";
 import { ATTRIBUTION_PRESETS, attributionKey } from "@/lib/ads/plan/attributionPresets";
 
-const PLACEMENT_MODES = [
-  {
-    value: "automatic",
-    label: "Advantage+ placements",
-    description: "Meta delivers wherever the result is cheapest that hour — Feed, Reels, Stories, Marketplace and the rest.",
-  },
-  {
-    value: "manual",
-    label: "Manual placements",
-    description: "Pick the surfaces yourself. It costs reach and rarely pays it back, but it is the only way to keep an ad off a placement its creative was never made for.",
-  },
-];
-
 /**
  * Meta's "Placements" and "Optimization & delivery", which are two headings over
- * three fields, so they share a block here.
+ * two fields, so they share a block here.
  *
- * Picking Advantage+ saves straight away; picking Manual opens the platform and
- * position picker, because that choice is a screen, not a value.
+ * ⚠️ ONE ROW, ONE EDITOR. Placements used to be a mode dropdown here plus a
+ * "Delivering on" row below it, both opening the same editor, which then asked
+ * the mode a second time — three controls for one decision, and the editor's
+ * answer could contradict the dropdown's. The row states where the ad set runs
+ * and the editor owns the whole choice.
  */
 export default function DeliverySection({
-  adSet, metaObjective, isEditable, onSavePlacements, onEditPlacements, onSaveAttribution,
+  adSet, metaObjective, isEditable, onEditPlacements, onSaveAttribution,
 }) {
-  const platforms = adSet?.targeting?.publisher_platforms;
-  const manual = Array.isArray(platforms) && platforms.length > 0;
   // Attribution is a conversion-objective field. Meta does not offer the window
   // on reach or engagement buying, so showing it there would be a control that
   // changes nothing.
@@ -43,20 +31,8 @@ export default function DeliverySection({
           label="Placements"
           info="Where your ads can appear. Meta's own delivery reads every surface hour by hour and moves budget to the cheapest result, which beats a hand-picked list often enough that Blot leaves it on unless there is a reason."
         >
-          <SelectDrawer
-            title="Placements"
-            description="Which surfaces Meta may deliver this ad set on."
-            value={manual ? "manual" : "automatic"}
-            options={PLACEMENT_MODES}
-            disabled={!isEditable}
-            onChange={(v) => (v === "manual" ? onEditPlacements() : onSavePlacements({ automatic: true }))}
-          />
+          <DrawerField value={placementsSummary(adSet)} disabled={!isEditable} onOpen={onEditPlacements} />
         </SettingField>
-        {manual && (
-          <SettingField label="Delivering on" info="The surfaces this ad set is currently limited to.">
-            <DrawerField value={placementsSummary(adSet)} disabled={!isEditable} onOpen={onEditPlacements} />
-          </SettingField>
-        )}
       </SettingsSection>
 
       {showAttribution && (

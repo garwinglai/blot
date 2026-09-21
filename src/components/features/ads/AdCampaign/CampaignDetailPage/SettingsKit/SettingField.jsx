@@ -5,6 +5,12 @@ import InfoTip from "./InfoTip";
 /**
  * One setting: its label, and the control that edits it. Nothing else.
  *
+ * ⚠️ THE LABEL IS QUIETER THAN THE ANSWER. Both were `ink`, so a section of
+ * eight settings put sixteen full-strength things on screen and the eye had
+ * nowhere to land — the complaint "everything is fighting for attention" is
+ * exactly that. The label names the row; the VALUE is what someone is here to
+ * read, and it is now the only full-strength text in it.
+ *
  * ⚠️ NO PROSE ON THE PAGE. Every field used to carry a line of help and often a
  * second line of Blot's reasoning, so four settings filled a screen and the
  * controls were the smallest thing on it. `info` puts that writing behind an "i"
@@ -31,25 +37,52 @@ export function NeedsInput() {
   );
 }
 
+/**
+ * ⚠️ THE LABEL SITS BESIDE THE VALUE ONCE THERE IS ROOM, AND THAT IS A WIDTH
+ * FIX, NOT A STYLE ONE. Stacked, every control stretched to whatever the pane
+ * gave it — a field holding the word "Website" was a 950px box — and a column of
+ * full-width boxes reads as "a lot going on" even when there are four of them.
+ * Beside the label, the control is sized for a VALUE (22rem) and the page is
+ * about half as tall.
+ *
+ * ⚠️ MEASURED ON `/form`, NOT ON THE PANE. The ads tab splits its pane into
+ * columns and uses this same field inside one of them, so a pane-width query
+ * would fire on a 400px column and squeeze 13rem of label into it. Only a
+ * surface that declares `@container/form` — the campaign and ad set settings —
+ * opts in; everything else stays stacked, which is also the narrow layout.
+ *
+ * ⚠️ 500px IS MEASURED, NOT GUESSED. The first attempt fired at 620px and never
+ * ran: a panel opened to 60% gives this column about 597px, so the whole change
+ * was dead on the only width anyone actually uses. 11rem + 20rem + the gap fits
+ * in 500.
+ */
 export default function SettingField({ label, htmlFor, info, needed = false, children }) {
   return (
-    <div className="min-w-0">
-      {(label || needed) && (
-        <div className="mb-1.5 flex items-baseline justify-between gap-3">
-          {label && (
-            <label htmlFor={htmlFor} className="flex items-center gap-1.5 text-[13px] font-medium leading-tight text-ink">
-              {label}
-              {info && <InfoTip label={label}>{info}</InfoTip>}
-            </label>
-          )}
-          {needed && <NeedsInput />}
-        </div>
-      )}
+    <div className="min-w-0 @min-[500px]/form:grid @min-[500px]/form:grid-cols-[11rem_minmax(0,20rem)] @min-[500px]/form:items-start @min-[500px]/form:gap-x-5">
+      <div className="mb-1.5 flex items-baseline justify-between gap-3 @min-[500px]/form:mb-0 @min-[500px]/form:flex-col @min-[500px]/form:items-start @min-[500px]/form:gap-1.5 @min-[500px]/form:pt-2">
+        {label && (
+          <label
+            htmlFor={htmlFor}
+            /* ⚠️ THE HOOK EXISTS SO THE PARITY TESTS STOP READING CLASS NAMES.
+                 They used to find every field by matching the label's exact
+                 class string, so changing the label's COLOUR failed three tests
+                 that care about which fields render and in what order. */
+            data-field-label
+            className="flex items-center gap-1.5 text-[13px] font-medium leading-tight text-slate"
+          >
+            {label}
+            {info && <InfoTip label={label}>{info}</InfoTip>}
+          </label>
+        )}
+        {needed && <NeedsInput />}
+      </div>
       {/* ⚠️ A RING, NOT A BORDER SWAP. Every control paints its own border, and
           overriding each one would mean teaching six components about a state
           none of them own. A ring sits outside the box, so one wrapper marks a
           select, a money input and a read-only value alike. */}
-      <div className={needed ? "rounded-lg ring-2 ring-apricot-deep/60" : undefined}>{children}</div>
+      <div className={needed ? "rounded-lg ring-2 ring-apricot-deep/60" : undefined}>
+        {children}
+      </div>
     </div>
   );
 }

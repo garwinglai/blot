@@ -131,7 +131,17 @@
      be read. */
   --color-ink: #26221D;    /* 12.85 on sand, 13.60 on paper */
   --color-slate: #685F54;  /*  5.09 on sand,  5.39 on paper */
-  --color-silver: #CDC2B5; /* borders, dividers, control tracks */
+  --color-silver: #CDC2B5; /* control tracks and edges that must stay findable */
+  /* ⚠️ A HAIRLINE IS NOT A CONTROL EDGE, AND DARK IS WHY THEY SPLIT. `silver` has
+     to stay visible as a switch track and a checkbox edge, which on the dark
+     ground means a value bright enough to read as a LINE when the same token
+     also outlines every field — and a settings page is thirty fields, so the
+     form arrived as thirty boxes with nothing subordinate to anything. This is
+     the quieter one: field borders, dividers, the drawer's own edges. Light is
+     unchanged (silver was already pitched at 1.38 on sand, barely there); dark
+     drops from #6a6675 to a real hairline and lets the surface ramp carry the
+     depth, which is what the ramp is for. */
+  --color-hairline: #CDC2B5;
 
   /* Brand accents. Only plum + on-plum flip; see the note above.
 
@@ -217,7 +227,8 @@
   --color-raised: #2b2934; /* floating — popovers, dropdowns, modals */
   --color-ink: #eceaf0; /* primary text, 15.4:1 on paper */
   --color-slate: #b0abba; /* secondary text, 8.2:1 on paper, 6.4:1 on raised */
-  --color-silver: #6a6675; /* borders, dividers, control tracks */
+  --color-silver: #6a6675; /* control tracks and edges that must stay findable */
+  --color-hairline: #3a3644; /* field borders + dividers: an edge, not a line */
   --color-plum: #9d7fd4; /* brightened: 5.6:1 on paper, vs 3.4:1 for the light plum */
   --color-on-plum: #1a1620; /* dark label on the bright plum, 5.4:1 */
   /* The text-safe accents invert: on a dark ground the bright fill IS the

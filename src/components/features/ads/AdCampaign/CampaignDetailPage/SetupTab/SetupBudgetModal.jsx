@@ -9,7 +9,7 @@ const money = (cents) => `$${(cents / 100).toLocaleString(undefined, { maximumFr
 
 /**
  * Change a LIVE budget, in the same modal shell every plan field editor uses
- * (AdSetBudgetEditor is the draft-page twin of this).
+ * (AdSetBudgetsEditor is the draft-page twin of this).
  *
  * ⚠️ THE DIFFERENCE FROM THE DRAFT TWIN IS THAT THIS ONE SPENDS MONEY ON SAVE. The draft
  * editor writes to plan_data and nothing happens until push; this writes to Meta

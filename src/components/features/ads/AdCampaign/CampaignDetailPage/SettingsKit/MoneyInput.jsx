@@ -36,7 +36,7 @@ export default function MoneyInput({
   };
 
   return (
-    <div className={`flex items-center gap-2 rounded-lg border border-silver bg-card px-3 py-2 ${
+    <div className={`flex items-center gap-2 rounded-lg border border-hairline bg-card px-3 py-2 ${
       disabled ? "opacity-60" : "focus-within:border-plum focus-within:ring-2 focus-within:ring-plum/30"
     }`}>
       <span className="text-[13.5px] text-slate">{prefix}</span>

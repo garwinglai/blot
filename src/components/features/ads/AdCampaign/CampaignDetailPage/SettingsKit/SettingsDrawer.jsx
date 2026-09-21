@@ -97,11 +97,11 @@ export default function SettingsDrawer({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`relative flex h-full w-full flex-col border-l border-silver bg-paper shadow-2xl transition-transform duration-200 ease-out sm:w-1/2 sm:min-w-[340px] ${
+        className={`relative flex h-full w-full flex-col border-l border-hairline bg-paper shadow-2xl transition-transform duration-200 ease-out sm:w-1/2 sm:min-w-[340px] ${
           shown ? "translate-x-0" : "translate-x-full"
         }`}
       >
-        <header className="shrink-0 border-b border-silver px-5 pb-4 pt-4">
+        <header className="shrink-0 border-b border-hairline px-5 pb-4 pt-4">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
               <h2 className="text-[15px] font-semibold leading-tight text-ink">{title}</h2>
@@ -131,7 +131,7 @@ export default function SettingsDrawer({
         )}
 
         {onSave && (
-          <footer className="shrink-0 border-t border-silver px-5 py-3.5">
+          <footer className="shrink-0 border-t border-hairline px-5 py-3.5">
             <div className="flex items-center justify-end gap-2">
               <Button variant="ghost" size="sm" onClick={onClose} disabled={saving}>Cancel</Button>
               <Button variant="primary" size="sm" onClick={onSave} disabled={!canSave || saving} loading={saving}>

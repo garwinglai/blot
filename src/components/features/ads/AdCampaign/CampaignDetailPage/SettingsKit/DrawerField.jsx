@@ -3,17 +3,28 @@
 import { useState } from "react";
 import SettingsDrawer from "./SettingsDrawer";
 
-const FIELD = "w-full rounded-lg border border-silver bg-card px-3 py-2 text-[13.5px] text-ink transition-colors";
-
 /**
- * The control every editable setting now wears: the current value, and a chevron
- * that opens the drawer. One gesture for a list of six objectives and for a map
- * of locations alike.
+ * The control every editable setting wears: the current value and a chevron.
+ *
+ * ⚠️ IT IS A ROW, NOT A BOX, AND THAT IS THE WHOLE POINT. Ten settings each
+ * wearing a filled, outlined input made a page of decisions Blot had ALREADY
+ * MADE look like a form somebody had to fill in — "scary", in the owner's word,
+ * because every row looked like work outstanding. A value with a chevron reads
+ * as a record you can change. The surface arrives on hover and focus, so the
+ * affordance is still there the moment you reach for it.
+ *
+ * ⚠️ A BOX NOW MEANS SOMETHING: you type here. MoneyInput keeps its border
+ * because a text field has to look like a target for a caret; everything picked
+ * from a list is a row. And the only OTHER outlined thing on an unfinished page
+ * is the apricot ring on a field that genuinely needs input (see SettingField),
+ * which is how a page with one thing outstanding now shows exactly one outline.
  */
+const ROW = "flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-[13.5px] transition-colors";
+
 export default function DrawerField({ value, onOpen, disabled = false, id }) {
   if (disabled || !onOpen) {
     return (
-      <div className="flex items-center justify-between gap-3 rounded-lg bg-slate/8 px-3 py-2 text-[13.5px] text-ink">
+      <div className={`${ROW} text-slate`}>
         <span className="min-w-0 truncate">{value}</span>
       </div>
     );
@@ -23,10 +34,13 @@ export default function DrawerField({ value, onOpen, disabled = false, id }) {
       type="button"
       id={id}
       onClick={onOpen}
-      className={`flex items-center justify-between gap-3 text-left ${FIELD} cursor-pointer hover:border-plum/50 focus:border-plum focus:outline-none focus:ring-2 focus:ring-plum/30`}
+      className={`group/row cursor-pointer text-left text-ink hover:bg-card focus:outline-none focus-visible:bg-card focus-visible:ring-2 focus-visible:ring-plum/40 ${ROW}`}
     >
       <span className="min-w-0 truncate">{value}</span>
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="shrink-0 text-slate">
+      <svg
+        width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+        className="shrink-0 text-slate transition-colors group-hover/row:text-plum"
+      >
         <path d="M9 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     </button>
@@ -61,8 +75,8 @@ export function OptionList({ value, values, options, onSelect, multiple = false 
             onClick={() => !off && onSelect(o.value)}
             aria-pressed={on}
             className={`block w-full rounded-lg border px-4 py-3 text-left transition-colors ${
-              off ? "cursor-not-allowed border-silver/60 bg-card/50"
-                : on ? "border-plum bg-plum/8" : "border-silver bg-card hover:border-plum/50"
+              off ? "cursor-not-allowed border-hairline/60 bg-card/50"
+                : on ? "border-plum bg-plum/8" : "border-hairline bg-card hover:border-plum/50"
             }`}
           >
             <span className="flex items-center justify-between gap-3">

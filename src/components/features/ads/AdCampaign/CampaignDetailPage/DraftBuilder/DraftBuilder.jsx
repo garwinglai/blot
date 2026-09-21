@@ -30,14 +30,18 @@ import EditNodeModal from "./EditNodeModal";
  * The inset every pane shares, and the measure each one needs.
  *
  * ⚠️ THE INSET IS THE SAME EVERYWHERE ON PURPOSE — panes used to bring their own
- * and the page moved under the reader on every click of the tree. Only the
- * MEASURE differs, and only because the thing inside differs: an ad set's
- * settings run beside an estimate rail, and an ad is a two-column layout that
- * fills the pane and carries this same 16px on its own columns.
+ * and the page moved under the reader on every click of the tree. The settings
+ * panes now share the MEASURE too; only an ad differs, because it is a
+ * full-height two-column layout that fills the pane and carries this same 16px
+ * on its own columns.
  */
 function paneBox(kind) {
   if (kind === "ad") return "";
-  if (kind === "adset") return "px-4 pt-4 pb-8 max-w-[62rem]";
+  // ⚠️ ONE MEASURE FOR CAMPAIGN AND AD SET, AGAIN. The ad set pane ran to 62rem
+  // because its settings sat beside an estimate rail; the rail is gone and the
+  // form inherited the width meant for two columns, so a select holding the word
+  // "Website" became a 950px box. Same measure on both means the page does not
+  // resize under the reader when they click down the tree.
   return "px-4 pt-4 pb-8 max-w-2xl";
 }
 

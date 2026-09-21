@@ -1,26 +1,34 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import {
   SettingsSection, SettingField, ReadOnlyValue, DrawerField,
 } from "@/components/features/ads/AdCampaign/CampaignDetailPage/SettingsKit";
-import { budgetSummary, daypartingSummary } from "@/lib/ads/plan/adSetSummaries";
+import BidStrategyFields from "@/components/features/ads/AdCampaign/CampaignDetailPage/shared/BidStrategyFields";
+import { budgetSummary, daypartingSummary, spendLimitsSummary } from "@/lib/ads/plan/adSetSummaries";
 import { formatSchedule } from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/editors/ScheduleEditor";
 
 /**
- * Meta's "Budget & schedule". Under a campaign budget (Advantage campaign
- * budget, which is Blot's default) Meta owns the split, so the amount is shown
- * with the way back to the campaign rather than an input that would lie.
+ * Meta's "Budget & schedule", which is two different sections depending on who
+ * holds the money.
  *
- * The dates are the campaign's for the same reason: Blot runs one flight, and
- * two places to set an end date is how they end up disagreeing.
+ * ⚠️ UNDER A CAMPAIGN BUDGET THE AD SET HAS NO BUDGET — IT HAS LIMITS. Meta
+ * replaces the amount with one "Ad set spending limits" row that opens to a
+ * floor and a ceiling on what the campaign may hand this ad set in a day ("to
+ * use this field, daily budget must be specified in the Campaign"). Under ad set
+ * budgets the amount comes back, and it opens the panel rather than an input,
+ * because one ad set's number only means something next to its siblings' — the
+ * campaign spends their sum.
+ *
+ * The dates stay the campaign's either way: Blot runs one flight, and two
+ * places to set an end date is how they end up disagreeing.
  */
 export default function BudgetScheduleSection({
-  adSet, planData, budgetLevel, isEditable, onSaveBudget, onEditDayparting, onGoToCampaign,
+  adSet, planData, budgetLevel, bidStrategy, bidCapCents, isEditable,
+  onEditBudgets, onEditSpendLimits, onSaveBidStrategy, onEditDayparting, onGoToCampaign,
 }) {
   const isLifetime = planData?.budget_period === "lifetime" || planData?.budget_period === "total";
   const planDailyCents = planData?.daily_budget_cents || (isLifetime ? 0 : planData?.budget_cents) || 0;
-  const canEditBudget = budgetLevel === "adset" && !isLifetime && isEditable;
+  const isAbo = budgetLevel === "adset";
   const backToCampaign = onGoToCampaign ? (
     <button type="button" onClick={onGoToCampaign} className="shrink-0 text-[12px] text-plum">Edit on campaign</button>
   ) : null;
@@ -29,24 +37,45 @@ export default function BudgetScheduleSection({
     <SettingsSection title="Budget &amp; schedule">
       <SettingField
         label="Budget"
-        htmlFor={canEditBudget ? "adset-budget" : undefined}
-        info={canEditBudget
-          ? "This ad set's own daily amount. It holds this budget whether or not it is the one performing."
-          : "The campaign holds one budget and Meta moves it to whichever ad set is working, so there is no per-ad-set amount to set. Turn off Advantage campaign budget on the campaign to split it by hand."}
+        info={isAbo
+          ? "This ad set's own amount. It holds it whether or not it is the one performing, and the campaign spends what every ad set adds up to — raising this one raises the total rather than taking it from another."
+          : "The campaign holds one budget and Meta moves it to whichever ad set is working, so there is no per-ad-set amount to set. Switch the budget level on the campaign to split it by hand."}
       >
-        {canEditBudget ? (
-          <AdSetBudgetInput
-            cents={adSet?.budget_cents > 0
-              ? adSet.budget_cents
-              : Math.round(planDailyCents * ((adSet?.budget_split_pct || 0) / 100))}
-            onSave={onSaveBudget}
+        {isAbo ? (
+          <DrawerField
+            value={budgetSummary(adSet, { budgetLevel, planDailyCents, isLifetime })}
+            disabled={!isEditable}
+            onOpen={onEditBudgets}
           />
         ) : (
           <ReadOnlyValue action={backToCampaign}>
-            {budgetSummary(adSet, { budgetLevel, planDailyCents })}
+            {budgetSummary(adSet, { budgetLevel, planDailyCents, isLifetime })}
           </ReadOnlyValue>
         )}
       </SettingField>
+
+      {!isAbo && (
+        <SettingField
+          label="Ad set spending limits"
+          info="A floor and a ceiling on what the campaign may spend here in a day: a minimum keeps a test alive that Meta would otherwise starve, a maximum stops one ad set eating the budget before the others have been read. Both optional."
+        >
+          <DrawerField
+            value={spendLimitsSummary(adSet)}
+            disabled={!isEditable}
+            onOpen={onEditSpendLimits}
+          />
+        </SettingField>
+      )}
+
+      {isAbo && (
+        <BidStrategyFields
+          scope="adset"
+          bidStrategy={bidStrategy}
+          bidCapCents={bidCapCents}
+          isEditable={isEditable}
+          onSave={onSaveBidStrategy}
+        />
+      )}
 
       <SettingField
         label="Schedule"
@@ -68,39 +97,5 @@ export default function BudgetScheduleSection({
         />
       </SettingField>
     </SettingsSection>
-  );
-}
-
-/**
- * Dollars in, cents out, saved on blur or Enter. Nothing here reaches Meta
- * until launch, so a save button would be ceremony over a draft.
- */
-function AdSetBudgetInput({ cents, onSave }) {
-  const [text, setText] = useState(() => (cents > 0 ? (cents / 100).toFixed(2) : ""));
-  useEffect(() => { setText(cents > 0 ? (cents / 100).toFixed(2) : ""); }, [cents]);
-
-  const commit = () => {
-    const next = Math.round(Number(text.replace(/[^0-9.]/g, "")) * 100);
-    if (!Number.isFinite(next) || next <= 0 || next === cents) {
-      setText(cents > 0 ? (cents / 100).toFixed(2) : "");
-      return;
-    }
-    onSave(next);
-  };
-
-  return (
-    <div className="flex items-center gap-2 rounded-lg border border-silver bg-card px-3 py-2 focus-within:border-plum focus-within:ring-2 focus-within:ring-plum/30">
-      <span className="text-[13.5px] text-slate">$</span>
-      <input
-        id="adset-budget"
-        inputMode="decimal"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
-        className="min-w-0 flex-1 bg-transparent text-[13.5px] text-ink focus:outline-none"
-      />
-      <span className="text-[13.5px] text-slate">per day</span>
-    </div>
   );
 }

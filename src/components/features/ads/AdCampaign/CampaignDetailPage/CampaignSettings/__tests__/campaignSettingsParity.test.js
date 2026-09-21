@@ -57,13 +57,19 @@ function render(planData) {
   );
 }
 
-/** Every field label on the page, in the order it renders. */
+/**
+ * Every field label and section heading, in render order.
+ *
+ * ⚠️ FOUND BY data-* HOOK, NEVER BY CLASS STRING. These used to match the
+ * label's exact classes, so a design pass that only changed the label's COLOUR
+ * failed three tests about which fields render and in what order. What the page
+ * looks like is not what these lock.
+ */
 const labelsOf = (html) =>
-  [...html.matchAll(/font-medium leading-tight text-ink">([^<]+)/g)].map((m) => m[1].trim());
+  [...html.matchAll(/data-field-label[^>]*>([^<]+)/g)].map((m) => m[1].trim());
 
-/** Section headings, in order. */
 const sectionsOf = (html) =>
-  [...html.matchAll(/class="mb-3 text-\[14px\] font-semibold text-ink">([^<]+)/g)].map((m) => m[1]);
+  [...html.matchAll(/data-section-title[^>]*>([^<]+)/g)].map((m) => m[1].trim());
 
 describe("the campaign page is the same page on both paths", () => {
   it("renders the same sections, in the same order", () => {

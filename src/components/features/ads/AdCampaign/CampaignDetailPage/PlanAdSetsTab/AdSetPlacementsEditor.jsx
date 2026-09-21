@@ -1,18 +1,35 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import PlanFieldModal from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/PlanFieldModal";
-import { PLACEMENT_PLATFORMS, PLACEMENT_POSITIONS } from "@/lib/ads/plan/adSetEditTransforms";
+import { useMemo } from "react";
+import { useSeedOnOpen } from "@/hooks/ui/useSeedOnOpen";
+import { SettingsDrawer, OptionList } from "@/components/features/ads/AdCampaign/CampaignDetailPage/SettingsKit";
+import {
+  PLACEMENT_PLATFORMS, PLACEMENT_POSITIONS, PLACEMENT_REQUIRES, placementRequirementMet,
+} from "@/lib/ads/plan/adSetEditTransforms";
 
 const LABELS = {
   facebook: "Facebook",
   instagram: "Instagram",
+  threads: "Threads",
   audience_network: "Audience Network",
   messenger: "Messenger",
 };
 
-// Read the stored positions for a platform. A missing / empty position key means
-// "all positions" (Meta's default), so seed the editor with every option checked.
+const MODES = [
+  {
+    value: "automatic",
+    label: "Advantage+ placements",
+    description: "Meta delivers wherever the result is cheapest that hour — Feed, Reels, Stories, Marketplace and the rest.",
+  },
+  {
+    value: "manual",
+    label: "Manual placements",
+    description: "Pick the surfaces yourself. It costs reach and rarely pays it back, but it is the only way to keep an ad off a placement its creative was never made for.",
+  },
+];
+
+// A missing / empty position key means "all positions" (Meta's default), so the
+// editor opens with every option checked rather than none.
 function seedPositions(adSet) {
   const t = adSet?.targeting || {};
   const seed = {};
@@ -25,125 +42,106 @@ function seedPositions(adSet) {
 }
 
 /**
- * Per-ad-set placements. Advantage+ (automatic) lets Meta deliver across every
- * surface — its default and usually the best-performing. Manual restricts to the
- * platforms you pick, and within each platform you can narrow to specific
- * positions (feed, reels, stories…). Automatic is stored as no platforms; manual
- * needs at least one platform, each with at least one position.
+ * Per-ad-set placements: the choice AND, when it is manual, the surfaces — one
+ * panel, asked once.
+ *
+ * ⚠️ IT USED TO BE ASKED TWICE, AND THE SECOND ASK CONTRADICTED THE FIRST. The
+ * settings row offered Advantage+ or Manual; picking Manual saved nothing and
+ * opened this editor, which seeded itself from the STORED value — so the panel
+ * came up showing "Advantage+" selected, one click after the owner chose Manual,
+ * with no checkboxes in sight. A second question about a decision already made
+ * is redundant even when it agrees; when it disagrees it reads as a bug.
+ *
+ * Automatic is stored as no platforms; manual needs at least one platform, each
+ * with at least one position, or the ad set would have nowhere to run.
  */
 export default function AdSetPlacementsEditor({ isOpen, adSet, onClose, onSave }) {
   const stored = adSet?.targeting?.publisher_platforms;
-  const initialManual = Array.isArray(stored) && stored.length > 0;
-  const initialPlatforms = useMemo(
-    () => (initialManual ? stored.filter((p) => PLACEMENT_PLATFORMS.includes(p)) : []),
-    [initialManual, stored],
-  );
-  const initialPositions = useMemo(() => seedPositions(adSet), [adSet]);
+  const storedManual = Array.isArray(stored) && stored.length > 0;
+  const seed = useMemo(() => ({
+    manual: storedManual,
+    platforms: storedManual ? stored.filter((p) => PLACEMENT_PLATFORMS.includes(p)) : [],
+    positions: seedPositions(adSet),
+  }), [storedManual, stored, adSet]);
 
-  const [manual, setManual] = useState(initialManual);
-  const [platforms, setPlatforms] = useState(initialPlatforms);
-  const [positions, setPositions] = useState(initialPositions);
-  useEffect(() => {
-    if (!isOpen) return;
-    setManual(initialManual);
-    setPlatforms(initialPlatforms);
-    setPositions(initialPositions);
-  }, [isOpen, initialManual, initialPlatforms, initialPositions]);
+  const [draft, setDraft] = useSeedOnOpen(isOpen, seed);
+  const { manual, platforms, positions } = draft;
 
-  const togglePlatform = (p) =>
-    setPlatforms((cur) => (cur.includes(p) ? cur.filter((x) => x !== p) : [...cur, p]));
-  const togglePosition = (p, key) =>
-    setPositions((cur) => {
-      const list = cur[p] || [];
-      const nextList = list.includes(key) ? list.filter((x) => x !== key) : [...list, key];
-      return { ...cur, [p]: nextList };
+  const setMode = (mode) => setDraft({ ...draft, manual: mode === "manual" });
+  const togglePlatform = (p) => setDraft({
+    ...draft,
+    platforms: platforms.includes(p) ? platforms.filter((x) => x !== p) : [...platforms, p],
+  });
+  const togglePosition = (p, key) => {
+    const list = positions[p] || [];
+    setDraft({
+      ...draft,
+      positions: { ...positions, [p]: list.includes(key) ? list.filter((x) => x !== key) : [...list, key] },
     });
+  };
 
-  // Every selected platform needs at least one position, else the ad set would
-  // have no place to run.
-  const eachPlatformHasPosition = platforms.every((p) => (positions[p] || []).length > 0);
-  const canSave = !manual || (platforms.length > 0 && eachPlatformHasPosition);
-  const changed =
-    manual !== initialManual ||
-    JSON.stringify([...platforms].sort()) !== JSON.stringify([...initialPlatforms].sort()) ||
-    JSON.stringify(normalize(positions)) !== JSON.stringify(normalize(initialPositions));
+  const everyPlatformHasPosition = platforms.every((p) => (positions[p] || []).length > 0);
+  // Meta's own combination rules, said before the save rather than reported by a
+  // failed launch. A rule only bites when the placement it governs is running.
+  const unmet = PLACEMENT_REQUIRES.filter((rule) => {
+    if (!manual || !platforms.includes(rule.platform)) return false;
+    const list = positions[rule.platform] || [];
+    const running = list.length === 0 || list.includes(rule.position);
+    return running && !placementRequirementMet(rule, platforms, positions);
+  });
 
   return (
-    <PlanFieldModal
+    <SettingsDrawer
       isOpen={isOpen}
       onClose={onClose}
       title="Placements"
-      description="Where Meta shows this ad set. Advantage+ delivers everywhere and usually performs best. Restrict to specific platforms and positions only if you have a reason."
+      description="Where Meta shows this ad set. Advantage+ delivers everywhere and usually performs best."
       onSave={() => onSave({ automatic: !manual, platforms, positions })}
-      canSave={canSave && changed}
+      canSave={!manual || (platforms.length > 0 && everyPlatformHasPosition && unmet.length === 0)}
     >
-      <div className="inline-flex rounded-md border border-slate/25 p-0.5 gap-0.5">
-        <Toggle active={!manual} onClick={() => setManual(false)}>Advantage+ (automatic)</Toggle>
-        <Toggle active={manual} onClick={() => setManual(true)}>Manual</Toggle>
-      </div>
+      <OptionList value={manual ? "manual" : "automatic"} options={MODES} onSelect={setMode} />
 
       {manual && (
-        <div className="space-y-3 pt-1">
-          {PLACEMENT_PLATFORMS.map((p) => {
-            const on = platforms.includes(p);
-            return (
-              <div key={p} className="space-y-1.5">
-                <label className="flex items-center gap-2.5 text-[13px] font-medium text-ink cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={on}
-                    onChange={() => togglePlatform(p)}
-                    className="w-4 h-4 rounded border-slate/40 text-plum focus:ring-plum/30"
-                  />
-                  {LABELS[p]}
-                </label>
-                {on && (
-                  <div className="ml-6 flex flex-wrap gap-x-4 gap-y-1.5">
-                    {PLACEMENT_POSITIONS[p].map((pos) => (
-                      <label key={pos.key} className="flex items-center gap-2 text-[12px] text-slate cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={(positions[p] || []).includes(pos.key)}
-                          onChange={() => togglePosition(p, pos.key)}
-                          className="w-3.5 h-3.5 rounded border-slate/40 text-plum focus:ring-plum/30"
-                        />
-                        {pos.label}
-                      </label>
-                    ))}
-                    {(positions[p] || []).length === 0 && (
-                      <p className="w-full text-[12px] text-apricot">Pick at least one position for {LABELS[p]}.</p>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })}
+        <div className="mt-4 space-y-3 border-t border-hairline pt-4">
+          {PLACEMENT_PLATFORMS.map((p) => (
+            <div key={p} className="space-y-1.5">
+              <label className="flex cursor-pointer items-center gap-2.5 text-[13px] font-medium text-ink">
+                <input
+                  type="checkbox"
+                  checked={platforms.includes(p)}
+                  onChange={() => togglePlatform(p)}
+                  className="h-4 w-4 rounded border-slate/40 text-plum focus:ring-plum/30"
+                />
+                {LABELS[p]}
+              </label>
+              {platforms.includes(p) && (
+                <div className="ml-6 flex flex-wrap gap-x-4 gap-y-1.5">
+                  {PLACEMENT_POSITIONS[p].map((pos) => (
+                    <label key={pos.key} className="flex cursor-pointer items-center gap-2 text-[12px] text-slate">
+                      <input
+                        type="checkbox"
+                        checked={(positions[p] || []).includes(pos.key)}
+                        onChange={() => togglePosition(p, pos.key)}
+                        className="h-3.5 w-3.5 rounded border-slate/40 text-plum focus:ring-plum/30"
+                      />
+                      {pos.label}
+                    </label>
+                  ))}
+                  {(positions[p] || []).length === 0 && (
+                    <p className="w-full text-[12px] text-apricot">Pick at least one position for {LABELS[p]}.</p>
+                  )}
+                </div>
+              )}
+            </div>
+          ))}
           {platforms.length === 0 && (
             <p className="text-[12px] text-apricot">Pick at least one platform, or switch to Advantage+.</p>
           )}
+          {unmet.map((rule) => (
+            <p key={rule.position} className="text-[12px] text-apricot">{rule.why}</p>
+          ))}
         </div>
       )}
-    </PlanFieldModal>
-  );
-}
-
-// Sorted copy for stable change-detection (order of clicks shouldn't count).
-function normalize(positions) {
-  const out = {};
-  for (const p of PLACEMENT_PLATFORMS) out[p] = [...(positions[p] || [])].sort();
-  return out;
-}
-
-function Toggle({ active, onClick, children }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`text-[12px] px-2.5 py-1 rounded transition-colors ${
-        active ? "bg-plum text-on-plum" : "text-slate hover:text-ink"
-      }`}
-    >
-      {children}
-    </button>
+    </SettingsDrawer>
   );
 }

@@ -5,19 +5,18 @@ import ConversionSection from "./ConversionSection";
 import BudgetScheduleSection from "./BudgetScheduleSection";
 import AudienceSection from "./AudienceSection";
 import DeliverySection from "./DeliverySection";
-import EstimateRail from "./EstimateRail";
 import AdSetPickers from "./AdSetPickers";
 import { buildAdSetName } from "@/lib/ads/plan/naming";
 import { normalizeToBlotObjective } from "@/lib/ads/business/objectiveMapping";
 import {
-  buildAdSetAudienceUpdate, buildAdSetBudgetUpdate, buildAdSetPlacementsUpdate,
-  buildAdSetOptimizationEventUpdate, buildAdSetAttributionUpdate, buildAdSetPixelUpdate,
+  buildAdSetAudienceUpdate, buildAdSetOptimizationEventUpdate,
+  buildAdSetAttributionUpdate, buildAdSetPixelUpdate,
 } from "@/lib/ads/plan/adSetEditTransforms";
+import { buildBidStrategyUpdate } from "@/lib/ads/plan/planEditTransforms";
 
 /**
  * One ad set's settings, in Meta's shape: Conversion, Budget & schedule,
- * Audience, Placements, Optimization & delivery, with the estimate rail beside
- * them.
+ * Audience, Placements, Optimization & delivery.
  *
  * ⚠️ THE FIELD NAMES AND THEIR ORDER ARE ADS MANAGER'S, DELIBERATELY. This page
  * is settings, not a brief — the reasoning lives on the Plan page. A buyer who
@@ -28,18 +27,15 @@ import {
  * region, custom audiences, detailed targeting, languages (and the hour grid) —
  * keep the pickers they already had, opened from the field.
  *
- * ⚠️ THE ESTIMATES ARE THE LEFT COLUMN AND THEY STICK. They are the answer to
- * "what does this buy", so they hold the position the eye starts from and stay
- * on screen while the form scrolls under them. Below ~820px there is no room
- * for two columns: the rail drops BELOW the form (flex-col-reverse against its
- * DOM order), because a narrow panel should lose the estimates before it loses
- * the settings.
+ * ⚠️ `@container/form` IS WHAT PUTS THE LABELS BESIDE THE VALUES. SettingField
+ * measures this element, not the pane, so the ads tab's narrow columns keep the
+ * stacked layout while a settings page this wide gets the two-column row.
  *
- * ⚠️ 660px IS MEASURED ON THE PANE, NOT THE WINDOW. The builder's nav rail (176px
- * by default, wider for a long campaign name) and the pane's own padding come off
- * first, so the pane runs ~200px narrower than the panel around it. A breakpoint
- * picked off the window is how this ended up stacked on a screen with room for
- * two columns.
+ * ⚠️ NO ESTIMATE RAIL. Meta's audience size and Blot's own projection used to
+ * sit in a sticky left column here and are gone: a reach ceiling is not an
+ * answer to "what does this buy", and a forecast belongs with the reasoning on
+ * the Plan page rather than beside the fields you are editing. The settings get
+ * the full width of the pane instead.
  */
 export default function AdSetSettings({
   index, adSet, plan, planData, destination, isEditable = true, missing = [],
@@ -61,52 +57,51 @@ export default function AdSetSettings({
         <p className="mt-0.5 text-[12.5px] text-slate">{buildAdSetName(adSet, { planData })}</p>
       </div>
 
-      <div className="flex min-w-0 flex-col-reverse gap-5 @min-[660px]/pane:flex-row @min-[660px]/pane:items-start">
-        <EstimateRail plan={plan} adSet={adSet} adSetIndex={index} planData={planData} />
-
-        <div className="min-w-0 flex-1 space-y-5">
-          <ConversionSection
-            adSet={adSet}
-            plan={plan}
-            planData={planData}
-            destination={destination}
-            isLeads={isLeads}
-            metaObjective={metaObjective}
-            isEditable={isEditable}
-            needsDestination={needs.has("destination")}
-            needsEvent={needs.has("optimization_event")}
-            onSetDestination={onSetDestination}
-            onSaveEvent={(event) => onSave(buildAdSetOptimizationEventUpdate(planData, index, event))}
-            onSavePixel={(pixelId) => onSave(buildAdSetPixelUpdate(planData, index, pixelId))}
-          />
-          <BudgetScheduleSection
-            adSet={adSet}
-            planData={planData}
-            budgetLevel={budgetLevel}
-            isEditable={isEditable}
-            onSaveBudget={(cents) => onSave(buildAdSetBudgetUpdate(planData, index, cents))}
-            onEditDayparting={open("dayparting")}
-            onGoToCampaign={onGoToCampaign}
-          />
-          <AudienceSection
-            adSet={adSet}
-            isEditable={isEditable}
-            needsRegion={needs.has("geo")}
-            onSaveAudience={(payload) => onSave(buildAdSetAudienceUpdate(planData, index, payload))}
-            onEditRegion={open("region")}
-            onEditInterests={open("interests")}
-            onEditCustomAudiences={open("customAudiences")}
-            onEditLanguages={open("languages")}
-          />
-          <DeliverySection
-            adSet={adSet}
-            metaObjective={metaObjective}
-            isEditable={isEditable}
-            onSavePlacements={(payload) => onSave(buildAdSetPlacementsUpdate(planData, index, payload))}
-            onEditPlacements={open("placements")}
-            onSaveAttribution={(key) => onSave(buildAdSetAttributionUpdate(planData, index, key))}
-          />
-        </div>
+      <div className="@container/form min-w-0 space-y-5">
+        <ConversionSection
+          adSet={adSet}
+          plan={plan}
+          planData={planData}
+          destination={destination}
+          isLeads={isLeads}
+          metaObjective={metaObjective}
+          isEditable={isEditable}
+          needsDestination={needs.has("destination")}
+          needsEvent={needs.has("optimization_event")}
+          onSetDestination={onSetDestination}
+          onSaveEvent={(event) => onSave(buildAdSetOptimizationEventUpdate(planData, index, event))}
+          onSavePixel={(pixelId) => onSave(buildAdSetPixelUpdate(planData, index, pixelId))}
+        />
+        <BudgetScheduleSection
+          adSet={adSet}
+          planData={planData}
+          budgetLevel={budgetLevel}
+          bidStrategy={planData?.campaigns?.[0]?.bid_strategy || planData?.bid_strategy}
+          bidCapCents={planData?.campaigns?.[0]?.bid_amount_cents ?? planData?.bid_amount_cents ?? null}
+          isEditable={isEditable}
+          onEditBudgets={open("adSetBudgets")}
+          onEditSpendLimits={open("spendLimits")}
+          onSaveBidStrategy={(strategy, capCents) => onSave(buildBidStrategyUpdate(planData, strategy, capCents))}
+          onEditDayparting={open("dayparting")}
+          onGoToCampaign={onGoToCampaign}
+        />
+        <AudienceSection
+          adSet={adSet}
+          isEditable={isEditable}
+          needsRegion={needs.has("geo")}
+          onSaveAudience={(payload) => onSave(buildAdSetAudienceUpdate(planData, index, payload))}
+          onEditRegion={open("region")}
+          onEditInterests={open("interests")}
+          onEditCustomAudiences={open("customAudiences")}
+          onEditLanguages={open("languages")}
+        />
+        <DeliverySection
+          adSet={adSet}
+          metaObjective={metaObjective}
+          isEditable={isEditable}
+          onEditPlacements={open("placements")}
+          onSaveAttribution={(key) => onSave(buildAdSetAttributionUpdate(planData, index, key))}
+        />
       </div>
 
       <AdSetPickers

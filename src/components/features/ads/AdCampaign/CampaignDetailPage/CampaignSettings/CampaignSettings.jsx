@@ -4,15 +4,18 @@ import { useState } from "react";
 import { useMetaPages } from "@/hooks/meta/useMetaPages";
 import { assessABTestViability } from "@/playbooks/abTest";
 import {
-  buildObjectiveUpdate, buildBudgetLevelUpdate, buildBidStrategyUpdate,
+  buildObjectiveUpdate, buildBudgetLevelUpdate, buildBidStrategyUpdate, buildBudgetSharingUpdate,
   buildBudgetUpdate, convertBudgetCadence, buildSpecialAdCategoriesUpdate,
 } from "@/lib/ads/plan/planEditTransforms";
+import { buildAdSetBudgetsUpdate } from "@/lib/ads/plan/adSetEditTransforms";
+import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
 import { missingForCampaign } from "@/lib/ads/plan/completeness";
 import { getPlanAdAccountId } from "@/lib/ads/plan/planAccessors";
 import { pickBudgetContext } from "../PlanBriefView/v5/PlanContext/planContextHelpers";
 import CampaignDetailsSection from "./CampaignDetailsSection";
 import CampaignBudgetSection from "./CampaignBudgetSection";
 import CampaignPickers from "./CampaignPickers";
+import AdSetBudgetsEditor from "../PlanAdSetsTab/AdSetBudgetsEditor";
 
 /**
  * The campaign's settings, in Meta's shape: Campaign details, Campaign budget,
@@ -52,6 +55,22 @@ export default function CampaignSettings({ plan, vm, v5, isEditable, updatePlan 
   const lifetimeCents = planData.lifetime_budget_cents
     ?? (period === "lifetime" ? planData.budget_cents : null) ?? null;
   const budgetLevel = campaign?.budget_level || planData.budget_level || "campaign";
+  const adSets = getAdSets(planData);
+  const adSetTotalCents = adSets.reduce((sum, a) => sum + (Number(a?.budget_cents) || 0), 0);
+
+  /**
+   * ⚠️ FLIPPING TO AD SET BUDGETS SEEDS THE AMOUNTS AND THEN ASKS. Meta will not
+   * take an ad set that has no budget of its own, so the switch writes each one
+   * its current share first — the campaign spends exactly what it did a second
+   * ago — and opens the panel so the owner can move the money. Ads Manager
+   * demands the numbers before it lets you leave; seeding and asking gets the
+   * same guarantee without holding the page hostage.
+   */
+  const saveBudgetLevel = (level) => {
+    const written = updatePlan(buildBudgetLevelUpdate(planData, level));
+    if (level === "adset") setPicker("adSetBudgets");
+    return written;
+  };
 
   /**
    * ⚠️ No `regenerate` until there is a budget. The server's "goal" pass recomputes
@@ -94,7 +113,7 @@ export default function CampaignSettings({ plan, vm, v5, isEditable, updatePlan 
   const abTest = abTestRead?.reasonCode === "insufficient_data" ? null : abTestRead;
 
   return (
-    <div className="min-w-0 max-w-[46rem] space-y-6">
+    <div className="@container/form min-w-0 max-w-[46rem] space-y-6">
       <CampaignDetailsSection
         adAccountName={adAccountName}
         adAccountId={adAccountId}
@@ -109,7 +128,9 @@ export default function CampaignSettings({ plan, vm, v5, isEditable, updatePlan 
 
       <CampaignBudgetSection
         budgetLevel={budgetLevel}
-        adSetCount={Array.isArray(campaign?.ad_sets) ? campaign.ad_sets.length : 0}
+        adSetCount={adSets.length}
+        adSetTotalCents={adSetTotalCents}
+        budgetSharing={campaign?.adset_budget_sharing ?? planData.adset_budget_sharing ?? false}
         period={period}
         dailyCents={budget.dailyCents}
         lifetimeCents={lifetimeCents}
@@ -121,12 +142,24 @@ export default function CampaignSettings({ plan, vm, v5, isEditable, updatePlan 
         needsBudget={missing.has("budget")}
         needsSchedule={missing.has("schedule")}
         isEditable={isEditable}
-        onSaveBudgetLevel={(level) => updatePlan(buildBudgetLevelUpdate(planData, level))}
+        onSaveBudgetLevel={saveBudgetLevel}
         onSaveBudget={(cents) => updatePlan(buildBudgetUpdate(planData, { period, cents, durationDays: budget.durationDays }))}
         onSaveCadence={saveCadence}
         onSaveBidStrategy={(strategy, capCents) => updatePlan(buildBidStrategyUpdate(planData, strategy, capCents))}
         onSaveSpendCap={(cents) => updatePlan({ spend_cap_cents: cents })}
+        onSaveBudgetSharing={(on) => updatePlan(buildBudgetSharingUpdate(planData, on))}
         onEditSchedule={open("schedule")}
+        onEditAdSetBudgets={open("adSetBudgets")}
+      />
+
+      <AdSetBudgetsEditor
+        isOpen={picker === "adSetBudgets"}
+        onClose={() => setPicker(null)}
+        planData={planData}
+        onSave={(cents) => {
+          updatePlan(buildAdSetBudgetsUpdate(planData, cents));
+          setPicker(null);
+        }}
       />
 
       <CampaignPickers
