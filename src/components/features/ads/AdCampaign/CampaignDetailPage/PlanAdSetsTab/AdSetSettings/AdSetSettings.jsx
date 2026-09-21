@@ -7,6 +7,9 @@ import AudienceSection from "./AudienceSection";
 import DeliverySection from "./DeliverySection";
 import AdSetPickers from "./AdSetPickers";
 import { buildAdSetName } from "@/lib/ads/plan/naming";
+import { buildAdSetNameUpdate } from "@/lib/ads/plan/adSetEditTransforms";
+import { overrideFor } from "@/components/features/ads/AdCampaign/CampaignDetailPage/DraftBuilder/nodeEdit";
+import { EditableName } from "@/components/features/ads/AdCampaign/CampaignDetailPage/SettingsKit";
 import { normalizeToBlotObjective } from "@/lib/ads/business/objectiveMapping";
 import {
   buildAdSetAudienceUpdate, buildAdSetOptimizationEventUpdate,
@@ -42,6 +45,7 @@ export default function AdSetSettings({
   onSetDestination, onSave, onGoToCampaign,
 }) {
   const needs = new Set(missing.map((m) => m.key));
+  const autoName = buildAdSetName({ ...adSet, name_override: null }, { planData });
   const [picker, setPicker] = useState(null);
   const open = (name) => () => setPicker(name);
   const close = () => setPicker(null);
@@ -54,7 +58,17 @@ export default function AdSetSettings({
     <div className="min-w-0">
       <div className="mb-4">
         <h2 className="text-[15px] font-semibold text-ink">Ad set {index + 1}</h2>
-        <p className="mt-0.5 text-[12.5px] text-slate">{buildAdSetName(adSet, { planData })}</p>
+        {/* Clearing the field drops the override, so the name goes back to
+            following the audience — which is what the placeholder shows. */}
+        <div className="mt-0.5 text-[12.5px] text-slate">
+          <EditableName
+            value={buildAdSetName(adSet, { planData })}
+            placeholder={autoName}
+            disabled={!isEditable}
+            title="Click to rename this ad set"
+            onSave={(name) => onSave(buildAdSetNameUpdate(planData, index, overrideFor(name, autoName) || ""))}
+          />
+        </div>
       </div>
 
       <div className="@container/form min-w-0 space-y-5">

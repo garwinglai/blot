@@ -21,7 +21,7 @@ import { ReviewPromptCard } from "@/components/features/feedback";
  *   - meta_inferred (v4) → InferredPlanView (compact playbook-grounded view)
  *   - blot_authored (v4) → PlanBrief
  */
-export default function PlanTab({ campaign, isDraft = false, showComplianceAck = false, onComplianceAck }) {
+export default function PlanTab({ campaign, isDraft = false, showComplianceAck = false, onComplianceAck, onRenameCampaign = null }) {
   const metaCampaignId = campaign?.id || null;
   const { plan, isLoading, analyze, isAnalyzing, analyzeError } = useCampaignPlan(metaCampaignId);
 
@@ -69,7 +69,7 @@ export default function PlanTab({ campaign, isDraft = false, showComplianceAck =
   // cacheCampaignId is the SAME id useCampaignPlan keyed the SWR fetch on, so
   // plan edits write back to the key the plan was loaded under (otherwise the
   // PATCH persists but the UI shows stale values until reload).
-  const briefProps = { showComplianceAck, onComplianceAck, cacheCampaignId: metaCampaignId };
+  const briefProps = { showComplianceAck, onComplianceAck, cacheCampaignId: metaCampaignId, onRenameCampaign };
 
   // All three analyzed views get the testimonial ask appended. This is the
   // other half of the chat mount: the campaign_analyzed milestone is stamped

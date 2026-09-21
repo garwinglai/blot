@@ -380,6 +380,7 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
           // an empty form. The left nav still lists the angles + ads. The title
           // bar still shows, so an empty box is still named on its page.
           <CreativeEmptyPane
+            planId={planId}
             creative={focused}
             readOnly={readOnly}
             onBuildManually={onBuildManually}

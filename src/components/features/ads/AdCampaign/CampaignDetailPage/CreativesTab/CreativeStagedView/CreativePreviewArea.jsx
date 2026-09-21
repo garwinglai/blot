@@ -257,7 +257,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
       )}
       {/* Ad title row: the name on the left, "Regenerate ad" on the right. Shared
           with the empty pane via AdTitleBar so both surfaces title the ad alike. */}
-      <AdTitleBar creative={creative} planData={planData} readOnly={readOnly}>
+      <AdTitleBar creative={creative} planId={planId} planData={planData} readOnly={readOnly}>
         {showRegenerate && !readOnly && (
           <RegenerateAllButton
             onClick={() => setRegenOpen(true)}

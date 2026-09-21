@@ -7,6 +7,7 @@
  * for one page is a control the other two quietly disagree with.
  */
 export { default as SettingField, NeedsInput } from "./SettingField";
+export { default as EditableName } from "./EditableName";
 export { default as SettingsSection } from "./SettingsSection";
 export { default as MoneyInput } from "./MoneyInput";
 export { default as InfoTip } from "./InfoTip";

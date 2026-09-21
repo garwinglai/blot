@@ -1106,6 +1106,10 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
                 isDraft={isDraft}
                 showComplianceAck={showComplianceAck}
                 onComplianceAck={() => setComplianceAck(true)}
+                // ⚠️ THE THROWING ONE, not handleRenameCampaign. The inline field
+                // shows the reason a rename failed; the swallowing wrapper is for
+                // callers with nowhere to put it.
+                onRenameCampaign={renameCampaign}
               />
             )}
             renderStrategy={() => (
