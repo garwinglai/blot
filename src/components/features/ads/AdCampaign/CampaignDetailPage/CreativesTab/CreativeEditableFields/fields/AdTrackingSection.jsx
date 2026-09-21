@@ -65,9 +65,10 @@ export default function AdTrackingSection({ creative, plan, planId, planData, ca
           onOpen={() => setOpen(true)}
         />
         {/* The rows themselves, under the control rather than inside it: the
-            control truncates, and "4 parameters" on its own never said WHICH. */}
-        <div className="mt-1.5 text-[12.5px] leading-relaxed text-ink">
-          <TrackingParamsSummary planData={planData} campaignName={campaignName} locked />
+            control truncates, and "4 parameters" on its own never said WHICH.
+            The block sets its own type and ground — see TrackingParamsSummary. */}
+        <div className="mt-1.5">
+          <TrackingParamsSummary planData={planData} campaignName={campaignName} />
         </div>
       </SettingField>
 
