@@ -26,6 +26,7 @@ import { recordCronRun } from "@/services/cron/heartbeat";
 import { isAuthorizedCron } from "@/lib/utils/cronAuth";
 import { claimDueSchedules } from "@/services/scheduler/claimDueSchedules";
 import { runSchedule } from "@/services/scheduler/runSchedule";
+import { alertOps, isDegradedRun } from "@/services/analysis/monitor/monitorReliability";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -71,9 +72,18 @@ export async function GET(request) {
       }
     }
   } catch (err) {
+    // Couldn't even work out what was due. Page the team: this is not a degraded
+    // feature, it is every scheduled report silently not arriving.
     console.error("[scheduler] sweep failed:", err?.message);
+    await alertOps(`scheduler sweep FAILED: ${err?.message}`);
     await recordCronRun({ name: "run-campaign-schedules", startedAt, ok: false, errors: [err?.message] });
     return NextResponse.json({ ok: false, error: err?.message }, { status: 500 });
+  }
+
+  // A large share of per-schedule failures is systemic (Meta down, a bad deploy),
+  // not one owner's odd campaign. Worth a person looking before tomorrow morning.
+  if (isDegradedRun({ processed, errorCount: errors.length })) {
+    await alertOps(`scheduler degraded: ${errors.length} of ${processed} reports errored`, { context: outcomes });
   }
 
   await recordCronRun({
