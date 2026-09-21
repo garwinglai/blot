@@ -19,7 +19,7 @@ export default function NotificationBell({ variant = "rail" }) {
   const [showScrollFade, setShowScrollFade] = useState(false);
   const router = useRouter();
   const { openPanel } = useWorkspace();
-  const { notifications, unreadCount, isLoading, deleteNotification, resolveNotification, chatFromNotification, clearAll } = useNotifications();
+  const { notifications, unreadCount, isLoading, deleteNotification, resolveNotification, chatFromNotification, markRead, clearAll } = useNotifications();
 
   useClickOutside(ref, () => setOpen(false));
   // The dropdown hangs off the rail's right edge, so reaching it takes the
@@ -43,9 +43,22 @@ export default function NotificationBell({ variant = "rail" }) {
   const handleChat = useCallback(async (notification) => {
     setOpen(false);
     setCriticalNotif(null);
+
+    // ⚠️ A SCHEDULED REPORT OPENS THE REPORT, NOT A CHAT ABOUT IT. Every other
+    // notification is Blot noticing something, where starting a conversation is the
+    // natural next move. This one IS the finished read: the owner asked for it by
+    // name and it already exists, so sending them into a fresh chat would make them
+    // ask for the thing they are being notified about.
+    const entityId = notification?.metadata?.campaign_entity_id;
+    if (notification?.type === "scheduled_report" && entityId) {
+      openPanel("campaigns", { campaignId: entityId, tab: "report" });
+      markRead(notification);
+      return;
+    }
+
     const result = await chatFromNotification(notification);
     if (result) router.push(result.url);
-  }, [chatFromNotification, router]);
+  }, [chatFromNotification, router, openPanel, markRead]);
 
   // Mark as done = clear it from the list (the issue is handled). Critical ones
   // route through a confirm modal first so an account/ad alert never vanishes on

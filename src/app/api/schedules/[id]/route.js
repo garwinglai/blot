@@ -1,0 +1,101 @@
+/**
+ * PATCH  /api/schedules/[id] — rename, retime, pause, or turn back on.
+ * DELETE /api/schedules/[id] — remove it.
+ *
+ * ⚠️ ANY CHANGE TO THE TIMING RECOMPUTES `next_run_at`, and so does turning a
+ * schedule back on. Leaving the old instant behind is how a schedule someone paused
+ * in March fires the moment they reactivate it in June, reporting on a morning that
+ * is long gone. Pausing clears it for the same reason.
+ *
+ * RLS scopes every write to the owner; the explicit user_id match is the second lock,
+ * so a policy change can't quietly widen this route.
+ */
+
+import { NextResponse } from "next/server";
+import { getAuthUser } from "@/lib/utils/withAuth";
+import { validateScheduleInput } from "@/lib/scheduler/scheduleInput";
+import { nextRunAt } from "@/lib/scheduler/nextRunAt";
+
+const TIMING_FIELDS = ["cadence", "weekday", "day_of_month", "hour", "minute", "timezone"];
+
+export async function PATCH(request, { params }) {
+  const { user, error: authError, supabase } = await getAuthUser();
+  if (authError || !user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const { id } = await params;
+  const body = await request.json().catch(() => ({}));
+
+  const { data: current } = await supabase
+    .from("campaign_schedules")
+    .select("*")
+    .eq("id", id)
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (!current) return NextResponse.json({ error: "Schedule not found" }, { status: 404 });
+
+  const check = validateScheduleInput(body, { partial: true });
+  if (!check.ok) return NextResponse.json({ error: check.error }, { status: 400 });
+
+  const patch = { ...check.value, updated_at: new Date().toISOString() };
+
+  // Turning it back on is the owner's own act, so it clears whatever Blot paused it
+  // for — the reason line would otherwise linger on a schedule that is running fine.
+  const reactivating = body.is_active === true && !current.is_active;
+  if (typeof body.is_active === "boolean") {
+    patch.is_active = body.is_active;
+    if (body.is_active) patch.paused_reason = null;
+  }
+
+  const timingChanged = TIMING_FIELDS.some((f) => f in check.value);
+  const active = patch.is_active ?? current.is_active;
+
+  if (!active) {
+    patch.next_run_at = null;
+  } else if (timingChanged || reactivating) {
+    const merged = { ...current, ...check.value };
+    const next = nextRunAt({
+      cadence: merged.cadence,
+      weekday: merged.weekday,
+      dayOfMonth: merged.day_of_month,
+      hour: merged.hour,
+      minute: merged.minute,
+      timezone: merged.timezone,
+    });
+    if (!next) return NextResponse.json({ error: "Couldn't work out when that would run." }, { status: 400 });
+    patch.next_run_at = next.toISOString();
+  }
+
+  const { data, error } = await supabase
+    .from("campaign_schedules")
+    .update(patch)
+    .eq("id", id)
+    .eq("user_id", user.id)
+    .select("*, campaigns!campaign_entity_id (id, name, status)")
+    .single();
+
+  if (error) {
+    console.error("[schedules] update failed:", error.message);
+    return NextResponse.json({ error: "Couldn't save that change" }, { status: 500 });
+  }
+
+  return NextResponse.json({ schedule: data });
+}
+
+export async function DELETE(request, { params }) {
+  const { user, error: authError, supabase } = await getAuthUser();
+  if (authError || !user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const { id } = await params;
+  const { error } = await supabase
+    .from("campaign_schedules")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", user.id);
+
+  if (error) {
+    console.error("[schedules] delete failed:", error.message);
+    return NextResponse.json({ error: "Couldn't delete that schedule" }, { status: 500 });
+  }
+
+  return NextResponse.json({ ok: true });
+}

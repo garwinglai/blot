@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { AccountSection } from "@/components/features/settings/AccountSection";
 import { BillingSection } from "@/components/features/settings/BillingSection";
 import { NotificationsSection } from "@/components/features/settings/NotificationsSection";
+import { SchedulerSection } from "@/components/features/settings/SchedulerSection";
 import { IntegrationsSection } from "@/components/features/settings/IntegrationsSection";
 import { FEATURE } from "@/lib/tutorial/tutorialSteps";
 import { createClient } from "@/services/database/client";
@@ -24,6 +25,7 @@ import { useWorkspace } from "@/contexts/WorkspaceContext";
 const TABS = [
   { id: "account", label: "Account" },
   { id: "billing", label: "Billing" },
+  { id: "scheduler", label: "Scheduler" },
   { id: "notifications", label: "Notifications" },
   { id: "integrations", label: "Integrations", feature: FEATURE.INTEGRATIONS },
 ];
@@ -132,6 +134,7 @@ export default function SettingsPanel() {
           />
         )}
         {activeTab === "billing" && <BillingSection />}
+        {activeTab === "scheduler" && <SchedulerSection />}
         {activeTab === "notifications" && <NotificationsSection />}
         {/* Mounts fresh on every visit to the tab, which is what makes its
             `mutate("user-integrations")` catch a connection revoked elsewhere. */}

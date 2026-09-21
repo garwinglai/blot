@@ -20,6 +20,7 @@ const SEVERITY_COLORS = {
   watch: "bg-grape",
   plan_watch: "bg-grape",
   stale_analysis: "bg-grape", // "time for a fresh read" nudge
+  scheduled_report: "bg-grape", // the morning report the owner asked for
   info: "bg-grape",
   diagnosis: "bg-grape",
   blot_auto: "bg-grape",

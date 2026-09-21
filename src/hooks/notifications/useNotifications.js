@@ -44,25 +44,40 @@ export function useNotifications() {
     mutate();
   };
 
+  /**
+   * Grey the row and drop the badge NOW, before any network call, so a click feels
+   * instant rather than resolving when whatever it opened finishes loading. The badge
+   * counts unread only, so this is the whole update.
+   *
+   * Its own function because not every notification opens a chat: a scheduled report
+   * opens the report itself, and it still has to stop looking unread.
+   */
+  const markRead = (notification) => {
+    if (!notification || notification.is_read) return;
+    mutate(
+      (cur) =>
+        cur
+          ? {
+              ...cur,
+              notifications: (cur.notifications || []).map((n) =>
+                n.id === notification.id ? { ...n, is_read: true } : n,
+              ),
+              unreadCount: Math.max(0, (cur.unreadCount || 0) - 1),
+            }
+          : cur,
+      { revalidate: false },
+    );
+    // Persist it, so it is still read on the next load. Fire and forget: the
+    // optimistic update above is what the person sees either way.
+    fetch("/api/notifications", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ notificationIds: [notification.id], read: true }),
+    }).catch(() => {});
+  };
+
   const chatFromNotification = async (notification) => {
-    // Mark read INSTANTLY — before any network call — so the badge drops and the
-    // row greys the moment the user clicks, not after the conversation loads. The
-    // badge counts unread only, so this is the whole update.
-    if (!notification.is_read) {
-      mutate(
-        (cur) =>
-          cur
-            ? {
-                ...cur,
-                notifications: (cur.notifications || []).map((n) =>
-                  n.id === notification.id ? { ...n, is_read: true } : n,
-                ),
-                unreadCount: Math.max(0, (cur.unreadCount || 0) - 1),
-              }
-            : cur,
-        { revalidate: false },
-      );
-    }
+    markRead(notification);
 
     const res = await fetch("/api/conversations", {
       method: "POST",
@@ -108,6 +123,7 @@ export function useNotifications() {
     deleteNotification,
     resolveNotification,
     chatFromNotification,
+    markRead,
     clearAll,
     mutate,
   };

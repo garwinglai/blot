@@ -1,0 +1,72 @@
+"use client";
+
+import { PauseIcon, PlayIcon, TrashIcon } from "@heroicons/react/24/outline";
+import { IconButton } from "@/components/ui/IconButton";
+import { describeSchedule, zoneLabel } from "@/lib/scheduler/describeSchedule";
+
+/** "Mon, Sep 22 at 7:00 AM PDT" — rendered in the SCHEDULE's zone, not the reader's. */
+function formatNextRun(iso, timeZone) {
+  if (!iso) return null;
+  try {
+    const when = new Intl.DateTimeFormat("en-US", {
+      timeZone, weekday: "short", month: "short", day: "numeric",
+      hour: "numeric", minute: "2-digit",
+    }).format(new Date(iso));
+    return `${when.replace(" at ", " at ")} ${zoneLabel(timeZone, new Date(iso))}`;
+  } catch {
+    return null;
+  }
+}
+
+// Why Blot stopped it, in the owner's words. A paused row with no explanation reads
+// as broken, and the fix is almost always one thing they can do right now.
+const PAUSED_BECAUSE = {
+  campaign_not_live: "Paused: the campaign isn't live on Meta",
+  trial_ended: "Stopped: your free trial ended",
+  out_of_credits: "Stopped: you ran out of credits",
+  meta_disconnected: "Paused: Blot can't reach your Meta account",
+};
+
+export default function ScheduleRow({ schedule, onToggle, onDelete, busy }) {
+  const campaign = schedule.campaigns;
+  const active = schedule.is_active;
+  const nextRun = active ? formatNextRun(schedule.next_run_at, schedule.timezone) : null;
+  const pausedNote = !active ? PAUSED_BECAUSE[schedule.paused_reason] || "Paused" : null;
+
+  return (
+    <div className={`flex items-start justify-between gap-4 py-3.5 border-b border-silver/30 last:border-b-0 ${active ? "" : "opacity-70"}`}>
+      <div className="min-w-0">
+        <p className="text-sm font-medium text-ink truncate">{schedule.name}</p>
+        <p className="text-xs text-slate mt-0.5 truncate">
+          {campaign?.name || "Campaign removed"}
+        </p>
+        <p className="text-xs text-slate mt-1">{describeSchedule(schedule)}</p>
+        {nextRun && <p className="text-xs text-slate mt-0.5">Next report {nextRun}</p>}
+        {pausedNote && <p className="text-xs text-apricot-deep mt-0.5">{pausedNote}</p>}
+        {/* The last outcome, so a schedule that has been quietly failing is visible
+            here rather than only in a log nobody on this screen can read. */}
+        {active && schedule.last_run_status === "failed" && (
+          <p className="text-xs text-apricot-deep mt-0.5">Last report didn&rsquo;t run. Blot will try again.</p>
+        )}
+      </div>
+
+      <div className="flex items-center gap-1 shrink-0">
+        {/* `label` IS the accessible name and the tooltip — see IconButton. Naming the
+            schedule in it matters here: a list of identical pause buttons is unusable
+            to a screen reader otherwise. */}
+        <IconButton
+          icon={active ? PauseIcon : PlayIcon}
+          onClick={() => onToggle(schedule)}
+          disabled={busy}
+          label={active ? `Pause ${schedule.name}` : `Turn on ${schedule.name}`}
+        />
+        <IconButton
+          icon={TrashIcon}
+          onClick={() => onDelete(schedule)}
+          disabled={busy}
+          label={`Delete ${schedule.name}`}
+        />
+      </div>
+    </div>
+  );
+}

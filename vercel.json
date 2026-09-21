@@ -7,6 +7,10 @@
     {
       "path": "/api/cron/resume-creative-builds",
       "schedule": "*/10 * * * *"
+    },
+    {
+      "path": "/api/cron/run-campaign-schedules",
+      "schedule": "2-57/5 * * * *"
     }
   ]
 }

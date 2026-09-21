@@ -36,4 +36,12 @@ export const CRON_SCHEDULE = [
     role: "Finishes ad builds stranded by a closed tab",
     graceMinutes: 60,
   },
+  {
+    // Offset off the :00/:05 marks so its log lines don't interleave with the other
+    // two, which makes reading a morning's sweep in the Vercel log far easier.
+    path: "run-campaign-schedules",
+    cadence: "Every 5 min",
+    role: "Runs the reports owners scheduled themselves",
+    graceMinutes: 30,
+  },
 ];
