@@ -6,7 +6,6 @@ import ChatContextChip from "@/app/(platform)/ChatContextChip";
 import { CurrencyProvider } from "@/contexts/CurrencyContext";
 import { useMetaAccounts } from "@/hooks";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
-import { PLAN_PANEL_PX } from "@/components/features/ads/AdCampaign/CampaignDetailPage/adPaneMetrics";
 import ContextPanel from "./ContextPanel";
 import PanelNavDock from "./PanelNavDock";
 import PersistentChatPanel from "./PersistentChatPanel";
@@ -19,19 +18,15 @@ const MAX_PANEL_PCT = 80;
 // The pixel floors below still apply, so a narrow window gives the panel its
 // minimum rather than a strict half.
 const DEFAULT_PANEL_PCT = 50;
-// A campaign opens wider: its builder runs a rail, a form and an ad preview side by
-// side. The width comes from what that pane needs (PLAN_PANEL_PX, added up from its
-// own parts in adPaneMetrics) rather than a share of the window, so the panel is
-// just wide enough to draw the ad at full size and no wider — a wide monitor spends
-// the surplus on the chat instead of on a panel with air down the middle.
+// A campaign opens wider than the rest: its builder runs a structure rail, a form
+// and an ad preview side by side, and none of the three reads well squeezed.
 //
-// The share below is the ceiling for a window too narrow for all of it. Chat keeps
-// the remaining 30%, which still reads — below that it would be a column of two
-// words, and the preview scaling down is the better trade.
-const PLAN_PANEL_MAX_PCT = 70;
-// The panel column renders at `calc(pct% - 0.5rem)`, so a pixel target has to
-// carry that gap or it lands 8px short.
-const PANEL_GAP_PX = 8;
+// ⚠️ A flat share, not a pixel target. This used to be sized from what the ad pane
+// needs (PLAN_PANEL_PX in adPaneMetrics), which made the opening width depend on
+// the monitor: 70% on a laptop, 42% on a 27-inch, so the same panel opened at two
+// visibly different shapes. One share opens it the same everywhere; the ad preview
+// scales with the pane it is in, and the splitter is there for the rest.
+const PLAN_PANEL_PCT = 60;
 
 // Hard pixel floor for the panel, on top of the percent floor. Per-panel: the
 // dense table panels (campaign detail + plan brief carry multi-column financial
@@ -64,15 +59,6 @@ function minPanelPct(containerWidth, panel) {
   return Math.max(MIN_PANEL_PCT, (px / containerWidth) * 100);
 }
 
-// A campaign panel's opening width, as a percentage of the current container:
-// what the ad pane needs, or the ceiling share, whichever is less. Before the
-// container has measured, the share — it's the answer on a laptop anyway.
-function planPanelPct(containerWidth) {
-  if (!containerWidth) return PLAN_PANEL_MAX_PCT;
-  const needs = ((PLAN_PANEL_PX + PANEL_GAP_PX) / containerWidth) * 100;
-  return Math.min(PLAN_PANEL_MAX_PCT, needs);
-}
-
 export default function WorkspaceShell() {
   const { activePanel, panelData, closePanel } = useWorkspace();
   const { accounts } = useMetaAccounts();
@@ -89,7 +75,7 @@ export default function WorkspaceShell() {
     if (!activePanel) return;
     const width = containerRef.current?.getBoundingClientRect().width;
     const minPct = minPanelPct(width, activePanel);
-    const openPct = showsPlan ? planPanelPct(width) : DEFAULT_PANEL_PCT;
+    const openPct = showsPlan ? PLAN_PANEL_PCT : DEFAULT_PANEL_PCT;
     setPanelPct(Math.min(MAX_PANEL_PCT, Math.max(minPct, openPct)));
   }, [activePanel, showsPlan]);
 
