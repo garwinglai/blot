@@ -10,6 +10,8 @@
  * Both have to be readable or drift detection fires on plans that never drifted.
  */
 
+import { getAdSetsFromPlan } from "@/lib/ads/draft";
+
 /** Meta's codes, in the owner's words. */
 export function labelBidStrategy(code) {
   if (code === "LOWEST_COST_WITHOUT_CAP") return "Lowest cost (no cap)";
@@ -24,15 +26,21 @@ export function planCampaignBidStrategy(planData) {
   return planData?.campaign?.bid_strategy || planData?.bid_strategy || null;
 }
 
-/** The bid strategy recorded for one ad set (ABO), or null. */
+/**
+ * The bid strategy recorded for one ad set (ABO), or null.
+ *
+ * ⚠️ VIA getAdSetsFromPlan, NEVER BY WALKING THE SHAPES BY HAND. Ad sets live under
+ * `campaigns[].ad_sets`, the flat `ad_sets`, OR v5's `audience.ad_sets`, and a reader
+ * that knows two of the three fails silently on the third: it finds no planned value,
+ * so drift detection simply never fires and nothing looks broken.
+ */
 export function planAdSetBidStrategy(planData, metaAdSetId) {
-  for (const c of planData?.campaigns || []) {
-    for (const a of c.ad_sets || []) {
-      if (a?.meta_adset_id === metaAdSetId && a.bid_strategy) return a.bid_strategy;
-    }
-  }
-  for (const a of planData?.ad_sets || []) {
-    if (a?.meta_adset_id === metaAdSetId && a.bid_strategy) return a.bid_strategy;
-  }
-  return null;
+  const match = findPlanAdSet(planData, metaAdSetId);
+  return match?.bid_strategy || null;
+}
+
+/** One ad set out of a plan, whichever shape the plan was written in. */
+export function findPlanAdSet(planData, metaAdSetId) {
+  if (!planData || !metaAdSetId) return null;
+  return getAdSetsFromPlan(planData).find((a) => a?.meta_adset_id === metaAdSetId) || null;
 }

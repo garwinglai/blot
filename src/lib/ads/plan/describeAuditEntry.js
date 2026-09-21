@@ -76,6 +76,8 @@ const TITLE_OF_ACTION = {
  */
 const TITLE_OF_DRIFT_FIELD = {
   bid_strategy: "Bid strategy changed",
+  placement_mode: "Placements changed",
+  audience_mode: "Advantage+ audience changed",
 };
 
 const TITLE_OF_TYPE = {

@@ -34,6 +34,10 @@
  */
 
 import { planCampaignBidStrategy, planAdSetBidStrategy, labelBidStrategy } from "@/lib/ads/plan/planBidStrategy";
+import {
+  planPlacementMode, planAudienceMode, livePlacementMode, liveAudienceMode,
+  labelPlacementMode, ADVANTAGE,
+} from "@/lib/ads/plan/planTargeting";
 
 /** Entries this module writes and reads back. */
 export const DRIFT_ACTION = "drift_detected";
@@ -79,18 +83,33 @@ export function detectDrift({ planData, auditLog, metaCampaignId, campaignDetail
     auditLog,
   });
 
-  // Ad set grain (ABO). Null on every ad set of a CBO campaign.
   for (const as of adSetSummaries || []) {
     const id = as?.id ? String(as.id) : null;
     if (!id) continue;
+    const at = { entityType: "adset", entityId: id, entityName: as.name || null, auditLog };
+
+    // Bid strategy at ad set grain (ABO). Null on every ad set of a CBO campaign.
     consider(drifts, {
+      ...at,
       field: "bid_strategy",
-      entityType: "adset",
-      entityId: id,
-      entityName: as.name || null,
       live: as.bidStrategy || null,
       planned: planAdSetBidStrategy(planData, id),
-      auditLog,
+    });
+
+    // Both of these are Meta "significant edits" that restart the ad set's learning
+    // phase, which is the whole reason they are worth reporting: a change here is the
+    // likeliest explanation for a cost cliff the numbers alone cannot account for.
+    consider(drifts, {
+      ...at,
+      field: "placement_mode",
+      live: livePlacementMode(as.placements),
+      planned: planPlacementMode(planData, id),
+    });
+    consider(drifts, {
+      ...at,
+      field: "audience_mode",
+      live: liveAudienceMode(as.audience),
+      planned: planAudienceMode(planData, id),
     });
   }
 
@@ -115,11 +134,24 @@ function consider(out, { field, entityType, entityId, entityName, live, planned,
   });
 }
 
+// Meta calls a placement or audience change a "significant edit", and the ad set
+// re-enters learning. Saying so is the point: it dates the disruption for the owner.
+const RESTARTS_LEARNING = "A change like this restarts the ad set's learning phase.";
+
 function reasonFor({ field, entityType, entityName, from, to }) {
+  const where = entityType === "adset" && entityName ? ` on ad set "${entityName}"` : "";
+
   if (field === "bid_strategy") {
-    const where = entityType === "adset" && entityName ? ` on ad set "${entityName}"` : "";
     return `Bid strategy${where} changed in Ads Manager from ${labelBidStrategy(from)} to ${labelBidStrategy(to)}. `
       + "Blot has left the plan as it was, so you can see what was intended.";
+  }
+  if (field === "placement_mode") {
+    return `Placements${where} changed in Ads Manager from ${labelPlacementMode(from)} to ${labelPlacementMode(to)}. `
+      + RESTARTS_LEARNING;
+  }
+  if (field === "audience_mode") {
+    const verb = to === ADVANTAGE ? "turned on" : "turned off";
+    return `Advantage+ audience${where} was ${verb} in Ads Manager. ${RESTARTS_LEARNING}`;
   }
   return `${field} changed in Ads Manager from ${from} to ${to}.`;
 }

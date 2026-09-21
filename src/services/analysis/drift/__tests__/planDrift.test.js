@@ -101,6 +101,76 @@ describe("detectDrift — what must never fire", () => {
   });
 });
 
+describe("detectDrift — targeting, the two switches that restart learning", () => {
+  const PLAN = {
+    campaigns: [{
+      meta_campaign_id: "120c",
+      ad_sets: [{ meta_adset_id: "as1", targeting: {}, advantage_audience: true }],
+    }],
+  };
+
+  it("notices Advantage+ placements switched to manual, and says learning restarts", () => {
+    const out = run(PLAN, [], {
+      adSets: [{ id: "as1", name: "Broad", placements: { mode: "manual" }, audience: { mode: "advantage_plus" } }],
+    });
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ field: "placement_mode", from: "advantage_plus", to: "manual" });
+    expect(out[0].reason).toContain('ad set "Broad"');
+    // Dating the learning restart is the explanatory half — it is why a cost cliff
+    // with no other cause suddenly has one.
+    expect(out[0].reason).toContain("restarts the ad set's learning phase");
+  });
+
+  it("notices Advantage+ audience turned off, in the owner's words", () => {
+    const out = run(PLAN, [], {
+      adSets: [{ id: "as1", name: "Broad", placements: { mode: "advantage_plus_automatic" }, audience: { mode: "manual" } }],
+    });
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ field: "audience_mode", from: "advantage_plus", to: "manual" });
+    expect(out[0].reason).toContain("was turned off in Ads Manager");
+  });
+
+  it("says nothing at all when Meta matches the plan", () => {
+    // ⚠️ The case that decides whether this feature is usable. The plan spells these
+    // three different ways and Meta a fourth, so an unnormalised comparison reports a
+    // change here, every run, on a campaign nobody has touched.
+    const shapes = [
+      { meta_adset_id: "as1", targeting: {}, advantage_audience: true },
+      { meta_adset_id: "as1", targeting: { advantage_audience: true } },
+      { meta_adset_id: "as1", targeting: { targeting_automation: { advantage_audience: 1 } } },
+    ];
+    for (const adSet of shapes) {
+      const out = run({ campaigns: [{ meta_campaign_id: "120c", ad_sets: [adSet] }] }, [], {
+        adSets: [{ id: "as1", name: "Broad", placements: { mode: "advantage_plus_automatic" }, audience: { mode: "advantage_plus" } }],
+      });
+      expect(out).toEqual([]);
+    }
+  });
+
+  it("stays quiet on a second run after reporting once", () => {
+    const log = [drift("placement_mode", "as1", "manual")];
+    const out = run(PLAN, log, {
+      adSets: [{ id: "as1", name: "Broad", placements: { mode: "manual" }, audience: { mode: "advantage_plus" } }],
+    });
+    expect(out).toEqual([]);
+  });
+
+  it("does not report an audience the plan never expressed a view on", () => {
+    const silent = { campaigns: [{ meta_campaign_id: "120c", ad_sets: [{ meta_adset_id: "as1", targeting: {} }] }] };
+    const out = run(silent, [], {
+      adSets: [{ id: "as1", name: "Broad", placements: { mode: "advantage_plus_automatic" }, audience: { mode: "manual" } }],
+    });
+    expect(out).toEqual([]);
+  });
+
+  it("reports both switches separately when both moved", () => {
+    const out = run(PLAN, [], {
+      adSets: [{ id: "as1", name: "Broad", placements: { mode: "manual" }, audience: { mode: "manual" } }],
+    });
+    expect(out.map((d) => d.field).sort()).toEqual(["audience_mode", "placement_mode"]);
+  });
+});
+
 describe("detectDrift — ABO, where the strategy lives on the ad set", () => {
   const ABO_PLAN = {
     campaigns: [{
