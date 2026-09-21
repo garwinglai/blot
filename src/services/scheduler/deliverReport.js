@@ -27,13 +27,18 @@ import { splitHeadline } from "@/lib/scheduler/reportCopy";
  * @param {string|null} args.email
  */
 export async function deliverReport(admin, { schedule, campaign, result, email }) {
-  // ⚠️ SPLIT, DON'T FORWARD. The analyzer's `headline` is its opening PARAGRAPH and
-  // carries markdown — a live run put 350 characters of prose and a literal `**$24.58**`
-  // into a notification title and an email subject. The first sentence is the line
-  // worth scanning; the rest is the body. See reportCopy.
-  const { headline: verdict, rest } = splitHeadline(result.headline);
+  // ⚠️ THE VERDICT ONLY, AND NOTHING UNDER IT. The analyzer's `headline` is its
+  // opening PARAGRAPH and carries markdown — a live run put 350 characters of prose
+  // and a literal `**$24.58**` into a notification title. splitHeadline lifts the
+  // verdict out of it; `rest` is deliberately DROPPED rather than used as the body.
+  //
+  // What it held was the arithmetic behind the verdict ("$24.58 against a $32.33
+  // break-even, ROAS slid from 2.65 to 2.13") — numbers nobody can act on from a
+  // dropdown, under a line that already said what they mean. A notification is a
+  // pointer: the verdict, the campaign it is about, and one click to the read where
+  // those numbers sit next to the funnel that explains them.
+  const { headline: verdict } = splitHeadline(result.headline);
   const headline = verdict || "Your campaign report is ready";
-  const summary = rest;
 
   if (schedule.notify_in_app) {
     const { error } = await admin.from("notifications").insert({
@@ -41,7 +46,8 @@ export async function deliverReport(admin, { schedule, campaign, result, email }
       campaign_id: campaign.meta_campaign_id,
       type: "scheduled_report",
       title: headline,
-      body: summary,
+      // Empty on purpose — the verdict above is the whole message. See the note above.
+      body: "",
       is_critical: false,
       metadata: {
         schedule_id: schedule.id,
