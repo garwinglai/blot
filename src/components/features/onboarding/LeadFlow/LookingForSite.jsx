@@ -115,8 +115,8 @@ export default function LookingForSite({ host }) {
           step, which would be a fake progress bar with extra words. */}
       <p className="mt-8 text-[13px] leading-relaxed text-slate">
         {done
-          ? "Some sites take a little longer to open. The full read of your brand and your landing page starts as soon as this finishes."
-          : "This takes a few seconds. The full read of your brand and your landing page starts on the next screen."}
+          ? "Some sites take a little longer to open."
+          : "This takes a few seconds."}
       </p>
     </div>
   );

@@ -9,6 +9,15 @@ vi.mock("@/lib/ads/research/competitorResearchEnabled", () => ({
   COMPETITOR_RESEARCH_ENABLED: true,
 }));
 
+/**
+ * ⚠️ THE LANDING-PAGE ROW IS THE SAME STORY — off by default, see
+ * landingPageEnabled.js. Same reasoning as the mock above: these describe the
+ * checklist with the feature on, so the contract survives being switched back.
+ */
+vi.mock("@/lib/ads/landing/landingPageEnabled", () => ({
+  LANDING_PAGE_ENABLED: true,
+}));
+
 import { describe, it, expect, vi } from "vitest";
 import { progressFromLead } from "../progressFromLead";
 

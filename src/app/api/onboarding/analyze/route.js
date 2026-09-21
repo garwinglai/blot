@@ -43,6 +43,7 @@ import { checkDailyLimit, incrementUsage } from "@/lib/utils/rateLimit";
 import { readLeadToken } from "@/lib/onboarding/leadToken";
 import { findReusableAnalysis, getLead, updateLead } from "@/lib/onboarding/leadStore";
 import { COMPETITOR_RESEARCH_ENABLED } from "@/lib/ads/research/competitorResearchEnabled";
+import { LANDING_PAGE_ENABLED } from "@/lib/ads/landing/landingPageEnabled";
 import { competitorStep, pageStep } from "@/lib/onboarding/progressFromLead";
 
 // The brand crawl is four page fetches against somebody else's website followed
@@ -199,11 +200,19 @@ export async function POST(request) {
 
       try {
         // ── Already done? A reload must not pay twice. ──
-        if (lead.brand && lead.audit) {
+        /**
+         * ⚠️ THE `lead.audit` HALF OF THIS TEST IS CONDITIONAL, AND FORGETTING
+         * THAT WOULD COST REAL MONEY. With landing pages switched off nothing
+         * ever writes `audit`, so an unconditional `&& lead.audit` is false on
+         * every finished lead — and this branch is the only thing standing
+         * between a reload and a second four-page crawl plus three model calls.
+         * The guard has to ask for exactly the halves that actually run.
+         */
+        if (lead.brand && (!LANDING_PAGE_ENABLED || lead.audit)) {
           send({ type: "progress", step: "crawl", status: "Read your website", done: true });
           send({ type: "progress", step: "analysis", status: "Brand profile ready", done: true });
           send({ type: "progress", step: "industry", status: lead.brand?.analysis?.industry || "Industry ready", done: true });
-          send({ type: "progress", ...pageStep(lead.audit) });
+          if (LANDING_PAGE_ENABLED) send({ type: "progress", ...pageStep(lead.audit) });
           /**
            * ⚠️ EVERY STEP IN ANALYSIS_STEPS HAS TO APPEAR HERE. This replay was
            * written before the competitor step existed and never learned to send
@@ -236,7 +245,7 @@ export async function POST(request) {
           send({ type: "progress", step: "crawl", status: "Read your website", done: true });
           send({ type: "progress", step: "analysis", status: "Brand profile ready", done: true });
           send({ type: "progress", step: "industry", status: reusable.brand?.analysis?.industry || "Industry ready", done: true });
-          if (reusable.audit) send({ type: "progress", ...pageStep(reusable.audit) });
+          if (LANDING_PAGE_ENABLED && reusable.audit) send({ type: "progress", ...pageStep(reusable.audit) });
 
           /**
            * ⚠️ THE COMPETITOR HALF IS NOT REUSED BY DEFAULT AND FOR A WHILE IT WAS
@@ -292,7 +301,8 @@ export async function POST(request) {
           send({ type: "progress", step: "crawl", status: "Queued", done: true });
           send({ type: "progress", step: "analysis", status: "Queued", done: true });
           send({ type: "progress", step: "industry", status: "Queued", done: true });
-          send({ type: "progress", step: "page", status: "Queued", done: true });
+          // Only if the checklist is drawing that row at all.
+          if (LANDING_PAGE_ENABLED) send({ type: "progress", step: "page", status: "Queued", done: true });
           send({ type: "deferred", reason: "capacity" });
           send({ type: "result", ok: false, deferred: true });
           return close();
@@ -385,8 +395,18 @@ export async function POST(request) {
          * No `done` means the row keeps spinning, which is exactly what is
          * happening.
          */
-        sendStep("page", { status: "Measuring how fast your page loads" });
-        const pageWork = readLeadPageSpeed(url, { wait: 0 })
+        /**
+         * ⚠️ SKIPPED ENTIRELY WHEN THE FEATURE IS OFF, NOT JUST HIDDEN — the same
+         * rule as the competitor search above. The measurement's only consumer is
+         * the "Your landing page" track and the "Page analysis" tab, and both are
+         * gone while the switch is off, so running it would be a PageSpeed lookup
+         * and two lead writes producing something nobody can open. See
+         * landingPageEnabled.js.
+         */
+        if (LANDING_PAGE_ENABLED) sendStep("page", { status: "Measuring how fast your page loads" });
+        const pageWork = !LANDING_PAGE_ENABLED
+          ? Promise.resolve(null)
+          : readLeadPageSpeed(url, { wait: 0 })
           .then(async (audit) => {
             if (!audit) {
               send({ type: "progress", step: "page", status: "Couldn't open that page", done: true, failed: true });

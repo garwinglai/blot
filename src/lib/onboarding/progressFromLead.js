@@ -1,4 +1,5 @@
 import { COMPETITOR_RESEARCH_ENABLED } from "@/lib/ads/research/competitorResearchEnabled";
+import { LANDING_PAGE_ENABLED } from "@/lib/ads/landing/landingPageEnabled";
 import { isSpeedOnly } from "./leadAuditShape";
 
 /**
@@ -160,9 +161,11 @@ export function progressFromLead(lead) {
       done: true,
       failed: !brand,
     },
-    pageStep(audit),
     // ⚠️ OMITTED WHEN THE FEATURE IS OFF, or a reloaded lead rebuilds a row the
     // checklist no longer draws and the two disagree about how many steps ran.
+    // A lead captured while landing pages were on still carries `audit`, and
+    // this is what stops that row reappearing for it after a refresh.
+    ...(LANDING_PAGE_ENABLED ? [pageStep(audit)] : []),
     ...(COMPETITOR_RESEARCH_ENABLED ? [competitorStep(lead.competitors)] : []),
   ];
 }
