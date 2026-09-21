@@ -1,8 +1,9 @@
 "use client";
 
+import { useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { ChevronUpDownIcon, CheckIcon } from "@heroicons/react/24/outline";
-import { placement } from "./placement";
+import { placement, centeredScrollTop } from "./placement";
 import { useAnchoredPopover } from "./useAnchoredPopover";
 
 /**
@@ -35,10 +36,39 @@ export default function SelectPopover({
   value, onChange, options = [], ariaLabel, footer = null, triggerLabel = null, compact = false,
 }) {
   const { open, setOpen, rect, anchorRef, floatRef } = useAnchoredPopover();
+  const listRef = useRef(null);
+  const selectedRef = useRef(null);
 
   const selected = value === null || value === undefined
     ? null
     : options.find((o) => o.key === value) || null;
+
+  /**
+   * Open on the current choice, not on the top of the list.
+   *
+   * ⚠️ Only visible on a LONG list, which is exactly where it matters: a list of
+   * times opens showing the small hours while the chosen 7:00 AM sits below the
+   * fold, so the control appears to have forgotten what it is set to and the
+   * first thing anyone does is scroll to check. A short list scrolls by nothing
+   * (the max() floors it at 0), so this is free for every other caller.
+   *
+   * ⚠️ scrollTop, NOT scrollIntoView. This list is a fixed portal over the page,
+   * and scrollIntoView is entitled to scroll ancestors to satisfy itself — which
+   * here means scrolling the page or the panel behind the popover. Setting the
+   * list's own scrollTop can only ever move the list.
+   */
+  useLayoutEffect(() => {
+    if (!open) return;
+    const list = listRef.current;
+    const row = selectedRef.current;
+    if (!list || !row) return;
+    list.scrollTop = centeredScrollTop({
+      rowTop: row.offsetTop,
+      rowHeight: row.offsetHeight,
+      listHeight: list.clientHeight,
+      listScrollHeight: list.scrollHeight,
+    });
+  }, [open]);
 
   return (
     <div className={compact ? "relative inline-block" : "relative"} ref={anchorRef}>
@@ -86,12 +116,13 @@ export default function SelectPopover({
           {/* ⚠️ The scroll belongs to the list, not to the whole popover, so the
               footer (e.g. "kept for 30 days", "+ Add a product") stays visible
               rather than requiring a scroll to the bottom to reach it. */}
-          <div role="listbox" aria-label={ariaLabel} className="min-h-0 flex-1 overflow-y-auto py-1">
+          <div ref={listRef} role="listbox" aria-label={ariaLabel} className="min-h-0 flex-1 overflow-y-auto py-1">
             {options.map((o) => {
               const active = o.key === value;
               return (
                 <button
                   key={o.key}
+                  ref={active ? selectedRef : undefined}
                   type="button"
                   role="option"
                   aria-selected={active}

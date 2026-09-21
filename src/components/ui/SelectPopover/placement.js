@@ -23,6 +23,23 @@ const COMPACT_WIDTH = 320;
 const EDGE = 8;
 const MIN_HEIGHT = 120;
 
+/**
+ * Where the list should be scrolled to so the chosen row is visible on open.
+ *
+ * Centres it, then clamps: a choice near the top of the list must not scroll the
+ * list past its own beginning, and one near the end must not scroll past its end —
+ * either would open on blank space with the selection off screen, which is worse
+ * than not scrolling at all.
+ *
+ * Pure for the same reason `placement` is: it is invisible until it is wrong, and
+ * "wrong" here means a list that looks like it forgot what it was set to.
+ */
+export function centeredScrollTop({ rowTop, rowHeight, listHeight, listScrollHeight }) {
+  const ideal = rowTop - listHeight / 2 + rowHeight / 2;
+  const furthest = Math.max(0, listScrollHeight - listHeight);
+  return Math.round(Math.min(Math.max(0, ideal), furthest));
+}
+
 export function placement(rect, { compact = false, vw, vh } = {}) {
   const width = compact ? COMPACT_WIDTH : Math.round(rect.width);
   const below = vh - rect.bottom - EDGE * 2;

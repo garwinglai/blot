@@ -1,7 +1,7 @@
 "use client";
 
 import { Input } from "@/components/ui/Input";
-import { SelectDropdown } from "@/components/ui/SelectDropdown";
+import { SelectPopover } from "@/components/ui/SelectPopover";
 import {
   WEEKDAYS,
   TIME_OPTIONS,
@@ -28,11 +28,13 @@ const DAYS_OF_MONTH = Array.from({ length: MAX_DAY_OF_MONTH }, (_, i) => ({
  * The fields of a schedule. Owned by whoever renders it, so the create modal and a
  * future edit view can't drift into different rules.
  *
- * ⚠️ EVERY FIELD IS FULL WIDTH, and that is a rule rather than a preference. A native
- * select sizes to its longest option, so left alone these fields each stop at a
- * different place and the form reads as a pile of unrelated controls instead of one
- * thing being filled in. The day picker gets its own row for the same reason: two
- * half-width selects side by side would break the column the eye is following.
+ * ⚠️ NO NATIVE <select> HERE, AND THE TIME LIST IS WHY. A native select's list is
+ * drawn by the operating system: it cannot be styled, so it lands in the middle of a
+ * branded modal as a grey macOS menu with a green highlight, and it cannot be
+ * height-capped, so 48 times open as a column taller than the screen. SelectPopover
+ * is the house control for this — portalled, capped, scrollable, and it opens on the
+ * value you already chose. The day picker gets its own row rather than sharing one
+ * with the cadence, so every field starts and ends in the same place.
  *
  * ⚠️ THE SENTENCE AT THE BOTTOM IS THE POINT. Four controls can combine into
  * something the owner didn't mean, and the only reliable check is reading it back in
@@ -54,14 +56,16 @@ export default function ScheduleForm({ value, onChange, campaigns }) {
       />
 
       <Field label="Campaign to watch">
-        <SelectDropdown
-          fullWidth
-          value={value.campaign_entity_id || ""}
+        <SelectPopover
+          ariaLabel="Campaign to watch"
+          value={value.campaign_entity_id || null}
           onChange={(v) => set({ campaign_entity_id: v })}
-          options={[
-            { key: "", label: hasCampaigns ? "Choose a campaign" : "No live campaigns yet" },
-            ...campaigns.map((c) => ({ key: c.id, label: c.name })),
-          ]}
+          // The placeholder is the TRIGGER's text, not a row in the list. A "Choose a
+          // campaign" option you can select is a choice that means nothing.
+          triggerLabel={value.campaign_entity_id
+            ? undefined
+            : (hasCampaigns ? "Choose a campaign" : "No live campaigns yet")}
+          options={campaigns.map((c) => ({ key: c.id, label: c.name }))}
         />
         {/* Only said when it explains the empty list. Repeating the rule to someone
             who can already see their campaigns is a line they read once and never again. */}
@@ -71,8 +75,8 @@ export default function ScheduleForm({ value, onChange, campaigns }) {
       </Field>
 
       <Field label="How often">
-        <SelectDropdown
-          fullWidth
+        <SelectPopover
+          ariaLabel="How often"
           value={value.cadence}
           onChange={(v) => set({ cadence: v })}
           options={CADENCES}
@@ -81,8 +85,8 @@ export default function ScheduleForm({ value, onChange, campaigns }) {
 
       {value.cadence === "weekly" && (
         <Field label="Which day">
-          <SelectDropdown
-            fullWidth
+          <SelectPopover
+            ariaLabel="Which day of the week"
             value={String(value.weekday ?? 1)}
             onChange={(v) => set({ weekday: Number(v) })}
             options={WEEKDAYS.map((d) => ({ key: String(d.value), label: d.label }))}
@@ -92,8 +96,8 @@ export default function ScheduleForm({ value, onChange, campaigns }) {
 
       {value.cadence === "monthly" && (
         <Field label="Which day">
-          <SelectDropdown
-            fullWidth
+          <SelectPopover
+            ariaLabel="Which day of the month"
             value={String(value.day_of_month ?? 1)}
             onChange={(v) => set({ day_of_month: Number(v) })}
             options={DAYS_OF_MONTH}
@@ -104,8 +108,8 @@ export default function ScheduleForm({ value, onChange, campaigns }) {
       )}
 
       <Field label="What time">
-        <SelectDropdown
-          fullWidth
+        <SelectPopover
+          ariaLabel="What time"
           value={`${value.hour}:${value.minute}`}
           onChange={(v) => {
             const [hour, minute] = v.split(":").map(Number);
@@ -143,20 +147,21 @@ export default function ScheduleForm({ value, onChange, campaigns }) {
 }
 
 /**
- * ⚠️ THE LABEL WRAPS THE CONTROL, it doesn't just sit above it. SelectDropdown takes
- * no id, so a sibling <label> would announce nothing to a screen reader and clicking
- * it would focus nothing — the same detached-label bug the Input primitive exists to
- * prevent. Wrapping gives implicit association with no id to thread through.
+ * ⚠️ A DIV, NOT A LABEL — and that changed when the control did. A <label> can only
+ * name a form control, and SelectPopover's trigger is a <button>, which is not one:
+ * wrapping it would produce a label that names nothing and a click target that does
+ * nothing. The heading here is visual, and every popover carries the same words as
+ * its `ariaLabel`, which IS its accessible name.
  *
- * The label copy matches Input's own (text-sm, slate) so a select and a text field
+ * The copy matches Input's own label (text-sm, slate) so a popover and a text field
  * stacked together read as two of the same thing.
  */
 function Field({ label, children }) {
   return (
-    <label className="block">
+    <div>
       <span className="block text-sm font-medium text-slate mb-1">{label}</span>
       {children}
-    </label>
+    </div>
   );
 }
 
