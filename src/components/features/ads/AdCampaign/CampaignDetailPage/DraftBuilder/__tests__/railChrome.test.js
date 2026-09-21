@@ -46,15 +46,25 @@ describe("the resize handle", () => {
 });
 
 describe("tree markers", () => {
-  it("draws ready as a small check with no filled disc", () => {
-    for (const html of [
-      renderToStaticMarkup(h(NodeMarker, { complete: true })),
-      renderToStaticMarkup(h(SetupStatusMarker, { status: "ACTIVE" })),
-    ]) {
-      expect(html).toContain("h-3.5 w-3.5 text-sage-deep");
-      expect(html).not.toContain("bg-sage");
-      expect(html).not.toContain("text-white");
-    }
+  /**
+   * ⚠️ THE TWO TREES MARK READY DIFFERENTLY, AND THAT IS THE POINT. In the LIVE
+   * tree the states vary — Active, Paused, Disapproved — so a check informs. In
+   * the DRAFT tree every finished row is finished the same way, so a check on
+   * each of them says nothing and spends the one colour the builder uses
+   * nowhere else. Draft ready is silent; only what is missing is marked.
+   */
+  it("draws a live Active as a small check with no filled disc", () => {
+    const html = renderToStaticMarkup(h(SetupStatusMarker, { status: "ACTIVE" }));
+    expect(html).toContain("h-3.5 w-3.5 text-sage-deep");
+    expect(html).not.toContain("bg-sage");
+    expect(html).not.toContain("text-white");
+  });
+
+  it("leaves a ready draft row unmarked", () => {
+    const html = renderToStaticMarkup(h(NodeMarker, {}));
+    expect(html).not.toContain("sage");
+    expect(html).not.toContain("svg");
+    expect(html).toContain(MARKER_SLOT); // the slot stays, so labels do not move
   });
 
   // ⚠️ THE ASSERTION IS THE SLOT, NOT THE WHOLE CLASS ATTRIBUTE. What must never
@@ -63,7 +73,7 @@ describe("tree markers", () => {
   // missing marker's apricot halo — is free, and pinning the exact string made a
   // background colour look like a layout regression.
   it("keeps every state in the same 16px slot, so a swap never moves the label", () => {
-    const states = [{ complete: true }, { missing: [{ label: "Image" }] }, { loading: true }, {}];
+    const states = [{}, { missing: [{ label: "Image" }] }, { loading: true }];
     for (const props of states) {
       expect(renderToStaticMarkup(h(NodeMarker, props))).toContain(MARKER_SLOT);
     }
@@ -73,5 +83,71 @@ describe("tree markers", () => {
     const html = ["ACTIVE", "PAUSED", "DISAPPROVED", "PENDING_REVIEW"]
       .map((status) => renderToStaticMarkup(h(SetupStatusMarker, { status }))).join("");
     expect(html).not.toContain("—");
+  });
+});
+
+/**
+ * The rail reads as a tree because of these lines, so what they must never do is
+ * lie: a line that runs past the last row says another row is below it.
+ */
+describe("tree guides", () => {
+  const guidedTree = () => {
+    const planData = {
+      campaign_name: "Leads | Blot [by Blot]",
+      campaigns: [{ ad_sets: [
+        { ad_set_id_local: "a", name: "Ad set 1", targeting: { countries: ["US"] } },
+        { ad_set_id_local: "b", name: "Ad set 2", targeting: { countries: ["US"] } },
+      ] }],
+    };
+    const completeness = {
+      campaign: { missing: [] },
+      adSets: [{ index: 0, missing: [] }, { index: 1, missing: [] }],
+      ads: [
+        { adIndex: 0, adSetIndex: 0, name: "Time saved", missing: [] },
+        { adIndex: 1, adSetIndex: 0, name: "Comparison", missing: [] },
+        { adIndex: 2, adSetIndex: 1, name: "Objection", missing: [] },
+      ],
+    };
+    return renderToStaticMarkup(h(BuilderNavTree, {
+      planData, completeness, node: { kind: "campaign" }, onSelect: () => {}, onAddMore: () => {},
+    }));
+  };
+
+  it("draws every guide in hairline, never a louder token", () => {
+    const html = guidedTree();
+    expect(html).toContain("bg-hairline");
+    expect(html).not.toContain("bg-silver");
+  });
+
+  it("closes the line under the last child and runs it past the others", () => {
+    // A closed line is the half-height one: the last ad set, plus the last ad
+    // under each of the two sets.
+    const closed = (guidedTree().match(/height:calc\(50% \+ 2px\)/g) || []).length;
+    expect(closed).toBe(3);
+  });
+
+  // ⚠️ WITHOUT THIS THE TREE IS A SET OF FLOATING ELBOWS. A child can only draw
+  // from its own top edge, so the parent row's lower half stays blank and the
+  // first child hangs off nothing. The offset keeps the line clear of the name
+  // it hangs from, instead of running out of the middle of it.
+  it("hangs each parent's line below its own marker", () => {
+    const html = guidedTree();
+    const descenders = (html.match(/top:calc\(50% \+ 10px\);bottom:-2px/g) || []).length;
+    expect(descenders).toBe(3); // the campaign, and each of the two ad sets
+  });
+
+  it("never puts a node in the browser title, which renders as [object Object]", () => {
+    expect(guidedTree()).not.toContain("[object Object]");
+  });
+
+  // ⚠️ THE LINE HANGS FROM THE PARENT'S TEXT, NOT ITS PADDING. Aligned to the
+  // row's padding instead, every guide sat 6px left of the first character and
+  // every elbow stopped short of the name it points at.
+  it("hangs each level from its parent's first character", () => {
+    const html = guidedTree();
+    expect(html).toContain("padding-left:24px"); // ad sets
+    expect(html).toContain("padding-left:40px"); // ads
+    expect(html).toContain("left:14px");  // the campaign's text, where its children hang
+    expect(html).toContain("left:30px");  // an ad set's text, where its ads hang
   });
 });

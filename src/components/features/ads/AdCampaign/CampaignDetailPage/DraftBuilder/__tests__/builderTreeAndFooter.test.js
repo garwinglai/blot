@@ -36,7 +36,10 @@ describe("BuilderNavTree", () => {
     const html = tree({ generatingAds: new Set([1]) });
     expect(html.match(/aria-label="Building this ad"/g)).toHaveLength(1);
     expect(html).not.toContain("Missing fields required: Image");
-    expect(html).toContain('aria-label="Ready"');
+    // ⚠️ THE OTHER AD IS FINISHED AND THEREFORE UNMARKED. A ready row draws
+    // nothing (see NodeMarker) — it used to carry a green check, which every
+    // finished row carried, so the mark never varied.
+    expect(html).not.toContain('aria-label="Ready"');
   });
 
   it("shows the normal marks when nothing is building", () => {
