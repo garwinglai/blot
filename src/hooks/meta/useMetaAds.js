@@ -18,13 +18,33 @@ function buildAdsUrl(options = {}) {
 }
 
 /**
+ * The SWR key, or null when the caller asked to be scoped and has no scope yet.
+ *
+ * ⚠️ THIS IS WHY THE KEY CAN BE NULL. `/api/ads/meta/ads` with neither adsetId
+ * nor campaignId falls back to EVERY ad in the ad account. So a caller that
+ * passes `campaignId: null` — a draft, or the Plan view of a launched campaign —
+ * used to silently read the whole account: the header chip reported "2 of 9 ads
+ * in review" on a campaign that has two. Every caller passes one of these keys
+ * meaning "this campaign", so a falsy value means "nothing to read yet", never
+ * "read everything".
+ *
+ * A caller that genuinely wants the account passes NEITHER key, and still does.
+ */
+function adsKey(options = {}) {
+  const wantsScope = "campaignId" in options || "adsetId" in options;
+  if (wantsScope && !options.campaignId && !options.adsetId) return null;
+  return buildAdsUrl(options);
+}
+
+/**
  * Warm the SWR cache for a Meta ads query without rendering the hook. Lets the
  * campaign panel fetch Ads (and Assets — same key) in the background while the
  * user looks at the Campaign view, so switching tabs is instant. Same key as
  * AssetsTab's useMetaAds, so one preload warms both.
  */
 export function preloadMetaAds(options = {}) {
-  preload(buildAdsUrl(options), fetcher);
+  const key = adsKey(options);
+  if (key) preload(key, fetcher);
 }
 
 /**
@@ -42,7 +62,7 @@ export function preloadMetaAds(options = {}) {
  * @returns {Object} SWR response with ads
  */
 export function useMetaAds(options = {}) {
-  const url = buildAdsUrl(options);
+  const url = adsKey(options);
 
   // ⚠️ Revalidate on focus. This backs on/off switches that people also flip in
   // Ads Manager, so tabbing back must re-ask Meta or the switch shows stale state.
