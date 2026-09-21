@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { calculateBreakEvenROAS, calculateBreakEvenCPA } from "@/lib/ads/business/mathHelpers";
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
-import { toDailyCents } from "@/lib/utils/budget";
+import { planDailyCents } from "@/lib/utils/budget";
 import { planRevenuePerOrderCents } from "@/lib/ads/business/planRevenue";
 import { buildV4ViewModel, buildV5ViewModel, isV4Plan, isV5Plan } from "./planViewModel";
 
@@ -37,7 +37,8 @@ export function usePlanDashboardData(pd, brandKit) {
     // The v4 campaign block is the source of truth. Legacy budget_cents and
     // schedule are the fallback.
     const durationDays = v4?.durationDays ?? pd.schedule?.duration_days ?? 14;
-    const dailyCents = v4?.dailyCents ?? toDailyCents(pd.budget_cents, pd.budget_period, durationDays);
+    // ⚠️ planDailyCents: budget_cents holds the RUN TOTAL on a daily plan.
+    const dailyCents = v4?.dailyCents ?? planDailyCents(pd, { durationDays });
     const totalSpendCents = (v4?.totalSpendCents ?? dailyCents * durationDays) || 0;
     const marginPercent = v4?.economics.marginPercent || pd.margin_percent || brandKit?.profit_margin_percent || brandKit?.business?.profit_margin_percent || null;
     const aovCents = v4?.economics.aovCents || brandKit?.aov_cents || brandKit?.business?.aov_cents_override || brandKit?.business?.aov_cents_computed || null;

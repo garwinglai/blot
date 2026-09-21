@@ -38,3 +38,26 @@ export function toDailyCents(cents, period, durationDays = 14) {
   }
 }
 
+
+/**
+ * The daily spend a plan actually runs at.
+ *
+ * ⚠️ READ THIS BEFORE TOUCHING A BUDGET FIELD. On a DAILY plan, `budget_cents`
+ * holds the TOTAL over the run — buildBudgetUpdate writes `cents * days` — while
+ * `budget_period` still says "daily". So `toDailyCents(budget_cents,
+ * budget_period)` returns the whole run's spend as if it were one day's, which is
+ * a 30x overstatement on a 30-day plan. `daily_budget_cents` is the truth and
+ * must win. (Seen in prod: the Review page offered "$1,500/day" on a $50/day
+ * plan, on the last screen before launch.)
+ *
+ * `budget_cents` is only safe to convert when there is no daily figure at all,
+ * which is the lifetime case — there `budget_period` is "lifetime" and the
+ * conversion is correct.
+ */
+export function planDailyCents(planData, { durationDays = null } = {}) {
+  const pd = planData || {};
+  if (pd.daily_budget_cents > 0) return pd.daily_budget_cents;
+  if (!(pd.budget_cents > 0)) return 0;
+  const days = durationDays ?? pd.schedule?.duration_days ?? 14;
+  return toDailyCents(pd.budget_cents, pd.budget_period || "daily", days);
+}

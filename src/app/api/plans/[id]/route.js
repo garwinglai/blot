@@ -8,7 +8,7 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import { getBudgetTier, BUDGET_TIERS } from "@/lib/ads/business/tiers";
 import { learningPhaseViabilityCheck } from "@/lib/ads/business/learningPhaseViability";
 import { appendAuditEntry, checkVersionBump, buildStrategicSnapshot } from "@/lib/ads/business/planAudit";
-import { toDailyCents, formatBudgetDisplay } from "@/lib/utils/budget";
+import { planDailyCents, formatBudgetDisplay } from "@/lib/utils/budget";
 import { computeProfitabilityCheck } from "@/lib/ads/business/profitabilityCheck";
 import { valuePerResult } from "@/lib/ads/business/valuePerResult";
 import { computeCreativeCapacity } from "@/lib/ads/business/creativeCapacity";
@@ -100,7 +100,11 @@ export async function PATCH(request, { params }) {
 
       if (regenerate.includes("budget") || regenerate.includes("goal")) {
         const durationDays = pd.schedule?.duration_days || 14;
-        const dailyCents = toDailyCents(pd.budget_cents || 5000, pd.budget_period || "daily", durationDays);
+        // ⚠️ planDailyCents, not toDailyCents(budget_cents): on a daily plan
+        // budget_cents is the RUN TOTAL while budget_period still says "daily".
+        // This line also WRITES daily_budget_cents, so reading the pair here
+        // would bake a 30x budget into the plan. See lib/utils/budget.js.
+        const dailyCents = planDailyCents(pd, { durationDays }) || 5000;
         pd.daily_budget_cents = dailyCents;
         pd.budget_tier = getBudgetTier(dailyCents);
         const metaObj = pd.objective?.startsWith("OUTCOME_") ? pd.objective : `OUTCOME_${pd.objective || "LEADS"}`;
@@ -348,7 +352,7 @@ export async function PATCH(request, { params }) {
       }
       if (regenerate.includes("structure") && !skipDegradedStructure) {
         const durationDays = pd.schedule?.duration_days || 14;
-        const dailyCents = toDailyCents(pd.budget_cents || 5000, pd.budget_period || "daily", durationDays);
+        const dailyCents = planDailyCents(pd, { durationDays }) || 5000;
         const metaObj = pd.objective?.startsWith("OUTCOME_") ? pd.objective : `OUTCOME_${pd.objective || "LEADS"}`;
         const structure = buildCampaignStructure({
           budgetCents: dailyCents,

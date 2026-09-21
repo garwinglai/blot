@@ -1,6 +1,6 @@
 // Pure helpers shared by the Summary context block's editors.
 
-import { toDailyCents } from "@/lib/utils/budget";
+import { planDailyCents } from "@/lib/utils/budget";
 import { getPlanProduct, getPlanProductName } from "@/lib/ads/plan/planAccessors";
 
 // Plan transforms live in a shared lib so the chat edit path reuses the exact
@@ -98,10 +98,7 @@ export function pickBudgetContext({ planData, vm }) {
     ?? null;
 
   const dailyCents = (vm?.dailyCents != null && vm.dailyCents > 0 ? vm.dailyCents : null)
-    ?? (pd.daily_budget_cents != null && pd.daily_budget_cents > 0 ? pd.daily_budget_cents : null)
-    ?? (pd.budget_cents && pd.budget_period
-        ? toDailyCents(pd.budget_cents, pd.budget_period, durationDays || 14)
-        : null);
+    ?? (planDailyCents(pd, { durationDays: durationDays || 14 }) || null);
 
   return { dailyCents: dailyCents || null, durationDays };
 }
