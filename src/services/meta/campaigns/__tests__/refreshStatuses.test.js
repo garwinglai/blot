@@ -33,13 +33,19 @@ describe("refreshMetaStatuses", () => {
     const patches = [];
     request.mockResolvedValue({ data: [{ id: "m1", effective_status: "PAUSED" }] });
     const sb = makeSupabase({
-      rows: [{ id: "row1", status: "live", meta_campaign_id: "m1" }],
+      rows: [{ id: "row1", name: "Glow Serum", status: "live", meta_campaign_id: "m1" }],
       integrations: INTEGRATION,
       onUpdate: (p) => patches.push(p),
     });
     const out = await refreshMetaStatuses(sb, "u1");
     expect(out.updated).toBe(1);
     expect(patches[0].status).toBe("paused");
+    // ⚠️ The change has to be REPORTED, not just written. This is the only thing in
+    // Blot that notices a campaign stopped in Ads Manager, and /api/campaigns reads
+    // this list to switch off the agents watching it.
+    expect(out.changes).toEqual([
+      { id: "row1", name: "Glow Serum", metaCampaignId: "m1", from: "live", to: "paused" },
+    ]);
   });
 
   it("writes nothing when Meta agrees with the row", async () => {
@@ -90,6 +96,52 @@ describe("refreshMetaStatuses", () => {
     const out = await refreshMetaStatuses(sb, "u1");
     expect(out.updated).toBe(0);
     expect(out.error).toContain("rate limit");
+  });
+
+  // ⚠️ The name is only safe to read back because a rename in Blot is pushed to Meta
+  // first (PATCH /api/campaigns/[id]). Without that, this test describes a bug.
+  it("picks up a campaign renamed in Ads Manager", async () => {
+    const patches = [];
+    request.mockResolvedValue({ data: [{ id: "m1", name: "Glow Serum - Winter", effective_status: "ACTIVE" }] });
+    const sb = makeSupabase({
+      rows: [{ id: "row1", name: "Glow Serum", status: "live", meta_campaign_id: "m1" }],
+      integrations: INTEGRATION,
+      onUpdate: (p) => patches.push(p),
+    });
+    const out = await refreshMetaStatuses(sb, "u1");
+    expect(out.updated).toBe(1);
+    expect(patches[0].name).toBe("Glow Serum - Winter");
+    // Status did not move, so nothing downstream should treat this as a stop.
+    expect(patches[0].status).toBeUndefined();
+    expect(out.changes).toEqual([]);
+  });
+
+  it("does not wipe a name Meta did not return", async () => {
+    // An absent field is "Meta told us nothing", not "the owner cleared it".
+    const patches = [];
+    request.mockResolvedValue({ data: [{ id: "m1", effective_status: "ACTIVE" }] });
+    const sb = makeSupabase({
+      rows: [{ id: "row1", name: "Glow Serum", status: "live", meta_campaign_id: "m1" }],
+      integrations: INTEGRATION,
+      onUpdate: (p) => patches.push(p),
+    });
+    expect((await refreshMetaStatuses(sb, "u1")).updated).toBe(0);
+    expect(patches).toHaveLength(0);
+  });
+
+  it("writes a status move and a rename in one update", async () => {
+    const patches = [];
+    request.mockResolvedValue({ data: [{ id: "m1", name: "Renamed", effective_status: "PAUSED" }] });
+    const sb = makeSupabase({
+      rows: [{ id: "row1", name: "Old", status: "live", meta_campaign_id: "m1" }],
+      integrations: INTEGRATION,
+      onUpdate: (p) => patches.push(p),
+    });
+    const out = await refreshMetaStatuses(sb, "u1");
+    expect(patches).toHaveLength(1);
+    expect(patches[0]).toMatchObject({ status: "paused", name: "Renamed" });
+    // The change carries the NEW name, since that is what a notification would say.
+    expect(out.changes[0]).toMatchObject({ name: "Renamed", to: "paused" });
   });
 
   it("does not call Meta when there is nothing on Meta to check", async () => {

@@ -6,6 +6,7 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { refreshMetaStatuses } from "@/services/meta/campaigns/refreshStatuses";
+import { syncAgentsToCampaignStatus } from "@/services/scheduler/campaignAgents";
 
 export async function GET() {
   try {
@@ -18,7 +19,21 @@ export async function GET() {
     // in Ads Manager, and every plan surface reads it through here, so refresh it
     // from Meta first. Bounded and fail-open: a slow or broken Meta answers with the
     // stored status rather than an error page.
-    await refreshMetaStatuses(supabase, user.id);
+    const { changes } = await refreshMetaStatuses(supabase, user.id);
+
+    // ⚠️ THE ONLY PLACE AN ADS MANAGER PAUSE REACHES THE AGENTS. Nothing polls Meta
+    // on a timer any more, so a campaign stopped outside Blot is noticed here, when
+    // the owner next opens a surface that lists their campaigns. Its agents follow it
+    // — and come back with it, if Blot was the one that stopped them.
+    for (const c of changes || []) {
+      await syncAgentsToCampaignStatus(supabase, {
+        userId: user.id,
+        campaignEntityId: c.id,
+        status: c.to,
+        campaignName: c.name,
+        metaCampaignId: c.metaCampaignId,
+      });
+    }
 
     const { data: campaigns, error } = await supabase
       .from("campaigns")

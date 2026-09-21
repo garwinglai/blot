@@ -22,6 +22,7 @@ import { getMetaIntegration } from "@/lib/utils/getMetaIntegration";
 import { humanizeMetaError } from "@/services/meta/humanizeMetaError";
 import { updateCampaign, copyCampaign, archiveCampaign, setAccountSpendCap } from "@/services/meta/campaigns/write";
 import { getAdAccountSpendingStatus, getParentCampaignId } from "@/services/meta/campaigns/read";
+import { syncAgentsToCampaignStatus } from "@/services/scheduler/campaignAgents";
 import { updateAdSet, archiveAdSet } from "@/services/meta/adsets/write";
 import { getAdSet } from "@/services/meta/adsets/read";
 import { bulkUpdateAds, archiveAd, addCreativeToAdSet, addCarouselToAdSet, addVideoToAdSet } from "@/services/meta/ads/write";
@@ -443,6 +444,15 @@ async function executeStatusChange({
         .update(patch)
         .eq("id", campaignRow.id)
         .eq("user_id", userId);
+      // Agents follow the campaign they watch. Only campaign level: pausing one ad set
+      // does not stop the campaign, so there is nothing for an agent to stop reporting on.
+      await syncAgentsToCampaignStatus(supabase, {
+        userId,
+        campaignEntityId: campaignRow.id,
+        status: localStatus,
+        campaignName: campaignRow.name,
+        metaCampaignId: campaignRow.meta_campaign_id,
+      });
     }
   } else if (entity_type === "adset") {
     await updateAdSet(accessToken, entity_id, { status });
@@ -465,6 +475,15 @@ async function executeArchive({ supabase, userId, accessToken, entity_type, enti
         .update({ status: "archived", updated_at: new Date().toISOString() })
         .eq("id", campaignRow.id)
         .eq("user_id", userId);
+      // Archiving is irreversible on Meta, so its agents are stopped for good — there
+      // is no resume path that could bring them back.
+      await syncAgentsToCampaignStatus(supabase, {
+        userId,
+        campaignEntityId: campaignRow.id,
+        status: "archived",
+        campaignName: campaignRow.name,
+        metaCampaignId: campaignRow.meta_campaign_id,
+      });
     }
   } else if (entity_type === "adset") {
     await archiveAdSet(accessToken, entity_id);

@@ -11,6 +11,10 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { updateCampaign } from "@/services/meta/campaigns/write";
+import { META_SYNCED_STATUSES } from "@/services/meta/campaigns/refreshStatuses";
+import { rowsForUser } from "@/lib/ads/pixel/pixelIntegrationRows";
+import { defaultAdAccountRow } from "@/lib/ads/meta/defaultAdAccount";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -72,7 +76,15 @@ export async function GET(_request, { params }) {
  *   - name — the campaign's display name (user rename). Trimmed, non-empty,
  *     capped. The plan_data.campaign_name is updated separately by the client
  *     (that's what the Meta push reads).
- * UUID only (we update a known campaign by its id).
+ *
+ * ⚠️ RENAMING A LIVE CAMPAIGN RENAMES IT ON META FIRST, and fails the whole edit if
+ * Meta refuses. This used to be a local-only write, which was survivable only because
+ * nothing ever read a name back from Meta. It does now, so a local-only rename would
+ * appear to work and then silently revert on the next campaigns list load. Meta is
+ * the authority; the way to agree with it is to tell it.
+ *
+ * A draft has no Meta id and a finished campaign is never read back, so both rename
+ * locally with no call — see META_SYNCED_STATUSES.
  */
 const NAME_MAX = 200;
 
@@ -123,6 +135,41 @@ export async function PATCH(request, { params }) {
         }
       }
       updates.product_id = productId;
+    }
+
+    // The row as it stands, so the rename knows whether this campaign is on Meta and
+    // whether its name is one Meta will overwrite.
+    const { data: existing } = await supabase
+      .from("campaigns")
+      .select("id, name, status, meta_campaign_id")
+      .eq("user_id", user.id)
+      .eq("id", id)
+      .maybeSingle();
+    if (!existing) {
+      return NextResponse.json({ error: "Campaign not found" }, { status: 404 });
+    }
+
+    if (hasName
+      && updates.name !== existing.name
+      && existing.meta_campaign_id
+      && META_SYNCED_STATUSES.includes(existing.status)) {
+      const { data: rows } = await rowsForUser(supabase, user.id, "id, access_token, ad_account_id, created_at, metadata");
+      const token = defaultAdAccountRow(rows || [])?.access_token || null;
+      if (!token) {
+        return NextResponse.json(
+          { error: "Meta account not connected, so the new name can't be saved there. Reconnect it in Settings." },
+          { status: 422 },
+        );
+      }
+      try {
+        await updateCampaign(token, existing.meta_campaign_id, { name: updates.name });
+      } catch (e) {
+        // Refusing beats a rename that vanishes an hour later with no explanation.
+        return NextResponse.json(
+          { error: e?.message || "Meta wouldn't accept the new name. Try renaming it in Ads Manager." },
+          { status: 502 },
+        );
+      }
     }
 
     const { data: campaign, error } = await supabase

@@ -17,6 +17,7 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { setEntityStatus, activateCampaignTree } from "@/services/meta/campaigns/write";
 import { appendAuditEntry } from "@/lib/ads/business/planAudit";
+import { syncAgentsToCampaignStatus } from "@/services/scheduler/campaignAgents";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ACTIONS = {
@@ -83,6 +84,17 @@ export async function POST(request, { params }) {
       patch.went_live_at = new Date().toISOString();
     }
     await supabase.from("campaigns").update(patch).eq("id", campaign.id).eq("user_id", user.id);
+
+    // Agents watching this campaign follow it. Stopping a campaign without this leaves
+    // its agent promising a report it will never send; starting it again brings back
+    // only the agents Blot itself stopped.
+    await syncAgentsToCampaignStatus(supabase, {
+      userId: user.id,
+      campaignEntityId: campaign.id,
+      status: spec.dbStatus,
+      campaignName: campaign.name,
+      metaCampaignId: campaign.meta_campaign_id,
+    });
 
     // Audit onto the plan when there is one. A campaign imported from Meta has
     // none, and that is not a reason to fail the action.

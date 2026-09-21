@@ -11,6 +11,11 @@
  * The Campaigns page was the only honest surface, and only because it reads Meta
  * directly rather than this table.
  *
+ * The NAME rides along on the same read. A campaign renamed in Ads Manager used to
+ * keep Blot's old name forever, because nothing ever read one back. That is safe only
+ * because a rename in Blot is pushed to Meta first (see PATCH /api/campaigns/[id]) —
+ * without that, this would silently undo every rename the owner made here.
+ *
  * ## What it deliberately does NOT do
  *
  * ⚠️ IT NEVER IMPORTS. `syncMetaCampaignsToDb` also creates rows for Meta
@@ -33,6 +38,16 @@ import { CAMPAIGN_STATUSES_WITH_ARCHIVED } from "../statusFilters";
 /** Long enough for a healthy Graph call, short enough not to be felt as a hang. */
 const TIMEOUT_MS = 2500;
 
+/**
+ * The statuses worth re-reading. A `completed` or `archived` campaign is finished, so
+ * re-reading it every list load buys nothing.
+ *
+ * ⚠️ EXPORTED BECAUSE THE RENAME ROUTE NEEDS THE SAME LIST. A campaign in one of these
+ * states has its name overwritten from Meta here, so a rename must reach Meta first;
+ * one outside them is never read back, so a local rename is safe.
+ */
+export const META_SYNCED_STATUSES = ["live", "paused", "in_meta_drafts", "planning"];
+
 /** Meta's effective_status → our four-state vocabulary. */
 const STATUS_MAP = {
   ACTIVE: "live",
@@ -49,11 +64,11 @@ export async function refreshMetaStatuses(supabase, userId) {
   try {
     return await Promise.race([
       run(supabase, userId),
-      new Promise((resolve) => setTimeout(() => resolve({ updated: 0, timedOut: true }), TIMEOUT_MS)),
+      new Promise((resolve) => setTimeout(() => resolve({ updated: 0, changes: [], timedOut: true }), TIMEOUT_MS)),
     ]);
   } catch (e) {
     console.warn("[refreshMetaStatuses] skipped:", e?.message);
-    return { updated: 0, error: e?.message || String(e) };
+    return { updated: 0, changes: [], error: e?.message || String(e) };
   }
 }
 
@@ -63,11 +78,11 @@ async function run(supabase, userId) {
   // buys nothing.
   const { data: rows } = await supabase
     .from("campaigns")
-    .select("id, status, meta_campaign_id")
+    .select("id, name, status, meta_campaign_id")
     .eq("user_id", userId)
     .not("meta_campaign_id", "is", null)
-    .in("status", ["live", "paused", "in_meta_drafts", "planning"]);
-  if (!rows?.length) return { updated: 0 };
+    .in("status", META_SYNCED_STATUSES);
+  if (!rows?.length) return { updated: 0, changes: [] };
 
   const { data: integrations } = await supabase
     .from("user_integrations")
@@ -76,40 +91,69 @@ async function run(supabase, userId) {
     .eq("platform", "meta")
     .eq("is_active", true)
     .not("ad_account_id", "is", null);
-  if (!integrations?.length) return { updated: 0 };
+  if (!integrations?.length) return { updated: 0, changes: [] };
 
   // One request per ad account, archived included — an archived campaign is
   // exactly the case where a row still says "live" and must be corrected.
-  const statusByMetaId = new Map();
+  const liveByMetaId = new Map();
   for (const int of integrations) {
     const res = await createMetaClient(int.access_token).request(
       `/${normalizeAdAccountId(int.ad_account_id)}/campaigns`,
       {
         params: {
-          fields: "id,effective_status",
+          fields: "id,name,effective_status",
           effective_status: JSON.stringify(CAMPAIGN_STATUSES_WITH_ARCHIVED),
           limit: "500",
         },
       },
     );
-    for (const c of res?.data || []) statusByMetaId.set(String(c.id), c.effective_status);
+    for (const c of res?.data || []) {
+      liveByMetaId.set(String(c.id), { status: c.effective_status, name: c.name || null });
+    }
   }
 
   let updated = 0;
+  const changes = [];
   for (const row of rows) {
-    const meta = statusByMetaId.get(String(row.meta_campaign_id));
+    const meta = liveByMetaId.get(String(row.meta_campaign_id));
     // ⚠️ A campaign Meta no longer returns is left ALONE. "I couldn't see it"
     // and "it is finished" are different facts, and guessing turns a permissions
     // hiccup into a campaign the owner is told is over.
     if (!meta) continue;
-    const next = STATUS_MAP[meta];
-    if (!next || next === row.status) continue;
+
+    const patch = {};
+    const next = STATUS_MAP[meta.status];
+    if (next && next !== row.status) patch.status = next;
+    // Meta is the authority on the name because every rename here is pushed there
+    // before it is stored here. An empty name from Meta is a missing field, not a
+    // cleared one, so it is ignored rather than written over a real name.
+    if (meta.name && meta.name !== row.name) patch.name = meta.name;
+    if (Object.keys(patch).length === 0) continue;
+
+    patch.updated_at = new Date().toISOString();
     const { error } = await supabase
       .from("campaigns")
-      .update({ status: next, updated_at: new Date().toISOString() })
+      .update(patch)
       .eq("id", row.id)
       .eq("user_id", userId);
-    if (!error) updated += 1;
+    if (error) continue;
+
+    updated += 1;
+    // ⚠️ ONLY A STATUS MOVE IS A CHANGE. Callers act on this to switch agents on and
+    // off; a campaign that was merely renamed must not stop anyone's morning report.
+    if (patch.status) {
+      changes.push({
+        id: row.id,
+        name: patch.name || row.name || null,
+        metaCampaignId: row.meta_campaign_id,
+        from: row.status,
+        to: patch.status,
+      });
+    }
   }
-  return { updated };
+  // ⚠️ REPORTED, NOT ACTED ON. This is the only thing in Blot that notices a change
+  // made in Ads Manager, so it is tempting to hang consequences off it — but it runs
+  // inside a 2.5s race on a hot list read, and work started here can be abandoned
+  // mid-way. Callers decide what a change means; see /api/campaigns.
+  return { updated, changes };
 }
