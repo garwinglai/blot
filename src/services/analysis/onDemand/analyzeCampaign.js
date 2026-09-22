@@ -36,6 +36,7 @@ import { loadConfirmedFacts, buildLedgerContinuity } from "./confirmedFacts";
 import { buildPlanSummary } from "./planSummary";
 import { reconcilePlanBudgets } from "@/services/analysis/reconcilePlanBudgets";
 import { detectDrift, recentDrift } from "@/services/analysis/drift/planDrift";
+import { planChangeLedger } from "@/lib/ads/plan/planChangeLedger";
 import { recordDrift } from "@/services/analysis/drift/recordDrift";
 import { measureCampaign } from "./measurement";
 import { persistLivingState } from "./persistLivingState";
@@ -97,6 +98,10 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
   // Changes made in Ads Manager, for the reasoning call. Read from the ledger rather
   // than from this run's findings — see recentDrift for why that distinction matters.
   let changedOutsideBlot = [];
+  // Who has touched this campaign at all — the owner in Blot's own editor, someone in Ads
+  // Manager, or Blot. `changedOutsideBlot` covers only the three settings detectDrift watches,
+  // so without this a budget the owner edited in the brief reads exactly like one that drifted.
+  let changesOnRecord = [];
   let destinationUrl = Promise.resolve(null);
   if (synthetic) {
     fresh = buildSyntheticFresh();
@@ -169,6 +174,7 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
       // recordDrift has just pushed today's entries into the in-memory log, so this
       // one read covers both what changed today and what changed in the weeks before.
       changedOutsideBlot = recentDrift(business.planRow?.audit_log);
+      changesOnRecord = planChangeLedger(business.planRow?.audit_log);
     } catch (err) {
       console.warn("[analysis] drift detection failed:", err?.message);
     }
@@ -372,6 +378,7 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
   const continuityExtras = {
     ...(openWorklist.items.length ? { open_worklist: openWorklist.items } : {}),
     ...(changedOutsideBlot.length ? { changed_outside_blot: changedOutsideBlot } : {}),
+    ...(changesOnRecord.length ? { changes_on_record: changesOnRecord } : {}),
   };
   const priorAnalysesForPrompt = Object.keys(continuityExtras).length
     ? { ...(priorAnalyses || {}), ...continuityExtras }
