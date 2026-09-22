@@ -53,19 +53,22 @@ describe("valuePerResult", () => {
     expect(v.source).toBe("owner_lead_value");
   });
 
-  it("prefers the owner's close rate to a cited one", () => {
-    const v = valuePerResult({
-      objective: "LEADS", aovCents: 5900, closeRatePct: 40, benchmarkCloseRatePct: 25,
-    });
+  it("values a lead off the owner's own close rate", () => {
+    const v = valuePerResult({ objective: "LEADS", aovCents: 5900, closeRatePct: 40 });
     expect(v.cents).toBe(2360);
     expect(v.source).toBe("owner_close_rate");
   });
 
-  /** A cited rate is usable but labelled, so Blot can still ask the owner for theirs. */
-  it("falls back to a cited rate and says that is what it did", () => {
+  /**
+   * ⚠️ THERE IS NO BENCHMARK FALLBACK, AND A CALLER CANNOT REINTRODUCE ONE. This used to
+   * resolve $14.75 a lead off a cited 25% rate and report `known: true`. Owner's rule
+   * (2026-09-21): no guessed close rates or lifetime values. The extra key is ignored rather
+   * than honoured, which is the behaviour that matters — a stale caller still passing one
+   * gets an honest unknown, not a quiet guess.
+   */
+  it("ignores a cited industry rate entirely", () => {
     const v = valuePerResult({ objective: "LEADS", aovCents: 5900, benchmarkCloseRatePct: 25 });
-    expect(v.cents).toBe(1475);
-    expect(v.source).toBe("benchmark_close_rate");
+    expect(v).toEqual({ cents: null, basis: "lead", source: null, known: false });
   });
 
   /** Unknown is a valid answer, and it stops the guess. */

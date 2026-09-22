@@ -41,6 +41,7 @@ export function buildGamePlan({
   hasPixel = false,
   targetCpaCents = null,
   breakEvenPerResultCents = null,
+  goalCostPerResultCents = null,
   expectedCpaCents = null,
   objective = null,
 }) {
@@ -56,6 +57,7 @@ export function buildGamePlan({
   const scalePauseRules = buildScalePauseRules({
     targetCpaCents,
     breakEvenPerResultCents,
+    goalCostPerResultCents,
     expectedCpaCents,
     objective,
   });

@@ -21,6 +21,43 @@ describe("deriveWatchConditions", () => {
     expect(deriveWatchConditions({ objective: null })).toEqual([]);
   });
 
+  /**
+   * ⚠️ THE ROW AN UNPRICED LEAD CAMPAIGN USED TO LOSE. Blot no longer guesses a close rate or a
+   * lifetime value (owner's rule, 2026-09-21), so a LEADS plan where nobody said what share of
+   * leads close has NO per-lead break-even — and this emitted no cost row at all, on the
+   * Monitoring page and in the living_state seed both. The goal needs no close rate, so it is the
+   * bar, and the copy says goal rather than break-even because those are different claims.
+   */
+  it("watches an unpriced lead campaign against its goal, and says it is a goal", () => {
+    const c = deriveWatchConditions({ objective: "LEADS", breakEvenCpaCents: null, goalCostPerResultCents: 9412 });
+    const byKey = Object.fromEntries(c.map((x) => [x.key, x]));
+    expect(byKey.break_even).toBeDefined();
+    expect(byKey.break_even.watch).toContain("$94.12 goal");
+    expect(byKey.break_even.watch).not.toContain("break-even");
+    expect(byKey.break_even.trigger).toMatchObject({ type: "cost_per_result_above", value: 9412 });
+    // ⚠️ It must NOT claim the economics are failing — nobody has priced a lead. It asks instead.
+    expect(byKey.break_even.decision).not.toContain("economics are not clearing");
+    expect(byKey.break_even.decision).toContain("share of leads become paying customers");
+    // And the breakage bar scales off the goal, not the bare $50 floor: 3 x $94.12.
+    expect(byKey.no_conversions.trigger.value).toBe(28236);
+  });
+
+  it("prefers a real break-even to the goal, and then says break-even", () => {
+    // The owner gave a close rate, so there IS a profit line and it outranks the plan's target.
+    const c = deriveWatchConditions({ objective: "LEADS", breakEvenCpaCents: 1106, goalCostPerResultCents: 9412 });
+    const be = c.find((x) => x.key === "break_even");
+    expect(be.watch).toContain("$11.06 break-even");
+    expect(be.trigger.value).toBe(1106);
+    expect(be.decision).toContain("economics are not clearing");
+  });
+
+  it("still says nothing about cost when neither a break-even nor a goal exists", () => {
+    // Silence beats inventing a bar. The other conditions still stand on their own.
+    const c = deriveWatchConditions({ objective: "LEADS" });
+    expect(c.find((x) => x.key === "break_even")).toBeUndefined();
+    expect(c.find((x) => x.key === "no_conversions").trigger.value).toBe(5000);
+  });
+
   it("conversion: break-even + no-conversions + anomaly + dormant, each with a trigger", () => {
     // No end_date / budget in this input, so deadline + budget_pace aren't added;
     // metric_anomaly + dormant are the always-on universals.

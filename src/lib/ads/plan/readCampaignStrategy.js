@@ -9,6 +9,7 @@
 
 import { normalizeToBlotObjective } from "@/lib/ads/business/objectiveMapping";
 import { deriveWatchConditions } from "@/lib/ads/plan/watchConditions";
+import { readCommitment } from "@/lib/ads/plan/planCommitment";
 import {
   BENCHMARK_BETTER, CHECKPOINT_COPY, WATCH_CATEGORY_ORDER, WATCH_COPY,
 } from "@/lib/ads/plan/planPageCopy";
@@ -275,6 +276,11 @@ export function readWatchConditions(planData) {
     return deriveWatchConditions({
       objective: planData.objective || planData.campaigns?.[0]?.objective || null,
       breakEvenCpaCents: h.expected_unit_economics?.break_even_per_result_cents ?? null,
+      // The bar when nobody has priced a result — see conversionConditions.
+      goalCostPerResultCents:
+        readCommitment(planData)?.goal_cost_per_result_cents
+        ?? planData.strategy?.goal_cost_per_result_cents
+        ?? null,
       expectedCostPerResultCents: mid,
       projectedCpaCents: mid,
       dailyBudgetCents: planData.daily_budget_cents ?? null,

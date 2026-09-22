@@ -15,6 +15,7 @@ import { computeCreativeCapacity } from "@/lib/ads/business/creativeCapacity";
 import { buildLearningPhase } from "@/lib/ads/business/buildLearningPhase";
 import { buildDecisionWhys } from "@/lib/ads/business/buildDecisionWhys";
 import { buildGamePlan, deriveAudienceStrategy } from "@/lib/ads/business/buildGamePlan";
+import { readCommitment } from "@/lib/ads/plan/planCommitment";
 import { buildCampaignStructure } from "@/lib/ads/draft/buildCampaignStructure";
 import { getCampaignsFromPlan, getAdSetsFromPlan, getAdSetAudienceRole } from "@/lib/ads/draft";
 import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
@@ -319,9 +320,17 @@ export async function PATCH(request, { params }) {
           predictions: pd.predictions,
         });
 
-        // Recompute game plan. Pass target_cpa_cents, expected_cpa_cents and
-        // objective so scaling_rules and pausing_rules recompute when break-even
-        // shifts (margin/AOV edits) or objective changes.
+        /**
+         * Recompute game plan. Pass target_cpa_cents, expected_cpa_cents and
+         * objective so scaling_rules and pausing_rules recompute when break-even
+         * shifts (margin/AOV edits) or objective changes.
+         *
+         * ⚠️ THIS CALL USED TO PASS NEITHER THE PER-RESULT BREAK-EVEN NOR THE GOAL, so
+         * editing anything on a LEADS plan silently replaced its scale and pause rules with
+         * two empty arrays and `rules_unavailable_reason: "no_per_result_break_even"` — the
+         * plan lost its rules for changing a budget. `targetCpaCents` is the per-SALE
+         * break-even and `buildScalePauseRules` correctly refuses it on a lead basis.
+         */
         const audienceStrategy = deriveAudienceStrategy(getAdSetsFromPlan(pd));
         pd.game_plan = buildGamePlan({
           durationDays,
@@ -330,6 +339,14 @@ export async function PATCH(request, { params }) {
           optimizationEvent,
           hasPixel: false,
           targetCpaCents,
+          // What one RESULT has to cost, which on a lead campaign is not the line above.
+          breakEvenPerResultCents:
+            pd.hypothesis?.expected_unit_economics?.break_even_per_result_cents ?? null,
+          // And the goal, which anchors the rules when nobody has said what a lead is worth.
+          goalCostPerResultCents:
+            readCommitment(pd)?.goal_cost_per_result_cents
+            ?? pd.strategy?.goal_cost_per_result_cents
+            ?? null,
           expectedCpaCents: pd.expected_cpa_cents || null,
           objective: metaObj,
         });

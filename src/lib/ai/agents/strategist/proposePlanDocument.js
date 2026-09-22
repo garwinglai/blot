@@ -613,10 +613,15 @@ export function createProposePlanDocumentTool(context) {
        * This block used to only recompute the number locally from `args`, and the
        * comment claimed it "uses the same valuePerResult helper buildHypothesis
        * uses, so plan-time and the brief cannot disagree." It did not. buildHypothesis
-       * passes a fourth argument this call never had — `benchmarkCloseRatePct`, a
+       * passed a fourth argument this call never had — `benchmarkCloseRatePct`, a
        * cited signup-to-paid rate pulled off the bands — so on a LEADS campaign
-       * where the owner never stated a close rate, the hypothesis resolves a real
-       * per-result value and this recompute resolves null.
+       * where the owner never stated a close rate, the hypothesis resolved a real
+       * per-result value and this recompute resolved null.
+       *
+       * ⚠️ THAT ARGUMENT NO LONGER EXISTS (owner's rule, 2026-09-21: no guessed close rates
+       * or lifetime values), so both sides now resolve null on such a plan and the scale/pause
+       * rules anchor on the GOAL instead. The lesson that put this comment here still stands
+       * on its own: read the hypothesis, do not become a second producer of its numbers.
        *
        * The consequence shipped: live plan 6dfaf726 carries
        * `expected_unit_economics.break_even_per_result_cents: 1106` and, in the same

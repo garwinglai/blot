@@ -140,16 +140,21 @@ export function buildHypothesis({
   // this is the unit price and nothing changes. On LEADS it is the price times
   // the rate leads close, and when nobody has said what that rate is, it is
   // null — which stops the projection instead of booking every lead as a sale.
-  // The taxonomy already carries a cited signup-to-paid rate; it is used as a
-  // LABELLED fallback so a plan is honest by default and Blot can still ask.
-  const resultValue = valuePerResult({
-    objective,
-    aovCents,
-    leadValueCents,
-    closeRatePct,
-    benchmarkCloseRatePct: pointForMetric(finalBands, "signup_to_paid")
-      ?? pointForMetric(finalBands, "paid"),
-  });
+  /**
+   * ⚠️ NO BENCHMARK CLOSE RATE. This used to pass the taxonomy's cited signup-to-paid rate as a
+   * labelled fallback, on the theory that a labelled guess beats nothing and Blot could still ask.
+   * It does not, and the reason is compounding: the cited rate multiplies a ONE-PERIOD gross profit,
+   * so on a subscription the result is two borrowed numbers deep. Live plan 2e25b242 came out
+   * claiming $11.06 a lead, stamped the campaign `weak`, and built it anyway — while its own band
+   * said "No lifetime value set, so this uses one billing period. Real break-even is higher."
+   *
+   * Owner's rule (2026-09-21): do not guess a close rate or a lifetime value. Leave them empty, make
+   * the media plan without them — every media decision is sized from what a result COSTS, not what
+   * it is worth — and ask for the real number when there is data to ask against. `resultValueLevers`
+   * turns the absence into a question with a number in it instead of a verdict built on borrowed
+   * inputs, and `profitability_verdict.state` already carries `unknown` as a real answer.
+   */
+  const resultValue = valuePerResult({ objective, aovCents, leadValueCents, closeRatePct });
 
   const profitability = computeProfitabilityCheck({
     valuePerResultCents: resultValue.cents,

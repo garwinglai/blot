@@ -25,7 +25,6 @@ import { computeAdSetCount } from "@/lib/ads/business/computeAdSetCount";
 import { AUDIENCE_ROLE_MULTIPLIERS } from "@/playbooks/funnelBenchmarkPlaybook";
 import { resolveRevenuePerOrder } from "@/lib/ads/business/resolveRevenuePerOrder";
 import { applyOfferToEconomics } from "@/lib/ads/business/applyOfferEconomics";
-import { calculateBreakEvenCPA } from "@/lib/ads/business/mathHelpers";
 import { seedLivingState } from "@/lib/ads/plan/livingState";
 import { defaultOptimizationEvent } from "@/lib/ads/plan/resolveOptimization";
 import { toDailyCents } from "@/lib/utils/budget";
@@ -196,9 +195,21 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
   // break-even watch-for (from the same post-offer economics the hypothesis uses);
   // upper-funnel plans get a cost-per-result watch-for (finally non-empty). The
   // first LLM analysis replaces this default with real judgment.
+  /**
+   * ⚠️ THE BAR IS PER RESULT, NOT PER SALE. This passed `calculateBreakEvenCPA(aov, margin)`,
+   * which is what one SALE has to cost. On a LEADS plan a result is a signup, and the two differ
+   * by the close rate — so the seeded watch-for read "cost per lead settles above the $44.25
+   * break-even" on a product whose per-lead break-even is a different number entirely. Same class
+   * of bug as the sale-break-even-labelled-CPL one in buildScalePauseRules' header, in the copy
+   * that reaches the owner on the Monitoring page and in living_state.watching_for.
+   *
+   * The hypothesis already resolved it a few lines up, from the objective and whatever the owner
+   * said about close rates, and it is null when nobody has said anything — which is the honest
+   * answer, not a gap to fill. See valuePerResult.js for why there is no benchmark fallback.
+   */
   const seededLivingState = seedLivingState({
     objective: seedObjective,
-    breakEvenCpaCents: (aovCents != null && marginPct != null) ? calculateBreakEvenCPA(aovCents, marginPct) : null,
+    breakEvenCpaCents: hypothesis?.expected_unit_economics?.break_even_per_result_cents ?? null,
   });
 
   return {

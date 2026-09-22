@@ -3,15 +3,22 @@
  * one place that already knows, with a local recompute only as a fallback.
  *
  * ⚠️ `buildHypothesis` is the producer. It stamps
- * `hypothesis.expected_unit_economics.break_even_per_result_cents` using
- * `valuePerResult` with `benchmarkCloseRatePct`, a cited signup-to-paid fallback
- * for LEADS plans with no owner-stated close rate. Recomputing here without that
- * argument resolves null on those plans and the scale/pause rules refuse to emit,
- * so the hypothesis value always wins.
+ * `hypothesis.expected_unit_economics.break_even_per_result_cents`, and this reads that
+ * rather than re-deriving it, because two producers of one number is what made a plan say a
+ * lead broke even at $11.06 and, in the same plan_data, that it could not say when to scale.
  *
- * When neither source resolves, this returns null and `buildScalePauseRules` emits
- * nothing with a reason. That is deliberate: a wrong rule can tell the owner to
- * scale a campaign losing money on every conversion.
+ * ⚠️ AND ON A LEADS PLAN IT IS NOW USUALLY NULL, BY DESIGN. The hypothesis used to fall back
+ * to `benchmarkCloseRatePct`, a cited signup-to-paid rate, so a per-lead break-even existed
+ * whether or not anyone had said what a lead was worth. Owner's rule (2026-09-21): Blot does
+ * not guess a close rate or a lifetime value — see valuePerResult.js — so that fallback is
+ * gone and a LEADS plan with no owner-stated close rate resolves null here.
+ *
+ * That does NOT switch the scale/pause rules off. `buildScalePauseRules` anchors on the GOAL
+ * cost per result when no break-even resolves, labelled `anchor_source: "goal"` with
+ * `anchor_is_profit_line: false`. It emits nothing only when neither exists — deliberate,
+ * because a wrong rule can tell the owner to scale a campaign losing money on every
+ * conversion, and the guessed anchor did exactly that: $11.06 meant pause above $22.12 on a
+ * campaign whose own plan expected a lead to cost $61.70.
  *
  * @param {Object} params
  * @param {number|null} [params.hypothesisCents] - `hypothesis.expected_unit_economics

@@ -11,6 +11,17 @@
  * instead of silently becoming a full-price sale, so the projection stops and
  * Blot can ask the question that makes the forecast real before money is spent.
  *
+ * ⚠️ AND THERE IS NO BENCHMARK FALLBACK. There was one — `benchmarkCloseRatePct`, a cited
+ * signup-to-paid rate — and it made `known: true` on campaigns where nobody had said
+ * anything. Owner's rule (2026-09-21): Blot does not guess a close rate or a lifetime value,
+ * because a borrowed rate times ONE billing period of a subscription is two guesses deep and
+ * it reads as a fact. Live plan 2e25b242 priced a lead at $11.06 that way and stamped the
+ * campaign `weak`, against its own $61.70 goal — every honest result would have looked like
+ * a loss. The parameter is gone rather than merely unused, so it cannot be wired back by a
+ * caller that wants a number. What to say instead lives in `resultValueLevers.js`: it solves
+ * the same equation for whichever input is missing and gives the owner a question with a
+ * number in it.
+ *
  * Pure — no IO, no model calls.
  */
 
@@ -52,7 +63,6 @@ const ratePct = (n) => {
  * @param {number} [args.aovCents]           Revenue per SALE (unit price, not basket AOV)
  * @param {number} [args.leadValueCents]     What the owner says one lead is worth, directly
  * @param {number} [args.closeRatePct]       What the owner says converts to paying, 0-100
- * @param {number} [args.benchmarkCloseRatePct] A cited industry rate, used only as a labelled fallback
  * @returns {{ cents: number|null, basis: string, source: string|null, known: boolean }}
  */
 export function valuePerResult({
@@ -60,7 +70,6 @@ export function valuePerResult({
   aovCents = null,
   leadValueCents = null,
   closeRatePct = null,
-  benchmarkCloseRatePct = null,
 } = {}) {
   const basis = resultBasisFor(objective);
   const unknown = (source = null) => ({ cents: null, basis, source, known: false });
@@ -85,13 +94,8 @@ export function valuePerResult({
     return { cents: Math.round(sale * (owned / 100)), basis, source: "owner_close_rate", known: true };
   }
 
-  // A cited benchmark is usable but must be labelled as one. The source rides
-  // along so the brief can say whose number it is and Blot can ask for theirs.
-  const cited = ratePct(benchmarkCloseRatePct);
-  if (sale && cited) {
-    return { cents: Math.round(sale * (cited / 100)), basis, source: "benchmark_close_rate", known: true };
-  }
-
+  // ⚠️ AND THAT IS THE LAST BRANCH. The next one used to be a cited industry close rate.
+  // Owner-stated or unknown — there is no third answer.
   return unknown();
 }
 

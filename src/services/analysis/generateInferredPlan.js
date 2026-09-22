@@ -88,9 +88,21 @@ export function generateInferredPlan({ campaign, freshData, brandKit, benchmarks
   // instead of waiting for the first LLM plan_update. Grounded in the same watch
   // conditions the monitor derives, so prose + triggers never drift. Returns null
   // when the objective is unknown — readLivingState handles that.
+  /**
+   * ⚠️ PASSED AS THE GOAL, NOT THE BREAK-EVEN, BECAUSE THAT IS WHAT IT IS. `predictions
+   * .breakEvenCpaCents` is `targets.cpa_cents || observed.cpa_cents` — an imported campaign's
+   * target or its own observed cost, per the observed-as-baseline note above. Nobody told us this
+   * business's margin or close rate, so it is not a profit line, and sending it down the
+   * break-even branch had the Monitoring copy tell the owner their "economics are not clearing"
+   * against a bar that was simply what the campaign already costs.
+   *
+   * As the goal it reads correctly ("above the $X goal ... tell Blot what share of leads become
+   * customers and it can say whether that is profitable"), which is also the ask that would turn
+   * it into a real profit line.
+   */
   const living_state = seedLivingState({
     objective: campaign.objective || null,
-    breakEvenCpaCents: predictions.breakEvenCpaCents,
+    goalCostPerResultCents: predictions.breakEvenCpaCents,
   });
 
   return {

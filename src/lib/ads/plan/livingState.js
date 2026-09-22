@@ -204,6 +204,7 @@ export function applyLivingStateUpdate(planData, update, { at = null, by = "anal
  * @param {{
  *   objective: string|null,               // SALES / OUTCOME_SALES / TRAFFIC / ...
  *   breakEvenCpaCents?: number|null,       // conversion objectives
+ *   goalCostPerResultCents?: number|null,  // the bar when no break-even resolves
  *   expectedCostPerResultCents?: number|null, // upper-funnel objectives
  *   projectedWeeklyResults?: number|null,  // upper-funnel objectives
  * }} input
@@ -212,12 +213,14 @@ export function applyLivingStateUpdate(planData, update, { at = null, by = "anal
 export function seedLivingState({
   objective = null,
   breakEvenCpaCents = null,
+  goalCostPerResultCents = null,
   expectedCostPerResultCents = null,
   projectedWeeklyResults = null,
 } = {}) {
   if (!objective) return null;
   const conditions = deriveWatchConditions({
-    objective, breakEvenCpaCents, expectedCostPerResultCents, projectedWeeklyResults,
+    objective, breakEvenCpaCents, goalCostPerResultCents,
+    expectedCostPerResultCents, projectedWeeklyResults,
   });
   // The living_state thread carries the human half; the monitor derives the
   // machine trigger from the same source, so they never disagree.

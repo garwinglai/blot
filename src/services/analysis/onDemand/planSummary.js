@@ -28,6 +28,30 @@ import { isUpperFunnelObjective } from "@/lib/ads/business/objectiveMapping";
 import { readLivingState } from "@/lib/ads/plan/livingState";
 import { readCommitment, repriceCommitment, currentSettings } from "@/lib/ads/plan/planCommitment";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
+import { resultValueLevers } from "@/lib/ads/business/resultValueLevers";
+import { resultBasisFor } from "@/lib/ads/business/valuePerResult";
+import { readCommitment as readCommitmentRaw } from "@/lib/ads/plan/planCommitment";
+
+/**
+ * The levers between what a result costs and whether it pays, solved from the plan.
+ *
+ * ⚠️ IT READS THE COMMITMENT'S GOAL, NOT `expected_cpa_cents`. The goal is what Blot committed to;
+ * the expected CPA is the pipeline's category projection, and on a real plan the two were $32 apart.
+ * Solving the value equation against the projection would answer a question nobody asked.
+ */
+function readValueLevers(pd) {
+  const c = readCommitmentRaw(pd);
+  const pf = pd?.product_focus || {};
+  return resultValueLevers({
+    goalCostPerResultCents: c?.goal_cost_per_result_cents ?? null,
+    pricePerSaleCents: pf.price_cents ?? pf.aov_cents ?? null,
+    marginPct: pf.margin_percent ?? pf.margin_pct ?? null,
+    // Owner-stated only, both of them. That is the whole point.
+    closeRatePct: pd?.close_rate_pct ?? null,
+    periods: pd?.retained_periods ?? null,
+    resultBasis: resultBasisFor(pd?.objective),
+  });
+}
 
 /**
  * The commitment, plus what it means under the settings the campaign is running on TODAY.
@@ -138,6 +162,16 @@ export function buildPlanSummary(pd) {
      * was for, rather than inventing a bar.
      */
     commitment: withReprice(pd),
+
+    /**
+     * ⚠️ WHAT WOULD HAVE TO BE TRUE FOR A RESULT AT THIS COST TO PAY — and one of the answers is
+     * "charge more", which Blot could not previously say. Present on a LEADS or INSTALL campaign
+     * whose product carries a price and a margin. `known: false` means nobody has given a close rate
+     * or a retention figure, and Blot no longer borrows one: `required_multiple` is then the whole
+     * constraint in a single number, which is the honest thing to hand an owner instead of a
+     * break-even built on two guesses.
+     */
+    value_levers: readValueLevers(pd),
     objective: pd.objective,
     budget: budgetDisplay(pd),
     product: readProduct(pd.product_focus),

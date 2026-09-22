@@ -29,6 +29,8 @@ import { readCreativesRecord } from "@/lib/ads/campaignFlow/creatives/creativesR
 import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
 import { toBuildInput } from "@/lib/ads/campaignFlow/strategy/toBuildInput";
 import { buildCommitment, withCommitment, currentSettings } from "@/lib/ads/plan/planCommitment";
+import { resultValueLevers } from "@/lib/ads/business/resultValueLevers";
+import { resultBasisFor } from "@/lib/ads/business/valuePerResult";
 
 /**
  * Meta requires a privacy policy link to create an Instant Form, so a leads plan on the
@@ -59,6 +61,57 @@ function pageLinkNoteFor(planData) {
  */
 const settledGaps = () => [HARD_GAP_IDS.COUNTS_CONFIRMED, HARD_GAP_IDS.ANGLES_CONFIRMED, HARD_GAP_IDS.SCENES_CONFIRMED]
   .reduce((gaps, id) => closeHardGap(gaps, id), defaultHardGaps());
+
+
+/**
+ * Whether this campaign can pay for itself, said at the moment the owner is deciding to spend.
+ *
+ * ⚠️ OWNER'S RULE: THIS IS SAID AT PLAN TIME, NOT SAVED FOR THE FIRST ANALYSIS. The best moment is
+ * the handoff right after the build, because that is the last thing said before anyone launches. A
+ * campaign that cannot clear its break-even is not a footnote on a report three weeks later.
+ *
+ * ⚠️ IT DOES NOT BLOCK, AND MUST NOT. The ceiling usually rests on a number only the owner has, so
+ * refusing here would kill campaigns that are actually fine on a figure nobody has supplied yet.
+ * What it does is put the question, with the arithmetic already done, in front of the money.
+ *
+ * Returns null when the campaign prices out fine, or when there is no equation to solve.
+ */
+function viabilityNoteFor({ strategy, math, planData }) {
+  const pf = planData?.product_focus || {};
+  const levers = resultValueLevers({
+    goalCostPerResultCents: strategy?.goal_cost_per_result_cents ?? null,
+    pricePerSaleCents: pf.price_cents ?? pf.aov_cents ?? null,
+    marginPct: pf.margin_percent ?? pf.margin_pct ?? null,
+    closeRatePct: strategy?.close_rate_pct ?? null,
+    periods: null,
+    resultBasis: resultBasisFor(strategy?.objective),
+  });
+  if (!levers || levers.missing?.includes("price_or_margin")) return null;
+  const money = (c) => `$${(c / 100).toFixed(2)}`;
+  const goal = money(levers.goal_cost_per_result_cents);
+
+  // Both inputs known and it clears: nothing to warn about.
+  if (levers.known && levers.clears_break_even) return null;
+
+  if (levers.known) {
+    return `⚠️ SAY THIS PLAINLY IN THE HANDOFF, before they launch: at a ${goal} goal per result this `
+      + `campaign does not clear its own break-even of ${money(levers.break_even_per_result_cents)}. `
+      + `Name the levers and let them choose: get the cost per result down, improve the share that `
+      + `convert, raise the price (about ${money(levers.required_price_cents)} would make this work at `
+      + `today's conversion), or do not run it. Do NOT bury this under the build summary.`;
+  }
+
+  // The honest case: nobody has given the numbers, so state the constraint rather than a verdict.
+  const ex = levers.example;
+  return `⚠️ SAY THIS PLAINLY IN THE HANDOFF, before they launch: you do not yet know whether a ${goal} `
+    + `result can pay for itself, because nobody has said what share of them become customers or how `
+    + `long a customer stays — and you did NOT guess. The arithmetic: one sale earns `
+    + `${money(levers.gross_per_sale_per_period_cents)} of gross profit per billing period, so a ${goal} `
+    + `result needs (share that convert) x (periods they stay) to reach about ${levers.required_multiple}`
+    + (ex ? `. If a quarter of them convert, that is about ${ex.then_periods_needed} periods` : "")
+    + `. Ask them for their real numbers, say the campaign is worth running to FIND the cost per result `
+    + `either way, and note that raising the price is a lever if the answer comes back short.`;
+}
 
 export function createBuildCampaignTool(context) {
   const { supabase, userId } = context;
@@ -163,7 +216,9 @@ export function createBuildCampaignTool(context) {
       // again at the build repeats it. Only a check research never had is news.
       const landingPageNote = research?.sections?.page?.read ? null : buildDestinationCheckNote(planData);
       const pageLinkNote = pageLinkNoteFor(planData);
+      const viabilityNote = viabilityNoteFor({ strategy, math: currentStrategy(record)?.math || null, planData });
       const notes = {
+        ...(viabilityNote && { viability_note: viabilityNote }),
         ...(leadFormNote && { lead_form_note: leadFormNote }),
         ...(pageLinkNote && { page_link_note: pageLinkNote }),
         ...(landingPageNote && { landing_page_note: landingPageNote }),
@@ -219,6 +274,7 @@ export function createBuildCampaignTool(context) {
           say_to_user:
             "The draft is built and the campaign page beside them is showing it, so do NOT restate the plan. "
             + "Write the handoff: what you built, what decided it, what you assumed, what to fix before launch, what happens next. "
+            + "If a viability_note came back, that goes in the handoff BEFORE the build summary: it is whether their money can come back, and they are about to spend it. "
             + "The images are generating now and take a few minutes. Nothing is on Meta and nothing is spending: "
             + "when they finish, the owner checks the ads in the campaign panel, clicks Review, then Launch as Drafts in Meta, "
             + "which creates everything paused.",

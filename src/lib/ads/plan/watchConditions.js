@@ -168,27 +168,50 @@ function universalConditions({ endDate, projectedCpaCents, breakEvenCpaCents, da
 }
 
 function conversionConditions(input) {
-  const { breakEvenCpaCents, resultNoun = "sale" } = input;
+  const { breakEvenCpaCents, goalCostPerResultCents = null, resultNoun = "sale" } = input;
   const conditions = [];
-  const be = money(breakEvenCpaCents);
-  if (be) {
+  /**
+   * ⚠️ THE BAR IS THE PROFIT LINE WHEN WE HAVE ONE AND THE PLAN'S GOAL WHEN WE DO NOT, and the
+   * prose says which. Blot no longer guesses a close rate or a lifetime value (owner's rule,
+   * 2026-09-21 — see valuePerResult.js), so on a LEADS plan where nobody has said what share of
+   * leads close there IS no per-lead break-even and this used to emit NOTHING: the Monitoring
+   * page and the living_state seed simply lost their cost row on the campaigns that need it most.
+   *
+   * The guessed bar was worse than losing the row. A cited close rate priced a lead at $11.06, so
+   * this told the owner to "reassess, the economics are not clearing, fix the funnel or kill it"
+   * above $11.06 — on a campaign whose own plan expected a lead to cost $94.12. Every honest
+   * result would have read as a failure.
+   *
+   * The goal needs no close rate, so it stands in, and the wording changes with it: above the
+   * goal means the campaign is off its plan, NOT that it is provably losing money. Those are
+   * different sentences and an owner acts on them differently.
+   */
+  const bar = money(breakEvenCpaCents) ? breakEvenCpaCents : goalCostPerResultCents;
+  const againstBreakEven = !!money(breakEvenCpaCents);
+  const barLabel = money(bar);
+  if (barLabel) {
     conditions.push({
       key: "break_even",
-      watch: `Cost per ${resultNoun} settles above the ${be} break-even for 2+ days, once there are enough ${resultNoun}s to trust the read`,
+      watch: againstBreakEven
+        ? `Cost per ${resultNoun} settles above the ${barLabel} break-even for 2+ days, once there are enough ${resultNoun}s to trust the read`
+        : `Cost per ${resultNoun} settles above the ${barLabel} goal for 2+ days, once there are enough ${resultNoun}s to trust the read`,
       // No em dash: this string renders in the UI, and CLAUDE.md bars them there.
-      decision: "reassess, because the economics are not clearing. Fix the funnel or kill it",
-      // Above break-even = losing money. Gated on conversion volume (~10) so early
-      // noise can't trip it — the significance gate stands in for "past learning".
-      trigger: { type: "cost_per_result_above", value: breakEvenCpaCents, require_significance: true },
+      decision: againstBreakEven
+        ? "reassess, because the economics are not clearing. Fix the funnel or kill it"
+        : `reassess, because this is costing more than planned. Tell Blot what share of ${resultNoun}s become paying customers and it can say whether that is still profitable`,
+      // Above the bar. Gated on conversion volume (~10) so early noise can't trip it —
+      // the significance gate stands in for "past learning".
+      trigger: { type: "cost_per_result_above", value: bar, require_significance: true },
     });
   }
   conditions.push({
     key: "no_conversions",
     watch: `Spend keeps adding up with no ${resultNoun}s`,
     decision: "check the pixel is firing and the landing page converts before spending more",
-    // Zero results after ~3 break-even CPAs of spend (min $50) is a real breakage
-    // signal, not just early noise.
-    trigger: { type: "no_results_after_spend", value: Math.max(Math.round((breakEvenCpaCents || 0) * 3), 5000) },
+    // Zero results after ~3 of whatever the bar is (min $50) is a real breakage signal, not
+    // just early noise. ⚠️ Without the goal fallback a leads plan dropped to the bare $50
+    // floor, which on a $94.12 goal calls breakage before one lead was even due.
+    trigger: { type: "no_results_after_spend", value: Math.max(Math.round((bar || 0) * 3), 5000) },
   });
   conditions.push(...universalConditions(input));
   return conditions;
@@ -244,6 +267,7 @@ function upperFunnelConditions(input) {
 export function deriveWatchConditions({
   objective = null,
   breakEvenCpaCents = null,
+  goalCostPerResultCents = null,
   expectedCostPerResultCents = null,
   projectedWeeklyResults = null,
   endDate = null,
@@ -256,7 +280,7 @@ export function deriveWatchConditions({
   const blot = normalizeToBlotObjective(objective);
   if (!blot) return [];
   const input = {
-    breakEvenCpaCents, expectedCostPerResultCents, projectedWeeklyResults,
+    breakEvenCpaCents, goalCostPerResultCents, expectedCostPerResultCents, projectedWeeklyResults,
     endDate, projectedCpaCents, dailyBudgetCents, durationDays,
     // ⚠️ WHAT ONE RESULT IS CALLED. Getting this wrong shows a LEADS plan's
     // per-lead break-even as "cost per sale" — and the prose reaches the owner
