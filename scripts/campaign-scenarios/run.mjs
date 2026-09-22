@@ -17,7 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { config as loadEnv } from "dotenv";
 import { clients, sessionCookie, openConversation, sendTurn, post } from "./liveSession.mjs";
-import { SCENARIOS, GO, CONTINUE, NO_IMAGES } from "./scenarios.mjs";
+import { SCENARIOS, GO, CONTINUE, NO_IMAGES, NO_OFFER } from "./scenarios.mjs";
 import { resolveCampaignPhase } from "@/lib/ads/campaignFlow/phase";
 import { readCampaignRecords } from "@/lib/ads/campaignFlow/campaignRecords";
 import { gradeRun } from "./checks.mjs";
@@ -61,9 +61,9 @@ function stepOf(meta, lastBlotMeta, productId) {
 const anglesVersion = (meta) => meta?.campaign_angles?.current || 0;
 
 /** What a real owner taps when the script runs out on a step. */
-const FALLBACK = { gaps: CONTINUE, assets: NO_IMAGES, product: CONTINUE };
+const FALLBACK = { gaps: CONTINUE, assets: NO_IMAGES, product: CONTINUE, offer: NO_OFFER };
 
-const TAP_TEXT = { [CONTINUE]: /continue without/i, [NO_IMAGES]: /i have no images/i };
+const TAP_TEXT = { [CONTINUE]: /continue without these/i, [NO_IMAGES]: /i have no images/i, [NO_OFFER]: /continue without an offer/i };
 
 function tap(blot, kind) {
   if (kind === GO) return [...(blot || "").matchAll(/\[([^\]]+)\]\(\/action\/go\)/g)].at(-1)?.[1] || null;
@@ -216,9 +216,9 @@ async function runScenario(scenario) {
       if (stepAfter === "build" && now.meta.campaign_strategy?.built_plan_id) { stopped = "campaign built"; break; }
       const next = says[stepAfter]?.shift() ?? (FALLBACK[stepAfter] || null);
       if (!next) { stopped = `no answer scripted for ${stepAfter}`; break; }
-      const isTap = next === GO || next === CONTINUE || next === NO_IMAGES;
+      const isTap = next === GO || next === CONTINUE || next === NO_IMAGES || next === NO_OFFER;
       const tapped = isTap ? tap(now.blot, next) : null;
-      const typed = { [GO]: "Looks good, go ahead.", [CONTINUE]: "Continue without these", [NO_IMAGES]: "Generate for me, I have no images to share" };
+      const typed = { [GO]: "Looks good, go ahead.", [CONTINUE]: "Continue without these", [NO_IMAGES]: "Generate for me, I have no images to share", [NO_OFFER]: "Continue without an offer" };
       owner = { content: tapped || typed[next] || next };
       // A tab the message should have offered and did not is a finding, not a stall: the
       // run types the same words and carries on, so the transcript shows both.

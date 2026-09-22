@@ -20,6 +20,8 @@ export const GO = "<go tab>";
 export const CONTINUE = "<continue without>";
 /** The assets step's way out: they have nothing of their own to run. */
 export const NO_IMAGES = "<generate for me>";
+/** The offer step's way out: no promotion runs with this campaign. */
+export const NO_OFFER = "<no offer>";
 
 const BLOT = { email: "garwing@blot.dev", productId: "5791ddc2-c3a1-42fe-a69a-428f15ddca5d", title: "Blot", priceCents: 5900 };
 /** Its scenarios save margin and product type, so each run gets its own copy of the product. */
