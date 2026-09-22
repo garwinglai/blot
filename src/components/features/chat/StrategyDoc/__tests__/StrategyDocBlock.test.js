@@ -68,6 +68,12 @@ describe("StrategyDocBlock", () => {
    * and picture used to share one wrapping line separated by middots, which read as a
    * sentence rather than as fields and gave the eye nowhere to land. The owner is scanning
    * for the one thing they want to change.
+   *
+   * ⚠️ AND TWO HALVES, NOT FIVE PEERS (owner call 2026-09-22). With the picture's words on
+   * a row of their own the rows were five deep and one of them exploded: a live set listed
+   * "Strategy:", "Creative:", "Management:", "Blot", "Everything:", "Active" one per line,
+   * six table cells that mean nothing apart. An ad is what is drawn and what is written, so
+   * the drawn half is one block led by the hook and the written half is three plain rows.
    */
   it("gives every part of an ad its own labelled row", () => {
     const out = html("ads", JSON.stringify({
@@ -76,13 +82,23 @@ describe("StrategyDocBlock", () => {
         { label: "Ad 1", hook: "H1", primary_text: "P1", headline: "HL1", description: "D1", picture: { text: "a new image", words_in_picture: ["On it", "From $29"], image_prompt: null } },
       ] }],
     }));
-    // ⚠️ NO "Hook" ROW: the hook is the line drawn on the picture now, so it leads "In the
-    // picture" and a row of its own would show the owner the same line twice.
-    for (const name of ["Primary", "Headline", "Description", "In the picture", "Image"]) {
+    // ⚠️ NO "Hook" ROW: the hook is the line drawn on the picture now, so it leads the
+    // image block and a row of its own would show the owner the same line twice.
+    for (const name of ["Primary", "Headline", "Description"]) {
       expect(out, name).toContain(`>${name}</dt>`);
     }
-    // Every line the frame will set, because each one is a claim the owner is approving.
+    expect(out).not.toContain(">Hook</dt>");
+    // The drawn half is its own block, led by the hook at the size its job deserves.
+    expect(out).toContain("On the image");
+    expect(out).toMatch(/text-\[14px\] font-semibold[^>]*>\u201cOn it\u201d/);
+    /**
+     * ⚠️ EVERY LINE THE FRAME WILL SET IS STILL ON SCREEN. Each one is a claim the owner is
+     * approving — what a comparison table says about a competitor is something the business
+     * has to stand behind — so moving them out of the row list must not mean hiding them.
+     * One wrapped line, not one line each.
+     */
     expect(out).toContain("From $29");
+    expect(out).toContain("Also in frame");
     // The angle carries the argument and the reason it lands; the ad carries the words.
     expect(out).toContain("Angle 1");
     expect(out).toContain("They stand all day.");

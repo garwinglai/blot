@@ -119,42 +119,70 @@ function Field({ name, children }) {
   );
 }
 
+/**
+ * What this ad will LOOK like: the line drawn on it, and the picture that carries it.
+ *
+ * ⚠️ AN AD IS TWO HALVES AND THIS USED TO BE FIVE EQUAL ROWS. Primary, headline,
+ * description, in-the-picture and image all sat as peers behind one label gutter, so
+ * nothing was primary and the eye had nowhere to land. Worse, the picture's words came out
+ * as one line each: a live set listed "Strategy:", "Creative:", "Management:", "Blot",
+ * "Everything:", "Active" down the page — six lines of table cells that mean nothing apart
+ * and crowded out the ad.
+ *
+ * So the drawn half is one block, led by the hook at the size its job deserves, and the
+ * written half is three plain rows under it.
+ */
+function OnTheImage({ ad, label }) {
+  const words = ad.picture?.words_in_picture || [];
+  const [hook, ...rest] = words;
+  if (!hook && !ad.picture?.summary && !ad.picture?.image_url) return null;
+  return (
+    <div className="rounded border border-silver/40 bg-sand/40 p-2.5">
+      {/* Where the picture comes from is a caption on the block, not a line of its own:
+          "a new image" told the owner nothing worth a row to itself. */}
+      <p className="text-[11px] uppercase tracking-[0.06em] text-slate">
+        On the image
+        {ad.picture?.text && <span className="normal-case tracking-normal"> &middot; {ad.picture.text}</span>}
+      </p>
+      {ad.picture?.image_url && (
+        <div className="mt-1.5">
+          <Picture url={ad.picture.image_url} label={`the image for ${label}`} />
+        </div>
+      )}
+      {/* The hook, set as the thing it is: the line that stops the scroll, and the largest
+          type in the frame it is about to be drawn into. */}
+      {hook && <p className="mt-1 text-[14px] font-semibold leading-snug text-ink">&ldquo;{hook}&rdquo;</p>}
+      {/* What the picture will be, in words the owner can read. */}
+      {ad.picture?.summary && <p className="mt-1 text-[12px] leading-relaxed text-slate">{ad.picture.summary}</p>}
+      {/**
+       * ⚠️ STILL SHOWN, BECAUSE THEY ARE CLAIMS. What a comparison table says about a
+       * competitor is something the business would have to stand behind, and these were
+       * readable only by opening the prompt until 2026-09-22. One wrapped line rather than
+       * one line each: they are quoted fragments, so they read as a list of labels and not
+       * as the run-on sentence that labelled rows were introduced to fix.
+       */}
+      {rest.length > 0 && (
+        <p className="mt-1.5 text-[12px] leading-relaxed text-slate">
+          <span className="text-[11px] uppercase tracking-[0.06em]">Also in frame </span>
+          {rest.map((line) => `\u201c${line}\u201d`).join(" \u00b7 ")}
+        </p>
+      )}
+      <div className="mt-2"><Prompt text={ad.picture?.image_prompt} /></div>
+    </div>
+  );
+}
+
 function AdBrief({ ad }) {
   return (
     <div className="border-l-2 border-plum/25 pl-3.5">
       <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-slate">{ad.label}</p>
-      <dl className="mt-1.5 space-y-1.5">
-        {/* ⚠️ NO SEPARATE HOOK ROW. The hook IS the line on the picture now, so it leads
-            "In the picture" below — showing it twice reads as two different lines and
-            invites the owner to wonder which one runs. */}
+      <div className="mt-1.5"><OnTheImage ad={ad} label={ad.label} /></div>
+      {/* The written half: what Meta receives, in the order it renders it. Three rows now
+          rather than five, so the label gutter costs a third of what it did. */}
+      <dl className="mt-2 space-y-1.5">
         <Field name="Primary">{ad.primary_text}</Field>
         <Field name="Headline">{ad.headline}</Field>
         <Field name="Description">{ad.description}</Field>
-        {/* ⚠️ ALL OF IT, NOT THE HEADLINE ALONE. What a comparison table says about a
-            competitor is a claim, and it used to be readable only by opening the prompt. */}
-        <Field name="In the picture">
-          {ad.picture?.words_in_picture?.length > 0 && (
-            <span className="space-y-0.5 block">
-              {ad.picture.words_in_picture.map((line) => (
-                <span key={line} className="block">&ldquo;{line}&rdquo;</span>
-              ))}
-            </span>
-          )}
-        </Field>
-        <Field name="Image">
-          {/* The picture and what is being done to it sit together, because they are one
-              answer to one question: what will this ad look like. */}
-          <div className="space-y-1.5">
-            {ad.picture?.image_url && (
-              <Picture url={ad.picture.image_url} label={`the image for ${ad.label}`} />
-            )}
-            {/* What the picture will be, in words the owner can read. The prompt itself
-                stays folded away behind it. */}
-            {ad.picture?.summary && <p className="text-[13px] leading-relaxed text-ink/85">{ad.picture.summary}</p>}
-            {ad.picture?.text && <p className="text-[12px] leading-relaxed text-slate">{ad.picture.text}</p>}
-            <Prompt text={ad.picture?.image_prompt} />
-          </div>
-        </Field>
       </dl>
     </div>
   );

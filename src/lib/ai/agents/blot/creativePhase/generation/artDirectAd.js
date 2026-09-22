@@ -96,7 +96,15 @@ function clampSentence(value, limit) {
   const whole = clamp(value, limit);
   if (!whole || /[.!?]$/.test(whole)) return whole;
   const lastStop = Math.max(whole.lastIndexOf(". "), whole.lastIndexOf("! "), whole.lastIndexOf("? "));
-  return lastStop > limit * 0.5 ? whole.slice(0, lastStop + 1).trim() : whole;
+  if (lastStop > limit * 0.5) return whole.slice(0, lastStop + 1).trim();
+  /**
+   * ⚠️ SAY THAT IT WAS CUT. One long sentence with no stop inside it leaves nowhere to cut
+   * cleanly, and the owner then reads a description that simply stops — live 2026-09-22 one
+   * ended at "the other" and looked like the whole thought. An ellipsis is not a fix for the
+   * run-on (the field's own budget is, above), it is the difference between a short
+   * description and a broken one.
+   */
+  return `${whole.replace(/[,;:]$/, "")}\u2026`;
 }
 
 function clamp(value, limit) {
@@ -226,6 +234,10 @@ export const artDirectionSchema = z.object({
     .describe(
       "This picture in one plain sentence, written to the ADVERTISER, so they can see it in "
       + "their head before it exists. Say what is in the frame and what it is doing. "
+      // ⚠️ THE BUDGET, STATED, BECAUSE THE CUT IS UGLY WHEN IT IS NOT. Live 2026-09-22 this
+      // came back as one 250-character sentence with no stop inside it, so the clamp had
+      // nowhere to cut and the owner read a description that ended at "the other".
+      + "Under about 30 words, and finish the sentence. "
       // ⚠️ SAME CALL IS NOT SAME CONTENT. Live 2026-09-22 the prompt was a flat violet field
       // with two lines of type and this sentence promised "a white card showing a blurred
       // ad image, a spend amount and a small amber warning label". The owner reads THIS.
