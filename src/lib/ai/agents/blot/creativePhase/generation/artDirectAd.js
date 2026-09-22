@@ -82,6 +82,23 @@ const LIMITS = {
 };
 
 /** Trim to the stated ceiling at a word boundary. Never fails, never returns "". */
+/**
+ * The owner's line, cut where a sentence ends rather than where the budget runs out.
+ *
+ * ⚠️ A DANGLING FRAGMENT IS WORSE THAN A SHORT ONE, and this is the field the owner reads
+ * while approving. Live 2026-09-22, three of four ads described themselves as "...a
+ * retargeting audience partway through, a monthly spend figure," and "With the "$3,000/mo"
+ * struck through next" — every one of them stopped mid-clause on the 200-character cut.
+ * Falls back to the word-boundary clamp when there is no sentence end to reach for, so a
+ * single long sentence still comes back rather than vanishing.
+ */
+function clampSentence(value, limit) {
+  const whole = clamp(value, limit);
+  if (!whole || /[.!?]$/.test(whole)) return whole;
+  const lastStop = Math.max(whole.lastIndexOf(". "), whole.lastIndexOf("! "), whole.lastIndexOf("? "));
+  return lastStop > limit * 0.5 ? whole.slice(0, lastStop + 1).trim() : whole;
+}
+
 function clamp(value, limit) {
   const s = typeof value === "string" ? value.trim() : "";
   if (!s) return null;
@@ -966,7 +983,7 @@ export async function artDirectAd({
       prompt: parts.join(" "),
       summary: clamp(object?.direction_summary, LIMITS.direction_summary),
       // The owner's plain-language line. See `looks_like`.
-      looksLike: clamp(object?.looks_like, LIMITS.looks_like),
+      looksLike: clampSentence(object?.looks_like, LIMITS.looks_like),
       // The shot, for a video ad. Null for a still, which has nothing to move.
       motion: clamp(object?.motion, LIMITS.motion),
       // ⚠️ RETURNED SO THE DECISION IS INSPECTABLE. The whole point of naming the evidence is

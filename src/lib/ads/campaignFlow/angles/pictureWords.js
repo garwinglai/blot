@@ -57,7 +57,50 @@ export function pictureWords(imagePrompt, overlayText = null) {
     seen.add(key);
     out.push(line);
   }
-  return out;
+  /**
+   * ⚠️ AND A HALF OF A LINE IS NOT A SECOND LINE. The prompt names the whole headline once
+   * to write it and its two halves again to set them at different sizes, so the owner read
+   * "$3,000/mo vs. $59/mo", then "$3,000/mo", then "vs. $59/mo" and had to work out that
+   * the frame says it once. Longest wins; anything contained in a line already kept goes.
+   */
+  return out.filter((line, i) => !out.some((other, j) => (
+    j !== i && other.length > line.length && other.toLowerCase().includes(line.toLowerCase())
+  )));
+}
+
+/**
+ * A web address in the frame that is not this advertiser's own.
+ *
+ * ⚠️ IT PRINTED THE WRONG DOMAIN INTO A PAID AD. Live 2026-09-22 a Blot ad was drafted with
+ * "blot.so · AI that tells you what your spend actually did" set under the headline. The
+ * business is blot.dev — on its product row and on its profile — and nothing on the page it
+ * was written from says otherwise. The art director simply wrote a URL, and no check
+ * anywhere compared one in a frame against the one on record.
+ *
+ * Nothing else in an ad is as cheap to get wrong or as expensive to run: every click that
+ * ad buys lands nowhere, or on somebody else's site. A domain is also the one claim in a
+ * picture that IS checkable against a fact, which is why this is a check and the rest of
+ * what a frame says is a judgment.
+ *
+ * @param {string[]} lines what the frame will say
+ * @param {string[]} owned every address this advertiser actually has
+ * @returns {string[]} the offending lines; empty when there is nothing to check against
+ */
+const DOMAIN = /\b((?:[a-z0-9-]+\.)+(?:com|co|io|dev|ai|app|net|org|shop|store|so|xyz|uk|ca|au))\b/gi;
+const bareHost = (u) => String(u || "").trim().toLowerCase()
+  .replace(/^https?:\/\//, "").replace(/^www\./, "").split(/[/?#]/)[0];
+
+export function foreignDomains(lines = [], owned = []) {
+  const mine = new Set((Array.isArray(owned) ? owned : []).map(bareHost).filter(Boolean));
+  if (!mine.size) return [];
+  return (Array.isArray(lines) ? lines : []).filter((line) => {
+    const found = String(line).match(DOMAIN) || [];
+    return found.some((d) => {
+      const host = bareHost(d);
+      // A subdomain or a deeper path of their own address is theirs.
+      return ![...mine].some((own) => host === own || host.endsWith(`.${own}`));
+    });
+  });
 }
 
 /**

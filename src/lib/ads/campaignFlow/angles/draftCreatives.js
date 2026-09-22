@@ -40,7 +40,7 @@ import { resolveReviewProof, canQuoteCustomer, reviewsFromAnchors } from "@/lib/
 import { resolveProofInventory, printableProof } from "@/lib/ads/creative/proofInventory";
 import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
 import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
-import { pictureWords, insiderWords } from "./pictureWords";
+import { pictureWords, insiderWords, foreignDomains } from "./pictureWords";
 
 /** An ad whose picture Blot is making. The owner's own finished ad has nothing to direct. */
 export const needsPicture = (ad) => ad?.creative_source !== "owner_asset";
@@ -192,12 +192,41 @@ export async function draftCreatives({ supabase, userId, product, ads = [] }) {
      * Best-effort, once, and only kept if it is actually better — a redraw that comes back
      * worse leaves the first one standing, and both cost one art-direction call.
      */
-    const insiderCount = (entry) => insiderWords(pictureWords(entry?.image_prompt, entry?.overlay_text)).length;
-    const flagged = wanted.filter((i) => drafted[i] && insiderCount(drafted[i]) > 0);
-    await Promise.all(flagged.map(async (i) => {
-      const retry = await draftOne(i, directions[i]);
-      if (retry && insiderCount(retry.entry) < insiderCount(drafted[i])) drafted[i] = retry.entry;
-    }));
+    const owned = [product?.product_url, grounded?.product_url, ctx?.business?.website].filter(Boolean);
+    /**
+     * Everything wrong with a frame that can be decided without judgment: words only an
+     * insider reads, an address that is not theirs, and a line another ad in this same set
+     * is already using — live, ad 1's picture read "Still no straight answer?" while ad 2's
+     * hook was "Another month of ad spend, still no straight answer."
+     */
+    const faultsIn = (entry, i) => {
+      const words = pictureWords(entry?.image_prompt, entry?.overlay_text);
+      const others = wanted.filter((j) => j !== i)
+        .flatMap((j) => [ads[j]?.hook, ads[j]?.headline])
+        .filter((t) => typeof t === "string" && t.trim().length > 12)
+        .map((t) => t.toLowerCase());
+      const echoes = words.filter((w) => others.some((o) => o.includes(w.toLowerCase().replace(/[?.!]+$/, ""))));
+      return [...insiderWords(words), ...foreignDomains(words, owned), ...echoes].length;
+    };
+
+    /**
+     * ⚠️ ONCE WAS NOT ENOUGH. Live 2026-09-22, a flagged frame came back flagged again
+     * ("Retargeting", "Lookalike" in a status panel) and the fallback quietly kept it,
+     * because a redraw is only taken when it is better. Two attempts, best one wins, and a
+     * frame with no faults never costs a second call.
+     */
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const flagged = wanted.filter((i) => drafted[i] && faultsIn(drafted[i], i) > 0);
+      if (!flagged.length) break;
+      await Promise.all(flagged.map(async (i) => {
+        const retry = await draftOne(i, directions[i]);
+        if (!retry) return;
+        if (faultsIn(retry.entry, i) < faultsIn(drafted[i], i)) {
+          drafted[i] = retry.entry;
+          directions[i] = retry.direction;
+        }
+      }));
+    }
 
     return drafted;
   } catch (err) {

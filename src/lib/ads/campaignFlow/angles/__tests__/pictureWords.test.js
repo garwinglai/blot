@@ -8,7 +8,7 @@
  * Pulling them out is not a truth check; it is what makes the approval mean something.
  */
 import { describe, it, expect } from "vitest";
-import { pictureWords, insiderWords } from "../pictureWords";
+import { pictureWords, insiderWords, foreignDomains } from "../pictureWords";
 
 describe("what the frame will say", () => {
   const table = 'A designed square ad on charcoal. A comparison table: columns headed "The Old Way" '
@@ -91,5 +91,48 @@ describe("a frame that only reads from inside the product", () => {
   it("is empty for a wordless picture", () => {
     expect(insiderWords([])).toEqual([]);
     expect(insiderWords(null)).toEqual([]);
+  });
+});
+
+/**
+ * ⚠️ A WRONG DOMAIN IS THE ONE THING IN A PICTURE THAT IS CHECKABLE AGAINST A FACT, and it
+ * shipped. Live 2026-09-22 an ad was drafted reading "blot.so · AI that tells you what your
+ * spend actually did" for a business that is blot.dev everywhere it is recorded. Every click
+ * that ad buys lands nowhere, or on somebody else's site.
+ */
+describe("an address that is not theirs", () => {
+  const owned = ["blot.dev"];
+
+  it("catches the domain nobody owns", () => {
+    expect(foreignDomains(["blot.so \u00b7 AI that tells you what your spend did"], owned)).toHaveLength(1);
+    expect(foreignDomains(["Try blot.com today"], owned)).toHaveLength(1);
+  });
+
+  it("leaves their own address alone, however it is written", () => {
+    expect(foreignDomains(["blot.dev", "www.blot.dev", "https://blot.dev/pricing", "app.blot.dev"], owned)).toEqual([]);
+  });
+
+  // Their own url arrives in every shape a product row holds it in.
+  it("reads the advertiser's address out of whatever shape it is stored in", () => {
+    expect(foreignDomains(["blot.dev"], ["https://www.blot.dev/"])).toEqual([]);
+  });
+
+  it("says nothing when there is no address on record to judge against", () => {
+    expect(foreignDomains(["blot.so"], [])).toEqual([]);
+    expect(foreignDomains(["a shoe on a floor"], owned)).toEqual([]);
+  });
+});
+
+describe("half a line is not a second line", () => {
+  // The prompt names the headline once to write it and again to set each half at its own
+  // size, and the owner read the same words three times over.
+  it("keeps the whole line and drops the halves", () => {
+    const prompt = 'The headline "$3,000/mo vs. $59/mo" is set in two sizes: "$3,000/mo" medium '
+      + 'and "vs. $59/mo" heavy.';
+    expect(pictureWords(prompt)).toEqual(["$3,000/mo vs. $59/mo"]);
+  });
+
+  it("keeps two lines that merely share a word", () => {
+    expect(pictureWords('"Spent the budget." above "Got nothing back."')).toHaveLength(2);
   });
 });
