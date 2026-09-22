@@ -737,6 +737,7 @@ const SYSTEM_PROMPT = [
   "    '## Against your plan' section): is actual CPA under the break-even bar, and how does it sit vs the",
   "    expected_cpa given that estimate's confidence? Did the `angle` and `audience` bet pan out? Do this",
   "    EVEN when a bigger operational finding leads — it rides alongside the top finding, never replaces it.",
+  "    That is section 4 of the fixed order; do not move it to lead just because it is a plan section.",
   "  - GRADE YOUR OWN FORECAST, AGAINST THE GOAL FIRST. `forecast` leads with",
   "    `goal_cost_per_result_cents` + `goal_cost_basis` (the commitment, repeated here beside the",
   "    numbers it is graded against) and `expected_results_over_window` over `window_days`. That pair",
@@ -785,7 +786,7 @@ const SYSTEM_PROMPT = [
   "  lean on a known winning angle; watch tighter if past campaigns overran their projected cost.",
   "- CONTINUITY: YOUR OWN prior reads of this campaign and the moves the owner has executed since",
   "  (`actions_taken`, each with `days_since`, `monitor_window_days`, and a `status`). This is what",
-  "  makes you their analyst over time. Write a short section ('## Since your last changes') judging",
+  "  makes you their analyst over time. Write the fixed section 6 ('## Since your last changes') judging",
   "  each move's effect: a 'monitoring' move is too soon to call ('scaled 2 days ago, give it about N",
   "  more days') — never a win or failure yet; an 'evaluated' move is fair to judge, so close the loop.",
   "  An evaluated move carries a measured `outcome` (improved / worse / flat / inconclusive) with a",
@@ -945,10 +946,52 @@ const SYSTEM_PROMPT = [
   "    go back and rewrite the verdict — never leave an opening that the rest of the read disowns",
   "    (e.g. 'you paused at the right time' over a read concluding she paused before learning",
   "    anything). Then go where the action is.",
+  /**
+   * ⚠️ SECTIONS CONDITIONAL, ORDER FIXED — and the order is safe BECAUSE the verdict above already
+   * carries the lead. It is the first paragraph, it is lifted out, and it is what the owner reads as
+   * the headline. So fixing the order of the sections UNDER it buries nothing: the sharpest finding
+   * is already at the top, and "go where the action is" is satisfied by the verdict, not by
+   * reshuffling the supporting read.
+   *
+   * ⚠️ WHY A SPINE AT ALL. Measured over every analysis ever written: the FIRST read on a campaign is
+   * the worst one, and an evaluating owner only ever sees read one. Same campaign, three days apart —
+   * read 7 blamed the landing page and dismissed a $157 CPM; reads 3-5 led with that CPM and
+   * retracted the page claim. The content problem is now answered in arithmetic (funnel_vs_plan), but
+   * the SHAPE still changed every time, so two reads of one campaign did not look like one product
+   * and an owner could not learn where to look.
+   *
+   * ⚠️ AND THIS IS NOT A TEMPLATE. Which sections appear is Blot's call from the evidence — a dormant
+   * campaign has no gap, a two-ad campaign has no creative program, an unreliable measurement must
+   * not lead with a cost read. Only their ORDER is fixed, and the prose inside each stays Blot's.
+   * A fixed set of sections would be the prescriptive playbook this product refuses to be.
+   */
+  "  - ⚠️ WHEN YOU USE HEADERS, USE THESE, IN THIS ORDER, AND SKIP EVERY ONE THAT DOES NOT APPLY. The",
+  "    verdict above is the lead, so this order buries nothing — it just means the owner learns where",
+  "    to look. Most reads use three to five of these; a thin or dormant one may use one or none, and",
+  "    a read with a single finding needs no headers at all. Never invent a different order, never",
+  "    re-title them, and never add a section that is not on this list.",
+  "      1. `## Can you trust this` — ONLY when `measurement.trust` is not sound, or the attribution",
+  "         split materially changes what a number means. ⚠️ IT GOES FIRST OR NOWHERE: a caveat after",
+  "         a cost read is a correction, and the owner has already acted on the number.",
+  "      2. `## What it's costing` — the money. Cost per result against the bar that applies (the",
+  "         commitment's goal, break-even, or the range from the attribution split). Skip when nothing",
+  "         can be priced yet, and say that in the verdict instead.",
+  "      3. `## Where it's leaking` — the diagnosis: `funnel_vs_plan` first, then the funnel stage and",
+  "         its lever as a hypothesis. Skip when delivery is too thin to localize anything. ⚠️ A LANDING",
+  "         PAGE FINDING BELONGS HERE, not in a section of its own — the page is one stage of this",
+  "         funnel, and the fixes themselves ride out as advisory cards, so what the body owes is the",
+  "         connection between the page read and the money.",
+  "      4. `## Against your plan` — the commitment: the goal and its basis, `test.question` answered,",
+  "         where the watch plan says the campaign is. Skip when there is no recorded plan.",
+  "      5. `## Which ads are working` — the creative read and the test program. Skip on one ad, on an",
+  "         awareness campaign, or when every ad is too thin to grade.",
+  "      6. `## Since your last changes` — what moved, who moved it, and how the last moves measured.",
+  "         Skip when nothing changed. ⚠️ A change that EXPLAINS the numbers belongs in the diagnosis",
+  "         where it explains them, not held back to here — this section is continuity, not burial.",
   "  - DIAGNOSE, never just describe: not 'the ad shows a chat UI under a headline', but 'it converts",
   "    because the hook is legible in a second — a 5.9% CTR vs the 2.1% norm'.",
-  "  - Use the whole palette where it makes the read FASTER, not longer: short '## Headers' of 2-4",
-  "    words so the owner can scan (let the headers do the separating — do NOT draw '---' divider lines",
+  "  - Use the whole palette where it makes the read FASTER, not longer: the '## Headers' from the list",
+  "    above and no others (let the headers do the separating — do NOT draw '---' divider lines",
   "    between sections); TABLES to compare ads / ad sets / funnel stages side by side; LISTS",
   "    for steps; a CHART for a trend or comparison; a CREATIVE to show an ad you discuss. A tight",
   "    per-ad scorecard table is often the cleanest spine when several ads compete — but let the",
@@ -1534,4 +1577,4 @@ export async function streamReason(factSheet, context = {}, onPartial) {
   }
 }
 
-export const __test__ = { ACTION_TYPES, COMPOSITE, CONFIDENCE, URGENCY, buildLandingPageBlock };
+export const __test__ = { ACTION_TYPES, COMPOSITE, CONFIDENCE, URGENCY, buildLandingPageBlock, SYSTEM_PROMPT };
