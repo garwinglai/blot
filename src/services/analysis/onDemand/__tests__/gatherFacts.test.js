@@ -567,6 +567,21 @@ describe("gatherFacts (integration)", () => {
     expect(d.objective_profile.objective_source).toBe("adset_event");
   });
 
+  /** gatherFacts over N ad sets, each given either an attribution label or a full optimization patch. */
+  const withWindows = (...windows) => gatherFacts({
+    lifetime: recentWindow({ impressions: 300000 }),
+    last7Days: recentWindow(),
+    campaignDetail: null,
+    adSetSummaries: windows.map((w, i) => ({
+      name: `AS${i}`,
+      optimization: {
+        goal: "Conversions", event_code: "LEAD", conversion_event: "Lead",
+        ...(typeof w === "string" ? { attribution_window: w } : w),
+      },
+    })),
+    dailyTrend: {},
+  }, {});
+
   /**
    * ⚠️ ATTRIBUTION IS PER AD SET, SO A CAMPAIGN DOES NOT ALWAYS HAVE ONE. This took the first ad set
    * that had a window and reported it as the campaign's, with no check that the others agreed — while
@@ -575,17 +590,6 @@ describe("gatherFacts (integration)", () => {
    * name a single window as if it described every number on the page.
    */
   it("refuses to name one attribution window when the ad sets disagree", () => {
-    const withWindows = (...windows) => gatherFacts({
-      lifetime: recentWindow({ impressions: 300000 }),
-      last7Days: recentWindow(),
-      campaignDetail: null,
-      adSetSummaries: windows.map((w, i) => ({
-        name: `AS${i}`,
-        optimization: { goal: "Conversions", event_code: "LEAD", conversion_event: "Lead", attribution_window: w },
-      })),
-      dailyTrend: {},
-    }, {});
-
     const agree = withWindows("7-day click, 1-day view", "7-day click, 1-day view").optimization;
     expect(agree.attribution_window).toBe("7-day click, 1-day view");
     expect(agree.attribution_windows_differ).toBeUndefined();
@@ -594,6 +598,35 @@ describe("gatherFacts (integration)", () => {
     // ⚠️ Null, not the first one. A campaign spanning two bases has no single window.
     expect(differ.attribution_window).toBeNull();
     expect(differ.attribution_windows_differ).toEqual(["7-day click, 1-day view", "1-day click"]);
+  });
+
+  /**
+   * ⚠️ BLOT WRITES THIS SETTING ITSELF AND WAS THROWING IT AWAY. It pushes `attribution_spec` on every
+   * ad set (default 7-day click + 1-day view) and reads it straight back from Meta — and
+   * `formatAttributionWindow` flattened it to the string "7-day click, 1-day view", losing the one
+   * fact code could branch on. Recovering it needs no extra API call.
+   *
+   * It is a fact about the CONFIGURATION, not a count: it says the ad set is set up to credit someone
+   * who only saw the ad, which the owner can change. It does NOT say how many conversions were
+   * view-through — that needs an attribution basis Meta's reference does not settle.
+   */
+  it("says whether the campaign is set up to credit people who never clicked", () => {
+    const views = withWindows({ attribution_window: "7-day click, 1-day view", attribution_credits_views: true });
+    expect(views.optimization.attribution_credits_views).toBe(true);
+
+    const clicksOnly = withWindows({ attribution_window: "7-day click", attribution_credits_views: false });
+    expect(clicksOnly.optimization.attribution_credits_views).toBe(false);
+
+    // ⚠️ ANY ad set crediting views means the campaign's totals do.
+    const mixed = withWindows(
+      { attribution_window: "7-day click", attribution_credits_views: false },
+      { attribution_window: "7-day click, 1-day view", attribution_credits_views: true },
+    );
+    expect(mixed.optimization.attribution_credits_views).toBe(true);
+    expect(mixed.optimization.attribution_window).toBeNull(); // and it spans two rules
+
+    // ⚠️ Null is "cannot tell", never "click-only" — Meta reported no spec at all.
+    expect(withWindows({ attribution_window: null }).optimization.attribution_credits_views).toBeNull();
   });
 
   it("recovers the objective from Blot's own plan as the last resort", () => {

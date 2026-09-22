@@ -1177,6 +1177,22 @@ function buildOptimizationSummary(campaignDetail, adSets = []) {
   const attributionWindows = [...new Set(perAdSet.map((o) => o.attribution_window).filter(Boolean))];
   const attributionWindow = attributionWindows.length === 1 ? attributionWindows[0] : null;
   /**
+   * ⚠️ WHETHER THIS CAMPAIGN IS SET UP TO CREDIT CONVERSIONS TO PEOPLE WHO NEVER CLICKED. Blot writes
+   * this setting itself at push time and reads it back from Meta, so it needs no extra call and none
+   * of the `action_attribution_windows` uncertainty — it was simply being flattened into a label and
+   * discarded.
+   *
+   * ANY ad set crediting views means the campaign's totals do, so `.some`. Null only when no ad set
+   * reported a spec, which is "we cannot tell", not "click-only".
+   *
+   * ⚠️ A FACT ABOUT THE SETTING, NOT A COUNT. It does not say how many conversions were view-through;
+   * that needs a basis Meta's reference does not settle. Verified and actionable on its own: an owner
+   * measuring strictly can switch the ad set to click-only, and one comparing Blot's numbers to a
+   * pixel or a CRM deserves to know this rule is in play.
+   */
+  const creditsViews = perAdSet.map((o) => o.attribution_credits_views).filter((v) => v != null);
+  const attributionCreditsViews = creditsViews.length ? creditsViews.some(Boolean) : null;
+  /**
    * ⚠️ WHERE THE AD ACTUALLY SENDS PEOPLE, and this summary used to drop it on the floor. Meta
    * reports `destination_type` per ad set (`WEBSITE`, `ON_AD` for an Instant Form, `MESSENGER`,
    * `WHATSAPP`, ...) and it is the only authoritative answer to a question the click read cannot
@@ -1198,6 +1214,7 @@ function buildOptimizationSummary(campaignDetail, adSets = []) {
     destination_code: destCodes.length === 1 ? destCodes[0] : null,
     destinations_differ: destCodes.length > 1 ? destCodes : undefined,
     attribution_window: attributionWindow,
+    attribution_credits_views: attributionCreditsViews,
     ...(attributionWindows.length > 1 ? { attribution_windows_differ: attributionWindows } : {}),
     consistent: uniqEvents.length <= 1,
     per_adset_events:

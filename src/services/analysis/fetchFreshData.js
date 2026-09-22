@@ -311,6 +311,25 @@ function formatAttributionWindow(spec) {
     .join(", ");
 }
 
+/**
+ * Whether this ad set is CONFIGURED to credit a conversion to someone who only SAW the ad.
+ *
+ * ⚠️ WE ALREADY HAVE THIS AND WERE THROWING IT AWAY. Blot sets `attribution_spec` itself when it
+ * pushes an ad set (attributionPresets.js, default 7-day click + 1-day view) and reads it straight
+ * back off Meta — and `formatAttributionWindow` flattened it into the string "7-day click, 1-day
+ * view", so the one fact code could branch on was gone. Recovering it needs no new API call and none
+ * of the `action_attribution_windows` risk.
+ *
+ * ⚠️ THIS IS A FACT ABOUT THE CONFIGURATION, NOT A COUNT. It says the ad set is SET UP to credit
+ * view-throughs, which is verified and actionable — the owner can switch to click-only. It does NOT
+ * say how many of the reported conversions were view-through: that depends on which basis Meta
+ * reports when `action_attribution_windows` is omitted, which is unverified. See insights.js.
+ */
+function attributionCreditsViews(spec) {
+  if (!Array.isArray(spec) || !spec.length) return null;
+  return spec.some((e) => e?.event_type === "VIEW_THROUGH");
+}
+
 // Works on a transformed ad set (full) or campaign (event only, for Advantage+).
 function summarizeOptimization(entity) {
   if (!entity) return null;
@@ -338,6 +357,8 @@ function summarizeOptimization(entity) {
     // campaign at all, and whether zero arrivals means an Instant Form or a broken website.
     destination_code: entity.destinationType || null,
     attribution_window: formatAttributionWindow(entity.attributionSpec),
+    // The machine-readable half of the line above — null when Meta reported no spec at all.
+    attribution_credits_views: attributionCreditsViews(entity.attributionSpec),
     has_pixel: !!po?.pixel_id,
   };
 }
