@@ -10,6 +10,7 @@ import { renderResearchBlock, RESEARCH_SCOPES } from "./renderResearchBlock";
 import { renderStrategyBlock } from "./renderStrategyBlock";
 import { renderAnglesBlock } from "./renderAnglesBlock";
 import { renderCreativesBlock } from "./renderCreativesBlock";
+import { renderOfferBlock } from "./renderOfferBlock";
 import { renderPhaseBrief } from "./phaseBrief";
 
 const RESEARCH_IN = new Set([PHASES.GAPS, PHASES.ASSETS, PHASES.ANGLES, PHASES.BUILD]);
@@ -21,19 +22,23 @@ const RESEARCH_SCOPE_BY_PHASE = { [PHASES.ASSETS]: RESEARCH_SCOPES.CREATIVE, [PH
 // The answer travels to the step that uses it: the ads are written from it, and the build
 // passes those ads through, so both need to know what each picture was for.
 const CREATIVES_IN = new Set([PHASES.ANGLES, PHASES.BUILD]);
+// The ads say it and the strategy prices it, so both are told — including when the answer
+// was "no promotion", which is what stops one being invented into a hook.
+const OFFER_IN = new Set([PHASES.GAPS, PHASES.ASSETS, PHASES.ANGLES, PHASES.BUILD]);
 const ANGLES_IN = new Set([PHASES.ANGLES, PHASES.BUILD]);
 const STRATEGY_IN = new Set([PHASES.BUILD]);
 
 export function renderCampaignTail({
-  phase, productCheck = null, research = null, strategy = null, angles = null, creatives = null, intake = null, closedGaps = [], intakeUnread = false,
+  phase, productCheck = null, research = null, strategy = null, angles = null, creatives = null, offer = null, intake = null, closedGaps = [], intakeUnread = false,
   productTitle = null, productType = null, sharedImages = [], currency = "USD",
 } = {}) {
-  const brief = renderPhaseBrief(phase, { productTitle, productType, intake, productCheck, research, closedGaps, strategy, angles, creatives, sharedImages, intakeUnread });
+  const brief = renderPhaseBrief(phase, { productTitle, productType, intake, productCheck, research, closedGaps, strategy, angles, creatives, offer, sharedImages, intakeUnread });
   if (!brief) return "";
   return [
     RESEARCH_IN.has(phase)
       ? renderResearchBlock(research, { productTitle, sharedImages, scope: RESEARCH_SCOPE_BY_PHASE[phase] || RESEARCH_SCOPES.FULL })
       : "",
+    OFFER_IN.has(phase) ? renderOfferBlock(offer) : "",
     CREATIVES_IN.has(phase) ? renderCreativesBlock(creatives, { sharedImages }) : "",
     ANGLES_IN.has(phase) ? renderAnglesBlock(angles, { sharedImages }) : "",
     STRATEGY_IN.has(phase) ? renderStrategyBlock(strategy, { currency }) : "",

@@ -21,10 +21,10 @@
  * ⚠️ AN AD RUNNING THE OWNER'S OWN FINISHED PICTURE IS SKIPPED ENTIRELY. There is nothing
  * to art-direct: their file ships as it is. It gets no prompt and the message says so.
  *
- * ⚠️ NO OFFER YET. The offer is decided in the strategy, which is written after this step,
- * so `ctx.plan` is null and the art director sees none. An offer the owner has already
- * named still reaches the copy through the angle itself. If offers start mattering to the
- * shot, the fix is to decide the offer at this step, not to fake one here.
+ * ⚠️ THE OFFER ARRIVES FROM THE OFFER STEP, NOT FROM THE PLAN. `ctx.plan` is still null
+ * here — the strategy is written after this — but the promotion the owner named is agreed
+ * one step earlier and passed in, so the art director sees the real one. It used to see
+ * none, because the offer was decided after the ads it should have been shaping.
  *
  * Best-effort per ad, always: a failed or slow draft leaves that ad without a prompt, and
  * generation art-directs it at render time exactly as it does today. Never throws.
@@ -81,7 +81,7 @@ function shotGates(ctx, awareness) {
  * @returns {Promise<Object>} ad_index → { overlay_text, replaces, image_prompt, summary }, only for
  *   the ads that have one. `{}` when nothing could be drafted, which is not an error.
  */
-export async function draftCreatives({ supabase, userId, product, ads = [] }) {
+export async function draftCreatives({ supabase, userId, product, ads = [], offer = null }) {
   const wanted = ads.map((ad, i) => (needsPicture(ad) ? i : null)).filter((i) => i !== null);
   if (!supabase || !userId || !wanted.length) return {};
 
@@ -132,8 +132,11 @@ export async function draftCreatives({ supabase, userId, product, ads = [] }) {
         business: { name: ctx?.business?.name || null, industry: ctx?.business?.industry || null, audience: ctx?.business?.target_audience || null },
         currency: ctx?.market?.currency || "USD",
         angle,
-        // No plan yet, so no offer. See the header — this is a known gap, not a silent one.
-        offer: null,
+        // ⚠️ THE OWNER'S OWN PROMOTION, agreed at the offer step before the ads are
+        // written. It used to be null here because the offer was decided in the strategy,
+        // which is written AFTER this — so the one lever with the most pull on a hook
+        // reached the picture too late to be in it.
+        offer,
         headline: overlay,
         callouts: [],
         reassurance: null,

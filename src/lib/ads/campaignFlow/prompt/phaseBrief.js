@@ -4,6 +4,7 @@
  * Short on purpose. It names the job and the one or two things that make it go right;
  * how Blot reasons and writes is left to Blot. Pure.
  */
+import { NO_OFFER_TEXT } from "../offer/offerRecord";
 import { formatMoney } from "@/lib/utils/money";
 import { PHASES } from "../phase";
 import { currentStrategy } from "../strategy/strategyRecord";
@@ -395,6 +396,34 @@ Write what only you can tell them, in this order and no longer than it needs to 
 ⚠️ THIS IS WHERE EVERYTHING YOU HELD BACK GOES. The page read, the budget maths, the benchmarks, the pixel, any recommendation worth making — none of it belonged in the questions or the angles, and all of it belongs here, now that there is a draft for it to be about.
 Say it as one person telling another what they did, not as a report with headings for every part.`;
 
+/**
+ * The offer step: one question, about the one campaign fact nobody can infer.
+ *
+ * ⚠️ AN OFFER IS A PROMOTION THAT COSTS MARGIN, and that definition is the whole step.
+ * Owner call 2026-09-12, after Blot spent seven messages arguing the point: a free trial,
+ * demo, consultation or quote is NOT one. It is how the business already converts, it is
+ * already on their page, and putting it up here proposes nothing. What IS one moves
+ * break-even, which moves the cost per result the whole plan is judged on.
+ *
+ * ⚠️ IT PROPOSES WHERE IT CAN, RATHER THAN ASKING BLIND. Research has already read their
+ * page by this step, so a promotion sitting on it is something to confirm in one tap, not
+ * a blank question. A checkpoint with nothing surprising states the call and keeps moving.
+ */
+const offerBrief = ({ research }) => {
+  const page = research?.sections?.page;
+  const promo = page?.offer || page?.promotion || null;
+  return [
+    "Ask ONE question and nothing else: is there a promotion running with this campaign?",
+    promo
+      ? `Their page appears to advertise "${promo}". Put that to them as the thing you will run with unless they say otherwise, in one line, rather than asking an open question.`
+      : "You have read their page and found no promotion on it, so ask plainly and briefly.",
+    `⚠️ A PROMOTION COSTS THEM MARGIN: money off, free shipping, a bundle, a gift with purchase, an extended or refunded guarantee. A free trial, free demo, free consultation or free quote is NOT one — that is how they already sell, it goes in the copy either way, and calling it an offer proposes them nothing. If what they name is one of those, take it as "no promotion" and say the trial will be in the copy regardless.`,
+    "Say in one short line why you are asking: a promotion changes what a sale earns them, so it changes the cost per signup the campaign can afford. Do not price it here.",
+    `End with the tab, exactly: [${NO_OFFER_TEXT}](/action/say?text=${encodeURIComponent(NO_OFFER_TEXT)})`,
+    "Most campaigns have no promotion and that is a perfectly good answer. Nothing about this step should read as though one is expected.",
+  ].join("\n\n");
+};
+
 function buildBrief({ strategy, research }) {
   const resumed = Boolean(currentStrategy(strategy));
   return [
@@ -410,6 +439,7 @@ function buildBrief({ strategy, research }) {
 export function renderPhaseBrief(phase, ctx = {}) {
   const body = phase === PHASES.INTAKE ? intakeBrief(ctx)
     : phase === PHASES.PRODUCT ? productBrief(ctx)
+      : phase === PHASES.OFFER ? offerBrief(ctx)
       : phase === PHASES.GAPS ? gapsBrief(ctx)
         : phase === PHASES.ASSETS ? assetsBrief(ctx)
         : phase === PHASES.ANGLES ? anglesBrief(ctx)

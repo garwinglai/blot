@@ -9,7 +9,13 @@ const ads = [{ creative_source: "owner_asset", asset_id: "a1" }, { creative_sour
 const strategy = (over = {}) => ({ version: 2, product_id: "p1", current: 1, versions: [{ n: 1, strategy: { ads } }], ...over });
 const angles = (over = {}) => ({ version: 1, product_id: "p1", current: 1, versions: [{ n: 1, ads }], ...over });
 const agreedAngles = () => angles({ agreed_at: "t", agreed_version: 1 });
-const base = { campaignIntent: true, activeProductId: "p1", angles: agreedAngles() };
+/**
+ * ⚠️ A SETTLED OFFER, BECAUSE THE OFFER STEP SITS BETWEEN THE BUDGET AND THE GAPS. These
+ * fixtures are about the steps AFTER it, and an unanswered offer correctly holds every one
+ * of them — which is the offer step's own test, not this file's.
+ */
+const settledOffer = { version: 1, product_id: "p1", at: "2026-09-22T00:00:00Z", offer: null };
+const base = { campaignIntent: true, activeProductId: "p1", angles: agreedAngles(), offer: settledOffer };
 
 describe("resolveCampaignPhase", () => {
   it("walks intake, product, gaps, build on saved artifacts", () => {

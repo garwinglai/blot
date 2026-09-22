@@ -1,0 +1,124 @@
+/**
+ * The offer step: whether a promotion runs with this campaign.
+ *
+ * ⚠️ AN OFFER IS A PROMOTION THAT COSTS MARGIN, and the definition is the feature. Owner
+ * call 2026-09-12, after Blot spent seven messages arguing it: a free trial, demo,
+ * consultation or quote is NOT one — that is how the business already converts, it is
+ * already on their page, and putting it up as an offer proposes them nothing. What IS one
+ * changes what a sale earns, which moves break-even, which moves the cost per result the
+ * whole plan is judged against.
+ */
+import { describe, it, expect } from "vitest";
+import {
+  readOfferRecord, offerSettled, currentOffer, offerText, saidNoOffer, NO_OFFER_TEXT,
+} from "../offerRecord";
+import { verifyOffer } from "../extractOffer";
+import { renderOfferBlock } from "../../prompt/renderOfferBlock";
+import { resolveCampaignPhase, PHASES } from "../../phase";
+
+const record = (over = {}) => ({ version: 1, product_id: "p1", at: "2026-09-22T00:00:00Z", offer: null, ...over });
+
+describe("the record", () => {
+  it("is scoped to one product and one shape, like every other campaign record", () => {
+    expect(readOfferRecord({ metadata: { campaign_offer: record() } }, { productId: "p1" })).toBeTruthy();
+    expect(readOfferRecord({ metadata: { campaign_offer: record() } }, { productId: "other" })).toBeNull();
+    expect(readOfferRecord({ metadata: { campaign_offer: record({ version: 99 }) } }, { productId: "p1" })).toBeNull();
+  });
+
+  /**
+   * ⚠️ "NO PROMOTION" IS AN ANSWER AND HAS TO BE STORABLE. Without a record for it the step
+   * never closes: the phase resolver sends the turn straight back and the owner is asked
+   * the same question every turn, forever. The assets beat already paid for this lesson.
+   */
+  it("counts no promotion as settled", () => {
+    expect(offerSettled(record({ offer: null }))).toBe(true);
+    expect(offerSettled(null)).toBe(false);
+    expect(currentOffer(record({ offer: null }))).toBeNull();
+  });
+
+  it("reads back the promotion they named", () => {
+    const r = record({ offer: { text: "20% off through Sunday", source: "owner_stated" } });
+    expect(offerText(r)).toBe("20% off through Sunday");
+  });
+
+  // Matched, never interpreted: a button whose effect depends on a model read is a button
+  // that can silently fail and ask again.
+  it("recognises the tap and nothing near it", () => {
+    expect(saidNoOffer(NO_OFFER_TEXT)).toBe(true);
+    expect(saidNoOffer("  continue without an offer.  ")).toBe(true);
+    expect(saidNoOffer("Continue without these")).toBe(false);
+    expect(saidNoOffer("no")).toBe(false);
+  });
+});
+
+describe("reading the answer out of what they said", () => {
+  const transcript = [{ role: "user", content: "run 20% off through Sunday on this one" }];
+
+  it("keeps a promotion they really named, in their words", () => {
+    const out = verifyOffer({ answered: true, has_none: false, offer: "20% off through Sunday", quote: "run 20% off through Sunday" }, transcript);
+    expect(out).toEqual({ text: "20% off through Sunday", source: "owner_stated" });
+  });
+
+  /**
+   * ⚠️ THREE STATES, AND COLLAPSING ANY TWO BREAKS THE STEP. `undefined` is "they have not
+   * answered" and leaves it open; `null` is "there is no promotion" and closes it; an
+   * object is a promotion. A step that treats silence as an answer builds on it.
+   */
+  it("tells no-promotion apart from not-answered", () => {
+    expect(verifyOffer({ answered: true, has_none: true, offer: null, quote: null }, transcript)).toBeNull();
+    expect(verifyOffer({ answered: false, has_none: false, offer: null, quote: null }, transcript)).toBeUndefined();
+  });
+
+  /**
+   * ⚠️ A PROMOTION BLOT INVENTED IS A DISCOUNT THE BUSINESS NEVER AGREED TO GIVE, printed
+   * in an ad and priced into the plan's break-even. Loose on wording, strict on existence.
+   */
+  it("refuses a promotion nobody typed", () => {
+    expect(verifyOffer({ answered: true, has_none: false, offer: "50% off everything", quote: "50% off everything" }, transcript)).toBeUndefined();
+  });
+});
+
+describe("what the later steps are told", () => {
+  it("passes the promotion on in the owner's words", () => {
+    const out = renderOfferBlock(record({ offer: { text: "Free shipping over $50", source: "owner_stated" } }));
+    expect(out).toContain("Free shipping over $50");
+  });
+
+  /**
+   * ⚠️ "NO PROMOTION" IS WORTH SAYING OUT LOUD. Rendering nothing leaves the ads step
+   * unable to tell "they said no" from "nobody asked", and that difference is what stops a
+   * discount being invented into a hook the business would then have to honour.
+   */
+  it("says plainly when there is none, so none gets invented", () => {
+    const out = renderOfferBlock(record({ offer: null }));
+    expect(out).toMatch(/no promotion/i);
+    expect(out).toMatch(/full price/i);
+  });
+
+  it("renders nothing before the question has been answered", () => {
+    expect(renderOfferBlock(null)).toBe("");
+  });
+});
+
+describe("where it sits in the flow", () => {
+  const research = { sections: {}, gaps: [] };
+  const base = { campaignIntent: true, activeProductId: "p1", research };
+
+  // After the budget and goal, before the numbers are priced: a promotion costs margin, and
+  // margin is what the gaps step prices everything on.
+  it("comes after the budget and goal, and before the gaps", () => {
+    expect(resolveCampaignPhase({ ...base, offer: null })).toBe(PHASES.OFFER);
+    expect(resolveCampaignPhase({ ...base, offer: record() })).not.toBe(PHASES.OFFER);
+  });
+
+  /**
+   * ⚠️ ONLY WHILE NO ADS ARE WRITTEN. Once a set exists the copy is decided, so a promotion
+   * arriving now would sit in the plan with no ad mentioning it — and it is what keeps a
+   * conversation that was mid-flight when this shipped from walking backwards into a step
+   * that did not exist when it started.
+   */
+  it("never reopens once the ads are written", () => {
+    const angles = { version: 1, product_id: "p1", current: 1, versions: [{ n: 1, ads: [{ angle: "a" }] }] };
+    expect(resolveCampaignPhase({ ...base, offer: null, angles })).not.toBe(PHASES.OFFER);
+  });
+});

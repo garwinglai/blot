@@ -36,7 +36,7 @@ describe("one list, one reader, one merge", () => {
   });
 
   it("the merge keeps a record the step did not touch and takes one it did", () => {
-    const saved = { productCheck: { a: 1 }, research, angles: null, strategy: null };
+    const saved = { productCheck: { a: 1 }, research, offer: null, angles: null, strategy: null };
     const merged = mergeCampaignRecords(saved, { research: null, angles: agreedAngles });
     expect(merged.productCheck).toEqual({ a: 1 });
     // null means "not moved", so the saved one stands. Only a real record replaces it.
@@ -70,7 +70,10 @@ describe("the flow step hands back every record, on every path", () => {
  */
 describe("every consumer reads the records by the names the reader produces", () => {
   const settledCreatives = { version: 1, product_id: "p1", at: "2026-09-21T00:00:00Z", images: [] };
-  const records = { productCheck: null, research, creatives: settledCreatives, angles: agreedAngles, strategy: null };
+  // Settled, because these assertions are about the steps AFTER the offer. An unanswered
+  // one correctly holds every one of them, which is the offer step's own test.
+  const settledOffer = { version: 1, product_id: "p1", at: "2026-09-22T00:00:00Z", offer: null };
+  const records = { productCheck: null, research, offer: settledOffer, creatives: settledCreatives, angles: agreedAngles, strategy: null };
 
   it("hasCampaignIntent sees the research and the angles", () => {
     expect(hasCampaignIntent({ ...records })).toBe(true);

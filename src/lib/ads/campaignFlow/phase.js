@@ -28,6 +28,7 @@ import { productCheckOpen } from "./research/productCheck";
 import { currentStrategy } from "./strategy/strategyRecord";
 import { anglesAgreed, currentAngles } from "./angles/anglesRecord";
 import { creativesSettled } from "./creatives/creativesRecord";
+import { offerSettled } from "./offer/offerRecord";
 
 export const PHASES = Object.freeze({
   CREATIVE: "creative",
@@ -39,6 +40,12 @@ export const PHASES = Object.freeze({
   // is a campaign key that read as `undefined` and looked exactly like a fresh
   // conversation. A name that can be mistyped into another live phase is not worth the
   // nicety.
+  /**
+   * ⚠️ A CAMPAIGN FACT, WHICH IS WHY IT SITS BESIDE THE BUDGET AND THE GOAL. "20% off
+   * through Sunday" is true of this run and nothing else. It comes before the gaps
+   * because an offer costs margin, and margin is what the gaps step prices everything on.
+   */
+  OFFER: "offer",
   ASSETS: "assets",
   ANGLES: "angles",
   BUILD: "build",
@@ -47,7 +54,7 @@ export const PHASES = Object.freeze({
 });
 
 /** The steps Blot walks while building a campaign, as opposed to reviewing or managing one. */
-const FLOW = new Set([PHASES.INTAKE, PHASES.PRODUCT, PHASES.GAPS, PHASES.ASSETS, PHASES.ANGLES, PHASES.BUILD]);
+const FLOW = new Set([PHASES.INTAKE, PHASES.PRODUCT, PHASES.OFFER, PHASES.GAPS, PHASES.ASSETS, PHASES.ANGLES, PHASES.BUILD]);
 export const inCampaignFlow = (phase) => FLOW.has(phase);
 
 /**
@@ -68,13 +75,27 @@ export function adsNeedingCreative(strategyRecord) {
 
 export function resolveCampaignPhase({
   hasCampaignContext = false, activePlanId = null, activeProductId = null, campaignIntent = false,
-  productCheck = null, research = null, angles = null, creatives = null,
+  productCheck = null, research = null, angles = null, creatives = null, offer = null,
 } = {}) {
   if (hasCampaignContext) return PHASES.MANAGING;
   if (activePlanId) return PHASES.REVIEW;
   if (!campaignIntent) return activeProductId ? PHASES.CREATIVE : null;
   if (!activeProductId) return PHASES.INTAKE;
   if (!research) return productCheckOpen(productCheck) ? PHASES.PRODUCT : PHASES.INTAKE;
+  /**
+   * ⚠️ AFTER THE BUDGET AND GOAL, BEFORE THE NUMBERS ARE PRICED. An offer costs margin, so
+   * it moves break-even, which moves the cost per result the whole plan is judged against
+   * — asking after the gaps would price the campaign on a margin the offer has changed.
+   *
+   * Research already exists by here (it is gathered on the turn intake closes), so the
+   * question is asked with their page in view rather than blind.
+   *
+   * ⚠️ ONLY WHILE NO ADS ARE WRITTEN. Once a set exists the copy is decided, and an offer
+   * arriving after it would be a promotion in the plan that no ad mentions. It is also
+   * what keeps a conversation that was mid-flight when this shipped from walking backwards
+   * into a step that did not exist when it started.
+   */
+  if (!offerSettled(offer) && !currentAngles(angles)) return PHASES.OFFER;
   if (hasOpenGaps(research)) return PHASES.GAPS;
   /**
    * ⚠️ BEFORE THE ADS, BECAUSE IT DECIDES WHAT THE ADS ARE MADE OF. An image the owner
@@ -101,6 +122,7 @@ const STATUS = {
   [PHASES.CREATIVE]: "Working out your picture...",
   [PHASES.INTAKE]: "Working out what to ask...",
   [PHASES.PRODUCT]: "Going over your product details...",
+  [PHASES.OFFER]: "Checking what you're running...",
   [PHASES.GAPS]: "Going over what's missing...",
   [PHASES.ASSETS]: "Looking at what you've shared...",
   [PHASES.ANGLES]: "Working out your ads...",
@@ -206,6 +228,7 @@ export function phaseSettings(phase, { strategy = null, angles = null } = {}) {
       composesAds: false,
     };
   }
-  const effortTier = phase === PHASES.INTAKE || phase === PHASES.PRODUCT || phase === PHASES.ASSETS || phase === PHASES.MANAGING || !phase ? EFFORT_TIERS.BASE : EFFORT_TIERS.MID;
+  const effortTier = phase === PHASES.INTAKE || phase === PHASES.PRODUCT || phase === PHASES.ASSETS
+    || phase === PHASES.OFFER || phase === PHASES.MANAGING || !phase ? EFFORT_TIERS.BASE : EFFORT_TIERS.MID;
   return { effortTier, forcedModel: null, restingStatus: STATUS[phase] || null, writesStrategy: false, buildsCampaign: false, mustCall: null, composesAds: false };
 }

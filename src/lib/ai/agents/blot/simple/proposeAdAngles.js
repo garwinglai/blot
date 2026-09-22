@@ -26,6 +26,7 @@ import { tool } from "ai";
 import { anglesInputSchema, MAX_ANGLE_ADS } from "@/lib/ads/campaignFlow/angles/anglesSchema";
 import { persistAnglesVersion, readAnglesRecord } from "@/lib/ads/campaignFlow/angles/anglesRecord";
 import { draftCreatives, needsPicture } from "@/lib/ads/campaignFlow/angles/draftCreatives";
+import { readOfferRecord, offerText } from "@/lib/ads/campaignFlow/offer/offerRecord";
 import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
 import { deriveAdCapacity } from "@/lib/ads/campaignFlow/angles/adCapacity";
 import { repeatedLines } from "@/lib/ads/campaignFlow/strategy/checkCopy";
@@ -482,6 +483,11 @@ export function createProposeAdAnglesTool(ctx) {
         } catch { /* the stream may already be closed */ }
         const drafts = await draftCreatives({
           supabase: ctx.supabase, userId: ctx.userId, product: { id: productId }, ads,
+          // ⚠️ THE PROMOTION REACHES THE PICTURE, which is the whole reason it is asked
+          // before the ads rather than after them. A discount the owner agreed to is a
+          // thing the frame may say; without this the art director sees no offer and the
+          // one lever with the most pull on a hook never appears in the image.
+          offer: offerText(readOfferRecord(ctx.conversation, { productId })),
         });
 
         const saved = await persistAnglesVersion({

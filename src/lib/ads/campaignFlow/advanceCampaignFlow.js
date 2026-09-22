@@ -23,6 +23,8 @@ import { checkProduct } from "./productStep";
 import { readResearch, hasOpenGaps, mergeIntake, settleLeadDestination, persistResearch, markContinuedWithout, refreshSharedCreatives, CONTINUE_WITHOUT_TEXT } from "./research/researchRecord";
 import { readStrategyRecord } from "./strategy/strategyRecord";
 import { readAnglesRecord, currentAngles, anglesAgreed, markAnglesAgreed, ANGLES_GO_LABEL } from "./angles/anglesRecord";
+import { readOfferRecord, offerSettled, persistOffer, saidNoOffer } from "./offer/offerRecord";
+import { extractOffer } from "./offer/extractOffer";
 import { readCreativesRecord, creativesSettled, persistCreatives, saidNoCreatives } from "./creatives/creativesRecord";
 import { extractCreativeUses } from "./creatives/extractCreativeUses";
 import { readCampaignRecords, CAMPAIGN_RECORD_KEYS } from "./campaignRecords";
@@ -147,6 +149,39 @@ const skippedAQuestion = (research) => Boolean(research?.continued_without_at) &
  * Only while no ads exist: once a set is written the question is moot, and a conversation
  * that was mid-flight when this step shipped must not walk backwards into it.
  */
+/**
+ * The offer step: whether this campaign runs a promotion.
+ *
+ * ⚠️ LAST AND NOT AN ELSE, exactly like the assets step, so it can close on the SAME turn
+ * the budget and goal did — an owner whose first message was "run 20% off for me" is never
+ * asked. Its own guards keep it inert on every turn that is not its own.
+ *
+ * ⚠️ AND IT CLOSES HERE, NEVER IN A TOOL. The phase and the tool set are both resolved once
+ * at the top of a turn, so a tool that closes a step runs after the turn has already
+ * decided what it can do. That is the assets beat's scar and it is not worth having twice.
+ */
+async function advanceOffer({ io, productId, transcript, meter, extractTheOffer, nowIso }) {
+  const research = readResearch(io.conversation, { productId });
+  if (!research) return;
+  if (offerSettled(readOfferRecord(io.conversation, { productId }))) return;
+  // Once the ads exist the copy is decided; a promotion arriving now would sit in the plan
+  // with no ad mentioning it.
+  if (currentAngles(readAnglesRecord(io.conversation, { productId }))) return;
+
+  // The tap is matched, never interpreted — see NO_OFFER_TEXT. It settles the step with no
+  // model call, so the one answer given with a finger is the one that cannot be misread.
+  if (saidNoOffer(lastUserText(transcript))) {
+    await persistOffer({ ...io, productId, offer: null, nowIso });
+    return;
+  }
+
+  const offer = await extractTheOffer({ transcript, meter });
+  // `undefined` is "they have not answered" and leaves the step open. `null` is "there is
+  // no promotion", which is a real answer and closes it. Collapsing the two asks forever.
+  if (offer === undefined) return;
+  await persistOffer({ ...io, productId, offer, nowIso });
+}
+
 async function advanceCreatives({ io, productId, transcript, meter, extractUses, gatherArgs = {}, nowIso }) {
   const research = readResearch(io.conversation, { productId });
   if (!research || hasOpenGaps(research)) return;
@@ -192,7 +227,7 @@ export async function advanceCampaignFlow({
   supabase, userId, conversationId, conversation, productId, productTitle = null, transcript,
   currency = "USD", gatherArgs = {}, emitSSE = null, meter,
   extract = extractIntake, gather = gatherResearch, loadProduct = defaultReaders.loadProduct, saveFacts = saveProductFacts,
-  extractUses = extractCreativeUses, nowIso,
+  extractUses = extractCreativeUses, extractTheOffer = extractOffer, nowIso,
 }) {
   const io = { supabase, userId, conversationId, conversation };
   // No product yet: nothing to research, but what they said about budget and goal still
@@ -204,7 +239,7 @@ export async function advanceCampaignFlow({
     return { gathered: false, intake: mergeIntake(null, verified, { currency }), ...NO_RECORDS };
   }
   const saved = readResearch(conversation, { productId });
-  const args = { io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, loadProduct, saveFacts, extractUses, nowIso };
+  const args = { io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, loadProduct, saveFacts, extractUses, extractTheOffer, nowIso };
   let step = { gathered: false };
 
   const angles = readAnglesRecord(conversation, { productId });
@@ -233,6 +268,7 @@ export async function advanceCampaignFlow({
    * 2026-09-21, when it was a tool: the owner answered "run as is" and got "Writing those
    * now." and nothing, because the turn that recorded the answer had no way to write ads.
    */
+  await advanceOffer(args).catch((err) => console.error("[advanceCampaignFlow] offer step failed:", err?.message || err));
   await advanceCreatives(args).catch((err) => console.error("[advanceCampaignFlow] assets step failed:", err?.message || err));
 
   // ⚠️ READ BACK THROUGH THE SHARED READER, so what this returns and what runBlot reads

@@ -238,9 +238,23 @@ describe("checkStrategy", () => {
     // $200 a day at $136 is 20 sales over 14 days: 5 per angle across 4, and a call takes 25 each.
     const angles = check({ question: "q", compares: "angles" });
     expect(angles.errors).toEqual([]);
+    // ⚠️ AND IT SAYS HOW LONG. This used to stop at "the call comes once the data gets there",
+    // which reads as a short wait. It is 70 days on a 14-day window, and an owner deciding
+    // whether to fund the run needs that figure, the free lever (one fewer side splits the same
+    // budget fewer ways), and the fact that a learning-limited count settles slowly.
     expect(angles.warnings.find((w) => w.code === "call_after_window").say).toBe(
-      "At the goal cost each angle brings in about 5 sales over the 14-day window, and calling a winner takes about 25 each, so the window gives an early read and the call comes once the data gets there.",
+      "At the goal cost each angle brings in about 5 sales over the 14-day window, and calling a winner takes about 25 each."
+      + " At this pace that is about 70 days, so the window gives an early read and the call lands after it."
+      + " Comparing 3 instead of 4 splits the same budget fewer ways and gets there in about 53 days."
+      + " While delivery is learning-limited that count settles slowly, so treat the first call as a lean and let it hold for a few days before acting on it.",
     );
+    // The lever is only offered when there is a side to drop. Two sides compared is already the
+    // floor, so a plan there hears the pace and nothing it cannot act on.
+    const twoSided = strategy({ findings: [{ claim: "x", source: "owner" }], daily_budget_cents: 20000, goal_cost_per_result_cents: 13600, ads: [ad(), ad({ angle: "B" })], test_plan: { question: "q", compares: "angles" } });
+    const twoSay = checkTestPlan({ strategy: twoSided, math: computeStrategyMath({ strategy: twoSided, priced: p, product: BLOT, nowIso: NOW }) })
+      .warnings.find((w) => w.code === "call_after_window").say;
+    expect(twoSay).toContain("At this pace that is about");
+    expect(twoSay).not.toContain("splits the same budget fewer ways");
     // ⚠️ THIS PLAN USED TO BE TOLD ABOUT VIEWS INSTEAD. While `judged_on` existed, a plan
     // that had forecast an early click-rate call got a warning about how long the ATTENTION
     // read would take, and was never told its window would not reach a call on results —
