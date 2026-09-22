@@ -370,7 +370,8 @@ The goal cost per result is yours to set, and everything else is sized from it. 
 Every text field you record is read by the owner on the campaign page, so write each one the way you'd brief a busy owner: short sentences in everyday words, each carrying a fact or a decision, with the number in the claim. fix_before_launch and still_open are what they act on, so be specific and concrete in both.
 Call propose_strategy with the whole strategy. It returns the numbers and the tradeoffs, or what to fix first. Fix it and call again until it goes through.`;
 
-const BUILD_IT = `Then call build_campaign. It takes no arguments and builds exactly what you recorded: the draft, its ad sets, its ads, and the pictures, which start generating. Nothing reaches Meta and nothing spends.`;
+const BUILD_IT = `Then call build_campaign. It takes no arguments and builds exactly what you recorded: the draft, its ad sets, its ads, and the pictures, which start generating. Nothing reaches Meta and nothing spends.
+Write NOTHING between the two calls. The owner sees one reply for this turn, and a line saying the work is starting is a line they read as the whole answer: live 2026-09-22 this turn opened "Recorded. Building the campaign now." above the handoff, which is both tool talk and a status the thinking indicator is already showing.`;
 
 /**
  * The reply that replaces three steps.
