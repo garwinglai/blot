@@ -64,8 +64,11 @@ const prose = (html) => html.replace(/&[#\w]+;/g, "'").replace(/<[^>]*>/g, " ").
 describe("the Campaign Plan page", () => {
   it("names every section for what it is", () => {
     const html = render({ plan: PLAN, creatives: CREATIVES });
-    for (const heading of ["Campaign Plan", "Summary", "Timeline", "Ad angles", "Benchmarks to watch for", "Monitoring plan"]) {
-      expect(html).toContain(heading);
+    // Headings are matched on the decoded text: an apostrophe reaches the markup as
+    // `&#x27;`, so a raw match on "When you'll know" fails on a heading that is correct.
+    const text = prose(html);
+    for (const heading of ["Campaign Plan", "Summary", "When you'll know", "Ad angles", "Benchmarks to watch for", "Monitoring plan"]) {
+      expect(text, heading).toContain(heading);
     }
     expect(html).not.toMatch(/What good looks like|How it gets watched|The plan</);
     // None of the diagnostic register belongs on a plan page.
@@ -136,7 +139,15 @@ describe("the Campaign Plan page", () => {
 
   it("lists every checkpoint the plan committed to, by name, in day order", () => {
     const text = prose(render({ plan: PLAN, creatives: CREATIVES }));
-    expect(text).toMatch(/Day 1 Launch check .*Day 7 First read .*Day 14 Decision/);
+    /**
+     * ⚠️ THE CHECKPOINT TABLE IS GONE, DELIBERATELY. It listed "Day 1 Launch check, Day 7
+     * First read, Day 14 Decision" as a schedule, on days buildGamePlan sets from LENGTH
+     * ALONE — every 30-day plan in the database carries byte-identical checkpoints. And
+     * nothing performs them: monitoring is opt-in on the owner's own cadence. What it was
+     * reaching for is the Milestones table, whose days come off the budget.
+     */
+    expect(text).not.toContain("Launch check");
+    expect(text).toMatch(/What a lead really costs you 10 leads about day \d+/);
   });
 
   // Row one is Blot's projection (`projected_cpa_range_cents`). The rest are cited

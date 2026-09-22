@@ -1,43 +1,24 @@
 import { readRoadmap } from "@/lib/ads/plan/readCampaignStrategy";
 import RoadmapTimeline from "./RoadmapTimeline";
-import PlanTable, { CELL, MUTED } from "./PlanTable";
-import { PhaseSwatch } from "./planTones";
 
 /**
- * The Timeline: the phases drawn to scale, then every checkpoint as a row.
+ * The shape of the run: the phases, drawn to scale.
  *
- * ⚠️ Day ranges are the real flight, not a house arc. Phases and checkpoints both come
- * off `game_plan.checkpoints`, the days Blot actually committed to looking.
+ * ⚠️ THE CHECKPOINT TABLE THAT USED TO SIT HERE IS GONE. It listed "Day 1 launch check,
+ * Day 7 first read, Day 14 decision" as though something performed them on those days.
+ * Nothing does: monitoring is opt-in and runs on the owner's own cadence, so a plan can
+ * never honestly promise a day. It also repeated what the Monitoring section says. What
+ * an owner actually wanted from it — when will I know something — is the Milestones
+ * table, whose days come off the budget rather than the calendar.
  *
- * The bar carries where the checkpoints fall and the table carries what each one is,
- * so neither repeats the other. A plan with no checkpoints pins the phase boundaries.
+ * Phase boundaries still come from `game_plan.checkpoints`, which is the one thing those
+ * fixed days are good for: marking where the arc turns.
  */
 export default function Roadmap({ planData }) {
   const map = readRoadmap(planData);
   if (!map) return null;
-
-  const pinDays = map.checkpoints.length
-    ? map.checkpoints.map((c) => c.day)
-    : map.phases.flatMap((p) => [p.from, p.to]);
-
-  return (
-    <>
-      <RoadmapTimeline phases={map.phases} durationDays={map.durationDays} pinDays={pinDays} />
-      {map.checkpoints.length > 0 && (
-        <PlanTable
-          head={[{ label: "Day", className: "w-[5.5rem]" }, { label: "Checkpoint", className: "w-[11rem]" }, { label: "What Blot checks" }]}
-        >
-          {map.checkpoints.map((c) => (
-            <tr key={c.key}>
-              <td className={`${CELL} whitespace-nowrap tabular-nums`}>
-                <span className="inline-flex items-center gap-2"><PhaseSwatch phase={c.phase} />Day {c.day}</span>
-              </td>
-              <td className={`${CELL} font-medium`}>{c.name}</td>
-              <td className={`${CELL} ${MUTED}`}>{c.check}</td>
-            </tr>
-          ))}
-        </PlanTable>
-      )}
-    </>
-  );
+  // The ticks mark where the phases turn. They used to mark checkpoint days, which drew a
+  // schedule nobody keeps.
+  const pinDays = map.phases.flatMap((p) => [p.from, p.to]);
+  return <RoadmapTimeline phases={map.phases} durationDays={map.durationDays} pinDays={pinDays} />;
 }

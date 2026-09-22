@@ -12,7 +12,7 @@ import { deriveWatchConditions } from "@/lib/ads/plan/watchConditions";
 import { readCommitment } from "@/lib/ads/plan/planCommitment";
 import { readTestReach, readPhaseDetail } from "@/lib/ads/plan/readTestReach";
 import {
-  BENCHMARK_BETTER, BENCHMARK_PLAIN, CHECKPOINT_COPY, WATCH_CATEGORY_ORDER, WATCH_COPY,
+  BENCHMARK_BETTER, BENCHMARK_PLAIN, WATCH_CATEGORY_ORDER, WATCH_COPY,
 } from "@/lib/ads/plan/planPageCopy";
 
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -165,34 +165,15 @@ export function readRoadmap(planData) {
     });
   }
 
-  const phaseAt = (day) => [...phases].reverse().find((p) => day >= p.from)?.key || phases[0].key;
-  const readCheckpoints = [...checkpoints]
-    .sort((a, b) => positive(a.day) - positive(b.day))
-    .map((c) => {
-      const copy = CHECKPOINT_COPY[c.type];
-      return {
-        key: `${c.day}-${c.type}`,
-        day: positive(c.day),
-        name: copy?.name || humanize(c.type) || "Checkpoint",
-        check: copy?.check || plainSentence(c.description),
-        phase: phaseAt(positive(c.day)),
-      };
-    });
-
-  return { durationDays: days, phases, checkpoints: readCheckpoints };
+  /**
+   * ⚠️ THE CHECKPOINT LIST IS NOT RETURNED ANY MORE. It drew a table promising "Day 7
+   * first read, Day 14 decision", which nothing performs — monitoring is opt-in and on
+   * the owner's cadence. `readPlanMilestones` answers the question that table was
+   * reaching for, from the budget rather than the calendar. The days are still read
+   * above, because marking where the arc turns is what they are genuinely good for.
+   */
+  return { durationDays: days, phases };
 }
-
-const humanize = (key) => {
-  const t = text(key);
-  return t ? t[0].toUpperCase() + t.slice(1).replace(/_/g, " ") : null;
-};
-
-// Stored descriptions were written as notes ("Verify launch — pixel firing"), and the
-// page bars em dashes, so an unmapped one is joined with a colon instead.
-const plainSentence = (s) => {
-  const t = text(s);
-  return t ? t.replace(/\s*[—–]\s*/g, ": ") : null;
-};
 
 /** The angles actually being tested, off the cohort draft. */
 export function readAngles(creatives) {

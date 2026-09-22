@@ -8,16 +8,6 @@
  * condition or checkpoint still shows up, just in its longer wording.
  */
 
-/** Checkpoint `type` → the row on the timeline table. */
-export const CHECKPOINT_COPY = {
-  launch_health: { name: "Launch check", check: "Ads are live, the pixel fires and the budget is spending." },
-  early_signal: { name: "Early signal", check: "Every ad is getting impressions." },
-  learning_review: { name: "First read", check: "First honest look at cost per result. Testing ends here." },
-  audience_comparison: { name: "Audience comparison", check: "Cold audiences against lookalikes." },
-  strategy_decision: { name: "Decision", check: "Stop what is behind, back what is working, or refresh the creative." },
-  mid_flight_review: { name: "Mid-flight review", check: "Signs of creative fatigue, and a refresh if they show." },
-  wrap_up: { name: "Wrap-up", check: "Final numbers, and what the campaign taught." },
-};
 
 /**
  * Watch condition `key` → its row on the monitoring table. `category` sets the dot

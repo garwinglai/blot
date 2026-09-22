@@ -137,10 +137,16 @@ function buildCheckpoints({ durationDays, userExperienceLevel, audienceStrategy,
   }
 
   // Final day - 1: wrap-up check
+  //
+  // ⚠️ IT HAS TO COME AFTER EVERY OTHER CHECKPOINT, NOT JUST AVOID COLLIDING WITH ONE.
+  // The old guard only skipped an exact duplicate, so a 14-day campaign — a completely
+  // standard length — put "Final performance review" on day 13 and "Kill underperformers,
+  // scale winners" on day 14: the wrap-up preceding the decision it is meant to close.
+  // Live on plan 0121f5c0. A run whose decision lands on its second-to-last day has no
+  // room for a separate wrap-up, and that decision IS the wrap-up.
   if (durationDays >= 10) {
     const wrapDay = durationDays - 1;
-    // Avoid duplicate if wrapDay collides with another checkpoint
-    if (!checks.some(c => c.day === wrapDay)) {
+    if (!checks.some((c) => c.day >= wrapDay)) {
       checks.push({
         day: wrapDay,
         type: "wrap_up",
