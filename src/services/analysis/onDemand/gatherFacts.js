@@ -134,7 +134,23 @@ export function funnelStages(window, profile = SALES, daily = []) {
     // Inbound volume (the rate's denominator) — used to gate the bottleneck so a
     // step too few people reached can't be flagged as the leak on noise.
     const inflow = prev ? stageCount(window, prev.key) : null;
-    return { key: st.key, label: st.label, count, rate, rateKey: standard ? st.rateKey || null : null, series, inflow };
+    /**
+     * ⚠️ A STAGE CAN OUTNUMBER THE STAGE ABOVE IT, AND THE RATE IS THEN OVER 100%. Not a bug and not
+     * something to cap: Meta attributes a landing page view to the click that earned it, which can
+     * sit in an EARLIER window than the view, and some views fire without a click being recorded
+     * against them at all. Live campaign 120253211154870310 reports 9,000 link clicks and 9,087
+     * landing page views over the same window — a 101% arrival rate off two honest numbers.
+     *
+     * Capping it would hide real data; quoting "101% of people who clicked reached your page" to an
+     * owner who knows what a percentage is costs more trust than the number is worth. So it is
+     * flagged and the prompt is told to read it as "essentially everyone" plus the reason, rather
+     * than printing a figure that looks like a broken report.
+     */
+    return {
+      key: st.key, label: st.label, count, rate,
+      ...(rate != null && rate > 1 ? { more_than_inflow: true } : {}),
+      rateKey: standard ? st.rateKey || null : null, series, inflow,
+    };
   });
 }
 

@@ -137,6 +137,43 @@ describe("resolveBenchmarks", () => {
   });
 });
 
+/**
+ * ⚠️ A STAGE CAN OUTNUMBER THE ONE ABOVE IT. Live campaign 120253211154870310 reports 9,000 link
+ * clicks and 9,087 landing page views over the same window, because Meta attributes a view to the
+ * click that earned it and that click can sit in an earlier window. The rate is a legitimate 101%,
+ * and quoting it to an owner reads as a broken report — so it is FLAGGED, never capped and never
+ * hidden.
+ */
+describe("funnelStages over-100% rates", () => {
+  const window = (linkClicks, lpv) => ({
+    impressions: 103596, clicks: linkClicks, linkClicks,
+    funnel: { landing_page_views: lpv, add_to_carts: 0, initiate_checkouts: 0, purchases: 0 },
+  });
+
+  it("flags a stage that outnumbers its inflow instead of capping it", () => {
+    const stages = funnelStages(window(9000, 9087), OBJECTIVE_PROFILES.sales);
+    const lpvStage = stages.find((x) => x.key === "landing_page_views");
+    expect(lpvStage.more_than_inflow).toBe(true);
+    // ⚠️ The real ratio survives — capping it would hide honest data.
+    expect(lpvStage.rate).toBeCloseTo(1.0097, 3);
+    expect(lpvStage.count).toBe(9087);
+    expect(lpvStage.inflow).toBe(9000);
+  });
+
+  it("leaves a normal stage unflagged", () => {
+    const stages = funnelStages(window(9000, 6300), OBJECTIVE_PROFILES.sales);
+    const lpvStage = stages.find((x) => x.key === "landing_page_views");
+    expect(lpvStage.more_than_inflow).toBeUndefined();
+    expect(lpvStage.rate).toBeCloseTo(0.7, 3);
+  });
+
+  it("does not flag an exactly-equal stage", () => {
+    // 100% arrival is remarkable but not contradictory, so it needs no explanation.
+    const stages = funnelStages(window(9000, 9000), OBJECTIVE_PROFILES.sales);
+    expect(stages.find((x) => x.key === "landing_page_views").more_than_inflow).toBeUndefined();
+  });
+});
+
 describe("computeEconomics", () => {
   it("judges profitability against break-even when margin is known", () => {
     const econ = computeEconomics(recentWindow({ roas: 2.5 }), { margin_pct: 0.3 });
