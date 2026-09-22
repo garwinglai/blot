@@ -135,11 +135,25 @@ export function funnelStages(window, profile = SALES, daily = []) {
     // step too few people reached can't be flagged as the leak on noise.
     const inflow = prev ? stageCount(window, prev.key) : null;
     /**
-     * ⚠️ A STAGE CAN OUTNUMBER THE STAGE ABOVE IT, AND THE RATE IS THEN OVER 100%. Not a bug and not
-     * something to cap: Meta attributes a landing page view to the click that earned it, which can
-     * sit in an EARLIER window than the view, and some views fire without a click being recorded
-     * against them at all. Live campaign 120253211154870310 reports 9,000 link clicks and 9,087
-     * landing page views over the same window — a 101% arrival rate off two honest numbers.
+     * ⚠️ A STAGE CAN OUTNUMBER THE STAGE ABOVE IT, AND THE RATE IS THEN OVER 100%. Live campaign
+     * 120253211154870310 reports 9,000 link clicks and 9,087 landing page views over the same window
+     * — a 101% arrival rate off two honest numbers.
+     *
+     * ⚠️ THE CAUSE IS NOT ESTABLISHED. Candidates: one click loading the page more than once; a
+     * click attributed to a different action type; cross-device, where the click and the load land in
+     * different rows. An earlier version of this comment asserted view-through attribution as the
+     * cause; that is WRONG as stated, because Meta defines a landing page view as following a click.
+     * The overshoot here is 1% (87 events), small enough that several causes fit and none is proven.
+     * Do not repeat a mechanism as fact in the read.
+     *
+     * ⚠️ RELATED AND UNFIXED: insights are requested with NO `action_attribution_windows`, so every
+     * action's attribution basis is inherited from each ad set's own `attribution_spec` (Blot's
+     * default is 7-day click + 1-day view). A campaign whose ad sets carry different settings is
+     * summed across bases, and buildOptimizationSummary reports the FIRST ad set's window as the
+     * campaign's without checking they agree.
+     *
+     * The handling below is right whatever the cause: not capped, because that discards real data,
+     * and not hidden, because the read then cannot explain what it is looking at.
      *
      * Capping it would hide real data; quoting "101% of people who clicked reached your page" to an
      * owner who knows what a percentage is costs more trust than the number is worth. So it is
