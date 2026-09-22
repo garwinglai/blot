@@ -14,6 +14,7 @@ import { buildScalePauseRules } from "@/lib/ads/business/buildScalePauseRules";
 import { computeOfferImpact } from "@/lib/ads/strategy/offerImpact";
 import { toMetaObjective } from "@/lib/ads/business/objectiveMapping";
 import { VIEWS_TO_COMPARE } from "../research/testReads";
+import { projectResultsAtGoal } from "@/lib/ads/business/projectResultsAtGoal";
 
 /** What a lead can cost and still pay: its stated worth, else a sale's worth times the close rate, at the margin kept. */
 function leadBreakEven(strategy, perSaleCents, revenueCents) {
@@ -42,8 +43,15 @@ export function computeStrategyMath({ strategy, priced, product, delivery = null
       : null;
 
   const resultsOver = (days) => (cost ? Math.floor((budget * days) / cost) : null);
-  const resultsOverWindow = resultsOver(strategy.duration_days);
-  const perAdResults = resultsOverWindow == null ? null : Math.floor(resultsOverWindow / adCount);
+  // The headline volumes come from the SHARED projection, because the analyzer re-runs the same
+  // arithmetic at every read to say what this promise means under the settings the campaign is
+  // actually on now. Two copies would eventually disagree about one campaign.
+  const at = projectResultsAtGoal({
+    dailyBudgetCents: budget, durationDays: strategy.duration_days, goalCostCents: cost, adCount,
+    sides: strategy.test_plan?.compares === "angles" ? angleCount : strategy.test_plan?.compares === "ads" ? adCount : 1,
+  });
+  const resultsOverWindow = at.over_window;
+  const perAdResults = at.per_ad;
   // What other windows and ad counts would bring in: a calculator for how much data, never a date a call lands on.
   const lengths = [...new Set([14, 28, 60, 90, strategy.duration_days])].sort((a, b) => a - b);
   const adCounts = [...new Set([1, 2, 3, 4, 6, adCount])].sort((a, b) => a - b);
@@ -83,12 +91,12 @@ export function computeStrategyMath({ strategy, priced, product, delivery = null
     clears_learning: atGoal.clears_learning,
     results_over_window: resultsOverWindow,
     results_per_ad: perAdResults,
-    each_ad_readable: perAdResults == null ? null : perAdResults >= MIN_CONVERSIONS_PER_AD,
+    each_ad_readable: at.each_ad_readable,
     min_results_per_ad: MIN_CONVERSIONS_PER_AD,
     results_by_window_days: cost ? Object.fromEntries(lengths.map((d) => [d, resultsOver(d)])) : null,
     results_per_ad_by_ad_count: resultsOverWindow == null ? null : Object.fromEntries(adCounts.map((n) => [n, Math.floor(resultsOverWindow / n)])),
     sides_compared: sides,
-    results_per_side: resultsOverWindow == null ? null : Math.floor(resultsOverWindow / sides),
+    results_per_side: at.per_side,
     views_per_side: cpm ? Math.floor((budget * strategy.duration_days * 1000) / cpm / sides) : null,
     min_views_to_compare: VIEWS_TO_COMPARE,
     learning_floor_daily_cents: atGoal.learning_floor_daily_cents,

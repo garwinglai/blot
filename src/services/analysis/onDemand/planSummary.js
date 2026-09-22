@@ -26,7 +26,24 @@
 import { formatGeoSummary } from "@/lib/ads/plan/helpers/geoSummary";
 import { isUpperFunnelObjective } from "@/lib/ads/business/objectiveMapping";
 import { readLivingState } from "@/lib/ads/plan/livingState";
-import { readCommitment } from "@/lib/ads/plan/planCommitment";
+import { readCommitment, repriceCommitment, currentSettings } from "@/lib/ads/plan/planCommitment";
+import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
+
+/**
+ * The commitment, plus what it means under the settings the campaign is running on TODAY.
+ *
+ * ⚠️ THE GOAL NEVER MOVES HERE. Only the volumes derived from it, which were arithmetic about a
+ * budget and go stale the moment the budget does. `changed` is empty on a campaign still running
+ * as planned, and `at_current_settings` is absent entirely — so its presence IS the finding, and
+ * a read never has to check an empty object to know nothing happened.
+ */
+function withReprice(pd) {
+  const c = readCommitment(pd);
+  if (!c) return null;
+  const { adCount, angleCount } = getAdAndAngleCounts(pd) || {};
+  const reprice = repriceCommitment(c, currentSettings(pd, { adCount, angleCount }));
+  return reprice?.changed?.length ? { ...c, since_launch: reprice } : c;
+}
 
 export function buildPlanSummary(pd) {
   // Every real plan has an objective. No objective = not a plan (imported campaign or a stub).
@@ -120,7 +137,7 @@ export function buildPlanSummary(pd) {
      * honest context, not a gap to paper over: the read says nobody wrote down what this campaign
      * was for, rather than inventing a bar.
      */
-    commitment: readCommitment(pd),
+    commitment: withReprice(pd),
     objective: pd.objective,
     budget: budgetDisplay(pd),
     product: readProduct(pd.product_focus),

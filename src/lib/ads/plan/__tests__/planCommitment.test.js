@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildCommitment, withCommitment, readCommitment } from "../planCommitment";
+import { buildCommitment, withCommitment, readCommitment, repriceCommitment, currentSettings } from "../planCommitment";
 import { buildPlanSummary } from "@/services/analysis/onDemand/planSummary";
 
 /**
@@ -139,5 +139,86 @@ describe("the analyzer's plan block", () => {
     expect(summary.commitment).toBeNull();
     expect(summary.forecast.goal_cost_per_result_cents).toBeNull();
     expect(summary.forecast.projected_results).toBe(16); // and the projection still grades
+  });
+});
+
+/**
+ * Owner's rule, 2026-09-21: "Blot should take into consideration any changes and reevaluate with
+ * the new settings." The line these pin is WHICH half re-evaluates. The volumes were arithmetic
+ * about a budget and go stale when the budget does; the goal is a market price and does not.
+ * A bar that drifts with the data is one Blot can never miss.
+ */
+describe("re-evaluating against the settings the campaign is actually on", () => {
+  const committed = buildCommitment({ strategy: STRATEGY, math: { ...MATH, ad_count: 3, angle_count: 3 } });
+
+  it("records what the promise was sized on, and writes null for what it could not read", () => {
+    // null, never undefined: `repriceCommitment` treats a null on EITHER side as "cannot tell"
+    // and refuses to call it a change, which is what stops older plan shapes reporting phantom
+    // drift on every read. A missing key would compare the same way, but only by accident.
+    expect(committed.settings).toMatchObject({
+      duration_days: 30, ad_count: 3, angle_count: 3,
+      daily_budget_cents: null, objective: null, audience_mode: null, geo_scope: null,
+    });
+  });
+
+  it("re-derives the volume at the new budget and leaves the goal alone", () => {
+    const c = readCommitment(withCommitment({}, buildCommitment({
+      strategy: { ...STRATEGY, daily_budget_cents: 5000, objective: "LEADS", audience: { mode: "advantage_plus" } },
+      math: { ...MATH, ad_count: 3, angle_count: 3 },
+    })));
+    // The owner halved it in Ads Manager: $50/day for 30 days became $25/day.
+    const r = repriceCommitment(c, { ...c.settings, daily_budget_cents: 2500 });
+    expect(r.changed).toEqual([
+      { field: "daily_budget_cents", from: 5000, to: 2500, moves: "how much data the window buys" },
+    ]);
+    // 2500 x 30 / 6170 = 12 results, against the 24 the plan promised.
+    expect(r.at_current_settings.results_over_window).toBe(12);
+    expect(r.at_current_settings.was_results_over_window).toBe(24);
+    // ⚠️ The goal is untouched. Re-basing it so the campaign looks on track is the failure mode.
+    expect(c.goal_cost_per_result_cents).toBe(6170);
+    expect(r.goal_cost_per_result_cents).toBeUndefined();
+    expect(r.goal_basis_may_not_hold).toBeUndefined(); // a budget change does not invalidate evidence
+  });
+
+  it("flags when a change puts the goal's EVIDENCE out of date, without deciding it", () => {
+    // Through the real path: the baseline is what the BUILD shipped, captured by currentSettings
+    // on the emitted plan — which is also what the read compares against, so both sides speak the
+    // same shape. (The strategy-only fallback writes geo_scope null on purpose: it has no
+    // comparable value, and a null on either side means "cannot tell", never "it moved".)
+    const c = readCommitment(withCommitment({}, buildCommitment({
+      strategy: STRATEGY,
+      math: MATH,
+      builtSettings: currentSettings(
+        { daily_budget_cents: 5000, schedule: { duration_days: 30 }, objective: "LEADS", geo: { countries: ["US"] } },
+        { adCount: 3, angleCount: 3 },
+      ),
+    })));
+    expect(c.settings.geo_scope).toBeTruthy(); // a real, comparable value
+    const r = repriceCommitment(c, { ...c.settings, geo_scope: "Canada", objective: "SALES" });
+    expect(r.goal_basis_may_not_hold.sort()).toEqual(["geo_scope", "objective"]);
+    expect(r.goal_cost_basis).toBe("account_delivery"); // so the read can say what it rested on
+    // Still a flag, not a verdict — no new goal is proposed here.
+    expect(r.at_current_settings.results_over_window).toBeTruthy();
+  });
+
+  it("stays silent on a campaign still running as planned", () => {
+    const c = readCommitment(withCommitment({}, buildCommitment({
+      strategy: { ...STRATEGY, daily_budget_cents: 5000 }, math: MATH,
+    })));
+    const r = repriceCommitment(c, c.settings);
+    expect(r.changed).toEqual([]);
+    // Absent entirely, so its PRESENCE is the finding and no read has to check an empty object.
+    expect(r.at_current_settings).toBeUndefined();
+    expect(buildPlanSummary(withCommitment({ objective: "LEADS", daily_budget_cents: 5000, schedule: { duration_days: 30 } },
+      buildCommitment({ strategy: { ...STRATEGY, daily_budget_cents: 5000 }, math: MATH }))).commitment.since_launch).toBeUndefined();
+  });
+
+  it("does not read an unknown current value as a change", () => {
+    // Plan shapes store these in different places; "we could not tell" must never become
+    // "it moved to nothing", or every older plan reports phantom drift on every read.
+    const c = readCommitment(withCommitment({}, buildCommitment({
+      strategy: { ...STRATEGY, daily_budget_cents: 5000 }, math: MATH,
+    })));
+    expect(repriceCommitment(c, { ...c.settings, daily_budget_cents: null, objective: null }).changed).toEqual([]);
   });
 });

@@ -28,7 +28,7 @@ import { readAnglesRecord, pictureDirections, creativeDrafts } from "@/lib/ads/c
 import { readCreativesRecord } from "@/lib/ads/campaignFlow/creatives/creativesRecord";
 import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
 import { toBuildInput } from "@/lib/ads/campaignFlow/strategy/toBuildInput";
-import { buildCommitment, withCommitment } from "@/lib/ads/plan/planCommitment";
+import { buildCommitment, withCommitment, currentSettings } from "@/lib/ads/plan/planCommitment";
 
 /**
  * Meta requires a privacy policy link to create an Instant Form, so a leads plan on the
@@ -129,11 +129,18 @@ export function createBuildCampaignTool(context) {
        * Non-fatal: a campaign that builds without its commitment is a worse campaign, not a
        * failed one, and the creatives below are the expensive half of this turn.
        */
+      const built = getAdAndAngleCounts(emitted.plan_data || {}) || {};
       const commitment = buildCommitment({
         strategy,
         math: currentStrategy(record)?.math || null,
         versionN: record?.current || null,
         nowIso: new Date().toISOString(),
+        // ⚠️ THE BASELINE IS WHAT SHIPPED, NOT WHAT WAS PROPOSED. The pipeline sizes its own ad
+        // count and can land on a different one than the strategy asked for (that disagreement
+        // is real, and the ad_count_note below tells the owner about it) — but it is a BUILD
+        // inconsistency, not a change since launch. Baselining off the strategy made every later
+        // read report drift on a campaign nobody had touched.
+        builtSettings: currentSettings(emitted.plan_data || {}, { adCount: built.adCount, angleCount: built.angleCount }),
       });
       const planData = withCommitment(emitted.plan_data || {}, commitment);
       if (commitment && planData !== (emitted.plan_data || {})) {
