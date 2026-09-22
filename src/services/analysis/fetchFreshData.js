@@ -4,7 +4,7 @@
  * Never throws — returns null on any error so chat isn't blocked.
  */
 
-import { getInsightsWithBreakdowns, getInsightsByAsset, getDailyInsights, extractActionValue, ACTION_TYPES } from "@/services/meta/insights";
+import { getInsightsWithBreakdowns, getInsightsByAsset, getDailyInsights, extractActionValue, ACTION_TYPES, CLICK_ONLY_WINDOW } from "@/services/meta/insights";
 import { readWordingResults } from "@/lib/ads/creative/wordingResults";
 import { getCampaign, getAdAccountSpendingStatus } from "@/services/meta/campaigns";
 import { getAdSets } from "@/services/meta/adsets";
@@ -158,44 +158,44 @@ function wordingRows(rows, field, assetKey) {
  * to compute the full acquisition funnel (impressions → clicks → LPV → ATC →
  * checkout → purchase) and localize the bottleneck.
  */
-export function extractFunnel(actions) {
+export function extractFunnel(actions, window = null) {
   const empty = {
     landing_page_views: 0, add_to_carts: 0, initiate_checkouts: 0, purchases: 0,
     leads: 0, engagement: 0, video_views: 0, installs: 0, messaging: 0,
   };
-  if (!actions || !Array.isArray(actions)) return empty;
-  const purchases =
-    extractActionValue(actions, ACTION_TYPES.PURCHASE) ||
-    extractActionValue(actions, ACTION_TYPES.OMNI_PURCHASE) ||
-    0;
+  if (!actions || !Array.isArray(actions)) return window ? null : empty;
+  /**
+   * ⚠️ WITH A WINDOW, `null` MEANS META DID NOT REPORT THAT BASIS — NOT ZERO. A funnel of zeros
+   * would read as "nobody who clicked converted", which on an older row or an endpoint that omits
+   * the keys is a fabricated catastrophe. Callers must treat null as "cannot tell".
+   */
+  if (window && !actions.some((a) => a?.[window] !== undefined)) return null;
+  const v = (type) => (window ? extractActionValue(actions, type, window) ?? 0 : extractActionValue(actions, type));
+  const purchases = v(ACTION_TYPES.PURCHASE) || v(ACTION_TYPES.OMNI_PURCHASE) || 0;
   return {
-    landing_page_views: extractActionValue(actions, ACTION_TYPES.LANDING_PAGE_VIEW),
-    add_to_carts: extractActionValue(actions, ACTION_TYPES.ADD_TO_CART),
-    initiate_checkouts: extractActionValue(actions, ACTION_TYPES.INITIATE_CHECKOUT),
+    landing_page_views: v(ACTION_TYPES.LANDING_PAGE_VIEW),
+    add_to_carts: v(ACTION_TYPES.ADD_TO_CART),
+    initiate_checkouts: v(ACTION_TYPES.INITIATE_CHECKOUT),
     purchases,
     // First non-zero wins (no double-count): the `lead` aggregate, else instant-form,
     // else website pixel leads.
     leads:
-      extractActionValue(actions, ACTION_TYPES.LEAD) ||
-      extractActionValue(actions, ACTION_TYPES.ONSITE_LEAD_GROUPED) ||
-      extractActionValue(actions, ACTION_TYPES.OFFSITE_PIXEL_LEAD),
+      v(ACTION_TYPES.LEAD) ||
+      v(ACTION_TYPES.ONSITE_LEAD_GROUPED) ||
+      v(ACTION_TYPES.OFFSITE_PIXEL_LEAD),
     // Non-ecom result events, so the analyzer can score leads/engagement/app
     // campaigns on the metric they actually optimize for.
-    engagement:
-      extractActionValue(actions, ACTION_TYPES.POST_ENGAGEMENT) ||
-      extractActionValue(actions, ACTION_TYPES.PAGE_ENGAGEMENT),
-    video_views: extractActionValue(actions, ACTION_TYPES.VIDEO_VIEW),
-    installs:
-      extractActionValue(actions, ACTION_TYPES.APP_INSTALL) ||
-      extractActionValue(actions, ACTION_TYPES.MOBILE_APP_INSTALL),
-    messaging: extractActionValue(actions, ACTION_TYPES.MESSAGING_FIRST_REPLY),
+    engagement: v(ACTION_TYPES.POST_ENGAGEMENT) || v(ACTION_TYPES.PAGE_ENGAGEMENT),
+    video_views: v(ACTION_TYPES.VIDEO_VIEW),
+    installs: v(ACTION_TYPES.APP_INSTALL) || v(ACTION_TYPES.MOBILE_APP_INSTALL),
+    messaging: v(ACTION_TYPES.MESSAGING_FIRST_REPLY),
     // Every standard conversion event this row reported, keyed by action name. The named
     // stages above are the objective FAMILY's funnel; this is how the analyzer counts the
     // event the campaign actually optimizes for, which may be none of them (a leads
     // campaign buying Schedule, Contact or Start Trial). Only events with a real row are
     // present, so an absent key is "Meta reported nothing" and not a measured zero.
     // Consumed via stageCount's `event:` keys — see resolveResultProfile.
-    events: standardEventCounts(actions),
+    events: standardEventCounts(actions, window),
   };
 }
 
@@ -280,6 +280,16 @@ function summarizeInsights(row) {
     // Full acquisition funnel — impressions/clicks are above; these are the
     // mid-funnel stages Meta reports inside `actions`.
     funnel: extractFunnel(actions),
+    /**
+     * ⚠️ THE SAME FUNNEL, COUNTED ON CLICKS ONLY. The difference between this and `funnel` above is
+     * people who SAW the ad, never clicked, and converted anyway — 115 of 314 purchases on the live
+     * campaign, 37%. Without it, the conversion rate divides a view-inclusive numerator by a
+     * click-only denominator and is not a rate at all.
+     *
+     * Null when Meta did not report the basis (an older row, an endpoint that omits the keys), which
+     * is "cannot tell" and never "nobody who clicked converted".
+     */
+    funnelClicked: extractFunnel(actions, CLICK_ONLY_WINDOW),
   };
 }
 

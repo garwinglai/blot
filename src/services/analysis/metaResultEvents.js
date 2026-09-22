@@ -91,12 +91,26 @@ export function actionForEventCode(eventCode) {
  * row at all, because "Meta never reported this" and "Meta reported zero" lead to opposite
  * words on screen. Only the caller knows which of those is safe to flatten.
  */
-export function countEventInActions(actions, actionName) {
+export function countEventInActions(actions, actionName, window = null) {
   if (!Array.isArray(actions) || !actionName) return null;
   let sawRow = false;
   for (const alias of actionAliasesFor(actionName)) {
     const row = actions.find((a) => a?.action_type === alias);
     if (!row) continue;
+    /**
+     * ⚠️ WITH A WINDOW, A ROW THAT LACKS THE KEY IS NOT A ZERO. Meta omits the key entirely when a
+     * basis has no conversions — on the live campaign, `lead` carried `7d_click` and no `1d_view`
+     * at all, because every lead came from a click. Reading that absence as 0 is right for the
+     * VIEW side and wrong for the CLICK side, so the row only counts as "seen" when the key exists.
+     */
+    if (window) {
+      const raw = row[window];
+      if (raw === undefined || raw === null) continue;
+      sawRow = true;
+      const n = parseInt(raw, 10);
+      if (Number.isFinite(n) && n > 0) return n;
+      continue;
+    }
     sawRow = true;
     const n = parseInt(row.value, 10);
     if (Number.isFinite(n) && n > 0) return n; // first non-zero wins; aliases overlap
@@ -112,11 +126,11 @@ export function countEventInActions(actions, actionName) {
  * This is what lets the result count follow ANY optimization event without threading the
  * event code down through every fetch and summarize call.
  */
-export function standardEventCounts(actions) {
+export function standardEventCounts(actions, window = null) {
   if (!Array.isArray(actions) || !actions.length) return null;
   const out = {};
   for (const actionName of new Set(Object.values(EVENT_CODE_TO_ACTION))) {
-    const n = countEventInActions(actions, actionName);
+    const n = countEventInActions(actions, actionName, window);
     if (n != null) out[actionName] = n;
   }
   return Object.keys(out).length ? out : null;

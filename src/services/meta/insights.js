@@ -156,17 +156,26 @@ const MAX_INSIGHT_PAGES = 20;
  * @returns {Promise<Object>} Insights data with breakdowns
  */
 /**
- * Attribution windows a caller may request explicitly, as `options.attributionWindows`.
+ * Attribution windows requested on every insights call.
  *
- * ⚠️ CONFIRMED VALUES ONLY. `1d_click`, `7d_click`, `28d_click` and `1d_view` are documented;
- * `7d_view` and `28d_view` were removed from the Ads Insights API in January 2026. `"default"` is
- * NOT here because it could not be verified as a valid enum — the documented way to report on the ad
- * set's own setting is the separate `use_unified_attribution_setting` boolean.
+ * ⚠️ REQUESTING A WINDOW **ADDS KEYS** AND LEAVES `value` ALONE — verified live 2026-09-21 against
+ * campaign 120241902917460310 across three calls. `value` came back 314 every time while
+ * `7d_click=199` and `1d_view=115` appeared alongside it. An earlier version of this file feared the
+ * opposite and gated the whole feature on it; that fear was unfounded. Ads Manager parity is NOT at
+ * risk, because `value` IS the ad set's own setting and stays the reported number.
  *
- * ⚠️ Requesting a window REDEFINES `value` in the response for that call. Never pass this on a call
- * whose counts are reconciled against the owner's Ads Manager.
+ * ⚠️ `"default"` IS NOT AN ENUM VALUE AND IS NOT NEEDED — `value` already carries it. Confirmed
+ * values are `1d_click`, `7d_click`, `28d_click`, `1d_view`; `7d_view` and `28d_view` were removed
+ * from the Ads Insights API in January 2026.
+ *
+ * Why it is on by default: the gap between `value` and `7d_click` is the count that converted
+ * WITHOUT ever clicking, and it is the difference between a rate and a number that only looks like
+ * one. On that campaign 37% of purchases never clicked, so its conversion rate divided a
+ * view-inclusive numerator by a click-only denominator.
  */
 export const CLICK_ONLY_WINDOW = "7d_click";
+export const VIEW_ONLY_WINDOW = "1d_view";
+export const ATTRIBUTION_WINDOWS = [CLICK_ONLY_WINDOW, VIEW_ONLY_WINDOW];
 export const CONFIRMED_ATTRIBUTION_WINDOWS = ["1d_click", "7d_click", "28d_click", "1d_view"];
 
 export async function getInsightsWithBreakdowns(accessToken, objectId, options = {}) {
@@ -195,26 +204,13 @@ export async function getInsightsWithBreakdowns(accessToken, objectId, options =
     fields,
     date_preset: options.datePreset || DATE_PRESETS.MAXIMUM,
     /**
-     * ⚠️ DELIBERATELY NOT SETTING `action_attribution_windows` HERE. Every analysis in the product
-     * runs through this call, so an unaccepted parameter value 400s the entire analyzer, and two
-     * things could not be verified against Meta's own reference (checked 2026-09-21):
-     *
-     *   1. Whether `"default"` is a valid enum value at all. The documented way to report on the ad
-     *      set's OWN setting is a separate boolean, `use_unified_attribution_setting`, which suggests
-     *      it is not. Only `1d_click`, `7d_click`, `28d_click` and `1d_view` are confirmed, and
-     *      `7d_view`/`28d_view` were REMOVED in January 2026.
-     *   2. What basis Meta reports when the parameter is omitted. One source says a fixed `7d_click`
-     *      rather than the ad set's setting — and if that is true these numbers are ALREADY click-only,
-     *      there is no view-through in them, and a click-vs-default split would always be zero.
-     *
-     * Passing a window here would also silently redefine every `value` in the response, changing the
-     * lead and purchase counts the owner reconciles against Ads Manager. That is the one number in
-     * the product that must not move on an assumption.
-     *
-     * `options.attributionWindows` lets a CALLER opt in explicitly (see ATTRIBUTION_WINDOWS), so the
-     * basis can be verified on one isolated call before anything depends on it.
+     * ⚠️ ADDITIVE, NOT DESTRUCTIVE — see ATTRIBUTION_WINDOWS. Every action object comes back with
+     * `value` untouched plus one key per window requested, so the reported counts are unchanged and
+     * the click/view split becomes readable. A caller can narrow or widen it; `null` turns it off.
      */
-    ...(options.attributionWindows ? { action_attribution_windows: JSON.stringify(options.attributionWindows) } : {}),
+    ...(options.attributionWindows === null ? {} : {
+      action_attribution_windows: JSON.stringify(options.attributionWindows || ATTRIBUTION_WINDOWS),
+    }),
   };
 
   // Add breakdowns if specified

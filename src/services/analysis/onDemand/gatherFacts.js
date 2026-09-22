@@ -90,6 +90,26 @@ function stageCount(window, key) {
   }
 }
 
+/**
+ * The same stage, counted on CLICKS ONLY — null when Meta did not report that basis.
+ *
+ * ⚠️ THIS IS WHAT MAKES A CONVERSION RATE A RATE. `stageCount` returns the reported count, which
+ * includes people who SAW the ad and converted without ever clicking (115 of 314 purchases on the
+ * live campaign). Dividing that by link clicks puts 37% of the numerator outside the denominator.
+ * The entry stages are unattributed counts, so they are the same on either basis.
+ */
+function stageCountClicked(window, key) {
+  if (key === "impressions" || key === "clicks" || key === "reach") return stageCount(window, key);
+  const clicked = window?.funnelClicked;
+  if (!clicked) return null;
+  if (key.startsWith("event:")) {
+    const n = clicked.events?.[key.slice(6)];
+    return n == null ? null : n;
+  }
+  const n = clicked[key];
+  return n == null ? null : n;
+}
+
 // Result rate for the snapshot's headline rate (e.g. buy rate = purchases /
 // clicks). Null for objectives with no meaningful "conversion rate" (awareness).
 function resultRate(window, profile) {
@@ -97,6 +117,22 @@ function resultRate(window, profile) {
   // Divide by the funnel's click basis (link clicks when Meta provides them) so the
   // headline result rate matches the funnel and the benchmark comparison.
   return safeRate(stageCount(window, profile.resultStage), stageCount(window, "clicks"));
+}
+
+/**
+ * The headline result rate with BOTH HALVES ON ONE BASIS — click-attributed results over clicks.
+ *
+ * ⚠️ THIS IS THE RATE THAT WAS NOT A RATE. `resultRate` above divides the REPORTED result count,
+ * which includes people who saw the ad and never clicked, by a denominator of clicks. Verified live
+ * on campaign 120241902917460310: 314 purchases (199 clicked, 115 view-only) over 8,854 link clicks
+ * is 3.55%, where the click-consistent figure is 2.25% — and 3.55% is what got graded against the
+ * conversion-rate benchmark band. Null when Meta reported no second basis.
+ */
+function resultRateClicksOnly(window, profile) {
+  if (!profile.resultRateLabel) return null;
+  const clicked = stageCountClicked(window, profile.resultStage);
+  if (clicked == null) return null;
+  return safeRate(clicked, stageCount(window, "clicks"));
 }
 
 /**
@@ -160,9 +196,23 @@ export function funnelStages(window, profile = SALES, daily = []) {
      * flagged and the prompt is told to read it as "essentially everyone" plus the reason, rather
      * than printing a figure that looks like a broken report.
      */
+    /**
+     * ⚠️ THE SAME RATE WITH BOTH HALVES ON ONE BASIS. `rate` above is the REPORTED count over the
+     * inflow, which keeps Ads Manager parity and is the number to show. `rate_clicks_only` divides
+     * the click-attributed count by the same clicks — the only version that is arithmetically a
+     * rate. On the live campaign the two are 3.55% and 2.25%, and the first is what was being graded
+     * against a benchmark band and driving bottleneck detection.
+     *
+     * Absent (not null) when there is nothing to add: an entry stage, or no reported basis.
+     */
+    const clickedCount = stageCountClicked(window, st.key);
+    const clickedInflow = prev ? stageCountClicked(window, prev.key) : null;
+    const rateClicksOnly = clickedCount != null && clickedInflow ? safeRate(clickedCount, clickedInflow) : null;
     return {
       key: st.key, label: st.label, count, rate,
       ...(rate != null && rate > 1 ? { more_than_inflow: true } : {}),
+      ...(clickedCount != null && clickedCount !== count ? { count_clicks_only: clickedCount } : {}),
+      ...(rateClicksOnly != null && rateClicksOnly !== rate ? { rate_clicks_only: rateClicksOnly } : {}),
       rateKey: standard ? st.rateKey || null : null, series, inflow,
     };
   });
@@ -366,13 +416,24 @@ export function detectBottleneck(stages, benchmarks) {
     if (s.inflow != null && s.inflow < MIN_STAGE_VOLUME) continue;
     const baseline = benchmarks[s.rateKey];
     if (!baseline || baseline <= 0) continue;
-    const shortfall = (baseline - s.rate) / baseline; // >0 means below benchmark
+    /**
+     * ⚠️ GRADED ON THE RATE WHOSE HALVES SHARE ONE BASIS. `s.rate` counts results that include
+     * people who never clicked, over a denominator of clicks — so it runs HIGH and hides a real
+     * conversion problem. Live campaign 120253211154870310's owner account reported 3.55% where the
+     * click-consistent figure was 2.25%: a 58% overstatement on the number that decides whether the
+     * leak gets found at all. `rate_clicks_only` is absent when Meta reported no second basis, and
+     * then the reported rate is all there is.
+     */
+    const observed = s.rate_clicks_only ?? s.rate;
+    const shortfall = (baseline - observed) / baseline; // >0 means below benchmark
     if (shortfall <= 0) continue;
     if (!worst || shortfall > worst.shortfallPct) {
       worst = {
         stage: s.key,
         label: s.label,
-        observed: s.rate,
+        observed,
+        // Says which basis localized the leak, so the read never quotes one and reasons on the other.
+        observed_basis: s.rate_clicks_only != null ? "clicks_only" : "as_reported",
         baseline,
         shortfallPct: shortfall,
       };
@@ -434,6 +495,16 @@ export function resolveBenchmarks(lifetime, profile = SALES, industryBenchmark =
  */
 export function computeEconomics(window, businessContext = {}, profile = SALES) {
   const results = stageCount(window, profile.resultStage);
+  /**
+   * ⚠️ HOW MANY OF THOSE RESULTS CAME FROM A CLICK. The rest SAW the ad and converted without ever
+   * clicking it — 115 of 314 purchases on live campaign 120241902917460310, while every one of its
+   * 121 leads was click-attributed. So the share is per EVENT and per business; it is never assumed.
+   *
+   * ⚠️ `results` STAYS THE REPORTED NUMBER. It is what the owner's Ads Manager shows, and a Blot
+   * count that disagrees with Ads Manager costs trust in everything else on the page. This is a
+   * second lens, not a replacement — and it is the honest answer to "why does Shopify say fewer".
+   */
+  const resultsClicked = stageCountClicked(window, profile.resultStage);
   // window.spend is ALREADY in cents (transformInsightsData converts dollars→cents).
   // Multiplying by 100 here was a 100x bug (see generateInferredPlan.js note).
   const spendCents = Math.round(window.spend || 0);
@@ -533,9 +604,28 @@ export function computeEconomics(window, businessContext = {}, profile = SALES) 
     }
   }
 
+  /**
+   * The cost of a result on each basis. ⚠️ A RANGE, NOT A CORRECTION — the truth sits between them
+   * and which end you believe is a judgment about how much credit Meta has earned, not a fact.
+   * Live: $39.53 as reported, $62.37 on clicks alone. No threshold is applied and none should be:
+   * high view-through can mean real brand demand or Meta over-crediting sales that would have
+   * happened anyway, and that call needs the business in front of it.
+   */
+  const viewedOnly = resultsClicked != null && results != null ? Math.max(0, results - resultsClicked) : null;
+  const clickedCostCents = resultsClicked > 0 ? Math.round(spendCents / resultsClicked) : null;
+
   return {
     spend_cents: spendCents,
     results,
+    // Absent, not null, when there is no second basis to report — so its presence IS the finding.
+    ...(resultsClicked != null ? {
+      results_clicked: resultsClicked,
+      results_viewed_only: viewedOnly,
+      results_viewed_only_pct: results > 0 ? Math.round((viewedOnly / results) * 100) : null,
+      result_cost_clicks_only_cents: clickedCostCents,
+      // Enough of both to be worth a sentence — the same floor everything else here uses.
+      attribution_split_readable: results >= MIN_CONVERSIONS_FOR_ECON,
+    } : {}),
     cpa_cents: resultCostCents, // cost per result (name kept for back-compat with health/UI)
     result_cost_cents: resultCostCents,
     roas,
@@ -1296,6 +1386,10 @@ export function metricSnapshot(window, profile = SALES) {
     clicks,
     outbound_clicks: outbound,
     outbound_ctr_pct: outbound != null && window.impressions > 0 ? round2((outbound / window.impressions) * 100) : null,
+    // Click-attributed results, so buildBenchmarkComparison can grade a rate whose halves share one
+    // basis. Absent when Meta reported no second basis — see stageCountClicked.
+    ...(stageCountClicked(window, profile.resultStage) != null
+      ? { results_clicked: stageCountClicked(window, profile.resultStage) } : {}),
     frequency: round2(window.frequency || 0),
     ctr_pct,
     cpm_cents: Math.round(window.cpm || 0),
@@ -1338,11 +1432,25 @@ export function buildBenchmarkComparison(snapshot, profile = SALES, ib = null) {
       confidence: r.ctr_pct.confidence || null,
     });
   }
-  const resultRatePct = snapshot.clicks > 0 ? round2((snapshot.results / snapshot.clicks) * 100) : null;
+  /**
+   * ⚠️ GRADED ON THE CLICK-CONSISTENT RATE WHEN THERE IS ONE. `snapshot.results` includes people who
+   * saw the ad and never clicked, so `results / clicks` put 37% of the numerator outside the
+   * denominator on the live campaign and graded 3.55% where the honest figure was 2.25%. Both are
+   * reported — `your_value` is what the band is compared against and `as_reported_value` keeps the
+   * Ads-Manager-matching number visible beside it, so the read can quote either and name which.
+   */
+  const reportedRatePct = snapshot.clicks > 0 ? round2((snapshot.results / snapshot.clicks) * 100) : null;
+  const clickedRatePct = snapshot.clicks > 0 && snapshot.results_clicked != null
+    ? round2((snapshot.results_clicked / snapshot.clicks) * 100)
+    : null;
+  const resultRatePct = clickedRatePct ?? reportedRatePct;
   if (r.cvr_pct && resultRatePct != null) {
     metrics.push({
       key: "result_rate", label: `${profile.resultRateLabel || "Conversion rate"} (CVR)`, unit: "pct",
       your_value: resultRatePct, low: r.cvr_pct.low, high: r.cvr_pct.high,
+      ...(clickedRatePct != null && clickedRatePct !== reportedRatePct
+        ? { basis: "clicks_only", as_reported_value: reportedRatePct }
+        : {}),
       lower_is_better: false, position: position(resultRatePct, r.cvr_pct.low, r.cvr_pct.high),
       confidence: r.cvr_pct.confidence || null,
     });
@@ -1712,6 +1820,8 @@ export function gatherFacts(fresh, businessContext = {}) {
     funnel: {
       stages,
       cvr: resultRate(recent, profile),
+      // The same rate, click-attributed results over clicks. Absent when there is no second basis.
+      ...(resultRateClicksOnly(recent, profile) != null ? { cvr_clicks_only: resultRateClicksOnly(recent, profile) } : {}),
       bottleneck,
       // People who paid to arrive and never did — the counted half of the page-speed
       // read. null when Meta reports no landing-page-view event, or delivery is too

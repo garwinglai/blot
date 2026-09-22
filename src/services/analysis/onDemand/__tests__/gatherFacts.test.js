@@ -174,6 +174,119 @@ describe("funnelStages over-100% rates", () => {
   });
 });
 
+/**
+ * ⚠️ A CONVERSION RATE THAT DIVIDES VIEW-INCLUSIVE RESULTS BY CLICKS IS NOT A RATE. Verified live on
+ * campaign 120241902917460310 (2026-09-21): Meta reported 314 purchases of which `7d_click=199` and
+ * `1d_view=115`, against 8,854 link clicks. So 37% of the numerator never entered the denominator —
+ * 3.55% reported vs 2.25% click-consistent, a 58% overstatement on the number that gets graded
+ * against a benchmark band and decides whether a conversion leak is found at all.
+ *
+ * ⚠️ AND `results` STAYS THE REPORTED COUNT. It is what the owner's Ads Manager shows; a Blot number
+ * that disagrees with Ads Manager costs trust in everything else on the page.
+ */
+describe("attribution split — clicked vs viewed-only", () => {
+  // ⚠️ THE SALES FUNNEL STAGES PURCHASES PER CHECKOUT, not per click — objectiveProfiles decides
+  // each stage's denominator, and an earlier version of this test assumed clicks and measured
+  // 314/1055 instead. The headline conversion rate (results over CLICKS) is a separate number,
+  // `cvr` on the snapshot, and it is the one the benchmark band grades.
+  const live = (clicked = 199) => ({
+    spend: 1241089, impressions: 592569, clicks: 8854, linkClicks: 8854,
+    funnel: { purchases: 314, landing_page_views: 8366, add_to_carts: 1055, initiate_checkouts: 520 },
+    funnelClicked: clicked == null ? null
+      // When every result came from a click, so did every step above it — otherwise the fixture
+      // itself creates a split and the "adds nothing" case cannot be tested.
+      : clicked === 314
+        ? { purchases: 314, landing_page_views: 8366, add_to_carts: 1055, initiate_checkouts: 520 }
+        : { purchases: clicked, landing_page_views: 8366, add_to_carts: 730, initiate_checkouts: 330 },
+  });
+
+  it("reports both counts and both costs, and keeps the reported one as the headline", () => {
+    const econ = computeEconomics(live(), { margin_pct: 0.5, price_cents: 5000 }, OBJECTIVE_PROFILES.sales);
+    expect(econ.results).toBe(314);              // ⚠️ Ads Manager parity
+    expect(econ.results_clicked).toBe(199);
+    expect(econ.results_viewed_only).toBe(115);
+    expect(econ.results_viewed_only_pct).toBe(37);
+    expect(econ.cpa_cents).toBe(3953);           // $39.53 as reported
+    expect(econ.result_cost_clicks_only_cents).toBe(6237); // $62.37 on clicks alone
+    expect(econ.attribution_split_readable).toBe(true);
+  });
+
+  it("gives the HEADLINE conversion rate both halves on one basis", () => {
+    // ⚠️ THIS is the rate the benchmark band grades: results over CLICKS. 314/8,854 = 3.55% reported,
+    // 199/8,854 = 2.25% click-consistent.
+    const snap = metricSnapshot(live(), OBJECTIVE_PROFILES.sales);
+    expect(snap.results).toBe(314);
+    expect(snap.results_clicked).toBe(199);
+    const facts = { funnel: { cvr: null } };
+    void facts;
+    const bench = buildBenchmarkComparison(snap, OBJECTIVE_PROFILES.sales, {
+      ranges: { cvr_pct: { low: 3, high: 6 } },
+    });
+    const cvr = bench.metrics.find((m) => m.key === "result_rate");
+    // Graded on the honest rate, with the Ads-Manager-matching number kept beside it.
+    expect(cvr.your_value).toBe(2.25);
+    expect(cvr.as_reported_value).toBe(3.55);
+    expect(cvr.basis).toBe("clicks_only");
+    // ⚠️ THE CONSEQUENCE: 3.55% sits inside a 3-6% band and 2.25% is BELOW it. The inflated rate
+    // hides the conversion problem entirely.
+    expect(cvr.position).toBe("below");
+    expect(buildBenchmarkComparison({ ...snap, results_clicked: undefined }, OBJECTIVE_PROFILES.sales, {
+      ranges: { cvr_pct: { low: 3, high: 6 } },
+    }).metrics.find((m) => m.key === "result_rate").position).toBe("in_range");
+  });
+
+  it("splits a funnel stage against its own inflow too", () => {
+    const purchase = funnelStages(live(), OBJECTIVE_PROFILES.sales).find((x) => x.key === "purchases");
+    expect(purchase.count_clicks_only).toBe(199);
+    // 314/520 checkouts reported, 199/330 click-attributed checkouts.
+    expect(purchase.rate).toBeCloseTo(314 / 520, 4);
+    expect(purchase.rate_clicks_only).toBeCloseTo(199 / 330, 4);
+  });
+
+  it("localizes the leak on the click-consistent rate, and says which it used", () => {
+    const stages = funnelStages(live(), OBJECTIVE_PROFILES.sales);
+    // The sales funnel judges purchases as `purchase_per_checkout`, not a click rate.
+    const found = detectBottleneck(stages, { purchase_per_checkout: 0.9 });
+    expect(found).not.toBeNull();
+    expect(found.stage).toBe("purchases");
+    expect(found.observed_basis).toBe("clicks_only");
+    expect(found.observed).toBeCloseTo(199 / 330, 4);
+  });
+
+  /**
+   * ⚠️ NULL IS "CANNOT TELL", NEVER "NOBODY WHO CLICKED CONVERTED". An older row or an endpoint that
+   * omits the window keys must leave every number exactly as it was, or the feature invents a
+   * catastrophe on the campaigns it knows least about.
+   */
+  it("changes nothing when Meta reported no second basis", () => {
+    const econ = computeEconomics(live(null), { margin_pct: 0.5, price_cents: 5000 }, OBJECTIVE_PROFILES.sales);
+    expect(econ.results).toBe(314);
+    expect(econ.cpa_cents).toBe(3953);
+    expect("results_clicked" in econ).toBe(false);
+    expect("result_cost_clicks_only_cents" in econ).toBe(false);
+
+    const stages = funnelStages(live(null), OBJECTIVE_PROFILES.sales);
+    const purchase = stages.find((x) => x.key === "purchases");
+    expect("rate_clicks_only" in purchase).toBe(false);
+    expect(purchase.rate).toBeCloseTo(314 / 520, 4);
+    expect("results_clicked" in metricSnapshot(live(null), OBJECTIVE_PROFILES.sales)).toBe(false);
+    // And the leak then grades on the only rate there is, saying so.
+    expect(detectBottleneck(stages, { purchase_per_checkout: 0.9 }).observed_basis).toBe("as_reported");
+  });
+
+  it("adds nothing when every result came from a click", () => {
+    // The live campaign's 121 leads were 100% click-attributed. Identical counts must not produce a
+    // second figure, or the read reports a split that does not exist.
+    const econ = computeEconomics(live(314), { margin_pct: 0.5, price_cents: 5000 }, OBJECTIVE_PROFILES.sales);
+    expect(econ.results_clicked).toBe(314);
+    expect(econ.results_viewed_only).toBe(0);
+    expect(econ.results_viewed_only_pct).toBe(0);
+    const purchase = funnelStages(live(314), OBJECTIVE_PROFILES.sales).find((x) => x.key === "purchases");
+    expect("count_clicks_only" in purchase).toBe(false);
+    expect("rate_clicks_only" in purchase).toBe(false);
+  });
+});
+
 describe("computeEconomics", () => {
   it("judges profitability against break-even when margin is known", () => {
     const econ = computeEconomics(recentWindow({ roas: 2.5 }), { margin_pct: 0.3 });

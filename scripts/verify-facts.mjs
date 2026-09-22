@@ -161,6 +161,23 @@ async function main() {
     console.log(`  ${String(s.label).padEnd(24)} ${String(s.count).padStart(8)}  ${pct.padStart(7)}${s.more_than_inflow ? "  ⚠️ MORE THAN INFLOW" : ""}`);
   }
 
+  // ── 4b. the attribution split: clicked vs viewed-only ──
+  console.log("\n【4b】ATTRIBUTION SPLIT");
+  const ec = facts.economics || {};
+  if (!("results_clicked" in ec)) console.log("  no second basis reported for this campaign");
+  else {
+    console.log(`  results                     ${ec.results} reported = ${ec.results_clicked} clicked + ${ec.results_viewed_only} viewed-only  (${ec.results_viewed_only_pct}% never clicked)`);
+    console.log(`  cost per result             ${money(ec.cpa_cents)} as reported  →  ${money(ec.result_cost_clicks_only_cents)} on clicks alone`);
+    console.log(`  readable                    ${yn(ec.attribution_split_readable)}`);
+  }
+  const cvrMetric = (facts.benchmarks?.metrics || []).find((m) => m.key === "result_rate");
+  if (cvrMetric) {
+    console.log(`  graded conversion rate      ${cvrMetric.your_value}%  [${cvrMetric.basis || "as_reported"}]  → ${cvrMetric.position}`);
+    if (cvrMetric.as_reported_value != null) console.log(`    as reported               ${cvrMetric.as_reported_value}%  (what it used to be graded on)`);
+  }
+  const bn = facts.funnel?.bottleneck;
+  console.log(`  bottleneck                  ${bn ? `${bn.label} @ ${(bn.observed * 100).toFixed(2)}% [${bn.observed_basis}] vs ${(bn.baseline * 100).toFixed(2)}%` : "none found"}`);
+
   // ── 5. economics: the periods term ──
   console.log("\n【5】ECONOMICS  (commit bb17174c)");
   const e = facts.economics || {};
