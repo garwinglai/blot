@@ -27,6 +27,7 @@ import { anglesInputSchema, MAX_ANGLE_ADS } from "@/lib/ads/campaignFlow/angles/
 import { persistAnglesVersion, readAnglesRecord } from "@/lib/ads/campaignFlow/angles/anglesRecord";
 import { draftCreatives, needsPicture } from "@/lib/ads/campaignFlow/angles/draftCreatives";
 import { readOfferRecord, offerText } from "@/lib/ads/campaignFlow/offer/offerRecord";
+import { distinctiveTerms, carriesWhatItIs } from "@/lib/ads/campaignFlow/angles/saysWhatItIs";
 import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
 import { deriveAdCapacity } from "@/lib/ads/campaignFlow/angles/adCapacity";
 import { repeatedLines } from "@/lib/ads/campaignFlow/strategy/checkCopy";
@@ -203,6 +204,29 @@ function namesTheProduct(ads, research) {
 }
 
 /**
+ * ⚠️ AND THE HEADLINE HAS TO SAY WHAT IT IS, because the body copy is the part nobody reads.
+ *
+ * Live 2026-09-22 both ads in a set named the platform exactly once each, in `primary_text`.
+ * The headlines read "Which ads pay for themselves?" and "The next move, made for you" — fine
+ * for somebody who already knows the product, and to a cold founder "ads" could be Google,
+ * TikTok or a spreadsheet. The rule above passes them, because the brand name is in the body.
+ *
+ * The headline is checked and not the primary text: on a feed ad the picture and the headline
+ * are what a scroller is guaranteed to see. The picture is held to the same bar one step
+ * later, where its words exist (see draftCreatives).
+ */
+function headlineSaysWhatItIs(ads, research) {
+  const terms = distinctiveTerms(research);
+  if (!terms.size) return [];
+  return ads.flatMap((ad, i) => (carriesWhatItIs(ad.headline, terms)
+    ? []
+    : [`${adLabel(i)}'s headline ("${ad.headline}") does not say what is being sold. `
+      + "On a feed the picture and the headline are all a stranger is guaranteed to read, and the body copy "
+      + "is where this one left it. Name the thing itself in the headline, in the words this business uses "
+      + "for it — not the category everybody in the category could claim."]));
+}
+
+/**
  * An angle in the brand kit's own words is a line Blot read, not an argument it made.
  *
  * ⚠️ THE KIT IS WHERE EVERY DOGFOOD'S ANGLES WERE COMING FROM. Traced 2026-09-22 across
@@ -337,7 +361,7 @@ export function checkAngles({ ads, research, transcript, overCeilingReason = nul
     );
   }
 
-  return [...errors, ...checkGrouping(ads), ...checkLengths(ads), ...echoesAngle(ads), ...echoesBrandKit(ads, research), ...namesTheProduct(ads, research), ...usesBannedWords(ads, research), ...machinePunctuation(ads), ...repeatedLines({ ads })];
+  return [...errors, ...checkGrouping(ads), ...checkLengths(ads), ...echoesAngle(ads), ...echoesBrandKit(ads, research), ...namesTheProduct(ads, research), ...headlineSaysWhatItIs(ads, research), ...usesBannedWords(ads, research), ...machinePunctuation(ads), ...repeatedLines({ ads })];
 }
 
 /**
@@ -488,6 +512,8 @@ export function createProposeAdAnglesTool(ctx) {
           // thing the frame may say; without this the art director sees no offer and the
           // one lever with the most pull on a hook never appears in the image.
           offer: offerText(readOfferRecord(ctx.conversation, { productId })),
+          // The same bar the headline is held to, for the other surface a stranger reads.
+          saysWhatItIs: distinctiveTerms(research),
         });
 
         const saved = await persistAnglesVersion({

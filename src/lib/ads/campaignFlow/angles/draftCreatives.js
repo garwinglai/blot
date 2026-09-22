@@ -41,6 +41,7 @@ import { resolveProofInventory, printableProof } from "@/lib/ads/creative/proofI
 import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
 import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
 import { pictureWords, insiderWords, foreignDomains } from "./pictureWords";
+import { carriesWhatItIs } from "./saysWhatItIs";
 
 /** An ad whose picture Blot is making. The owner's own finished ad has nothing to direct. */
 export const needsPicture = (ad) => ad?.creative_source !== "owner_asset";
@@ -81,7 +82,7 @@ function shotGates(ctx, awareness) {
  * @returns {Promise<Object>} ad_index → { overlay_text, replaces, image_prompt, summary }, only for
  *   the ads that have one. `{}` when nothing could be drafted, which is not an error.
  */
-export async function draftCreatives({ supabase, userId, product, ads = [], offer = null }) {
+export async function draftCreatives({ supabase, userId, product, ads = [], offer = null, saysWhatItIs = null }) {
   const wanted = ads.map((ad, i) => (needsPicture(ad) ? i : null)).filter((i) => i !== null);
   if (!supabase || !userId || !wanted.length) return {};
 
@@ -209,7 +210,26 @@ export async function draftCreatives({ supabase, userId, product, ads = [], offe
         .filter((t) => typeof t === "string" && t.trim().length > 12)
         .map((t) => t.toLowerCase());
       const echoes = words.filter((w) => others.some((o) => o.includes(w.toLowerCase().replace(/[?.!]+$/, ""))));
-      return [...insiderWords(words), ...foreignDomains(words, owned), ...echoes].length;
+
+      /**
+       * ⚠️ A FRAME THAT ONLY ASKS SPENDS THE STRONGEST SURFACE IN THE AD ON SETUP. Live
+       * 2026-09-22 a picture's entire text was "Which ad paid off?" — a stranger reads the
+       * one element they are guaranteed to see and learns nothing about what is sold. A
+       * question is a fine opening; it is not a finished frame on its own.
+       */
+      const onlyAsks = words.length > 0 && words.every((w) => w.trim().endsWith("?"));
+
+      /**
+       * ⚠️ AND IT HAS TO SAY WHAT IS BEING SOLD, in the words only this business would use.
+       * The same bar the headline is held to one step earlier, applied where the picture's
+       * words finally exist. Skipped when the set is empty, so an ad whose frame is meant to
+       * be wordless is never redrawn for having no words.
+       */
+      const saysNothing = words.length > 0 && saysWhatItIs?.size
+        && !words.some((w) => carriesWhatItIs(w, saysWhatItIs));
+
+      return [...insiderWords(words), ...foreignDomains(words, owned), ...echoes].length
+        + (onlyAsks ? 1 : 0) + (saysNothing ? 1 : 0);
     };
 
     /**
