@@ -143,3 +143,70 @@ describe("buildPlanSummary", () => {
     });
   });
 });
+
+/**
+ * ⚠️ THE LOOP THAT NEVER CLOSED. Blot asks for the close rate and the retention at analysis time
+ * and stores them as durable facts on `analysis_ledger` — NOT back onto plan_data. `value_levers`
+ * read plan_data alone, so an owner could answer both and every later read still reported
+ * `known: false`. Verified live 2026-09-21: every plan in the database has a null close rate at
+ * every path and nothing anywhere writes `retained_periods`, so the answered fact is the only route
+ * there has ever been to a priced lead.
+ *
+ * Fixtures are Blot's own product: $59/mo, 75% margin, a $61.70 goal per trial.
+ */
+describe("value_levers reads what the owner answered", () => {
+  const plan = {
+    objective: "LEADS",
+    product_focus: { price_cents: 5900, margin_percent: 75 },
+    commitment: { goal_cost_per_result_cents: 6170 },
+  };
+
+  it("stays unpriced when nobody has answered", () => {
+    const v = buildPlanSummary(plan).value_levers;
+    expect(v.known).toBe(false);
+    expect(v.required_multiple).toBe(1.39);
+    expect(v.clears_break_even).toBeNull(); // unpriced, NOT unprofitable
+    expect(v.close_rate_source).toBeNull();
+  });
+
+  it("prices the lead once both facts are answered, and credits the owner", () => {
+    // ⚠️ THE UNIT TRAP: `lead_close_rate` is stored as a RATIO (normalizeFactValue turns 25 into
+    // 0.25) while resultValueLevers takes a PERCENT. Passing 0.25 through is accepted by its 0-100
+    // guard and prices a lead a hundredfold low, so this pins the conversion, not just the wiring.
+    const facts = { lead_close_rate: { value: 0.25 }, retained_periods: { value: 6 } };
+    const v = buildPlanSummary(plan, facts).value_levers;
+    expect(v.known).toBe(true);
+    expect(v.close_rate_pct).toBe(25); // not 0.25
+    expect(v.periods).toBe(6);
+    expect(v.break_even_per_result_cents).toBe(6638); // $44.25 x 25% x 6
+    expect(v.clears_break_even).toBe(true); // $61.70 goal clears a $66.38 bar
+    expect(v.close_rate_source).toBe("owner_answered_in_analysis");
+    expect(v.periods_source).toBe("owner_answered_in_analysis");
+  });
+
+  it("names the price lever when the answers say it does not clear", () => {
+    const facts = { lead_close_rate: { value: 0.25 }, retained_periods: { value: 3 } };
+    const v = buildPlanSummary(plan, facts).value_levers;
+    expect(v.break_even_per_result_cents).toBe(3319);
+    expect(v.clears_break_even).toBe(false);
+    expect(v.required_price_cents).toBe(10969); // test $109.69 instead of $59
+    expect(v.required_periods).toBe(5.58);
+  });
+
+  it("lets a fresh answer override what was said at planning", () => {
+    // The fact is newer AND was given against real results; the plan's figure predates launch.
+    const withPlanRate = { ...plan, close_rate_pct: 10 };
+    expect(buildPlanSummary(withPlanRate).value_levers.close_rate_source).toBe("owner_at_planning");
+    const v = buildPlanSummary(withPlanRate, { lead_close_rate: { value: 0.25 } }).value_levers;
+    expect(v.close_rate_pct).toBe(25);
+    expect(v.close_rate_source).toBe("owner_answered_in_analysis");
+  });
+
+  it("ignores a fact that is not a usable number", () => {
+    for (const bad of [{ value: 0 }, { value: null }, { value: "a quarter" }, undefined]) {
+      const v = buildPlanSummary(plan, { lead_close_rate: bad }).value_levers;
+      expect(v.close_rate_pct).toBeNull();
+      expect(v.close_rate_source).toBeNull();
+    }
+  });
+});

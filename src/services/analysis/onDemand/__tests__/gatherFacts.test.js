@@ -212,6 +212,52 @@ describe("computeEconomics", () => {
     expect(econ.profitable).toBe(true);
   });
 
+  /**
+   * ⚠️ `gross x close_rate` IS A CUSTOMER'S FIRST PERIOD, NOT THEIR VALUE. On a subscription that
+   * understates the break-even by however long people stay, and Blot's own product is the example:
+   * $59/mo at 75% margin with a quarter of trials converting breaks even at $11.06 a lead over one
+   * month, against a plan that expected a lead to cost $61.70. The campaign reads as a disaster
+   * while being fine. The owner's `retained_periods` answer is what fixes it.
+   */
+  it("counts how many periods a customer stays, once the owner has said", () => {
+    const blot = { margin_pct: 0.75, price_cents: 5900, lead_close_rate: 0.25, close_rate_source: "owner_provided" };
+    const window = { spend: 30000, impressions: 50000, clicks: 750, funnel: { leads: 30 } };
+
+    // Nothing said: one period, and it SAYS it assumed that rather than presenting $11.06 as truth.
+    const onePeriod = computeEconomics(window, blot, OBJECTIVE_PROFILES.leads);
+    expect(onePeriod.break_even_result_cost_cents).toBe(1106); // $59 x 75% x 25%
+    expect(onePeriod.retained_periods).toBe(1);
+    expect(onePeriod.retained_periods_source).toBe("assumed_one_period");
+
+    // The owner answers six months, and the bar becomes 6x — now above the $10 cost per lead.
+    const stayed = computeEconomics(window, { ...blot, retained_periods: 6 }, OBJECTIVE_PROFILES.leads);
+    expect(stayed.break_even_result_cost_cents).toBe(6638); // $66.38
+    expect(stayed.retained_periods).toBe(6);
+    expect(stayed.retained_periods_source).toBe("owner_provided");
+    expect(stayed.profitable).toBe(true);
+  });
+
+  it("leaves a one-off purchase exactly where it was", () => {
+    // ⚠️ THE NO-REGRESSION CASE. A single purchase is one period and always will be, so defaulting
+    // to 1 had to leave every existing number untouched: $200 at 50% margin, 30% closing = $30.
+    const econ = computeEconomics(
+      { spend: 30000, impressions: 50000, clicks: 750, funnel: { leads: 30 } },
+      { margin_pct: 0.5, price_cents: 20000, lead_close_rate: 0.3 },
+      OBJECTIVE_PROFILES.leads,
+    );
+    expect(econ.break_even_result_cost_cents).toBe(3000);
+    // A junk value is not trusted into the multiplication either.
+    for (const bad of [0, -3, null, "six", NaN]) {
+      const e = computeEconomics(
+        { spend: 30000, impressions: 50000, clicks: 750, funnel: { leads: 30 } },
+        { margin_pct: 0.5, price_cents: 20000, lead_close_rate: 0.3, retained_periods: bad },
+        OBJECTIVE_PROFILES.leads,
+      );
+      expect(e.break_even_result_cost_cents).toBe(3000);
+      expect(e.retained_periods_source).toBe("assumed_one_period");
+    }
+  });
+
   it("leaves a LEAD campaign's profit null when no close rate is confirmed", () => {
     const econ = computeEconomics(
       { spend: 30000, impressions: 50000, clicks: 750, funnel: { leads: 30 } },

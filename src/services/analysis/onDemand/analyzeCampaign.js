@@ -154,7 +154,7 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
       });
       // Rebuilt from the corrected object, so the plan block the analyzer reads says
       // what is running rather than what was planned.
-      if (drift.reconciled) business.plan = buildPlanSummary(business.planRow.plan_data);
+      if (drift.reconciled) business.plan = buildPlanSummary(business.planRow.plan_data, business.ownerFacts);
     } catch (err) {
       console.warn("[analysis] budget reconcile failed:", err?.message);
     }
@@ -1128,13 +1128,27 @@ async function resolveBusinessContext(adminClient, userId, entity) {
   // cost per lead. Best-effort; absent facts leave today's behavior unchanged. `factsList` is
   // passed to the LLM so it can cite them in the read.
   let factsList = [];
+  // ⚠️ HOISTED OUT OF THE TRY so buildPlanSummary below can read the same answers. `value_levers`
+  // used to be computed from plan_data alone, which meant an owner could answer the two questions
+  // that price a lead and every later read would still say nobody had. An empty object is the
+  // "nothing answered" case and reads identically to today.
+  let ownerFacts = {};
   try {
     const { byKey, list } = await loadConfirmedFacts(adminClient, userId, entity?.meta_campaign_id || null);
     factsList = list;
+    ownerFacts = byKey;
     if (byKey.lead_close_rate?.value > 0) {
       context.lead_close_rate = byKey.lead_close_rate.value; // 0..1
       context.close_rate_source = "owner_provided";
     }
+    /**
+     * ⚠️ HOW MANY BILLING PERIODS A CUSTOMER STAYS — the other half of what a lead is worth, and
+     * without it the break-even is a customer's FIRST period only. computeEconomics defaults to 1
+     * and labels that an assumption; this is the owner's real answer replacing it. A recurring
+     * product is where it matters: at a quarter of trials converting, $59/mo at 75% margin breaks
+     * even at $11.06 a lead over one month and $66.38 over six.
+     */
+    if (byKey.retained_periods?.value > 0) context.retained_periods = byKey.retained_periods.value;
     // An owner-stated average sale value is the most accurate per-sale revenue — prefer it.
     if (byKey.avg_sale_value_cents?.value > 0) context.aov_cents = byKey.avg_sale_value_cents.value;
   } catch {}
@@ -1146,7 +1160,9 @@ async function resolveBusinessContext(adminClient, userId, entity) {
   const planRow = plan?.id
     ? { id: plan.id, plan_data: pd, version: plan.version, audit_log: plan.audit_log || [] }
     : null;
-  return { context, product, plan: buildPlanSummary(pd), planRow, note: context.margin_pct ? GROSS_MARGIN_NOTE : PROFIT_UNCONFIRMED_NOTE, confirmedFacts: factsList };
+  // `ownerFacts` rides along because the plan summary gets REBUILT after budget drift, and a
+  // rebuild that forgot the answers would silently un-price the campaign mid-run.
+  return { context, product, plan: buildPlanSummary(pd, ownerFacts), ownerFacts, planRow, note: context.margin_pct ? GROSS_MARGIN_NOTE : PROFIT_UNCONFIRMED_NOTE, confirmedFacts: factsList };
 }
 
 // Steers the synthesis when we can't confirm profit (paired with the deterministic

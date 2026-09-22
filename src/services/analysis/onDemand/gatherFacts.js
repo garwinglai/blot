@@ -445,6 +445,8 @@ export function computeEconomics(window, businessContext = {}, profile = SALES) 
   // For a NON-revenue objective (leads), a confirmed lead-to-sale close rate turns cost
   // per lead into real cost per customer — set when that math is what produced the verdict.
   let closeRateUsed = null;
+  let periodsUsed = null;
+  let periodsSource = null;
   if (profile.revenue) {
     roas = window.roas ?? null;
     // True break-even is set by margin (1 / margin). Without margin there is no
@@ -473,10 +475,28 @@ export function computeEconomics(window, businessContext = {}, profile = SALES) 
     //  2. Otherwise, a target cost per result if one is set.
     const closeRate = businessContext.lead_close_rate ?? null; // 0..1
     const perSaleRevenueCents = netOfTax(businessContext.aov_cents ?? businessContext.price_cents ?? null, confirmedTax);
+    /**
+     * ⚠️ HOW MANY TIMES THAT SALE PAYS. `perSaleRevenueCents` is ONE purchase, or on a subscription
+     * ONE billing period — so `gross x close_rate` alone is a customer's FIRST MONTH, and calling
+     * that the break-even understates it by however long people stay. On Blot's own product
+     * ($59/mo, 75% margin, a quarter of trials converting) it lands on $11.06 a lead, which is the
+     * same wrong number the plan side used to guess, reached independently here. A campaign hitting
+     * a $61.70 goal reads as losing money against it.
+     *
+     * Defaults to 1, so a one-off purchase is unchanged and a subscription with nothing stated
+     * behaves exactly as before. `retained_periods_source` says which it is, because "one period"
+     * is an ASSUMPTION on a recurring product and the read must be able to say so out loud.
+     * The owner's answer arrives as the `retained_periods` durable fact — see confirmedFacts.js.
+     */
+    const rawPeriods = Number(businessContext.retained_periods);
+    const statedPeriods = Number.isFinite(rawPeriods) && rawPeriods > 0 ? rawPeriods : null;
+    const periods = statedPeriods ?? 1;
     if (closeRate > 0 && marginKnown && perSaleRevenueCents != null) {
       const grossProfitPerSaleCents = perSaleRevenueCents * marginPct;
-      breakevenCpaCents = Math.round(grossProfitPerSaleCents * closeRate); // break-even cost per result
+      breakevenCpaCents = Math.round(grossProfitPerSaleCents * closeRate * periods); // break-even cost per result
       closeRateUsed = closeRate;
+      periodsUsed = periods;
+      periodsSource = statedPeriods ? "owner_provided" : "assumed_one_period";
       if (resultCostCents != null) profitable = resultCostCents <= breakevenCpaCents;
     } else if (targetCpaCents != null && resultCostCents != null) {
       profitable = resultCostCents <= targetCpaCents; // hitting the target cost per result
@@ -495,6 +515,10 @@ export function computeEconomics(window, businessContext = {}, profile = SALES) 
     break_even_result_cost_cents: !profile.revenue ? breakevenCpaCents : null,
     close_rate: closeRateUsed,
     close_rate_source: closeRateUsed != null ? (businessContext.close_rate_source || "owner_provided") : null,
+    // ⚠️ `assumed_one_period` means the break-even above is a customer's FIRST period only, so it
+    // is a FLOOR, not the real bar. The read says so and asks; the answer raises it.
+    retained_periods: periodsUsed,
+    retained_periods_source: periodsSource,
     revenue_per_order_cents: revenuePerOrderCents,
     revenue_per_order_source: revenue?.source ?? null,
     target_cpa_cents: targetCpaCents,

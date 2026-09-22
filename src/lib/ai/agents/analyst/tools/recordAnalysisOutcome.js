@@ -60,7 +60,13 @@ export function createRecordAnalysisOutcomeTool(context) {
       monitor_note: z.string().optional().describe("For a completed manual task: the metric to watch now (e.g. 'the landing-to-lead rate over the next few days')."),
       durable_fact: z
         .object({
-          key: z.string().describe("e.g. 'lead_close_rate', 'avg_sale_value_cents', 'refund_rate'"),
+          key: z.string().describe(
+            "Use the EXACT key the economics read: 'lead_close_rate' (share of leads that become "
+              + "customers, ratio), 'retained_periods' (how many billing periods or repeat orders one "
+              + "customer is worth, number — 1 for a true one-off), 'avg_sale_value_cents' (dollars), "
+              + "'refund_rate' (ratio). A near-miss like 'retention_months' is stored but never folds "
+              + "into the profit math, so the owner answers and nothing changes."
+          ),
           value: z.number().describe("The number EXACTLY as the owner stated it, in plain units — 250 for $250 (NEVER 25000), 0.15 or 15 for a 15% rate, 5 for 5 items. Do NOT convert money to cents yourself even if the key ends in _cents; the tool stores it in cents for you. Passing cents here is the $250→$25,000 bug."),
           unit: z.enum(["ratio", "dollars", "number", "text"]).describe("ratio = a rate or percent (0.15 or 15); dollars = a money amount, passed as DOLLARS (250 for $250); number = a plain count; text = non-numeric"),
           scope: z.enum(["campaign", "business"]).optional().describe("'business' (default for a close rate / store-wide value) applies to all the owner's campaigns; 'campaign' is this one only."),

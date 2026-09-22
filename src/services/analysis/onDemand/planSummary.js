@@ -39,18 +39,50 @@ import { readCommitment as readCommitmentRaw } from "@/lib/ads/plan/planCommitme
  * the expected CPA is the pipeline's category projection, and on a real plan the two were $32 apart.
  * Solving the value equation against the projection would answer a question nobody asked.
  */
-function readValueLevers(pd) {
+/** A finite number, or null — a durable fact's value arrives off a JSON column. */
+const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
+
+function readValueLevers(pd, ownerFacts = null) {
   const c = readCommitmentRaw(pd);
   const pf = pd?.product_focus || {};
-  return resultValueLevers({
+  /**
+   * ⚠️ THE ANSWER ARRIVES AFTER THE PLAN IS WRITTEN, SO THE PLAN CANNOT BE THE ONLY SOURCE.
+   * Blot asks for the close rate and the retention at ANALYSIS time, once there is real data to ask
+   * against, and the answer is stored as a durable fact on `analysis_ledger` — not back onto
+   * plan_data. Reading only `pd` meant an owner could answer both questions and `value_levers` would
+   * still report `known: false` on every later read, so the asking led nowhere. Verified on live
+   * data 2026-09-21: every plan in the database has a null close rate at every path, and
+   * `retained_periods` is written by nothing at all, so the fact is the ONLY route there has ever
+   * been to a priced lead.
+   *
+   * The fact WINS over the plan's value: it is newer and it was given against real results, where
+   * the plan's figure was given before launch.
+   *
+   * ⚠️ UNIT TRAP: `lead_close_rate` is stored as a RATIO (normalizeFactValue turns 25 into 0.25),
+   * and `resultValueLevers` takes a PERCENT. Passing 0.25 straight through is accepted by its 0-100
+   * guard and silently prices a lead a hundredfold low.
+   */
+  const factRate = num(ownerFacts?.lead_close_rate?.value);
+  const factPeriods = num(ownerFacts?.retained_periods?.value);
+  const closeRatePct = factRate > 0 ? factRate * 100 : (pd?.close_rate_pct ?? null);
+  const periods = factPeriods > 0 ? factPeriods : (pd?.retained_periods ?? null);
+  const levers = resultValueLevers({
     goalCostPerResultCents: c?.goal_cost_per_result_cents ?? null,
     pricePerSaleCents: pf.price_cents ?? pf.aov_cents ?? null,
     marginPct: pf.margin_percent ?? pf.margin_pct ?? null,
-    // Owner-stated only, both of them. That is the whole point.
-    closeRatePct: pd?.close_rate_pct ?? null,
-    periods: pd?.retained_periods ?? null,
+    // Owner-stated only, both of them — from the plan or from what they answered. Never borrowed.
+    closeRatePct,
+    periods,
     resultBasis: resultBasisFor(pd?.objective),
   });
+  if (!levers) return null;
+  // Where each half came from, so the read can credit the owner ("you told me on the 14th") rather
+  // than quoting their own number back at them as if Blot worked it out.
+  return {
+    ...levers,
+    close_rate_source: factRate > 0 ? "owner_answered_in_analysis" : pd?.close_rate_pct > 0 ? "owner_at_planning" : null,
+    periods_source: factPeriods > 0 ? "owner_answered_in_analysis" : pd?.retained_periods > 0 ? "owner_at_planning" : null,
+  };
 }
 
 /**
@@ -69,7 +101,7 @@ function withReprice(pd) {
   return reprice?.changed?.length ? { ...c, since_launch: reprice } : c;
 }
 
-export function buildPlanSummary(pd) {
+export function buildPlanSummary(pd, ownerFacts = null) {
   // Every real plan has an objective. No objective = not a plan (imported campaign or a stub).
   if (!pd || !pd.objective) return null;
   const econ = pd.economics || {};
@@ -171,7 +203,7 @@ export function buildPlanSummary(pd) {
      * constraint in a single number, which is the honest thing to hand an owner instead of a
      * break-even built on two guesses.
      */
-    value_levers: readValueLevers(pd),
+    value_levers: readValueLevers(pd, ownerFacts),
     objective: pd.objective,
     budget: budgetDisplay(pd),
     product: readProduct(pd.product_focus),
