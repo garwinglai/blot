@@ -82,12 +82,20 @@ describe("the Campaign Plan page", () => {
     expect(prose(render({ plan: bare, creatives: [] }))).toContain("$1,500 total");
   });
 
-  // The noun comes from `result_basis`, not from the `sales_*` key.
-  it("says what the budget should buy, in the right noun, hedged when it is an estimate", () => {
-    const html = render({ plan: PLAN, creatives: CREATIVES });
-    expect(html).toContain("10 to 23 leads");
-    expect(html).not.toMatch(/10 to 23 sales/);
-    expect(html).toContain("not a promise");
+  /**
+   * ⚠️ THE COUNT MOVED OUT OF THE SUMMARY, AND SO DID THE RIVAL NUMBER. This used to read
+   * "10 to 23 leads" off `plan_level.sales_low/high` while the commitment beside it named
+   * one figure. One question may have one answer on one page, so PlanGoal now derives it
+   * from the spend and the goal, and the noun still comes from `result_basis` rather than
+   * from the `sales_*` key it is stored under.
+   */
+  it("says what the budget should buy as ONE number, in the right noun", () => {
+    const text = prose(render({ plan: PLAN, creatives: CREATIVES }));
+    expect(text).toMatch(/That buys \d+ leads/);
+    expect(text).not.toContain("10 to 23");
+    expect(text).not.toMatch(/\d+ sales/);
+    // And it is hedged, on every plan, not only the ones marked low confidence.
+    expect(text).toContain("This is an estimate of how it plays out if everything goes to plan");
   });
 
   it("drops the expected results cell rather than guessing when the plan carries no count", () => {
@@ -135,11 +143,19 @@ describe("the Campaign Plan page", () => {
     expect(html).toContain(">Blot<");
   });
 
+  /**
+   * ⚠️ THE BREAK-EVEN IS NOT A FOOTNOTE HERE ANY MORE. It used to ride as grey type under
+   * this row ("has to stay under $11.06") — the number deciding whether the campaign can
+   * work at all, below the fold, under a table. PlanGoal states it at the top of the page,
+   * and this table keeps only what the INDUSTRY pays.
+   */
   it("puts the affordable cost above the industry ranges, and says which way is better", () => {
     const text = prose(render({ plan: PLAN, creatives: CREATIVES }));
     expect(text).toContain("Cost per lead");
     expect(text).toContain("$64.81 to $141.98");
-    expect(text).toContain("has to stay under $11.06");
+    expect(text).not.toContain("has to stay under");
+    expect(text).toContain("A lead earns you $11.06");
+    expect(text.indexOf("A lead earns you")).toBeLessThan(text.indexOf("Cost per lead"));
     expect(text).toMatch(/Return on ad spend .*1\.5x to 4\.0x Higher/);
     expect(text).toMatch(/Cost per 1,000 impressions .*Lower/);
     expect(text.indexOf("Cost per lead")).toBeLessThan(text.indexOf("Return on ad spend"));

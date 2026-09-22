@@ -8,9 +8,10 @@ import { formatRange } from "./formatRange";
 /**
  * The numbers to hold the campaign against, one row each.
  *
- * ⚠️ The cost per result row leads and carries the break-even. It is Blot's projection
+ * ⚠️ The cost per result row leads because it is Blot's own projection
  * (`projected_cpa_range_cents`), not a published range like the rows under it, so its
- * source says "Blot" and its note says what it has to stay under to pay for itself.
+ * source says "Blot". What it has to stay UNDER to pay for itself is not a footnote here
+ * any more — it is the headline of PlanGoal, above this table.
  */
 export default function Benchmarks({ planData }) {
   const { money } = useMoney();
@@ -21,9 +22,7 @@ export default function Benchmarks({ planData }) {
     rows.push({
       key: "cost_per_result",
       label: `Cost per ${b.resultNoun}`,
-      note: b.breakEvenPerResultCents
-        ? `Blot projects this at your budget. It has to stay under ${money(b.breakEvenPerResultCents)} to pay for itself.`
-        : "Blot projects this at your budget.",
+      note: "Blot projects this at your budget.",
       value: `${money(b.projectedCostLowCents)} to ${money(b.projectedCostHighCents)}`,
       better: "lower",
       source: "Blot",

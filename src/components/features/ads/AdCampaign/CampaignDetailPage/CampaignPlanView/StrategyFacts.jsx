@@ -10,8 +10,12 @@ import { readStrategyFacts } from "@/lib/ads/plan/readCampaignStrategy";
  * ⚠️ A grid of plain cells, not stat tiles. The values are facts about what will
  * happen, and tiles with fills read as a report of what already did.
  *
- * ⚠️ The expected results cell spans the row. Its caveat is a sentence, and a range
- * of results with no "estimate" beside it reads as a commitment Blot cannot back.
+ * ⚠️ EXPECTED RESULTS IS NOT HERE ANY MORE. It lived here as "9 to 24 leads" while the
+ * commitment beside it said 15 — two layers each picking their own number for one
+ * question, on one page. PlanGoal owns it now, as one figure inside the money flow that
+ * produces the profit line, so the count and the verdict cannot disagree. Its caveat
+ * moved too, and is no longer gated on a confidence of "low" (these plans are "moderate",
+ * so the caveat never rendered on exactly the benchmark-derived plans that needed it).
  */
 export default function StrategyFacts({ planData, product, angleCount = 0 }) {
   const { money } = useMoney();
@@ -31,14 +35,6 @@ export default function StrategyFacts({ planData, product, angleCount = 0 }) {
       label: "Ad angles",
       value: `${angleCount} tested`,
       note: angleCount > 1 ? "same audience, same budget" : null,
-    },
-    f.expectedResultsLow && f.expectedResultsHigh && {
-      label: "Expected results",
-      value: `${f.expectedResultsLow} to ${f.expectedResultsHigh} ${f.resultNoun}s`,
-      note: f.projectionIsEstimate
-        ? "An estimate from published benchmarks for this category, not a promise. Your own numbers replace it once the campaign has data."
-        : null,
-      wide: true,
     },
   ].filter(Boolean);
 

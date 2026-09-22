@@ -93,11 +93,14 @@ export function readStrategyFacts(planData, product) {
     productName: text(product?.title) || text(planData?.product_focus?.name),
     optimizationEvent: event,
     optimizationPlain: event ? (EVENT_PLAIN[event] || event.toLowerCase().replace(/_/g, " ")) : null,
-    // What the budget is expected to buy — the question owners ask first.
-    expectedResultsLow: positive(po.plan_level?.sales_low),
-    expectedResultsHigh: positive(po.plan_level?.sales_high),
+    /**
+     * ⚠️ `plan_level.sales_low` / `sales_high` DELIBERATELY DO NOT LEAVE THIS FUNCTION.
+     * They were the panel's headline ("9 to 24 leads") while `commitment` said 15 and the
+     * plan's own `duration_why` said "around 15". One question, three numbers, one page.
+     * readPlanGoal derives the single figure from the spend and the goal on screen; the
+     * projected range survives there as a spread, never as a rival headline.
+     */
     resultNoun: readResultNoun(planData),
-    projectionIsEstimate: text(po.confidence) === "low",
   };
 }
 
@@ -211,9 +214,11 @@ export function readAudience(planData, angles) {
 /**
  * The industry standards this campaign is graded against.
  *
- * ⚠️ THE COST PER RESULT ROW CARRIES THE BREAK-EVEN, NOT JUST THE BENCHMARK. What the
- * industry pays is interesting; what this business can afford to pay is the number
- * that decides whether the campaign continues.
+ * ⚠️ THE BREAK-EVEN LEFT THIS TABLE. It used to ride as a note under the cost-per-result
+ * row — the number deciding whether the campaign can work at all, in small grey type
+ * below the fold, while the top of the page headlined a lead count. PlanGoal states it
+ * where the decision is made. What stays here is what the INDUSTRY pays, which is a
+ * different question and reads fine as a table.
  */
 // Scanned in the order an operator asks the questions: what does a result cost, what
 // comes back, are they clicking, are they converting, and what is the traffic costing.
@@ -225,7 +230,6 @@ export function readBenchmarks(planData) {
   const h = planData?.hypothesis || {};
   const bands = Array.isArray(h.expected_bands) ? h.expected_bands : [];
   const byMetric = new Map(bands.map((b) => [b?.metric, b]));
-  const ue = h.expected_unit_economics || {};
 
   const rows = BENCHMARK_ORDER
     .map((m) => byMetric.get(m))
@@ -245,7 +249,6 @@ export function readBenchmarks(planData) {
     resultNoun: readResultNoun(planData),
     projectedCostLowCents: positive(h.projected_outcomes?.projected_cpa_range_cents?.low),
     projectedCostHighCents: positive(h.projected_outcomes?.projected_cpa_range_cents?.high),
-    breakEvenPerResultCents: positive(ue.break_even_per_result_cents),
   };
 }
 

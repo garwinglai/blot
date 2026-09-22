@@ -11,6 +11,7 @@ import Roadmap from "./Roadmap";
 import AnglesTested, { audienceNote } from "./AnglesTested";
 import Benchmarks from "./Benchmarks";
 import Monitoring from "./Monitoring";
+import PlanGoal from "./PlanGoal";
 import PlanEmpty, { PlanLoading } from "./PlanStates";
 import PriorKnowledge from "../PriorKnowledge";
 import { usePriorKnowledge } from "@/hooks/usePriorKnowledge";
@@ -67,6 +68,13 @@ export default function CampaignPlanView({ plan, creatives = [], product = null,
         <StrategyFacts planData={planData} product={product} angleCount={angles.length} />
         <OfferNote offer={planData.offer} />
       </ReportSection>
+
+      {/*
+        Directly under the Summary, above everything else, because it is the decision the
+        rest of the page supports. It renders nothing without a plan to price, so a
+        hand-built draft stays clean.
+      */}
+      <PlanGoal planData={planData} />
 
       {hasTimeline && (
         <ReportSection heading="Timeline">
