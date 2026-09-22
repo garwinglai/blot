@@ -3,7 +3,7 @@
  *
  * Takes scraped markdown (homepage + about + product pages, plus
  * optional review text) and asks an LLM to extract:
- *   - pain_points: problems the product solves (verbatim where possible)
+ *   - pain_points: what the BUYER was living with before they found this (see below)
  *   - use_cases: situations the product is used in
  *   - brand_story: founder / origin narrative (one paragraph)
  *   - positioning_notes: premium vs mass, science vs story, etc.
@@ -16,6 +16,26 @@
  * Conservative defaults: when the model isn't confident in a field,
  * it omits it. The caller merges derived output with existing brand
  * kit values rather than overwriting.
+ *
+ * ⚠️ A PAIN POINT IS THE BUYER'S EXPERIENCE, NOT THE PRODUCT'S JOB, AND THE DIFFERENCE ONLY
+ * SHOWS UP FOR SOME BUSINESSES. This asked for "problems the product solves", which is the
+ * same sentence as the buyer's experience whenever the problem is physically felt — live on
+ * allbirds.com it returned "socks that slip or show above low-cut sneakers" and "feet tired
+ * after everyday wear", which is exactly right and needs no translation.
+ *
+ * It breaks for a product whose value is INFORMATION, because there the problem it solves is
+ * by definition something the buyer has not noticed. Live on blot.dev, same code, same
+ * instruction: "not knowing when to scale, pause, or kill an ad based on performance data",
+ * "ad creative fatigue hitting in as few as 5 days", "Meta attribution changes making numbers
+ * unreliable". Every one true about the product, and none of them a sentence anybody has ever
+ * said about their own week. Five of eight came back like that, the ads step read them as the
+ * buyer's voice, and cold ads opened on instrument readings — "$0 left. Still running." — for
+ * people who have never seen the instrument.
+ *
+ * So the ask is the buyer's side of it. For shoes that changes nothing. For an instrument it
+ * is the whole difference between "you can't see where your budget went" (the product's
+ * claim) and "spent $500, got nothing" (theirs). Still evidence-bound: what the content
+ * supports, never a guess at a feeling.
  */
 
 import { z } from "zod";
@@ -71,7 +91,14 @@ export const FeedstockResultSchema = z.object({
     .describe("Null unless declined is true. One short sentence saying what was missing."),
   pain_points: z
     .array(z.string())
-    .describe(`3 to ${MAX_PAIN_POINTS} specific problems the product solves, each one short sentence under 200 characters. Concrete beats abstract: "dry skin that flares with fragrance", not "skin issues". Empty array if the content does not say.`),
+    .describe(
+      `3 to ${MAX_PAIN_POINTS} problems in the BUYER'S OWN EXPERIENCE, each one short sentence under 200 characters: `
+      + "what they were living with BEFORE they found this, said the way they would say it, not the way the product "
+      + 'describes what it fixes. Concrete beats abstract: "dry skin that flares with fragrance", not "skin issues". '
+      + "When the product's value is information, the two come apart and the buyer's side is the one to write: "
+      + '"not knowing when to scale or kill an ad" is what the tool measures, "spent the budget and got nothing back" '
+      + "is what happened to them. Only what the content actually evidences. Empty array if it does not say.",
+    ),
   use_cases: z
     .array(z.string())
     .describe(`3 to ${MAX_USE_CASES} situations the product is used in, each under 200 characters. Concrete moments, settings or behaviours. Empty array if the content does not say.`),
@@ -130,7 +157,7 @@ You receive:
   - Optional review excerpts
 
 You extract:
-  - pain_points: 3-8 specific problems the product solves. Prefer customer phrasing from reviews when available. Concrete > abstract.
+  - pain_points: 3-8 problems in the BUYER'S experience before they found this product, in their words rather than the product's. Prefer customer phrasing from reviews when available. Concrete > abstract.
   - use_cases: 3-8 situations the product is used in. Concrete moments / settings / behaviors.
   - brand_story: 1 paragraph (50-200 words) of origin / founder narrative if discoverable. Empty string if not.
   - positioning_notes: 1-3 sentences of free-form positioning text. Premium vs mass, science vs story, key differentiator.
@@ -140,6 +167,7 @@ HARD RULES:
   - NEVER invent specifics. If the content doesn't tell you, return "" or [].
   - brand_voice_examples must be VERBATIM strings from the source content. Quote, don't paraphrase.
   - pain_points should be concrete (e.g. "dry skin that flares with fragrance"), not abstract ("skin issues").
+  - pain_points are the BUYER'S side, not the product's. Ask: could they have said this sentence last month, before they knew this product existed? For a physical product that is usually the same sentence either way. For a product whose value is information it is not — what it measures ("frequency doubled", "when to scale or kill", "attribution is unreliable") is not what they feel ("spent the budget and got nothing", "it takes my whole weekend to launch anything"). Write what they feel, where the content supports it.
   - Decline (declined=true) if the content is too thin to derive anything useful (e.g. only a contact form, only navigation).
 
 Output: structured JSON matching the schema.`;
