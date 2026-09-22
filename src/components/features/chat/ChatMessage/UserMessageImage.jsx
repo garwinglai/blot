@@ -11,11 +11,18 @@ const OPEN_PX = 384;
 const isVideoUrl = (url) => /\.(mp4|mov|webm)(\?|$)/i.test(url || "");
 
 /**
- * One image the owner attached, at the shape they made it in: height set, width
- * from the image, so a square, a 4:5 and a story each keep their own frame
- * rather than being cropped to a square. Big enough to recognise at a glance,
- * and it opens to a readable size in place — the same toggle the ad briefs and
- * the generated-image cards use.
+ * One picture in the chat, at the shape it was made in: height set, width from
+ * the image, so a square, a 4:5 and a story each keep their own frame rather
+ * than being cropped to a square. Big enough to recognise at a glance, and it
+ * opens to a readable size in place — the same toggle the ad briefs and the
+ * generated-image cards use.
+ *
+ * ⚠️ BOTH SIDES OF THE CHAT USE THIS. The owner's own attachments above their
+ * bubble, and the `![thumb:…]` pictures Blot shows back when it asks what to do
+ * with one of their ads. Those were a 48px square crop until 2026-09-21 — a
+ * favicon of the thing the owner was being asked to make a decision about. One
+ * component means one size and one animation wherever a picture appears, so a
+ * change here is a change everywhere rather than a second look to keep in sync.
  *
  * ⚠️ THE HEIGHT IS WHAT ANIMATES, NOT A TRANSFORM. A scaled-up thumbnail would
  * leave the frame around it at its final size from the first frame, and the

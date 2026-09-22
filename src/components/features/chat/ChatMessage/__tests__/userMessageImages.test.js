@@ -104,6 +104,33 @@ describe("UserMessageImages", () => {
   });
 });
 
+/**
+ * ⚠️ A PICTURE IS THE SAME SIZE WHOEVER PUT IT THERE. Blot shows the owner's own ads
+ * back to them with `![thumb:…]` when it asks what to do with one — run it as it is,
+ * rebuild it, or take the idea. That rendered as a 48px `object-cover` square until
+ * 2026-09-21: a favicon of the exact thing the owner was being asked to decide about, too
+ * small to tell two of their ads apart, cropped so a story and a square looked the same,
+ * and with no way to open it.
+ */
+describe("Blot's thumbnails are the same picture component as the owner's own", () => {
+  const message = src("src/components/features/chat/ChatMessage/ChatMessage.jsx");
+
+  it("renders a thumb through the shared component, not a bespoke crop", () => {
+    expect(message).toContain("<UserMessageImage url={src} label={alt.slice(6)");
+    // The favicon that was there before: a fixed square that crops the picture.
+    expect(message).not.toContain("w-12 h-12 rounded-md object-cover");
+  });
+
+  // One component is the whole point: one size, one animation, and a change in either
+  // place lands in both rather than drifting apart.
+  it("gets its size and its open toggle from that one component", () => {
+    const image = src("src/components/features/chat/ChatMessage/UserMessageImage.jsx");
+    expect(image).toContain("const SHUT_PX = 192;");
+    expect(image).toContain("maxHeight: open ? OPEN_PX : SHUT_PX");
+    expect(message).toContain('import UserMessageImage from "./UserMessageImage"');
+  });
+});
+
 describe("the sent message is where attachments live", () => {
   const message = src("src/components/features/chat/ChatMessage/ChatMessage.jsx");
   const input = src("src/components/features/chat/ChatInput/hooks/useChatInput.js");

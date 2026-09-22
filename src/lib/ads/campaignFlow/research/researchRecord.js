@@ -7,6 +7,7 @@
  * nothing about this one.
  */
 import { mergeConversationKey } from "../mergeConversationKey";
+import { buildCreativesSection } from "./creativesSection";
 import { splitAskedGaps } from "./gaps";
 
 export const CAMPAIGN_RESEARCH_KEY = "campaign_research";
@@ -136,6 +137,51 @@ export async function persistResearch({
       questions_unasked: Boolean(keepsContinuedWithout(existing, productId, gaps) && existing?.questions_unasked),
     }),
   });
+}
+
+/**
+ * What the owner has shared, as of NOW rather than as of when research ran.
+ *
+ * ⚠️ RESEARCH IS A SNAPSHOT, AND THIS ONE SECTION KEEPS MOVING. Everything else research
+ * reads is fixed for the campaign — the product, the page, the account, the competitors.
+ * What the owner has shared is not: they can drop an ad into the thread on any turn, and
+ * the assets step exists precisely to ask about one they just dropped in.
+ *
+ * Live 2026-09-21, conversation fea78ec6: research ran at 19:57 with nothing shared. The
+ * owner dropped an ad in at 20:10 and said "use it as reference" at 20:11. The assets step
+ * read the 19:57 snapshot, found no picture by that id, dropped the choice as naming
+ * something they never shared, and returned null — so the step never closed. With it still
+ * open the turn carried NO step tools, and Blot, asked for ads by an owner who had just
+ * answered, wrote them as prose: no angles record, no grouping, no image prompts, and copy
+ * nothing measured, at 261 and 279 characters against a 125-character cut.
+ *
+ * One stored place, kept current, rather than a second live read alongside it — the ads
+ * step and [RESEARCH] read this same section to say what each picture SHOWS.
+ *
+ * Only ever grows the list, and writes nothing when nothing is new.
+ *
+ * @returns {Promise<Array>} the shared creatives as they stand now.
+ */
+export async function refreshSharedCreatives({
+  supabase, userId, conversationId, conversation, productId, sharedImages = [], referenceUrls = [],
+}) {
+  const research = readResearch(conversation, { productId });
+  if (!research) return [];
+  const stored = research.sections?.creatives || {};
+  const fresh = buildCreativesSection({ sharedImages, referenceUrls });
+  const known = new Set((stored.shared || []).map((c) => c?.asset_id));
+  const grown = fresh.shared.some((c) => !known.has(c.asset_id))
+    || fresh.references.length > (stored.references || []).length;
+  if (!grown) return stored.shared || [];
+
+  await mergeConversationKey({
+    supabase, userId, conversationId, conversation, key: CAMPAIGN_RESEARCH_KEY,
+    // Scoped like every other write here: a record for another product is not ours to edit.
+    mutate: (existing) => (existing?.product_id === productId
+      ? { ...existing, sections: { ...(existing.sections || {}), creatives: fresh } }
+      : null),
+  });
+  return fresh.shared;
 }
 
 /** What the "continue without" button sends. Matched exactly, so it needs no model. */

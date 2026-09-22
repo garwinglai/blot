@@ -117,15 +117,24 @@ describe("buildAccountSection", () => {
     expect(s.pixel).toMatchObject({ state: "read", purchases_28d_any_source: 12 });
     expect(s.past.count).toBe(2);
     expect(s.past.by_objective).toBeUndefined();
-    expect(s.past.set_aside.map((a) => a.spend_display)).toEqual(["$345.47", "$24.71"]);
+    // ⚠️ AND THEY TAKE THEIR FIGURES WITH THEM. A set-aside campaign's numbers are the
+    // numbers we just decided cannot be read; handing them over with the reason attached
+    // hands over the ingredients of the average the reason forbids.
+    expect(s.past.set_aside.map((a) => a.spend_display)).toEqual([undefined, undefined]);
+    expect(s.past.set_aside.every((a) => a.why && !/\$|\d/.test(a.why))).toBe(true);
     // Both were too thin to say what a lead costs, and both still say what this account
     // pays to be seen: 25,800 impressions is a real read even when 6 conversions is not.
     expect(s.delivery).toMatchObject({ ad_sets: 2, impressions: 25800, cpm_display: "$14.35", ctr_pct: 0.91 });
-    // Neither ad set can price a lead alone, and together the account has still paid $61.70
-    // for each of 6 ad-driven leads. The count rides along, so whether that is its real cost
-    // or a killed campaign's noise stays the strategy's call. The pixel's any-source leads
-    // are a different number and say so.
-    expect(s.delivery).toMatchObject({ ad_attributed_results: 6, cost_per_ad_attributed_result_display: "$61.70" });
+    /**
+     * ⚠️ AND NO COST PER RESULT ANYWHERE. This asserted $61.70 — $370.18 across 6 leads —
+     * on the reasoning that the count rode along so the strategy could weigh it. Live
+     * 2026-09-21 Blot quoted it as "what your own recent ads actually paid" and trusted it
+     * over the $94.12 benchmark. Each campaign is independent; the blend is a $345 lead and
+     * a $5 lead in a trench coat. The COUNT is still a fact, so it stays.
+     */
+    expect(s.delivery.ad_attributed_results).toBe(6);
+    expect(JSON.stringify(s.delivery)).not.toContain("61.7");
+    expect(s.delivery.cost_per_ad_attributed_result_display).toBeUndefined();
   });
 });
 
