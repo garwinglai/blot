@@ -25,6 +25,12 @@ import { createAdminClient } from "@/services/database/admin";
 export const PUBLIC_SPEND_SOURCES = {
   ONBOARDING: "onboarding", // /start, before the account exists
   FREE_TOOL: "free_tool", // the three analyzers at /tools
+  // ⚠️ THE ONE SOURCE WITH AN ACCOUNT BEHIND IT. The activation analysis is run FOR a
+  // signed-up trial user, but Blot pays: it is a demonstration nobody asked for, and
+  // quietly spending a trial credit on it would mean answering "we used one on you"
+  // when they ask where it went. Its own key so the cost is a visible line, not
+  // hidden inside onboarding's.
+  ACTIVATION: "activation",
 };
 
 /**

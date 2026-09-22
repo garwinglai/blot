@@ -76,15 +76,26 @@ export async function analyzeCampaign(args) {
   // (and anything added later) — those were billing nobody. A request-scoped meter
   // means every LLM call under this pipeline is attributed by construction, which
   // is the only version that stays correct as the pipeline grows.
-  return runWithUsageMeter(
-    args?.userId && args?.adminClient
-      ? { userId: args.userId, supabase: args.adminClient, action: "analysis" }
-      : null,
-    () => analyzeCampaignImpl(args),
-  );
+  return runWithUsageMeter(analysisMeter(args) || null, () => analyzeCampaignImpl(args));
 }
 
-async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampaignId, campaign = null, onEvent = null, timeZone = null, isRecheck = false }) {
+/**
+ * Who pays for this read.
+ *
+ * ⚠️ `publicSource` MEANS BLOT PAYS, AND IT HAS TO WIN OVER `userId`. The activation
+ * analysis is run for a real signed-up user, so the userId is present and correct for
+ * everything else — persistence, tenancy, the report link — and only the BILLING is
+ * Blot's. A meter that carried both would debit them, because everything downstream
+ * keys "should I charge?" off `meter.userId`. So this returns one or the other, never
+ * a merge. See usageContext.js.
+ */
+function analysisMeter({ adminClient, userId, publicSource } = {}) {
+  if (!adminClient) return undefined;
+  if (publicSource) return { publicSource, supabase: adminClient, action: "analysis" };
+  return userId ? { userId, supabase: adminClient, action: "analysis" } : undefined;
+}
+
+async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampaignId, campaign = null, onEvent = null, timeZone = null, isRecheck = false, publicSource = null }) {
   // Synthetic dev/test specimen — a fake LIVE campaign that flows through the REAL
   // pipeline (gatherFacts → reason → persist) with the live-Meta inputs faked. Gated by
   // a sentinel id AND ENABLE_SYNTHETIC_CAMPAIGNS=1 so it can never touch a real campaign.
@@ -360,7 +371,7 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     // pageAuditStore's own loader, so every surface reads the same definition of "whose business".
     objective,
     creativeImages,
-    meter: userId ? { userId, supabase: adminClient, action: "analysis" } : undefined,
+    meter: analysisMeter({ adminClient, userId, publicSource }),
   }).catch((err) => {
     console.warn("[analyzeCampaign] landing-page read failed:", err.message);
     return [];
@@ -433,7 +444,7 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     // COGS metering for the analyzer's Opus call (the single highest-cost LLM path).
     // adminClient is the service-role client; debitLLM uses its own admin client, so
     // any truthy supabase here just satisfies the meter guard.
-    meter: userId ? { userId, supabase: adminClient, action: "analysis" } : undefined,
+    meter: analysisMeter({ adminClient, userId, publicSource }),
   };
   // Perf timing (dogfood-only, BLOT_DOGFOOD_LOGS=1). The system-prompt prefix is
   // now Anthropic-cached, so a re-analyze within the 5-min window should start

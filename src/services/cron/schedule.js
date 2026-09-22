@@ -6,10 +6,15 @@
  * the one it forgot was the one that hands out credits. A schedule the team reads should
  * never be a second, hand-maintained copy of the schedule the platform runs.
  *
- * ⚠️ TWO JOBS, DELIBERATELY. Eight crons were removed in the 2026-09 cleanup, and the
+ * ⚠️ FOUR JOBS, DELIBERATELY. Eight crons were removed in the 2026-09 cleanup, and the
  * survivors have one thing in common: nobody is watching when they matter. A build
- * stranded by a closed laptop and an ad sitting in Meta review both happen while the
- * owner is away, and neither is recoverable by anything the owner could click.
+ * stranded by a closed laptop, an ad sitting in Meta review, a report the owner asked
+ * for at 7am and the first analysis Blot runs unprompted all happen while the owner is
+ * away, and none is recoverable by anything the owner could click.
+ *
+ * ⚠️ `lifecycle-emails` IS A CATEGORY, NOT A JOB. A second thing Blot says on its own
+ * initiative belongs inside it rather than in a fifth entry here — the point of
+ * holding the surface at four is that adding a sender should not mean adding a timer.
  *
  * Everything else moved to where the work is actually wanted:
  *   - monitoring is the owner's own scheduler (opt-in, paid, per campaign)
@@ -43,5 +48,14 @@ export const CRON_SCHEDULE = [
     cadence: "Every 5 min",
     role: "Runs the reports owners scheduled themselves",
     graceMinutes: 30,
+  },
+  {
+    // Also offset, at :15. Hourly is enough: nothing it sends needs a precise
+    // minute, it needs the right MORNING, and each sender owns an hour-wide window
+    // so an hourly tick hits it exactly once.
+    path: "lifecycle-emails",
+    cadence: "Hourly",
+    role: "Emails Blot sends on its own initiative — the first-morning analysis",
+    graceMinutes: 3 * 60,
   },
 ];

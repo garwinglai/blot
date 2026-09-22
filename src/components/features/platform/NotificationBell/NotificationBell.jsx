@@ -10,6 +10,9 @@ import CriticalModal from "./CriticalModal";
 import RailRow from "../AppRail/RailRow";
 import { useRailMenu } from "../AppRail/RailContext";
 
+/** Notification types whose click opens a report that already exists. */
+const OPENS_THE_REPORT = new Set(["scheduled_report", "activation"]);
+
 export default function NotificationBell({ variant = "rail" }) {
   const isRail = variant === "rail";
   const [open, setOpen] = useState(false);
@@ -44,13 +47,18 @@ export default function NotificationBell({ variant = "rail" }) {
     setOpen(false);
     setCriticalNotif(null);
 
-    // ⚠️ A SCHEDULED REPORT OPENS THE REPORT, NOT A CHAT ABOUT IT. Every other
+    // ⚠️ A FINISHED READ OPENS THE READ, NOT A CHAT ABOUT IT. Every other
     // notification is Blot noticing something, where starting a conversation is the
-    // natural next move. This one IS the finished read: the owner asked for it by
-    // name and it already exists, so sending them into a fresh chat would make them
-    // ask for the thing they are being notified about.
+    // natural next move. These two ARE the finished report: it already exists, so
+    // sending them into a fresh chat would make them ask for the thing they are
+    // being notified about.
+    //
+    // `scheduled_report` is the one the owner asked for by name. `activation` is the
+    // first analysis Blot ran unprompted, and it matters more here than anywhere: it
+    // is this person's first sight of Blot doing work, and landing them in an empty
+    // chat instead of on the read would waste it.
     const entityId = notification?.metadata?.campaign_entity_id;
-    if (notification?.type === "scheduled_report" && entityId) {
+    if (OPENS_THE_REPORT.has(notification?.type) && entityId) {
       openPanel("campaigns", { campaignId: entityId, tab: "report" });
       markRead(notification);
       return;

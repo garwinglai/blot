@@ -11,6 +11,10 @@
     {
       "path": "/api/cron/run-campaign-schedules",
       "schedule": "2-57/5 * * * *"
+    },
+    {
+      "path": "/api/cron/lifecycle-emails",
+      "schedule": "15 * * * *"
     }
   ]
 }

@@ -17,7 +17,6 @@
  * that would matter.
  */
 
-import { rowsForUser } from "@/lib/ads/pixel/pixelIntegrationRows";
 import { defaultAdAccountRow } from "@/lib/ads/meta/defaultAdAccount";
 import { getTrialRecord } from "@/lib/billing/trialStore";
 import { trialState, neverSubscribed } from "@/lib/billing/trial";
@@ -29,7 +28,7 @@ export const ACTIVATION_TYPE = "activation";
 /**
  * @param {object} admin - service-role client
  * @param {{ now?: Date, limit?: number }} [opts] - `limit` caps the analyses one sweep starts
- * @returns {Promise<Array<{userId, email, timeZone, accessToken, campaign}>>}
+ * @returns {Promise<Array<{userId, email, timeZone, currency, accessToken, campaign}>>}
  */
 export async function findDueAccounts(admin, { now = new Date(), limit = 2 } = {}) {
   // One query for every connected Meta account, then group by owner. Grouping in
@@ -117,6 +116,10 @@ async function qualify(admin, { userId, timeZone, now, account }) {
     userId,
     email: user.email,
     timeZone,
+    // The ad account's currency, because every number in the email came from Meta in
+    // it. Printing a German advertiser's spend with a dollar sign is the kind of
+    // detail that decides whether they believe the rest.
+    currency: account?.metadata?.ad_account_currency || "USD",
     accessToken: account?.access_token || null,
     campaign,
   };
