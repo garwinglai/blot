@@ -137,6 +137,27 @@ describe("the report spine", () => {
     expect(FLAT).toContain("7. THE NEXT PLAY");
   });
 
+  /**
+   * ⚠️ SEEN ON TWO CAMPAIGNS, AND IT IS THE ONE LINE THE OWNER ACTUALLY READS. The verdict becomes
+   * the report headline, the notification title and the campaigns-list line — and it opened with
+   * "This is my fifth look and the run is unchanged" and "This builds on my last read from earlier
+   * today". Both are facts about the READING, not judgments about the campaign.
+   *
+   * The cause was a continuity instruction telling the writer to "place today's verdict on that arc",
+   * which outranked the scene-setter ban written elsewhere. Third time tonight one instruction quietly
+   * beat another; the fix is always to correct the losing side's NEIGHBOUR, not to shout louder.
+   */
+  it("keeps the trajectory out of the verdict's opening", () => {
+    expect(FLAT).toContain("THE ARC IS NOT THE VERDICT'S OPENING");
+    // An unchanged campaign still has a standing judgment — silence is not the alternative.
+    expect(FLAT).toContain("an unchanged campaign has not stopped having one");
+    // The two phrasings that actually shipped, named so the ban is not abstract.
+    expect(FLAT).toContain("'this is my fifth look'");
+    expect(FLAT).toContain("'this builds on my last read, nothing has moved'");
+    // And the instruction that caused it no longer says to put the verdict on the arc.
+    expect(FLAT).not.toContain("place today's verdict on that arc");
+  });
+
   it("routes a landing-page finding into the leak section rather than its own", () => {
     // Page fixes ride out as advisory cards; the body owes the connection to the money.
     expect(FLAT).toContain("A LANDING PAGE FINDING BELONGS HERE, not in a section of its own");
