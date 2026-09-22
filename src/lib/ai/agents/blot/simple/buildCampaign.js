@@ -24,9 +24,11 @@ import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 import { collectReferenceImageUrls } from "@/lib/ai/shared/referenceImages";
 import { getPlanLandingUrl, getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/planAccessors";
 import { readStrategyRecord, currentStrategy, markStrategyBuilt } from "@/lib/ads/campaignFlow/strategy/strategyRecord";
-import { readAnglesRecord, pictureDirections } from "@/lib/ads/campaignFlow/angles/anglesRecord";
+import { readAnglesRecord, pictureDirections, creativeDrafts } from "@/lib/ads/campaignFlow/angles/anglesRecord";
+import { readCreativesRecord } from "@/lib/ads/campaignFlow/creatives/creativesRecord";
 import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
 import { toBuildInput } from "@/lib/ads/campaignFlow/strategy/toBuildInput";
+import { buildCommitment, withCommitment } from "@/lib/ads/plan/planCommitment";
 
 /**
  * Meta requires a privacy policy link to create an Instant Form, so a leads plan on the
@@ -76,7 +78,10 @@ export function createBuildCampaignTool(context) {
 
       const strategy = currentStrategy(record).strategy;
       const research = readResearch(context.conversation, { productId });
-      const { planArgs, angles: planAngles, assetMapping } = toBuildInput({ strategy, research, productId });
+      // What the owner said each of their own pictures was for, agreed at the assets step:
+      // it decides whether a reference is rebuilt around their product or just restaged.
+      const creatives = readCreativesRecord(context.conversation, { productId });
+      const { planArgs, angles: planAngles, assetMapping } = toBuildInput({ strategy, research, productId, creatives });
       // What the owner said each picture should show, agreed on the ads step and kept
       // there rather than on the strategy, which is the media plan. Merged by position.
       const directions = pictureDirections(readAnglesRecord(context.conversation, { productId }));
@@ -109,7 +114,37 @@ export function createBuildCampaignTool(context) {
       if (emitted.error || !emitted.plan_id) return emitStr;
 
       const planId = emitted.plan_id;
-      const planData = emitted.plan_data || {};
+      /**
+       * Write what Blot committed to onto the plan, before anything reads it.
+       *
+       * ⚠️ IT IS WRITTEN HERE RATHER THAN CARRIED THROUGH THE PIPELINE, DELIBERATELY. The plan
+       * args travel through `runCampaignPlanEmit` → the strategist's `user_inputs` →
+       * `structureToProposedPlan` → `llmPlanToPlanData`, and every one of those layers keeps only
+       * the keys it knows — which is exactly how the goal cost, the test question and the watch
+       * plan came to vanish between the document the owner read and the plan the analyzer grades
+       * (see planCommitment.js for the four-costs-per-result receipt). Hand-threading a record
+       * through six layers fails silently, and `campaignRecords.js` documents the last time it
+       * did. This is ONE write, at the one point that holds both the strategy and the plan id.
+       *
+       * Non-fatal: a campaign that builds without its commitment is a worse campaign, not a
+       * failed one, and the creatives below are the expensive half of this turn.
+       */
+      const commitment = buildCommitment({
+        strategy,
+        math: currentStrategy(record)?.math || null,
+        versionN: record?.current || null,
+        nowIso: new Date().toISOString(),
+      });
+      const planData = withCommitment(emitted.plan_data || {}, commitment);
+      if (commitment && planData !== (emitted.plan_data || {})) {
+        await supabase
+          .from("campaign_plans")
+          .update({ plan_data: planData })
+          .eq("id", planId)
+          .eq("user_id", userId)
+          .then(({ error }) => { if (error) console.warn("[build_campaign] commitment write failed:", error.message); })
+          .catch((err) => console.warn("[build_campaign] commitment write failed:", err?.message));
+      }
       const planResult = {
         plan_id: planId,
         plan_data: planData,
@@ -132,6 +167,9 @@ export function createBuildCampaignTool(context) {
           record,
           angles,
           assetMapping,
+          // The prompts the owner read and approved one step ago. They become
+          // approved_scene, which generation uses verbatim instead of art-directing again.
+          drafts: creativeDrafts(readAnglesRecord(context.conversation, { productId })),
           referenceUrls: collectReferenceImageUrls({
             history: context.history,
             referenceImageUrls: context.referenceImageUrls,

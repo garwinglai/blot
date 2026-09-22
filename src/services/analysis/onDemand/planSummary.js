@@ -26,6 +26,7 @@
 import { formatGeoSummary } from "@/lib/ads/plan/helpers/geoSummary";
 import { isUpperFunnelObjective } from "@/lib/ads/business/objectiveMapping";
 import { readLivingState } from "@/lib/ads/plan/livingState";
+import { readCommitment } from "@/lib/ads/plan/planCommitment";
 
 export function buildPlanSummary(pd) {
   // Every real plan has an objective. No objective = not a plan (imported campaign or a stub).
@@ -106,6 +107,20 @@ export function buildPlanSummary(pd) {
      * actual revenue against a forecast built on a unit error would repeat it.
      */
     forecast: readForecast(pd),
+
+    /**
+     * ⚠️ WHAT BLOT ACTUALLY COMMITTED TO — and until 2026-09-21 the read never saw it.
+     * `commitment` carries the goal cost per result and the evidence it rests on, the one
+     * question this test was built to answer, the window the owner signed up for, and the watch
+     * plan. All of it used to die inside `campaignFlow`, so the analyzer graded the campaign
+     * against `expected_cpa_cents` — a category benchmark Blot had explicitly argued AGAINST
+     * using — and never asked whether the test's own question had been answered.
+     *
+     * Null on every campaign built before this existed, and on imported ones. That absence is
+     * honest context, not a gap to paper over: the read says nobody wrote down what this campaign
+     * was for, rather than inventing a bar.
+     */
+    commitment: readCommitment(pd),
     objective: pd.objective,
     budget: budgetDisplay(pd),
     product: readProduct(pd.product_focus),
@@ -150,8 +165,25 @@ export function buildPlanSummary(pd) {
 function readForecast(pd) {
   const p = pd.predictions || null;
   const verdict = pd.hypothesis?.profitability_verdict?.state ?? null;
-  if (!p && !verdict) return null;
+  const c = readCommitment(pd);
+  if (!p && !verdict && !c) return null;
   return {
+    /**
+     * ⚠️ THE BAR TO GRADE AGAINST IS THE GOAL, AND IT LEADS THIS OBJECT ON PURPOSE. Everything
+     * below it is the category projection — the number the plan pipeline computed, which on live
+     * plan 2e25b242 was $94.12 from WordStream while Blot had committed to $61.70 from the
+     * account's own delivery. Grading the campaign on the projection marks Blot correct for
+     * missing a number it argued against, which is the opposite of owning a call.
+     *
+     * Null when the campaign carries no commitment (built before this existed, or imported), and
+     * the projection below is then all there is to grade on — weighted by its own confidence.
+     */
+    goal_cost_per_result_cents: c?.goal_cost_per_result_cents ?? null,
+    goal_cost_basis: c?.goal_cost_basis ?? null,
+    goal_cost_why: c?.goal_cost_why ?? null,
+    expected_results_over_window: c?.expected_results_over_window ?? null,
+    window_days: c?.duration_days ?? null,
+
     projected_results: p?.projectedConversions ?? null,
     projected_cost_per_result_cents:
       p?.projectedConversions > 0 ? Math.round(p.totalSpendCents / p.projectedConversions) : null,
