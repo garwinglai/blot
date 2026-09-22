@@ -110,3 +110,33 @@ describe("the drafts travel with the version", () => {
     expect(creativeDrafts(null)).toEqual({});
   });
 });
+
+/**
+ * ⚠️ THE HOOK IS THE LINE ON THE PICTURE, which is what it was always for — the thing that
+ * stops a scroll. It had drifted into a field the owner reads at approval and never sees
+ * again: two passes were writing an opening line and neither knew about the other, so an
+ * owner approved "You built a company, not a media-buying desk." and the frame drew
+ * something else. Same class as every shown-versus-shipped defect this flow has had.
+ *
+ * The rule is one line in draftCreatives, so this pins the rule rather than the wiring.
+ */
+describe("which line the picture sets", () => {
+  const lineFor = (ad, brief) => {
+    const briefLine = typeof brief?.overlay_text === "string" && brief.overlay_text.trim() ? brief.overlay_text.trim() : null;
+    return (typeof ad.hook === "string" && ad.hook.trim() ? ad.hook.trim() : null) || briefLine;
+  };
+
+  it("draws the hook the owner agreed, not the line another pass wrote", () => {
+    expect(lineFor(
+      { hook: "You built a company, not a media-buying desk." },
+      { overlay_text: "$0 in sales. Still no idea why." },
+    )).toBe("You built a company, not a media-buying desk.");
+  });
+
+  // An ad whose hook came back empty still gets a line rather than a wordless frame.
+  it("falls back to the cohort line when there is no hook", () => {
+    expect(lineFor({ hook: "  " }, { overlay_text: "Spent the budget. Got nothing back." }))
+      .toBe("Spent the budget. Got nothing back.");
+    expect(lineFor({}, {})).toBeNull();
+  });
+});

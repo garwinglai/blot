@@ -555,7 +555,9 @@ export function buildArtDirectorPrompt({
        * Owner call 2026-09-22: clarity over brevity wherever the two compete. A line short
        * enough to be missed is not economical, it is wasted.
        */
-      "A second line that ADDS something is not a repeat and is wanted: what the thing actually "
+      "The headline given to you is the ad's HOOK — the line that has to stop a scroll — so it is "
+      + "the largest thing in the frame and the first thing read. "
+      + "A second line that ADDS something is not a repeat and is wanted: what the thing actually "
       + "is, what it costs, what they get. Say it plainly and small, under the headline, in this "
       + "business's own words for itself. A frame a stranger can read without already knowing the "
       + "brand beats a shorter one every time — length is only worth saving when nothing is lost "

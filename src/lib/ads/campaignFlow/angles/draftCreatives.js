@@ -122,7 +122,26 @@ export async function draftCreatives({ supabase, userId, product, ads = [], offe
       const ad = ads[i];
       const angle = toAngle(ad);
       const brief = briefs?.[i] || null;
-      const overlay = typeof brief?.overlay_text === "string" && brief.overlay_text.trim() ? brief.overlay_text.trim() : null;
+      /**
+       * ⚠️ THE HOOK IS THE LINE ON THE PICTURE. That is what it was always for — it is the
+       * thing that stops a scroll — and it had drifted into being a field the owner reads at
+       * approval and then never sees again.
+       *
+       * Two passes were writing an opening line and neither knew about the other.
+       * `planCohortBriefs` wrote `overlay_text` for the frame, and the ads step wrote the
+       * `hook` the owner signs off, so an owner approved "You built a company, not a
+       * media-buying desk." and the picture drew something else entirely. Same class as
+       * every shown-versus-shipped defect this flow has had: the agreed line was not the
+       * line that ran.
+       *
+       * `pictureWordsForBox` already half-believed this — at render time it swaps the
+       * drawn words back to the hook when they do not carry it. Deciding it here instead
+       * means the prompt, the approval and the render all name one line.
+       *
+       * The cohort pass's line is the fallback, for an ad whose hook came back empty.
+       */
+      const briefLine = typeof brief?.overlay_text === "string" && brief.overlay_text.trim() ? brief.overlay_text.trim() : null;
+      const overlay = (typeof ad.hook === "string" && ad.hook.trim() ? ad.hook.trim() : null) || briefLine;
       const gates = shotGates(ctx, ad.awareness);
 
       const directed = await artDirectAd({
