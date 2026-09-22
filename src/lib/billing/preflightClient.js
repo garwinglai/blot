@@ -28,30 +28,6 @@ export async function preflightCredits() {
  * the backstop. Use this from any component that can't reach the chat hook's
  * `ensureCredits` (regen banners, report cards) before clearing staged work.
  */
-/**
- * On-click gate for the free-plan count limits. Checks BEFORE firing a campaign
- * push or an analysis run so a free user who's out of allowance sees the
- * FreeLimitModal instantly (via the blot:free-limit signal) instead of the action
- * running or a modal flashing. `kind` is "campaign" | "analysis". Returns true if
- * the action may proceed. Fails OPEN on a transport error — the server gate on
- * the action is the real backstop.
- */
-export async function freeLimitGateOrSignal(kind) {
-  try {
-    const res = await fetch("/api/credits/free-limits");
-    if (!res.ok) return true;
-    const data = await res.json();
-    const blocked = kind === "analysis" ? data.analysisBlocked : data.campaignBlocked;
-    if (!blocked) return true;
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new CustomEvent("blot:free-limit", { detail: { limit: kind } }));
-    }
-    return false;
-  } catch {
-    return true;
-  }
-}
-
 export async function gateCreditsOrSignal() {
   const pre = await preflightCredits();
   if (pre && pre.ok === false) {

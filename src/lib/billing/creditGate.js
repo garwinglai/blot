@@ -161,60 +161,24 @@ export async function outOfCreditsResponse(userId, supabase) {
   );
 }
 
-/** The user's plan id (free/light/pro). Defaults to free. */
-export async function getUserPlan(userId, supabase) {
-  const { data } = await supabase
-    .from("user_credits").select("plan").eq("user_id", userId).maybeSingle();
-  return data?.plan || "free";
-}
-
-const FREE_LIMIT_MESSAGE = {
-  campaign: "You've launched your free campaign. Subscribe to launch more.",
-  analysis: "You've run your free analysis. Subscribe to run more.",
-};
-
-/** 402 response the FreeLimitModal renders. `limit` is "campaign" | "analysis". */
-function freeLimitResponse(limit) {
-  return NextResponse.json(
-    { error: "free_limit", limit, plan: "free", message: FREE_LIMIT_MESSAGE[limit] },
-    { status: 402 },
-  );
-}
-
 /**
- * True when a FREE user already has a campaign live on Meta (their one free
- * launch). Subscribers: always false. Count = campaigns with a meta_campaign_id
- * (successful pushes). No re-push exemption is needed here: the push route
- * rejects re-pushing an already-`pushed` plan before this gate runs, so any push
- * that reaches it is a NEW campaign attempt. Shared by the server push gate and
- * the client pre-check endpoint so they can never disagree.
+ * ⚠️ THE FREE COUNT LIMITS ARE GONE, DELIBERATELY (2026-09-21). A free account used
+ * to get ONE campaign push and ONE analysis for life, on top of the trial. Two things
+ * were wrong with that:
+ *
+ *   - The push limit counted campaigns with a `meta_campaign_id`, which INCLUDES the
+ *     ones imported when the owner connects their ad account. Every owner-operator
+ *     already running Meta ads therefore arrived pre-blocked: two of the two real free
+ *     accounts in production could not push a campaign or run a second analysis, on
+ *     day one, having done nothing.
+ *   - It made the 7-day trial a trial of nothing. The trial hands out a month of
+ *     credits; a cap of one run each meant almost none of it could be spent.
+ *
+ * The trial is the offer and CREDITS ARE THE LIMIT. `spendGate` already enforces both
+ * ends of that — `trialExpiredResponse` stops an expired trial and
+ * `outOfCreditsResponse` stops an empty balance — so these counts protected nothing
+ * that is not still protected.
  */
-export async function isFreeCampaignPushBlocked(userId, supabase) {
-  if ((await getUserPlan(userId, supabase)) !== "free") return false;
-  const { count } = await supabase
-    .from("campaigns").select("id", { count: "exact", head: true })
-    .eq("user_id", userId).not("meta_campaign_id", "is", null);
-  return (count ?? 0) >= 1;
-}
-
-/** True when a FREE user has already used their 1 analysis run. Subscribers: false. */
-export async function isFreeAnalysisBlocked(userId, supabase) {
-  if ((await getUserPlan(userId, supabase)) !== "free") return false;
-  const { count } = await supabase
-    .from("campaign_health_scores").select("id", { count: "exact", head: true })
-    .eq("user_id", userId);
-  return (count ?? 0) >= 1;
-}
-
-/** 402 free_limit(campaign) response, or null. Server push-gate wrapper. */
-export async function freeCampaignPushBlocked(userId, supabase) {
-  return (await isFreeCampaignPushBlocked(userId, supabase)) ? freeLimitResponse("campaign") : null;
-}
-
-/** 402 free_limit(analysis) response, or null. Server report-gate wrapper. */
-export async function freeAnalysisBlocked(userId, supabase) {
-  return (await isFreeAnalysisBlocked(userId, supabase)) ? freeLimitResponse("analysis") : null;
-}
 
 /**
  * True once the user has finished onboarding. The website scrape/analysis during

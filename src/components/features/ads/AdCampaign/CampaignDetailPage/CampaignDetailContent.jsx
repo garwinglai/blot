@@ -41,7 +41,7 @@ import LinkProductModal from "./LinkProductModal";
 import { Modal, Button, Toast, SkeletonBar, SkeletonRows } from "@/components/ui";
 import { resolveCampaignFetchTarget } from "@/lib/ads/business/resolveCampaignFetchTarget";
 import { summarizeAdReview } from "@/lib/ads/adReviewStatus";
-import { gateCreditsOrSignal, freeLimitGateOrSignal } from "@/lib/billing/preflightClient";
+import { gateCreditsOrSignal } from "@/lib/billing/preflightClient";
 import { broadcastPlanAdsUpdate } from "@/hooks/cohort/planAdsBroadcast";
 import { getUserTimeZone } from "@/lib/utils/timezone";
 
@@ -224,7 +224,6 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
       // Free plan gets 1 analysis run — check that first (subscribe prompt), then credits
       // (add-credits modal). Sequential on purpose: run in parallel, a free user who is ALSO out of
       // credits fails both and gets two modals stacked on each other.
-      if (!(await freeLimitGateOrSignal("analysis"))) return;
       if (!(await gateCreditsOrSignal())) return;
       await report.runReport?.();
     } finally {
@@ -542,7 +541,6 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
     if (!plan?.id) return;
     // Free-plan gate on click, before the modal opens. The server push gate is
     // the backstop.
-    if (!(await freeLimitGateOrSignal("campaign"))) return;
     setActionError(null);
     setPushBlocked(null);
     // Unmet hard gates or special-category ack route to the Review step, where
@@ -586,14 +584,6 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
 
       // JSON path — one of the fast gates fired before we reached Meta.
       const data = await res.json().catch(() => ({}));
-      // Free plan already used its 1 campaign → close the launch modal and show
-      // the subscribe prompt instead of a launch error.
-      if (res.status === 402 && data?.error === "free_limit") {
-        setLaunchModalOpen(false);
-        setLaunchPhase("idle");
-        window.dispatchEvent(new CustomEvent("blot:free-limit", { detail: { limit: data.limit || "campaign" } }));
-        return;
-      }
       if (data?.blocked) {
         // Hard blocker the server caught (raced past the Review gates). Keep the
         // modal open in its "blocked" state — plain reason + a route back to the
@@ -848,7 +838,6 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
     if (startingReanalyze) return;
     setStartingReanalyze(true);
     try {
-      if (!(await freeLimitGateOrSignal("analysis"))) return;
       if (!(await gateCreditsOrSignal())) return;
       setSelectedAnalysisId(null); // a new run always shows the fresh read
       chooseTab("report");

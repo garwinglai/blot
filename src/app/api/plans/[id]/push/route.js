@@ -7,7 +7,7 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { freeCampaignPushBlocked, spendGate } from "@/lib/billing/creditGate";
+import { spendGate } from "@/lib/billing/creditGate";
 import { appendAuditEntry, buildStrategicSnapshot } from "@/lib/ads/business/planAudit";
 import { runPreLaunchChecks } from "@/lib/ads/business/preLaunchChecks";
 import { checkFundingSource, checkDestination } from "@/services/meta/checks";
@@ -134,17 +134,10 @@ export async function POST(request, { params }) {
       );
     }
 
-    // Free accounts get ONE campaign launched to Meta (lifetime). Any push here
-    // is a new campaign (re-pushing a live plan is already rejected above), so a
-    // free user who already has a campaign in Meta gets free_limit + the
-    // FreeLimitModal. Subscribers are never limited here.
-    const freeGate = await freeCampaignPushBlocked(user.id, supabase);
-    if (freeGate) return freeGate;
-
-    // Pushing also runs generateAngleTestFraming (an LLM pass), so it needs the
-    // spend gate too. Deliberately AFTER the free-campaign check: "you've used
-    // your free launch" is a more useful thing to be told than "your trial ended"
-    // when both are true.
+    // Pushing runs generateAngleTestFraming (an LLM pass), so it needs the spend
+    // gate. This is now the ONLY gate: the one-launch-for-life free cap is gone,
+    // because it counted imported campaigns and so pre-blocked every owner who
+    // connected an ad account they were already running. See creditGate.js.
     const gate = await spendGate(user, supabase);
     if (gate) return gate;
 

@@ -14,7 +14,7 @@ import { getMetaIntegration } from "@/lib/utils/getMetaIntegration";
 import { createAdminClient } from "@/services/database/admin";
 import { analyzeCampaign } from "@/services/analysis/onDemand/analyzeCampaign";
 import { isSyntheticCampaignId, syntheticEnabled } from "@/services/analysis/onDemand/__fixtures__/syntheticCampaign";
-import { spendGate, freeAnalysisBlocked } from "@/lib/billing/creditGate";
+import { spendGate } from "@/lib/billing/creditGate";
 import { checkAnalysisCooldown } from "@/services/analysis/analysisCooldown";
 
 export async function POST(request, { params }) {
@@ -27,12 +27,6 @@ export async function POST(request, { params }) {
   if (!metaCampaignId) {
     return NextResponse.json({ error: "Missing campaign id" }, { status: 400 });
   }
-
-  // Free accounts get ONE analysis run (lifetime). Checked BEFORE the credit gate
-  // so a free user who already used their run sees the subscribe prompt, not the
-  // out-of-credits modal. Subscribers fall straight through to the credit gate.
-  const freeGate = await freeAnalysisBlocked(user.id, supabase);
-  if (freeGate) return freeGate;
 
   // Analysis is a paid LLM turn — gate before touching Meta or the stream so a
   // user with no credits gets the 402 (and the modal) instantly, no wasted run.
