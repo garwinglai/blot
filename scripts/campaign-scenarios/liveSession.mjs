@@ -36,7 +36,7 @@ export async function sessionCookie({ url, admin, pub }, email) {
   return { userId: s.user.id, cookie: parts.map((v, i) => `sb-${ref}-auth-token.${i}=${v}`).join("; ") };
 }
 
-function post(base, path, cookie, body) {
+export function post(base, path, cookie, body) {
   return new Promise((resolve, reject) => {
     const req = https.request(new URL(path, base), {
       method: "POST", agent, headers: { "Content-Type": "application/json", Cookie: cookie },
