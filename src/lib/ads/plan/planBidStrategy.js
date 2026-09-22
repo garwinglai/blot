@@ -37,9 +37,28 @@ export function labelBidStrategy(code) {
   return BID_STRATEGY_LABELS[code] || code || "not set";
 }
 
-/** The campaign-level (CBO) bid strategy recorded in plan_data, or null. */
+/**
+ * The campaign-level (CBO) bid strategy the plan asked for, or null.
+ *
+ * ⚠️ REAL PLANS DO NOT RECORD IT ON THE CAMPAIGN. Checked against all five live plans
+ * in the database on 2026-09-21: `campaign.bid_strategy` and the top-level field were
+ * null on every one, while each nested AD SET carried LOWEST_COST_WITHOUT_CAP. Meta
+ * meanwhile reports the strategy at CAMPAIGN level under CBO, where the campaign owns
+ * the budget. So comparing campaign-to-campaign found nothing and ad-set-to-ad-set
+ * found nothing either, and the detector could never fire on a Blot-built campaign —
+ * a silent failure that no unit test with a hand-built fixture would have caught.
+ *
+ * The ad sets are the fallback, but only when they AGREE. Ad sets that were given
+ * different strategies express no single campaign-level intent, and guessing one would
+ * report a change against a number the plan never asked for.
+ */
 export function planCampaignBidStrategy(planData) {
-  return planData?.campaign?.bid_strategy || planData?.bid_strategy || null;
+  const direct = planData?.campaign?.bid_strategy || planData?.bid_strategy;
+  if (direct) return direct;
+  const recorded = new Set(
+    getAdSetsFromPlan(planData).map((a) => a?.bid_strategy).filter(Boolean),
+  );
+  return recorded.size === 1 ? [...recorded][0] : null;
 }
 
 /**

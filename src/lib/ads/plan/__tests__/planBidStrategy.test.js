@@ -14,6 +14,32 @@ describe("planCampaignBidStrategy", () => {
     expect(planCampaignBidStrategy({ bid_strategy: "LOWEST_COST_WITH_BID_CAP" })).toBe("LOWEST_COST_WITH_BID_CAP");
   });
 
+  it("falls back to the ad sets, which is where real plans actually record it", () => {
+    // ⚠️ Verified against all five live plans: campaign.bid_strategy was null on every
+    // one and each nested ad set carried the value. Meta reports it at CAMPAIGN level
+    // under CBO, so without this the detector could never fire on a real campaign.
+    const pd = { campaigns: [{ ad_sets: [{ meta_adset_id: "as1", bid_strategy: "LOWEST_COST_WITHOUT_CAP" }] }] };
+    expect(planCampaignBidStrategy(pd)).toBe("LOWEST_COST_WITHOUT_CAP");
+  });
+
+  it("refuses to guess when the ad sets disagree", () => {
+    // Different strategies per ad set express no single campaign-level intent, and
+    // picking one would report a change against a number nobody asked for.
+    const pd = { campaigns: [{ ad_sets: [
+      { meta_adset_id: "as1", bid_strategy: "LOWEST_COST_WITHOUT_CAP" },
+      { meta_adset_id: "as2", bid_strategy: "COST_CAP" },
+    ] }] };
+    expect(planCampaignBidStrategy(pd)).toBeNull();
+  });
+
+  it("prefers an explicit campaign-level value over the ad sets", () => {
+    const pd = {
+      campaign: { bid_strategy: "COST_CAP" },
+      campaigns: [{ ad_sets: [{ meta_adset_id: "as1", bid_strategy: "LOWEST_COST_WITHOUT_CAP" }] }],
+    };
+    expect(planCampaignBidStrategy(pd)).toBe("COST_CAP");
+  });
+
   it("returns null when the plan records none", () => {
     expect(planCampaignBidStrategy({ campaigns: [] })).toBeNull();
     expect(planCampaignBidStrategy(null)).toBeNull();
