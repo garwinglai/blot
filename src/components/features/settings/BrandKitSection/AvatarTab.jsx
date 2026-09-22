@@ -17,12 +17,12 @@ import { PainPointsField, UseCasesField } from "../../brand/BrandFeedstockSectio
  *   them because they are Blot's conclusions about the buyer rather than
  *   restatements of the site. See leadStore.toPublicBrand.
  */
-export default function AvatarTab({ brandKit, lockedStruggles = null }) {
+export default function AvatarTab({ brandKit, lockedStruggles = null, scrapeGaps = null }) {
   const business = brandKit.business;
 
   return (
     <>
-      <ScrapeGapsBanner brandKit={brandKit} scope="avatar" />
+      <ScrapeGapsBanner gaps={scrapeGaps} scope="avatar" />
 
       <div>
         <SectionHeader label="Who they are" />

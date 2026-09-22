@@ -7,10 +7,10 @@ import { TypographySection } from "../../brand/TypographySection";
 import { BrandVoiceSection } from "../../brand/BrandVoiceSection";
 import { MessagingSection } from "../../brand/MessagingSection";
 
-export default function BrandTab({ brandKit }) {
+export default function BrandTab({ brandKit, scrapeGaps = null }) {
   return (
     <>
-      <ScrapeGapsBanner brandKit={brandKit} scope="brand" />
+      <ScrapeGapsBanner gaps={scrapeGaps} scope="brand" />
 
       <div>
         <h2 className="text-lg font-medium text-ink mb-4">Your Logo</h2>

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import { publicLead, toPublicAudit, toPublicBrand, toPublicCompetitors } from "../leadStore";
+import { scrapeGapsFrom } from "@/lib/brand/scrapeGaps";
 
 /**
  * ⚠️ THIS FILE GUARDS THE SIGNUP WALL.
@@ -352,11 +353,23 @@ describe("a withheld field is not a missing one", () => {
     expect(hook).toContain("locked_use_cases");
   });
 
-  it("stops the gaps banner claiming a gap it never looked for", () => {
-    const banner = read("../../../components/features/brand/ScrapeGapsBanner/ScrapeGapsBanner.jsx");
-    expect(banner).toContain("bk.withheld");
-    // ⚠️ Signed-in behaviour is untouched: `withheld` is undefined there, so an
-    // empty array still means nothing was found, which is the truth on that tab.
-    expect(banner).toContain('new Set(bk.withheld || [])');
+  it("stops the gaps reading claiming a gap it never looked for", () => {
+    const stripped = { business: {}, pain_points: [], use_cases: [] };
+    const gaps = scrapeGapsFrom(stripped, { withheld: ["painPoints", "useCases"] });
+    expect(gaps).not.toContain("pain_points");
+    expect(gaps).not.toContain("use_cases");
+  });
+
+  it("still calls an empty field missing on the signed-in tab, where it is", () => {
+    // ⚠️ `withheld` is empty there, and nothing strips those columns, so an
+    // empty array really does mean the crawl found nothing.
+    const gaps = scrapeGapsFrom({ business: {}, pain_points: [], use_cases: [] });
+    expect(gaps).toContain("pain_points");
+    expect(gaps).toContain("use_cases");
+  });
+
+  it("hands the withheld list to the reading, or the two never meet", () => {
+    const hook = read("../../../hooks/onboarding/useLeadBrandKit.js");
+    expect(hook).toMatch(/scrapeGapsFrom\(.*\{ withheld \}/);
   });
 });

@@ -32,7 +32,7 @@ const VALID_TAB_KEYS = new Set(TABS.map((t) => t.key));
 
 export function BrandKitSection({ initialTab = "business" }) {
   const brandKit = useBrandKit();
-  const { handleImport, cancelImport, isImporting, importError, progress, elapsedSeconds, clearError } = useImportBrand();
+  const { handleImport, cancelImport, isImporting, importError, progress, elapsedSeconds, scrapeGaps, clearError } = useImportBrand();
   const [activeTab, setActiveTab] = useState(
     VALID_TAB_KEYS.has(initialTab) ? initialTab : "business"
   );
@@ -123,10 +123,10 @@ export function BrandKitSection({ initialTab = "business" }) {
           </div>
         ) : (
           <div className="px-4 @min-[480px]:px-8">
-            {activeTab === "business" && <BusinessTab brandKit={brandKit} />}
-            {activeTab === "brand" && <BrandTab brandKit={brandKit} />}
-            {activeTab === "voice" && <VoiceTab brandKit={brandKit} />}
-            {activeTab === "avatar" && <AvatarTab brandKit={brandKit} />}
+            {activeTab === "business" && <BusinessTab brandKit={brandKit} scrapeGaps={scrapeGaps} />}
+            {activeTab === "brand" && <BrandTab brandKit={brandKit} scrapeGaps={scrapeGaps} />}
+            {activeTab === "voice" && <VoiceTab brandKit={brandKit} scrapeGaps={scrapeGaps} />}
+            {activeTab === "avatar" && <AvatarTab brandKit={brandKit} scrapeGaps={scrapeGaps} />}
             {activeTab === "audience" && <AudienceTab />}
           </div>
         )}

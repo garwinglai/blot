@@ -11,10 +11,10 @@ import { RestrictedTopicsField } from "../../brand/ComplianceSection";
  * Brand Kit → Voice. How this brand SOUNDS, and what it will not say.
  * Pain points and use cases live on the Avatar tab.
  */
-export default function VoiceTab({ brandKit }) {
+export default function VoiceTab({ brandKit, scrapeGaps = null }) {
   return (
     <>
-      <ScrapeGapsBanner brandKit={brandKit} scope="voice" />
+      <ScrapeGapsBanner gaps={scrapeGaps} scope="voice" />
 
       <div>
         <h2 className="text-lg font-medium text-ink mb-4">Your Voice</h2>

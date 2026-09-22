@@ -72,3 +72,34 @@ export const FEEDSTOCK_KEYS = {
   positioningNotes: "positioning_notes",
   brandVoiceExamples: "brand_voice_examples",
 };
+
+/**
+ * The crawl's raw answer, in the shape `scrapeGapsFrom` reads.
+ *
+ * ⚠️ Reads the stored `brand` directly, NOT the overlay-merged analysis and
+ * feedstock the tabs render. The overlay holds the visitor's own edits, and an
+ * edit is not the crawl's answer — folding it in would put a field they just
+ * cleared back on the "we couldn't find this" list, which is the bug this
+ * whole path exists to avoid.
+ *
+ * Returns null when no analysis is stored yet. A lead still loading has an
+ * empty everything, and calling that a crawl failure would name all eight
+ * fields before the crawl has even run.
+ */
+export function leadScrapeInput(brand) {
+  const analysis = brand?.analysis;
+  if (!analysis) return null;
+  const feedstock = brand?.feedstock || {};
+  return {
+    business: {
+      business_description: analysis.business_description,
+      target_audience: analysis.target_audience,
+      industry: analysis.industry,
+    },
+    brand_voice: analysis.brand_voice,
+    brand_voice_examples: feedstock.brand_voice_examples,
+    positioning_notes: feedstock.positioning_notes,
+    pain_points: feedstock.pain_points,
+    use_cases: feedstock.use_cases,
+  };
+}

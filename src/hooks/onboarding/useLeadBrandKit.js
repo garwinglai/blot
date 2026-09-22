@@ -6,7 +6,9 @@ import {
   businessPatch,
   leadBusiness,
   leadFeedstock,
+  leadScrapeInput,
 } from "@/lib/onboarding/leadBrandShape";
+import { scrapeGapsFrom } from "@/lib/brand/scrapeGaps";
 
 /**
  * The lead's brand read, wearing useBrandKit's clothes.
@@ -95,13 +97,28 @@ export function useLeadBrandKit({ lead, patchLead, readOnly = false }) {
    * unlocks them. An empty array there does not mean Blot found nothing.
    * Anything that reasons about emptiness checks this list first.
    */
-  const withheld = [
-    ...(lead?.brand?.feedstock?.locked_pain_points > 0 ? ["painPoints"] : []),
-    ...(lead?.brand?.feedstock?.locked_use_cases > 0 ? ["useCases"] : []),
-  ];
+  const withheld = useMemo(
+    () => [
+      ...(brand?.feedstock?.locked_pain_points > 0 ? ["painPoints"] : []),
+      ...(brand?.feedstock?.locked_use_cases > 0 ? ["useCases"] : []),
+    ],
+    [brand?.feedstock],
+  );
+
+  /**
+   * What the crawl came back without, read off the STORED brand rather than
+   * the overlay the fields render. This panel is the moment after the crawl,
+   * so the reading is honest here — but a visitor who clears a box should not
+   * then be told Blot never found it.
+   */
+  const scrapeGaps = useMemo(
+    () => scrapeGapsFrom(leadScrapeInput(brand), { withheld }),
+    [brand, withheld],
+  );
 
   return {
     withheld,
+    scrapeGaps,
     loading: !lead,
     error: null,
     saveStatus,

@@ -1,12 +1,22 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { mutate } from "swr";
 import { gateCreditsOrSignal } from "@/lib/billing/preflightClient";
+import { scrapeGapsFrom } from "@/lib/brand/scrapeGaps";
 
 export function useImportBrand() {
   const [isImporting, setIsImporting] = useState(false);
   const [importError, setImportError] = useState(null);
   const [progress, setProgress] = useState([]);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  /**
+   * What this crawl came back without, read once when it lands.
+   *
+   * ⚠️ This is the ONLY place the reading is taken. The tabs render it and
+   * never recompute it, so a field the owner clears later cannot put itself
+   * back on the list. Null until an import finishes, which is why a normal
+   * page load shows no banner at all.
+   */
+  const [scrapeGaps, setScrapeGaps] = useState(null);
   const startTimeRef = useRef(null);
   const intervalRef = useRef(null);
   const abortControllerRef = useRef(null);
@@ -35,6 +45,7 @@ export function useImportBrand() {
     setImportError(null);
     setProgress([]);
     setElapsedSeconds(0);
+    setScrapeGaps(null);
 
     // Fresh abort controller per import. Stored in ref so cancelImport
     // can reach it without re-rendering, and so unmount can still abort.
@@ -108,7 +119,11 @@ export function useImportBrand() {
       // Optimistic client-side writes here would race with the GET refetch and
       // wipe fields the POST shape doesn't echo back.
       mutate("assets");
-      mutate("brand-kit");
+      // Awaited, because the revalidated response IS the crawl's output: the
+      // server wrote it moments ago and no edit can have landed in between.
+      // Reading the gaps off anything later would be reading live state again.
+      const imported = await mutate("brand-kit");
+      setScrapeGaps(scrapeGapsFrom(imported));
 
       return resultData;
     } catch (error) {
@@ -123,5 +138,5 @@ export function useImportBrand() {
     }
   };
 
-  return { handleImport, cancelImport, isImporting, importError, progress, elapsedSeconds, clearError: () => setImportError(null) };
+  return { handleImport, cancelImport, isImporting, importError, progress, elapsedSeconds, scrapeGaps, clearError: () => setImportError(null) };
 }

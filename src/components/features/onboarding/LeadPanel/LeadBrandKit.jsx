@@ -85,7 +85,7 @@ export default function LeadBrandKit({ brandKit, logoUrl, colors, feedstock, onU
         </section>
 
         <section id="lead-voice" className="mt-10 scroll-mt-4 border-t border-silver/20 pt-8">
-          <VoiceTab brandKit={brandKit} />
+          <VoiceTab brandKit={brandKit} scrapeGaps={brandKit.scrapeGaps} />
         </section>
 
         <section id="lead-avatar" className="mt-10 scroll-mt-4 border-t border-silver/20 pt-8">
@@ -96,6 +96,7 @@ export default function LeadBrandKit({ brandKit, logoUrl, colors, feedstock, onU
               the same file. */}
           <AvatarTab
             brandKit={brandKit}
+            scrapeGaps={brandKit.scrapeGaps}
             lockedStruggles={
               <LockedStruggles
                 painCount={feedstock?.locked_pain_points || 0}
