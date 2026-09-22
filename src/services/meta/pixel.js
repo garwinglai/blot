@@ -44,10 +44,14 @@ export async function getPixelsForAdAccount(accessToken, adAccountId) {
 
 /**
  * Compute pixel status from last_fired_time.
+ *
+ * `now` is injectable so a caller that has already fixed a clock passes the same one in.
+ * describePixel does, and without this its status and its "fired today" line were read off
+ * two different clocks — the words and the status could say different things.
  */
-export function computePixelStatus(lastFiredTime) {
+export function computePixelStatus(lastFiredTime, now = Date.now()) {
   if (!lastFiredTime) return "cold_start";
-  const hours = (Date.now() - new Date(lastFiredTime).getTime()) / (1000 * 60 * 60);
+  const hours = (now - new Date(lastFiredTime).getTime()) / (1000 * 60 * 60);
   if (hours <= ACTIVE_THRESHOLD_HOURS) return "active";
   if (hours <= STALE_THRESHOLD_HOURS) return "stale";
   return "cold_start";

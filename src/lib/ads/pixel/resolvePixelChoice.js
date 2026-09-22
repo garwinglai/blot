@@ -41,7 +41,7 @@ export const PIXEL_STATE = {
  * silent since March" answers it for them.
  */
 export function describePixel(p, now = Date.now()) {
-  const status = computePixelStatus(p?.last_fired_time || null);
+  const status = computePixelStatus(p?.last_fired_time || null, now);
   if (!p?.last_fired_time) return { ...p, status, recency: "never fired" };
   const days = Math.floor((now - Date.parse(p.last_fired_time)) / 86400000);
   const recency = days <= 0 ? "fired today"
