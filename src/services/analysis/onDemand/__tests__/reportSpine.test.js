@@ -31,12 +31,29 @@ const SPINE = [
 ];
 
 describe("the report spine", () => {
-  it("names every section exactly once, in order", () => {
-    const positions = SPINE.map((h) => SYSTEM_PROMPT.indexOf(`\`${h}\``));
-    expect(positions.every((p) => p > 0)).toBe(true);
-    // Strictly increasing: the fixed order IS the contract.
-    expect(positions).toEqual([...positions].sort((a, b) => a - b));
-    expect(new Set(positions).size).toBe(SPINE.length);
+  /**
+   * ⚠️ UNIQUENESS IS CHECKED INSIDE THE LIST ONLY. Rules elsewhere legitimately name a slot to say
+   * something about it ("a retrospective still writes `## Which ads are working`"), so counting
+   * occurrences across the whole prompt would fail on a correct edit. What must stay unique — and
+   * ordered — is the list itself.
+   */
+  const listBlock = (() => {
+    const from = SYSTEM_PROMPT.indexOf("THE VERDICT, AND NOTHING MAY BE PLACED ABOVE IT");
+    const to = SYSTEM_PROMPT.indexOf("- DIAGNOSE, never just describe", from);
+    expect(from).toBeGreaterThan(0);
+    expect(to).toBeGreaterThan(from);
+    return SYSTEM_PROMPT.slice(from, to);
+  })();
+
+  it("names every section exactly once as a numbered slot, in order", () => {
+    /**
+     * ⚠️ MATCH THE NUMBERED ENTRIES, not every mention. A slot's own prose legitimately names
+     * another slot — slot 0 cites `## Can you trust this` to explain the bug it exists to prevent —
+     * so counting bare occurrences fails on correct text. What must be unique and ordered is the
+     * "N. `## Header`" entry itself.
+     */
+    const entries = [...listBlock.matchAll(/(\d)\. `(## [^`]+)`/g)].map((m) => m[2]);
+    expect(entries).toEqual(SPINE);
   });
 
   it("puts the trust caveat first, because a caveat after a cost read is a correction", () => {
@@ -102,6 +119,22 @@ describe("the report spine", () => {
     expect(FLAT).toContain("THE WRITTEN ORDER, WHICH IS NOT THE ORDER OF `── THE METHOD ──` ABOVE");
     // The method must still say validity first — it is right about thinking.
     expect(FLAT).toContain("IS IT REAL? Validity first.");
+  });
+
+  /**
+   * ⚠️ MEASURED ON A REAL DOGFOOD READ (2026-09-22, campaign 120249882053350214): it wrote
+   * `## The next play` — which is the name of METHOD step 7 — and re-titled slot 5 to
+   * `## Which ads worked` for a paused campaign. So the thinking sequence leaks onto the page as
+   * HEADINGS too, not just as the opening. Same root cause as the empty-verdict bug.
+   */
+  it("forbids method step names as headings, and tense changes to the slots", () => {
+    expect(FLAT).toContain("NONE OF THESE STEP NAMES IS EVER A SECTION HEADING");
+    expect(FLAT).toContain("`## The next play`");
+    // The specific re-title seen live, named so the rule is not abstract.
+    expect(FLAT).toContain("USE THEIR EXACT WORDS");
+    expect(FLAT).toContain("not `## Which ads worked`");
+    // ⚠️ The method must still carry step 7 — it is right about thinking, just not about headings.
+    expect(FLAT).toContain("7. THE NEXT PLAY");
   });
 
   it("routes a landing-page finding into the leak section rather than its own", () => {
