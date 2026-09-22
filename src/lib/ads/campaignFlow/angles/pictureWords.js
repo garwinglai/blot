@@ -59,3 +59,36 @@ export function pictureWords(imagePrompt, overlayText = null) {
   }
   return out;
 }
+
+/**
+ * The words in the frame that only mean something to somebody already inside the product.
+ *
+ * ⚠️ THE ONE PLACE A LEXICAL CHECK ACTUALLY WORKS. The same idea applied to HOOKS fails —
+ * measured 2026-09-22, the two mechanism hooks shared one word with their buyer_reason and
+ * the best hook in the set shared none, so any overlap rule rejects the good line and keeps
+ * the bad ones. A hook's failure is situational ("your best ad died days ago" is ordinary
+ * English describing a thing only the product can see) and no word list reaches it.
+ *
+ * Scene words are different: they fail as NOUNS. A picture drifts back to the product's
+ * status page by printing the metric names themselves, and those are a short closed list.
+ * Measured on every line the dogfoods drew: 7 of 12 insider lines caught, and 0 of 17 real
+ * ad lines across three businesses — including the adjacent-trade traps that a wider list
+ * would have tripped on ("cold calling and prospecting", "make a strong first impression",
+ * "conversion rate you can feel"). Kept deliberately tight for exactly that reason: a
+ * flagged ad is redrawn, so a false positive costs a good picture.
+ *
+ * ⚠️ AND THE AGE BAND, which is the same failure wearing a different coat. Blot does not
+ * pick ages — the plan buys Advantage+ — so a frame reading "Audience: Founders 28-45"
+ * shows the product doing something it did not do, to a reader who never asked. It came
+ * back in two separate runs.
+ */
+const INSIDER = /\b(roas|cpm|cpa|ctr|cpc|ad ?sets?|lookalikes?|retargeting|learning phase|creative fatigue|budget pacing|attribution|pixel|frequency)\b/i;
+const AGE_BAND = /\b\d{2}\s*[-\u2013\u2014]\s*\d{2}\b/;
+
+/**
+ * @param {string[]} lines what the frame will say, from pictureWords
+ * @returns {string[]} the offending lines, empty when the frame reads to a stranger
+ */
+export function insiderWords(lines = []) {
+  return (Array.isArray(lines) ? lines : []).filter((l) => INSIDER.test(l) || AGE_BAND.test(l));
+}

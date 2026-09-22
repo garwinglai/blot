@@ -40,6 +40,7 @@ import { resolveReviewProof, canQuoteCustomer, reviewsFromAnchors } from "@/lib/
 import { resolveProofInventory, printableProof } from "@/lib/ads/creative/proofInventory";
 import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
 import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
+import { pictureWords, insiderWords } from "./pictureWords";
 
 /** An ad whose picture Blot is making. The owner's own finished ad has nothing to direct. */
 export const needsPicture = (ad) => ad?.creative_source !== "owner_asset";
@@ -114,7 +115,9 @@ export async function draftCreatives({ supabase, userId, product, ads = [] }) {
       : null;
 
     const drafted = {};
-    await Promise.all(wanted.map(async (i) => {
+    const directions = {};
+
+    const draftOne = async (i, replacingDirection = null) => {
       const ad = ads[i];
       const angle = toAngle(ad);
       const brief = briefs?.[i] || null;
@@ -136,6 +139,9 @@ export async function draftCreatives({ supabase, userId, product, ads = [] }) {
         reassurance: null,
         brand: ctx?.brand?.visual || null,
         brandMark,
+        // Set only on a redraw: the shot being replaced, so the model changes register
+        // rather than restyling the same panel. See the redraw pass below.
+        replacingDirection,
         // Their own words about this picture always win, and they are already quote-gated.
         userScene: typeof ad.picture_direction === "string" && ad.picture_direction.trim() ? ad.picture_direction.trim() : null,
         // The rotation has to come from the same menu the brief shows, or a set comes back
@@ -151,7 +157,7 @@ export async function draftCreatives({ supabase, userId, product, ads = [] }) {
       }).catch(() => null);
 
       if (!directed?.prompt && !overlay) return;
-      drafted[i] = {
+      return { direction: directed?.summary || null, entry: {
         overlay_text: overlay,
         replaces: typeof brief?.replaces === "string" && brief.replaces.trim() ? brief.replaces.trim() : null,
         image_prompt: directed?.prompt || null,
@@ -160,7 +166,37 @@ export async function draftCreatives({ supabase, userId, product, ads = [] }) {
         // line the owner reads while approving, with the prompt folded away behind it.
         // Same call as the prompt, so it cannot describe a different picture.
         summary: directed?.looksLike || null,
-      };
+      } };
+    };
+
+    await Promise.all(wanted.map(async (i) => {
+      const first = await draftOne(i);
+      if (!first) return;
+      drafted[i] = first.entry;
+      directions[i] = first.direction;
+    }));
+
+    /**
+     * ⚠️ ONE REDRAW FOR A FRAME THAT ONLY READS TO SOMEBODY ALREADY INSIDE THE PRODUCT.
+     *
+     * Telling this pass who is reading was not enough on its own — measured 2026-09-22, the
+     * run after that instruction landed drew "ROAS last week: 4.1 -> This week: 1.2" and
+     * "Audience: Scaling buyers, 35-54". The brief that competes with it is the one asking
+     * for the product doing what the headline claims "in its own words", and an instruction
+     * competing with its own context loses. So the words are read back instead.
+     *
+     * `replacingDirection` is the existing channel for exactly this and its own instruction
+     * is the right one: change the register, not just the props. A variation of a status
+     * panel is another status panel.
+     *
+     * Best-effort, once, and only kept if it is actually better — a redraw that comes back
+     * worse leaves the first one standing, and both cost one art-direction call.
+     */
+    const insiderCount = (entry) => insiderWords(pictureWords(entry?.image_prompt, entry?.overlay_text)).length;
+    const flagged = wanted.filter((i) => drafted[i] && insiderCount(drafted[i]) > 0);
+    await Promise.all(flagged.map(async (i) => {
+      const retry = await draftOne(i, directions[i]);
+      if (retry && insiderCount(retry.entry) < insiderCount(drafted[i])) drafted[i] = retry.entry;
     }));
 
     return drafted;

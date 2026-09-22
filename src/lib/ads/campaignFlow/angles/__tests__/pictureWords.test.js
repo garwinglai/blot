@@ -8,7 +8,7 @@
  * Pulling them out is not a truth check; it is what makes the approval mean something.
  */
 import { describe, it, expect } from "vitest";
-import { pictureWords } from "../pictureWords";
+import { pictureWords, insiderWords } from "../pictureWords";
 
 describe("what the frame will say", () => {
   const table = 'A designed square ad on charcoal. A comparison table: columns headed "The Old Way" '
@@ -47,5 +47,49 @@ describe("what the frame will say", () => {
   it("leaves a long quoted passage out", () => {
     const essay = `"${"word ".repeat(40)}"`;
     expect(pictureWords(`A desk at dawn. ${essay}`)).toEqual([]);
+  });
+});
+
+/**
+ * ⚠️ THE ONE PLACE A LEXICAL CHECK WORKS, AND IT HAD TO BE MEASURED TO KNOW THAT. The same
+ * idea applied to hooks is backwards: the two mechanism hooks shared one word with their
+ * buyer_reason and the best hook in the set shared none, so an overlap rule keeps the bad
+ * lines and rejects the good one. Scene words fail as NOUNS instead, and those are a short
+ * closed list — which is checkable, and was checked against every line these dogfoods drew.
+ */
+describe("a frame that only reads from inside the product", () => {
+  it("catches the metric names a status panel prints", () => {
+    expect(insiderWords(["ROAS last week: 4.1 \u2192 This week: 1.2"])).toHaveLength(1);
+    expect(insiderWords(["Budget pacing \u2014 on track", "Ad set: Prospecting", "Creative fatigue"])).toHaveLength(3);
+  });
+
+  // Blot does not pick ages — the plan buys Advantage+ — so a frame naming a band shows the
+  // product doing something it did not do. It came back in two separate runs.
+  it("catches an age band drawn into the frame", () => {
+    expect(insiderWords(["Audience: Founders \u00b7 28\u201345"])).toHaveLength(1);
+    expect(insiderWords(["Audience: Scaling buyers, 35-54"])).toHaveLength(1);
+  });
+
+  /**
+   * ⚠️ A FLAGGED AD IS REDRAWN, SO A FALSE POSITIVE COSTS A GOOD PICTURE. These are real
+   * lines from three businesses plus the adjacent-trade words a wider list would trip on:
+   * a sales trainer's customer really does say "prospecting", and "first impression" is
+   * ordinary English. None of them may flag.
+   */
+  it("leaves every real ad line alone", () => {
+    const real = [
+      "You spent it. You can't explain it.", "Spent the budget. Got nothing back.",
+      "$0 in sales. Still no idea why.", "Most winners die in 3-4 weeks",
+      "Freelancer chaos \u2192 One shoot day", "Comfortable from step one", "No blisters.",
+      "40 images + 6 videos. 7 days.", "Agency results. No agency bill.", "Campaign: Summer Push",
+      "Make a strong first impression", "Cold calling and prospecting, handled",
+      "Conversion rate you can feel", "$59 / mo", "One shoe. Every occasion.",
+    ];
+    expect(insiderWords(real)).toEqual([]);
+  });
+
+  it("is empty for a wordless picture", () => {
+    expect(insiderWords([])).toEqual([]);
+    expect(insiderWords(null)).toEqual([]);
   });
 });
