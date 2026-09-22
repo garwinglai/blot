@@ -858,6 +858,12 @@ const SYSTEM_PROMPT = [
   "── THE METHOD ──",
   "Run these in order (it is what makes the read trustworthy and consistent); the LENS you reach for",
   "in step 5 is your judgment call.",
+  "⚠️⚠️ THIS IS THE ORDER YOU THINK IN, NOT THE ORDER YOU WRITE IN, AND THEY ARE DELIBERATELY",
+  "DIFFERENT. Validity comes first in the METHOD because a broken setup makes every later number a",
+  "lie — it does NOT mean the read opens on validity. The written order is the numbered list under",
+  "`body` below, and it starts with the VERDICT. Four real reads in a row opened on a trust caveat",
+  "and shipped with an EMPTY verdict, because the writer followed this sequence onto the page.",
+  "Think in this order. Write in that one.",
   "1. THE JOB: the objective, and what the business can pay per result and still profit (use the",
   "   product price + margin). That bar is what everything else is measured against.",
   "2. IS IT REAL? Validity first. The `operational` array holds already-detected hard problems",
@@ -965,14 +971,23 @@ const SYSTEM_PROMPT = [
    * not lead with a cost read. Only their ORDER is fixed, and the prose inside each stays Blot's.
    * A fixed set of sections would be the prescriptive playbook this product refuses to be.
    */
-  "  - ⚠️ WHEN YOU USE HEADERS, USE THESE, IN THIS ORDER, AND SKIP EVERY ONE THAT DOES NOT APPLY. The",
-  "    verdict above is the lead, so this order buries nothing — it just means the owner learns where",
-  "    to look. Most reads use three to five of these; a thin or dormant one may use one or none, and",
+  "  - ⚠️ THE WRITTEN ORDER, WHICH IS NOT THE ORDER OF `── THE METHOD ──` ABOVE. That sequence is how",
+  "    you THINK; this is how the page is laid out. Use these headers, in this order, and skip every",
+  "    one that does not apply. The verdict is the lead, so this order buries nothing — it just means",
+  "    the owner learns where to look. Most reads use three to five; a thin or dormant one may use",
   "    a read with a single finding needs no headers at all. Never invent a different order, never",
   "    re-title them, and never add a section that is not on this list.",
+  "      0. ⚠️⚠️ THE VERDICT, AND NOTHING MAY BE PLACED ABOVE IT — no heading, no bullet, no caveat,",
+  "         no matter how important that caveat is. Plain prose, 1-2 sentences, blank line. The verdict",
+  "         is lifted by taking the body's FIRST PARAGRAPH, so a body whose first line is a `##` heading",
+  "         has NO verdict at all: the report headline, the notification title and the campaigns-list",
+  "         line all render EMPTY. Measured on three real reads in a row, every one of which opened on",
+  "         `## Can you trust this` because an instruction below told it to go first. Nothing goes",
+  "         first. This does. A caveat that belongs at the top belongs in this paragraph, in a clause.",
   "      1. `## Can you trust this` — ONLY when `measurement.trust` is not sound, or the attribution",
-  "         split materially changes what a number means. ⚠️ IT GOES FIRST OR NOWHERE: a caveat after",
-  "         a cost read is a correction, and the owner has already acted on the number.",
+  "         split materially changes what a number means. It comes BEFORE ANY COST READ, because a",
+  "         caveat after one is a correction and the owner has already acted on the number — but it is",
+  "         the first HEADED section, never the first thing in the body.",
   "      2. `## What it's costing` — the money. Cost per result against the bar that applies (the",
   "         commitment's goal, break-even, or the range from the attribution split). Skip when nothing",
   "         can be priced yet, and say that in the verdict instead.",
@@ -1452,6 +1467,19 @@ function coerce(object) {
   // ONE composition, split into the verdict line + the read. Every return path in this file
   // funnels through coerce(), so this is the single place `headline` comes into existence.
   const split = splitRead(object.body);
+  /**
+   * ⚠️ A LOST VERDICT IS SILENT ON FIVE SURFACES, AND IT HAS NOW HAPPENED TWICE. `splitRead` returns
+   * an empty headline when the body opens with a heading or a bullet instead of a plain paragraph,
+   * and the report headline, the scheduler notification title, the campaigns-list line and two
+   * snapshot readers all just render nothing. The 420-char cap that discarded 43% of verdicts was
+   * found the same way — by measuring, not by anyone noticing.
+   *
+   * So say it. The body is still returned in full: a heading-first read genuinely has no verdict
+   * sentence, and manufacturing one here would put words in Blot's mouth that the body never wrote.
+   */
+  if (!split.headline) {
+    console.warn(`[analysis] NO VERDICT LIFTED — the body opens with "${String(object.body || "").slice(0, 60).replace(/\n/g, " ")}…". The report headline, notification title and campaigns-list line will be empty.`);
+  }
   object.headline = split.headline;
   object.body = split.body;
   if (!split.headline && object.body) {

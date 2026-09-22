@@ -42,13 +42,13 @@ describe("the report spine", () => {
   it("puts the trust caveat first, because a caveat after a cost read is a correction", () => {
     // ⚠️ The owner has already acted on a number by the time a late caveat arrives.
     expect(SYSTEM_PROMPT.indexOf("`## Can you trust this`")).toBeLessThan(SYSTEM_PROMPT.indexOf("`## What it's costing`"));
-    expect(FLAT).toContain("IT GOES FIRST OR NOWHERE");
+    expect(FLAT).toContain("BEFORE ANY COST READ");
   });
 
   it("keeps the sections conditional and the prose Blot's", () => {
     // ⚠️ A FIXED SET of sections would be the prescriptive playbook this product refuses to be.
     // Every slot must carry its own skip condition.
-    expect(FLAT).toContain("SKIP EVERY ONE THAT DOES NOT APPLY");
+    expect(FLAT).toContain("skip every one that does not apply");
     for (const cue of ["Skip when nothing can be priced", "Skip when delivery is too thin",
       "Skip when there is no recorded plan", "Skip on one ad", "Skip when nothing changed"]) {
       expect(FLAT).toContain(cue);
@@ -61,6 +61,47 @@ describe("the report spine", () => {
     expect(FLAT).toContain("no others");
     // And the verdict still must not be filed under a heading of its own.
     expect(FLAT).toContain("do NOT file the verdict under a '## The verdict' heading");
+  });
+
+  /**
+   * ⚠️ MEASURED FAILURE, NOT A HYPOTHETICAL. The first real read written against this list opened
+   * with `## Can you trust this` as its very first line. `splitRead` takes the first paragraph, found
+   * a heading, and returned an empty headline — so the report's lifted verdict, the notification
+   * title and the campaigns-list line were all blank on a read whose body was otherwise excellent.
+   * The numbered list read as "where the body starts" and overrode the verdict rule above it.
+   */
+  it("makes the verdict slot 0 OF the order, not a rule beside it", () => {
+    // ⚠️ A warning next to the list lost to the list, twice. The list reads as the shape of the body,
+    // so the verdict has to be IN it.
+    expect(FLAT).toContain("THE VERDICT, AND NOTHING MAY BE PLACED ABOVE IT");
+    expect(FLAT).toContain("Nothing goes first. This does.");
+    expect(SYSTEM_PROMPT.indexOf("THE VERDICT, AND NOTHING MAY BE PLACED ABOVE IT")).toBeLessThan(SYSTEM_PROMPT.indexOf("`## Can you trust this`"));
+    /**
+     * ⚠️ NO INSTRUCTION MAY TELL A SECTION TO GO "FIRST". Three real reads opened on
+     * `## Can you trust this` because slot 1 carried "⚠️ IT GOES FIRST OR NOWHERE" — an absolutist,
+     * capitalised, warning-marked rule that beat the verdict rule written above it. The model obeyed
+     * correctly; the instruction was wrong. Only slot 0 may claim first position.
+     */
+    expect(FLAT).not.toContain("IT GOES FIRST OR NOWHERE");
+    expect(FLAT).toContain("never the first thing in the body");
+    // The rule it collided with must still be there to collide with.
+    expect(FLAT).toContain("YOUR FIRST PARAGRAPH IS THE VERDICT");
+  });
+
+  /**
+   * ⚠️ THE PROMPT HAS TWO ORDERED LISTS AND NEVER SAID THEY WERE DIFFERENT AXES. `── THE METHOD ──`
+   * says "Run these in order", its step 2 is "Validity first" and step 3 is "CAN I TRUST IT YET?" —
+   * so the writer followed the thinking sequence straight onto the page and opened four consecutive
+   * real reads on the trust caveat, each shipping an EMPTY verdict. Renaming and re-emphasising the
+   * spine did not touch it, because the spine was competing with the METHOD, not with a stray line.
+   */
+  it("separates the order you think in from the order you write in", () => {
+    expect(FLAT).toContain("THIS IS THE ORDER YOU THINK IN, NOT THE ORDER YOU WRITE IN");
+    expect(FLAT).toContain("Think in this order. Write in that one.");
+    // And the written list points back, so neither can be read alone.
+    expect(FLAT).toContain("THE WRITTEN ORDER, WHICH IS NOT THE ORDER OF `── THE METHOD ──` ABOVE");
+    // The method must still say validity first — it is right about thinking.
+    expect(FLAT).toContain("IS IT REAL? Validity first.");
   });
 
   it("routes a landing-page finding into the leak section rather than its own", () => {
