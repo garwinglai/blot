@@ -76,6 +76,7 @@ const LIMITS = {
   evidence: 400,
   image_prompt: 1200,
   direction_summary: 240,
+  looks_like: 200,
   type_setting: 60,
   motion: 300,
 };
@@ -187,6 +188,33 @@ export const artDirectionSchema = z.object({
   // Optional and generously bounded on purpose: this is a steering hint, and a
   // tight max here failed the WHOLE object (losing the prompt too) when the model
   // wrote 95 characters instead of 90.
+  /**
+   * ⚠️ THE OWNER'S LINE, AND IT IS A DIFFERENT JOB FROM direction_summary. That one is
+   * written for the NEXT ad to avoid repeating this one, so it is designer shorthand by
+   * design — "blunt stat floating low", "no bar" — and asking it to serve both readers
+   * got exactly what a field with two masters gets: it kept serving the first. Live
+   * 2026-09-22, after the description was widened to ask for plain words: "headline split
+   * into two sizes along the top band", "violet pills", "upper-left", "two-thirds".
+   *
+   * This is what the owner reads while they approve the ad, with the prompt folded away
+   * behind it. Same call as the prompt, so it cannot describe a different picture.
+   *
+   * ⚠️ THE FILE'S OWN OBJECTION TO EXTRA FIELDS APPLIES TO FORM FIELDS — things the model
+   * records instead of doing the work. This is output for a human, the same as the prompt
+   * is output for an image model, and it is the only reason the prompt can be hidden.
+   */
+  looks_like: z
+    .string()
+    .optional()
+    .describe(
+      "This picture in one plain sentence, written to the ADVERTISER, so they can see it in "
+      + "their head before it exists. Say what is in the frame and what it is doing. "
+      + "NO hex codes, NO layout words (flush left, upper third, two-thirds, band, pill, "
+      + "flat-lay), NO type or design terms. If your sentence would sound strange read aloud "
+      + "to someone who has never made an ad, rewrite it. "
+      + 'E.g. "A close-up of your app open on a phone, with the headline above it" or '
+      + '"Your product on a kitchen counter in morning light, one short line of text beside it".',
+    ),
   direction_summary: z
     .string()
     .optional()
@@ -931,6 +959,8 @@ export async function artDirectAd({
     return {
       prompt: parts.join(" "),
       summary: clamp(object?.direction_summary, LIMITS.direction_summary),
+      // The owner's plain-language line. See `looks_like`.
+      looksLike: clamp(object?.looks_like, LIMITS.looks_like),
       // The shot, for a video ad. Null for a still, which has nothing to move.
       motion: clamp(object?.motion, LIMITS.motion),
       // ⚠️ RETURNED SO THE DECISION IS INSPECTABLE. The whole point of naming the evidence is

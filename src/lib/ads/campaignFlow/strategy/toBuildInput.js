@@ -5,7 +5,17 @@
  * from arguments the model types: the plan pipeline's args, one angle entry per ad in
  * strategy order (so a box's ad_index is its ad's position), and the owner's finished
  * ads bound to their own boxes. Pure.
+ *
+ * ⚠️ ONE ENTRY PER AD, EVEN THOUGH AN ANGLE CAN CARRY SEVERAL. Ads arguing one angle
+ * repeat its label here, and `ad_count_in_angle` stays 1 because it is a BOX COUNT —
+ * `seedCreativesFromAngles` emits that many boxes per entry, in order. Collapsing this to
+ * one entry per angle with a count of N would hand every ad in the angle the first one's
+ * hook and picture direction, since those live on the entry. The grouping is read off the
+ * repeated label instead, which is also how `bridgeToExperiments` builds one experiment
+ * per angle and how the ad namer knows to break ties inside one.
  */
+
+import { usesByAsset } from "../creatives/creativesRecord";
 
 const BUDGET_ORIGIN = Object.freeze({ owner_stated: "user_stated", blot_recommended: "user_deferred" });
 
@@ -39,7 +49,7 @@ function offerArgs(offer) {
   };
 }
 
-export function toBuildInput({ strategy, research = null, productId = null }) {
+export function toBuildInput({ strategy, research = null, productId = null, creatives = null }) {
   const ads = strategy.ads;
   const intake = research?.intake || {};
   const ownerAssetCount = ads.filter((ad) => ad.creative_source === "owner_asset").length;
@@ -81,10 +91,40 @@ export function toBuildInput({ strategy, research = null, productId = null }) {
     ad_count_in_angle: 1,
   }));
 
+  /**
+   * The owner's own pictures, bound to the boxes that use them.
+   *
+   * ⚠️ owner_reference WITH AN asset_id USED TO BIND NOTHING AT ALL. Only owner_asset was
+   * mapped here, and `researchReferenceMapping` covers only the OTHER reference case (an
+   * Ad Library ad dragged in, which has no assets row and travels by url). So an image
+   * the owner shared and asked to have rebuilt around their product fell through both,
+   * reached `applyAssetMapping` as nothing, and the box quietly generated from scratch —
+   * exactly the silent drop that function's own comments warn about. It never surfaced
+   * before because nothing could ask for that use; the assets step now can.
+   *
+   * `use` is applyAssetMapping's vocabulary: drop_in publishes the file untouched,
+   * replicate keeps the layout and swaps in their brand and words, like_this restages the
+   * idea.
+   *
+   * ⚠️ THE FIDELITY COMES FROM THE ASSETS RECORD, NOT FROM THE AD. It is what the owner
+   * agreed about that PICTURE one step earlier, and an asset gets exactly one use there
+   * (checkCreativeChoices refuses a second), so the record is the single place that knows.
+   * Putting it on the ad instead would have meant a second nullable field on two mirrored
+   * schemas that the model could contradict the owner with. A reference whose use is not
+   * on record restages rather than replicates: copying a layout is the stronger claim and
+   * has to have been asked for.
+   */
+  const fidelity = usesByAsset(creatives);
   const assetMapping = ads
-    .map((ad, i) => (ad.creative_source === "owner_asset" && ad.asset_id
-      ? { ad_index: i, source: "library", asset_id: ad.asset_id, use: "drop_in" }
-      : null))
+    .map((ad, i) => {
+      if (!ad.asset_id) return null;
+      if (ad.creative_source === "owner_asset") return { ad_index: i, source: "library", asset_id: ad.asset_id, use: "drop_in" };
+      if (ad.creative_source === "owner_reference") {
+        const use = fidelity.get(ad.asset_id) === "remake_for_product" ? "replicate" : "like_this";
+        return { ad_index: i, source: "library", asset_id: ad.asset_id, use };
+      }
+      return null;
+    })
     .filter(Boolean);
 
   return { planArgs, angles, assetMapping };

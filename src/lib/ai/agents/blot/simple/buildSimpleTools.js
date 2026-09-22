@@ -228,27 +228,35 @@ export function buildSimpleTools(ctx = {}) {
 
 // The campaign steps each get only the tools their work needs, so a step can't be
 // skipped by a tool that belongs to a later one.
-//
-// ⚠️ THE BUILD STEP HOLDS BOTH, AND THAT IS THE ONE-SHOT. Writing the strategy and
-// building it used to be two steps with the owner's approval between them; owner call
-// 2026-09-18 removed the approval, so both tools belong to the same turn and Blot calls
-// them back to back. Handing it only propose_strategy here is what would put the build
-// a round trip away again.
-//
-// ⚠️ THE ANGLES STEP HOLDS ONLY ITS OWN TOOL, and must. Giving it build_campaign would let
-// a turn skip the one approval left — the ads the owner is still reading.
+/**
+ * ⚠️ ONE TABLE, NAME AND FACTORY TOGETHER. This was two — a list of names per phase and a
+ * separate map of name to factory — and they could disagree. Live 2026-09-21: the assets
+ * step's tool was deleted, its factory entry went, its NAME stayed, and every turn that
+ * reached that step died on `STEP_TOOL_FACTORIES[name] is not a function`. The owner saw a
+ * console error the moment they answered the goal question.
+ *
+ * Nothing here can drift now: a name that exists has a factory because it IS the factory's
+ * key, and deleting a tool deletes both halves in one edit. The same lesson as
+ * campaignRecords.js — two lists that must agree are one list waiting to be wrong.
+ *
+ * ⚠️ A STEP WITH NO TOOLS IS ABSENT FROM THIS TABLE, NOT PRESENT AND EMPTY. Intake,
+ * product, gaps and assets all close in advanceCampaignFlow, on the server, before the
+ * turn's prompt exists — a tool cannot close them, because the phase and the tool set are
+ * both fixed before the model runs.
+ *
+ * ⚠️ THE BUILD STEP HOLDS BOTH OF ITS TOOLS, AND THAT IS THE ONE-SHOT. Writing the
+ * strategy and building it used to be two steps with the owner's approval between them;
+ * owner call 2026-09-18 removed the approval, so Blot calls them back to back.
+ *
+ * ⚠️ THE ANGLES STEP HOLDS ONLY ITS OWN TOOL, and must. Giving it build_campaign would
+ * let a turn skip the one approval left — the ads the owner is still reading.
+ */
 const STEP_TOOLS = {
-  [PHASES.ANGLES]: ["propose_ad_angles"],
-  [PHASES.BUILD]: ["propose_strategy", "build_campaign"],
-};
-
-const STEP_TOOL_FACTORIES = {
-  propose_ad_angles: createProposeAdAnglesTool,
-  propose_strategy: createProposeStrategyTool,
-  build_campaign: createBuildCampaignTool,
+  [PHASES.ANGLES]: { propose_ad_angles: createProposeAdAnglesTool },
+  [PHASES.BUILD]: { propose_strategy: createProposeStrategyTool, build_campaign: createBuildCampaignTool },
 };
 
 function campaignTools(ctx) {
-  const names = STEP_TOOLS[ctx.campaignPhase] || [];
-  return Object.fromEntries(names.map((name) => [name, STEP_TOOL_FACTORIES[name](ctx)]));
+  const factories = STEP_TOOLS[ctx.campaignPhase] || {};
+  return Object.fromEntries(Object.entries(factories).map(([name, make]) => [name, make(ctx)]));
 }

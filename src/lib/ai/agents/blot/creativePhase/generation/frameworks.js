@@ -645,6 +645,21 @@ export function angleStrategyGuidance(id) {
 }
 
 /**
+ * The levers with what each one MEANS, for a step that has to choose between them.
+ *
+ * ⚠️ WITHOUT THIS, ANGLE_STRATEGIES IS FOURTEEN BARE TOKENS. The campaign chat's angles
+ * step shipped handing the model the zod enum and nothing else, so the only thing
+ * deciding which lever an ad pulled was how self-evident its NAME was — and every set
+ * came back pain, urgency, social_proof, dogfood after dogfood. The guidance existed the
+ * whole time and was rendered only inside generation, which reads an angle already
+ * chosen. Retired ids are left out on purpose: they must still READ (a stored cohort
+ * carries one) and must never be OFFERED.
+ */
+export function renderAngleStrategyMenu() {
+  return ANGLE_STRATEGIES.map((id) => `- ${id}: ${ANGLE_STRATEGY_GUIDANCE[id]}`).join("\n");
+}
+
+/**
  * Resolve which framework drives this angle's body generation.
  *
  * Priority:

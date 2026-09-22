@@ -6,7 +6,7 @@ const STRATEGY = JSON.stringify({
   objective: "LEADS", objective_why: "Signups", daily_budget_cents: 5000, budget_origin: "owner_stated",
   goal_cost_per_result_cents: 4000, goal_cost_basis: "category_estimate", goal_cost_why: "Benchmarks",
   buyer: { who: "Owners" }, awareness: "problem_aware",
-  test_plan: { question: "Which angle", compares: "angles", judged_on: "results" }, offer: null,
+  test_plan: { question: "Which angle", compares: "angles" }, offer: null,
   ads: [{ angle: "AI runs \"your\" ads", hook: "h" }, { angle: "Skip the agency", hook: "h" }],
   duration_days: 30, audience: { mode: "advantage_plus", interests: [], reason: "r" },
   watch_plan: [{ stretch: "Every day", watch: "w", triggers: [] }],

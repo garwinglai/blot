@@ -13,13 +13,28 @@
  * instruction, and with a pricing table sitting right there in its context.
  *
  * So the step is handed the half it works from. `creative` is what writes an ad: what the
- * product is, who the buyer is, what the page says, what they shared. It does NOT carry
- * the pricing options, the ad account, the pixel, past costs, or the page AUDIT (its
- * findings, its speed, its verdict) — that is media-buying evidence, and it belongs to the
- * build and the handoff, which is where the owner is finally told all of it.
+ * product is, who the buyer is, what the page says, what they shared, which ARGUMENTS this
+ * product's own campaigns have already won and lost on, and HOW MANY ADS THE BUDGET CAN
+ * READ. It does NOT carry the pricing options, the ad account, the pixel, past costs, or
+ * the page AUDIT (its findings, its speed, its verdict) — that is media-buying evidence,
+ * and it belongs to the build and the handoff, which is where the owner is finally told
+ * all of it.
+ *
+ * ⚠️ THE AD CEILING IS THE ONE THING THE MONEY IS ALLOWED TO DECIDE HERE, and it arrives
+ * as a COUNT, never as the budget figure to reason from — see `capacitySection`. Handing
+ * the step the daily budget would put the maths back; handing it no size at all let a
+ * $50/day set ship with six ads in it.
+ *
+ * ⚠️ THE ANGLE HISTORY IS THE ONE PART OF `history` THIS SCOPE KEEPS, and it was missing
+ * for the whole first run of this step. Scoping the step to the creative half took the
+ * costs out, correctly, and took the record of which angles had already won or lost out
+ * with them — so the one step that picks angles was the one step that could not see how
+ * the last ones did. `creativeHistory` splits that record: the arguments stay, the
+ * economics band and the budget/duration config go with the build.
  */
 import { formatMoney } from "@/lib/utils/money";
 import { factLines } from "./factLines";
+import { deriveAdCapacity } from "../angles/adCapacity";
 
 const BLIND = {
   landing_page_unreadable: "the landing page would not load",
@@ -62,12 +77,50 @@ function creativePage(page) {
   return { read, url, page_type: pageType, summary, summary_price_note: priceNote, promotion, site_copy: siteCopy, reason };
 }
 
-/** What the owner said that shapes the WORDS. Their budget is not one of those things. */
+/**
+ * What the owner said that shapes the WORDS.
+ *
+ * ⚠️ STILL NOT THE BUDGET AS A FIGURE TO REASON WITH. The budget reaches this step only
+ * through WHAT THIS BUDGET CAN TEST below, which is a COUNT of ads and the sentence that
+ * earns it. The difference matters: a daily figure sitting in the intake line is one a
+ * model wraps its angles in, which is the thing scoping this step fixed. A ceiling on how
+ * many ads the test can carry is the one decision the money actually governs here.
+ */
 function creativeIntakeLine(intake = {}) {
   return [
     intake.goal ? `wants "${intake.goal}"` : intake.goal_deferred ? "goal left to Blot" : null,
     intake.objective ? `asked for a ${intake.objective} campaign` : null,
   ].filter(Boolean).join(", ");
+}
+
+/**
+ * The past campaigns as the ADS need them: which arguments won, which only Meta favored,
+ * which lost a fair test. Its economics half — what a result cost, what it ran on — is
+ * media-buying evidence and stays with the build, same rule as the rest of this scope.
+ */
+function creativeHistory(history) {
+  const c = history?.creative;
+  if (!c || !(c.proven?.length || c.meta_favored?.length || c.weak?.length)) return null;
+  return { campaign_count: history.campaign_count, last_run_date: history.last_run_date, ...c };
+}
+
+/**
+ * How many ads this budget can carry, for the step that decides how many to write.
+ *
+ * ⚠️ THE ADS STEP DECIDES THE COUNT NOW, so it is the step that needs the ceiling. It
+ * shipped without one for a day: a $50/day dogfood produced 6 ads at $8.33 a day each,
+ * every one of them short of a single result in a week. The figures behind it stay where
+ * they were — this is the count and its reason, nothing else.
+ */
+function capacitySection(research) {
+  const capacity = deriveAdCapacity(research);
+  if (!capacity) return null;
+  return [
+    "WHAT THIS BUDGET CAN TEST",
+    `  ${capacity.sentence}`,
+    "  This is a ceiling on ADS, not on angles: three angles with one ad each and two angles where one carries two both fit inside the same number.",
+    "  It is a fact to size the set against, not a rule you cannot break. Write more when you have a reason and say the reason out loud; what you cannot do is write more without saying so.",
+  ].join("\n");
 }
 
 export const RESEARCH_SCOPES = Object.freeze({ FULL: "full", CREATIVE: "creative" });
@@ -84,15 +137,46 @@ export function renderResearchBlock(research, { productTitle = null, sharedImage
 
   const parts = [
     `[RESEARCH] Read for ${productTitle || s.product?.title || "this product"} at ${research.gathered_at}.${
-      creativeOnly ? " This is the half the ads are written from: what the product is, who buys it, what the page says, what they shared. The costs, the account and the page's own problems are not here and are not this step's to raise." : ""}`,
+      creativeOnly ? " This is the half the ads are written from: what the product is, who buys it, what the page says, what they shared, and which angles it has already been tested on. The costs, the account and the page's own problems are not here and are not this step's to raise." : ""}`,
     `What the owner told you: ${(creativeOnly ? creativeIntakeLine(research.intake) : intakeLine(research.intake)) || "nothing yet"}.`,
     section("PRODUCT", s.product),
-    section("BRAND KIT (their own record; check the buyer against the product and page before leaning on it)", s.brand),
+    section(
+      creativeOnly
+        // ⚠️ NAMED AS EVIDENCE BECAUSE IT RENDERS AS A MENU. `pain points:` followed by
+        // eight items, read by a model asked for two or three angles, is an invitation to
+        // map item to angle — and that is exactly what six live dogfoods did, leading with
+        // the first pain point every time while five others went untouched.
+        /**
+         * ⚠️ THE BUYER IS THE OWNER'S OWN ANSWER AND IS NOT BLOT'S TO REPLACE. This line
+         * used to read "check the buyer against the product and page before leaning on
+         * it", which invited exactly what happened live 2026-09-22: the kit said "founders
+         * of product and service businesses who run their own Meta ads, want to save time,
+         * and are interested in an AI agent to run and manage them", and Blot opened with
+         * "founders who already run their own Meta ads and are quietly bleeding money on
+         * it" — a different buyer, invented, in the one field the owner had filled in
+         * deliberately. Sharpening what moves that buyer is the work; swapping them out is
+         * planning a campaign for someone else's customers.
+         *
+         * The rest of the kit stays evidence: the pain points and voice examples are
+         * things somebody wrote down once, and an angle copied off them is transcription.
+         */
+        ? "BRAND KIT (their own record of the business). ⚠️ WHO THE BUYER IS is the owner's own answer and stands: write to THEM, and sharpen what moves them rather than deciding they are somebody else. Everything else here — pain points, value props, the voice examples — is evidence to reason from and never a list of angles to pick off"
+        : "BRAND KIT (their own record). ⚠️ WHO THE BUYER IS is the owner's own answer and stands; everything else is evidence to weigh against the product and the page",
+      s.brand,
+    ),
     section("LANDING PAGE", creativeOnly ? creativePage(s.page) : s.page),
     creativeOnly ? null : section("META ACCOUNT", s.account),
     creativeOnly ? null : section("PRICING, one option per campaign type this product could run", { options: s.economics?.options }),
-    creativeOnly ? null : section("THIS PRODUCT'S PAST CAMPAIGNS IN BLOT", s.history),
+    creativeOnly
+      ? section(
+        "ANGLES THIS PRODUCT HAS ALREADY BEEN TESTED ON (its own past campaigns). Evidence, not a rule: "
+        + "lead with what won a fair test, re-test what only Meta favored, drop or re-argue what lost one, "
+        + "and keep bringing arguments it has never run",
+        creativeHistory(s.history),
+      )
+      : section("THIS PRODUCT'S PAST CAMPAIGNS IN BLOT", s.history),
     section("CREATIVES THEY SHARED", creatives),
+    creativeOnly ? capacitySection(research) : null,
   ];
   if (!creativeOnly && research.blind_to?.length) parts.push(`Could not see: ${research.blind_to.map((b) => BLIND[b] || b).join("; ")}.`);
   // Kept in both scopes: a detail they went ahead without is a fact the copy must not

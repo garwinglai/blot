@@ -7,7 +7,7 @@ const ASSET = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
 const ad = (over = {}) => ({
   angle: "Fire your agency", angle_strategy: "cost_value", buyer_reason: "they pay $3k a month for slow work",
-  awareness: "solution_aware", hook: "Your agency costs more than your ads.", primary_text: "Body", headline: "Head",
+  awareness: "solution_aware", hook: "Your agency costs more than your ads.", primary_text: "Body", headline: "Head", description: "Desc",
   creative_source: "generate", asset_id: null, from_owner: false, ...over,
 });
 
@@ -133,9 +133,84 @@ describe("toBuildInput angles and asset mapping", () => {
     });
   });
 
-  it("drops each owner's finished ad into its own box and maps nothing else", () => {
+  const REF = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const creativesSaying = (use) => ({ version: 1, product_id: PRODUCT, at: "t", images: [{ asset_id: REF, use, note: null }] });
+  const mapWith = (creatives) => toBuildInput({ strategy: strategy({ ads }), research: research(), productId: PRODUCT, creatives }).assetMapping;
+
+  /**
+   * ⚠️ AN owner_reference WITH AN asset_id USED TO BIND NOTHING AT ALL. Only owner_asset
+   * was mapped, and researchReferenceMapping covers only the other reference case (an Ad
+   * Library ad dragged in, which travels by url and has no assets row). So a picture the
+   * owner shared and asked to have something built from fell through both, reached
+   * applyAssetMapping as nothing, and the box generated from scratch — the silent drop
+   * that function's own comments warn about. Nothing could ask for that use until the
+   * assets step existed, which is why it never surfaced.
+   */
+  it("binds every picture of theirs, the finished ad and the reference alike", () => {
     const { assetMapping, planArgs } = build({ ads });
-    expect(assetMapping).toEqual([{ ad_index: 0, source: "library", asset_id: ASSET, use: "drop_in" }]);
+    expect(assetMapping).toEqual([
+      { ad_index: 0, source: "library", asset_id: ASSET, use: "drop_in" },
+      { ad_index: 2, source: "library", asset_id: REF, use: "like_this" },
+    ]);
+    // Ad 4 is the OTHER reference case: no asset_id, so it binds by url in strategyBuild.
     expect(planArgs).toMatchObject({ ad_count: 4, user_creative_count: 1, provided_creative_count: 4 });
+  });
+
+  /**
+   * The fidelity is what the owner agreed about that PICTURE at the assets step, so it
+   * comes off that record and not off the ad. "Rebuild it for my product" keeps the
+   * layout; anything else restages the idea, because copying a layout is the stronger
+   * claim and has to have been asked for.
+   */
+  it("replicates a layout only when the owner asked for that picture to be rebuilt", () => {
+    expect(mapWith(creativesSaying("remake_for_product"))[1].use).toBe("replicate");
+    expect(mapWith(creativesSaying("inspiration"))[1].use).toBe("like_this");
+    // No record at all (an older conversation) restages rather than copies.
+    expect(mapWith(null)[1].use).toBe("like_this");
+  });
+});
+
+/**
+ * ⚠️ AN ANGLE CAN CARRY MORE THAN ONE AD, AND THE BOXES STILL HAVE TO LINE UP.
+ *
+ * The grouping is carried by a shared `angle` label on a FLAT array, because position is
+ * identity the whole way down: `seedCreativesFromAngles` walks these entries in order
+ * handing each one box, `seedStrategyBoxes` binds `ads[box.ad_index]`'s copy to it, and
+ * the picture directions the owner gave are merged by position. So this stays one entry
+ * per AD — collapsing it to one entry per ANGLE would give every ad in an angle the
+ * first one's hook and picture.
+ */
+describe("an angle carrying two ads", () => {
+  const grouped = {
+    ads: [
+      ad({ hook: "Your agency costs more than your ads." }),
+      ad({ hook: "$3,000 a month for two ads and a report." }),
+      ad({ angle: "Launch in a minute", angle_strategy: "time_saving", buyer_reason: "they lose a week per launch", hook: "Live before your coffee goes cold." }),
+    ],
+  };
+
+  it("keeps one entry per ad, so each one keeps its own hook", () => {
+    const { angles } = build(grouped);
+    expect(angles.map((a) => a.label)).toEqual(["Fire your agency", "Fire your agency", "Launch in a minute"]);
+    expect(angles.map((a) => a.hook)).toEqual([
+      "Your agency costs more than your ads.",
+      "$3,000 a month for two ads and a report.",
+      "Live before your coffee goes cold.",
+    ]);
+    // Each entry seeds exactly one box; the angle's size is read off the repeated label.
+    expect(angles.every((a) => a.ad_count_in_angle === 1)).toBe(true);
+  });
+
+  // Two ads arguing one case share everything the ANGLE owns and nothing the AD owns.
+  it("gives an angle's ads the same motivation and the same buyer reason", () => {
+    const { angles } = build(grouped);
+    expect(angles[0].angle_strategy).toBe(angles[1].angle_strategy);
+    expect(angles[0].buyer_reason).toBe(angles[1].buyer_reason);
+    expect(angles[2].angle_strategy).not.toBe(angles[0].angle_strategy);
+  });
+
+  // The plan is sized on ADS, which is what the budget is split across.
+  it("counts ads, not angles, for the plan", () => {
+    expect(build(grouped).planArgs.ad_count).toBe(3);
   });
 });

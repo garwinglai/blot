@@ -12,18 +12,38 @@
 import { z } from "zod";
 import { AWARENESS_STAGES, ANGLE_STRATEGIES } from "@/lib/ai/agents/blot/creativePhase/generation/frameworks";
 import { CREATIVE_SOURCES } from "../strategy/strategySchema";
+import { META_LIMITS } from "@/lib/ai/agents/blot/creativePhase/generation/metaLimits";
 
 /** A set beyond this is not a test, it is a budget split nobody can read. */
-export const MAX_ANGLE_ADS = 6;
+export const MAX_ANGLE_ADS = 8;
 
+/**
+ * ⚠️ AN ANGLE IS AN ARGUMENT AND CAN CARRY MORE THAN ONE AD. The three angle fields
+ * below describe the ANGLE; the rest describe the ad. Ads sharing an `angle` label carry
+ * identical angle, angle_strategy and buyer_reason, and sit together in the array —
+ * `checkAngles` holds all three, because everything downstream reads the grouping off
+ * them: `deriveAngleKey` stamps `angle_strategy` as the ad's angle key at push, the ad
+ * namer breaks ties inside an angle, and `seedCreativesFromAngles` walks positions in
+ * order. This used to be one ad per angle, enforced by a per-AD uniqueness rule on
+ * angle_strategy — which kept angle keys distinct (right) by forbidding a second
+ * execution of the same argument (wrong).
+ */
 export const angleAdSchema = z.object({
-  angle: z.string().describe("The angle in a few plain words. Ads that share this label test the same angle."),
-  angle_strategy: z.enum(ANGLE_STRATEGIES).describe("The buyer motivation it attacks. No two angles in a set share one."),
-  buyer_reason: z.string().describe("The specific reason this buyer acts on it."),
+  angle: z.string().describe("THE ANGLE: the argument this ad makes, in a few plain words. Ads that share this label are the same angle executed differently, and they must sit together in the array."),
+  angle_strategy: z.enum(ANGLE_STRATEGIES).describe("THE ANGLE's buyer motivation. Every ad in an angle carries the same one, and no two angles in a set share one."),
+  buyer_reason: z.string().describe("THE ANGLE's reason this buyer acts on it, specific to them. Every ad in the angle carries it word for word."),
   awareness: z.enum(AWARENESS_STAGES).describe("What this ad's reader already knows."),
-  hook: z.string().describe("The opening line of the ad, word for word."),
-  primary_text: z.string().describe("The ad's primary text as it will run."),
-  headline: z.string().describe("The headline under the image."),
+  hook: z.string().describe("The opening line of the ad, word for word. It is ONE execution of the angle, never the angle label repeated — the owner reads both, one above the other."),
+  primary_text: z.string().describe(
+    `The ad's primary text as it will run. Meta cuts it off at ${META_LIMITS.primary_text.display_max} characters behind a "See more" `
+    + "almost nobody taps, so every word past that is written for no one. Keep the whole argument inside it.",
+  ),
+  headline: z.string().describe(
+    `The headline under the image. Meta truncates it around ${META_LIMITS.headline.display_max} characters on a phone, so keep it inside that.`,
+  ),
+  description: z.string().describe(
+    `The support line under the headline, on the placements that render one: a short, concrete reinforcement — the offer, the guarantee, a specific proof — never a restatement of the headline. Meta truncates it hard at about ${META_LIMITS.description.display_max} characters, so keep it inside that. Always write one.`,
+  ),
   creative_source: z.enum(CREATIVE_SOURCES).describe("owner_asset: a finished ad they shared runs as it is. owner_reference: a new picture is made from an image they shared or a Research ad. generate: a new picture from the product and the angle."),
   asset_id: z.string().nullable().describe("The [asset <id>] of the shared image this ad uses. Null when generated, or when the reference is a Research ad."),
   from_owner: z.boolean().describe("True when the owner wrote this angle, hook or copy."),
@@ -38,7 +58,38 @@ export const angleAdSchema = z.object({
 });
 
 export const anglesInputSchema = z.object({
+  /**
+   * ⚠️ THIS IS THE ONLY PROSE BLOT WRITES AT THIS STEP, and it is a record field for the
+   * same reason the strategy's `opening` was: the message the owner reads is assembled in
+   * code from what was recorded, so anything Blot wants to say has to be recorded too.
+   * Written straight to the owner and shown verbatim.
+   */
+  opening: z.string().describe(
+    "Two or three sentences to the owner, before the ads: who they sell to and what those buyers are "
+    + "actually trying to get done, then the one thing this set is built to find out. Their facts, from "
+    + "[RESEARCH], in their words where you have them. Concrete and short. Not a summary of the research, "
+    + "not a compliment about their brand, and never a fourth sentence.",
+  ),
   ads: z.array(angleAdSchema).min(1).max(MAX_ANGLE_ADS)
-    .describe("One entry per ad, in the order they run. Position is identity: the first is Ad 1."),
+    .describe("One entry per AD, in the order they run, with each angle's ads together. Position is identity: the first is Ad 1. How many ads an angle gets is yours to decide — one when the argument is simple, two or three when the argument is what you actually want read."),
+  /**
+   * ⚠️ REQUIRED WHEN THE SET IS BIGGER THAN THE BUDGET READS, and checkAngles enforces it.
+   * Going over is a real call Blot is allowed to make; shipping over in silence is the one
+   * thing it may not do. That used to be a line in the brief asking it to say so in the
+   * message — which stopped being possible when the message became assembled, and the next
+   * dogfood shipped 3 ads on a 2-ad budget with an opening that argued for two.
+   */
+  over_ceiling_reason: z.string().nullable().describe(
+    "Only when you are writing MORE ads than WHAT THIS BUDGET CAN TEST supports. "
+    // ⚠️ THE MESSAGE HAS ALREADY SAID THE REST. The line above this one states the ceiling,
+    // the count and what the split costs the read, in code. Live 2026-09-22 this came back
+    // as "This budget reads about 2 ads cleanly, but I'm putting up 3..." directly under a
+    // sentence that had just said exactly that, so the owner read the same arithmetic twice.
+    + "⚠️ DO NOT RESTATE THE CEILING, THE AD COUNT OR THE SLOWER READ — the message says all "
+    + "three in the sentence immediately before yours. Write ONE COMPLETE SENTENCE, starting "
+    + "with a capital letter, saying what the extra ad buys that the smaller set could not. "
+    + "It is printed straight after that one, so it has to read as the next sentence and not "
+    + "as a clause. Null when the set is inside the ceiling.",
+  ),
   change_summary: z.string().nullable().describe("On a revision: what you changed and why. Null the first time."),
 });

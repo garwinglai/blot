@@ -12,6 +12,7 @@
  * naming it differently on either side, fails here.
  */
 import { describe, it, expect, vi } from "vitest";
+import { BUILD_ESTIMATE_PHRASE } from "../buildEstimate";
 import { CAMPAIGN_RECORD_KEYS, readCampaignRecords, mergeCampaignRecords } from "../campaignRecords";
 import { advanceCampaignFlow } from "../advanceCampaignFlow";
 import { resolveCampaignPhase, phaseSettings, hasCampaignIntent, PHASES } from "../phase";
@@ -68,7 +69,8 @@ describe("the flow step hands back every record, on every path", () => {
  * are the names each consumer actually destructures.
  */
 describe("every consumer reads the records by the names the reader produces", () => {
-  const records = { productCheck: null, research, angles: agreedAngles, strategy: null };
+  const settledCreatives = { version: 1, product_id: "p1", at: "2026-09-21T00:00:00Z", images: [] };
+  const records = { productCheck: null, research, creatives: settledCreatives, angles: agreedAngles, strategy: null };
 
   it("hasCampaignIntent sees the research and the angles", () => {
     expect(hasCampaignIntent({ ...records })).toBe(true);
@@ -82,9 +84,30 @@ describe("every consumer reads the records by the names the reader produces", ()
     expect(resolveCampaignPhase({ ...base, ...records, angles: null })).toBe(PHASES.ANGLES);
   });
 
+  // The whole point of this file: a record the reader produces and a consumer never
+  // destructures fails silently, because an absent record reads as "nothing saved yet".
+  it("resolveCampaignPhase sees the creatives, so an unanswered one holds the assets step", () => {
+    const base = { campaignIntent: true, activeProductId: "p1" };
+    expect(resolveCampaignPhase({ ...base, ...records, creatives: null, angles: null })).toBe(PHASES.ASSETS);
+    expect(resolveCampaignPhase({ ...base, ...records, angles: null })).toBe(PHASES.ANGLES);
+  });
+
+  /**
+   * ⚠️ A CONVERSATION THAT WAS MID-FLIGHT WHEN THIS STEP SHIPPED MUST NOT WALK BACKWARDS.
+   * Its ads are already written and it has no creatives record, so an unguarded check
+   * would send it back to a step that did not exist when it started — and ask what to
+   * build ads out of after they were built.
+   */
+  it("never reopens the assets step once a set of ads exists", () => {
+    const base = { campaignIntent: true, activeProductId: "p1" };
+    const written = { ...agreedAngles, agreed_at: null, agreed_version: null };
+    expect(resolveCampaignPhase({ ...base, ...records, creatives: null, angles: written })).toBe(PHASES.ANGLES);
+    expect(resolveCampaignPhase({ ...base, ...records, creatives: null })).toBe(PHASES.BUILD);
+  });
+
   it("phaseSettings sees the angles, so a written set drops the wait it promised", () => {
-    expect(phaseSettings(PHASES.ANGLES, records).restingStatus).not.toContain("minute");
-    expect(phaseSettings(PHASES.ANGLES, { ...records, angles: null }).restingStatus).toContain("minute");
+    expect(phaseSettings(PHASES.ANGLES, records).restingStatus).not.toContain(BUILD_ESTIMATE_PHRASE);
+    expect(phaseSettings(PHASES.ANGLES, { ...records, angles: null }).restingStatus).toContain(BUILD_ESTIMATE_PHRASE);
   });
 
   // ⚠️ Asserted on the block's CONTENT, not the string "[ADS]": the build brief names the

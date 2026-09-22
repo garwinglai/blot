@@ -7,7 +7,7 @@ export const STRATEGY = {
   objective: "LEADS", objective_why: "Blot converts through a free-trial signup.", daily_budget_cents: 5000, budget_origin: "owner_stated",
   goal_cost_per_result_cents: 6170, goal_cost_basis: "account_delivery", goal_cost_why: "Your own ads got leads at about $62 each.",
   buyer: { who: "Founders who run their own Meta ads", does_today: "Runs ads by hand", believes: "AI can't run ads well", friction: "Handing budget to a bot", trigger: "A campaign spends and gets nothing" },
-  test_plan: { question: "Which reason gets founders to start a trial?", compares: "angles", judged_on: "views_then_results" },
+  test_plan: { question: "Which reason gets founders to start a trial?", compares: "angles" },
   offer: null,
   ads: [ad("Runs your whole campaign", 1), ad("Runs your whole campaign", 2), ad("Spent on ads, got nothing", 3), ad("Spent on ads, got nothing", 4)],
   structure_why: "Two angles, two ads each.",

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { ArrowsPointingInIcon, ArrowsPointingOutIcon } from "@heroicons/react/16/solid";
+import { ArrowsPointingInIcon, ArrowsPointingOutIcon, ChevronDownIcon } from "@heroicons/react/16/solid";
 import SectionLabel from "./SectionLabel";
 
 /**
@@ -69,19 +69,81 @@ function Picture({ url, label }) {
   return <div className={open ? "w-full" : "contents"}>{toggle}</div>;
 }
 
+/**
+ * The instruction that makes the picture, folded away behind a bar.
+ *
+ * ⚠️ THE PROMPT IS THE CONTRACT, NOT THE EXPLANATION (owner call 2026-09-21). It runs to
+ * several hundred words of hex codes and layout terms, and there is one per ad — first it
+ * was printed in full and buried the copy, then its opening sentence was shown and still
+ * led with "#1A1A1A". What the owner needs in order to approve is a sentence they can
+ * picture; what they need to be ABLE to read is the exact instruction. So the sentence is
+ * above, always visible, and this is a closed bar they can open when they want the detail.
+ */
+function Prompt({ text }) {
+  const [open, setOpen] = useState(false);
+  if (!text) return null;
+  return (
+    <div className="rounded border border-silver/40">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-1.5 px-2 py-1.5 text-left text-[11px] font-medium uppercase tracking-[0.06em] text-slate"
+      >
+        <ChevronDownIcon aria-hidden="true" className={`h-3 w-3 transition-transform ${open ? "rotate-180" : ""}`} />
+        {open ? "Image prompt" : "Read the image prompt"}
+      </button>
+      {/* ⚠️ The exact text generation runs, never trimmed: an edit to it is an edit to the
+          ad, and a shortened copy would be a different picture. */}
+      {open && <p className="border-t border-silver/40 px-2 py-1.5 text-[12px] leading-relaxed text-ink/70">{text}</p>}
+    </div>
+  );
+}
+
+/**
+ * One line of an ad: what it is, then what it says.
+ *
+ * ⚠️ LABELLED ROWS, NOT A RUN-ON LINE (owner call 2026-09-21). The headline, description
+ * and picture used to share one wrapping line separated by middots, which read as a
+ * sentence rather than as fields and gave the eye nowhere to land. The owner is scanning
+ * for the one thing they want to change, so every part of the ad is a row with its own
+ * name, and the names line up.
+ */
+function Field({ name, children }) {
+  if (!children) return null;
+  return (
+    <div className="grid grid-cols-[72px_1fr] gap-x-3 gap-y-0.5 @md:grid-cols-[88px_1fr]">
+      <dt className="pt-px text-[11px] uppercase tracking-[0.06em] text-slate">{name}</dt>
+      <dd className="text-[13px] leading-relaxed text-ink/85">{children}</dd>
+    </div>
+  );
+}
+
 function AdBrief({ ad }) {
   return (
     <div className="border-l-2 border-plum/25 pl-3.5">
-      <p className="text-[13px] font-semibold leading-snug text-ink">
-        <span className="text-slate">{ad.label} · </span>{ad.hook}
-      </p>
-      <p className="mt-1 text-[13px] leading-relaxed text-ink/85">{ad.primary_text}</p>
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] leading-relaxed text-slate">
-        {ad.picture?.image_url && <Picture url={ad.picture.image_url} label={`the image for ${ad.label}`} />}
-        <span>Headline: {ad.headline}</span>
-        {ad.offer && <span>· Offer: {ad.offer}</span>}
-        {ad.picture?.text && <span>· Image: {ad.picture.text}</span>}
-      </div>
+      <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-slate">{ad.label}</p>
+      <dl className="mt-1.5 space-y-1.5">
+        <Field name="Hook">{ad.hook}</Field>
+        <Field name="Primary">{ad.primary_text}</Field>
+        <Field name="Headline">{ad.headline}</Field>
+        <Field name="Description">{ad.description}</Field>
+        <Field name="On image">{ad.picture?.words_on_image && <>&ldquo;{ad.picture.words_on_image}&rdquo;</>}</Field>
+        <Field name="Image">
+          {/* The picture and what is being done to it sit together, because they are one
+              answer to one question: what will this ad look like. */}
+          <div className="space-y-1.5">
+            {ad.picture?.image_url && (
+              <Picture url={ad.picture.image_url} label={`the image for ${ad.label}`} />
+            )}
+            {/* What the picture will be, in words the owner can read. The prompt itself
+                stays folded away behind it. */}
+            {ad.picture?.summary && <p className="text-[13px] leading-relaxed text-ink/85">{ad.picture.summary}</p>}
+            {ad.picture?.text && <p className="text-[12px] leading-relaxed text-slate">{ad.picture.text}</p>}
+            <Prompt text={ad.picture?.image_prompt} />
+          </div>
+        </Field>
+      </dl>
     </div>
   );
 }
@@ -91,13 +153,24 @@ export default function AdBriefs({ title, angles = [] }) {
   return (
     <section className="my-3">
       <SectionLabel text={title} />
-      <div className="mt-2.5 space-y-3.5">
+      <div className="mt-2.5 space-y-5">
         {angles.map((angle, n) => (
-          <div key={`${angle.name}-${n}`} className="space-y-2.5">
-            <div className="text-[12px] text-slate">
-              Angle {n + 1} · <span className="font-semibold text-ink">{angle.name}</span>
+          <div key={`${angle.name}-${n}`}>
+            {/**
+             * ⚠️ THE ANGLE IS THE HEADING, AND THE AD IS WHAT SITS UNDER IT. They used to
+             * read as two peers one line apart — "Angle 1 · $500 spent, zero sales" then
+             * "Ad 1 · $500 spent. Zero sales." — which looks like the same thing said
+             * twice, and on an angle with one ad it very nearly is. The angle carries the
+             * argument and the reason; the ad carries the words.
+             */}
+            <p className="text-[13px] font-semibold leading-snug text-ink">
+              <span className="text-[11px] uppercase tracking-[0.06em] text-plum">Angle {n + 1}</span>
+              <span className="ml-2">{angle.name}</span>
+            </p>
+            {angle.why && <p className="mt-0.5 text-[12px] leading-relaxed text-slate">{angle.why}</p>}
+            <div className="mt-2.5 space-y-3">
+              {(angle.ads || []).map((ad) => <AdBrief key={ad.label} ad={ad} />)}
             </div>
-            {(angle.ads || []).map((ad) => <AdBrief key={ad.label} ad={ad} />)}
           </div>
         ))}
       </div>

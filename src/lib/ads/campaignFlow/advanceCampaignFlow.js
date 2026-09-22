@@ -20,9 +20,11 @@ import { gatherResearch } from "./research/gatherResearch";
 import { defaultReaders } from "./research/researchReaders";
 import { readProductCheck, productCheckOpen } from "./research/productCheck";
 import { checkProduct } from "./productStep";
-import { readResearch, hasOpenGaps, mergeIntake, settleLeadDestination, persistResearch, markContinuedWithout, CONTINUE_WITHOUT_TEXT } from "./research/researchRecord";
+import { readResearch, hasOpenGaps, mergeIntake, settleLeadDestination, persistResearch, markContinuedWithout, refreshSharedCreatives, CONTINUE_WITHOUT_TEXT } from "./research/researchRecord";
 import { readStrategyRecord } from "./strategy/strategyRecord";
 import { readAnglesRecord, currentAngles, anglesAgreed, markAnglesAgreed, ANGLES_GO_LABEL } from "./angles/anglesRecord";
+import { readCreativesRecord, creativesSettled, persistCreatives, saidNoCreatives } from "./creatives/creativesRecord";
+import { extractCreativeUses } from "./creatives/extractCreativeUses";
 import { readCampaignRecords, CAMPAIGN_RECORD_KEYS } from "./campaignRecords";
 import { saveProductFacts } from "./research/saveProductFacts";
 
@@ -49,6 +51,19 @@ const ownerSaidDone = (transcript) => {
   return /^(ok |okay |all )?done\b/.test(said) && said.split(" ").length <= 6 && !HOLD.test(said);
 };
 
+/**
+ * How many times Blot has already spoken in this conversation.
+ *
+ * ⚠️ A STEP GATED ON A READ CAN LOOP, AND THIS IS WHAT MAKES THE LOOP VISIBLE. Live
+ * 2026-09-21: the owner typed "signsup", the intake read came back "signups", the goal
+ * failed a verbatim check and was dropped, so `intakeComplete` stayed false and the step
+ * re-asked — three turns, nothing recorded, no error anywhere, and the owner watching Blot
+ * ask the same thing in different words. Loosening the check fixes that case; only a
+ * count bounds the next one. A read that cannot be verified is a fact about the
+ * conversation, so the brief is told and asks plainly instead of guessing again.
+ */
+const timesAsked = (transcript) => (transcript || []).filter((m) => m?.role === "assistant").length;
+
 async function advanceResearch({ io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, loadProduct, saveFacts, nowIso }) {
   if (saved && ownerWentAhead(transcript)) {
     await markContinuedWithout({ ...io, nowIso });
@@ -59,7 +74,11 @@ async function advanceResearch({ io, saved, productId, productTitle, transcript,
   const skippedProduct = productCheckOpen(check) && ownerWentAhead(transcript);
   const verified = skippedProduct ? {} : await extract({ transcript, productTitle, meter });
   const intake = mergeIntake(saved?.intake ?? check?.intake, verified, { currency });
-  if (!intakeComplete(intake)) return { gathered: false, intake };
+  if (!intakeComplete(intake)) {
+    // Asked at least once and still unreadable: say so, rather than asking again as if
+    // for the first time.
+    return { gathered: false, intake, intakeUnread: timesAsked(transcript) > 0 };
+  }
 
   let product = null;
   if (saved) {
@@ -116,13 +135,64 @@ async function readLateAnswer({ io, saved, productId, productTitle, transcript, 
 
 const skippedAQuestion = (research) => Boolean(research?.continued_without_at) && (research.gaps || []).some((g) => g.fix?.kind === "ask");
 
+/**
+ * The assets step, closed on the owner's own words.
+ *
+ * ⚠️ IT RUNS AFTER the branch above, not as one of them, so it can also close on the
+ * SAME turn the questions did. An owner who said "use this one as is" in their first
+ * message has already answered; asking them again is the step failing at the one job it
+ * has. Nothing to close on leaves the record unwritten, which is what puts the question
+ * up.
+ *
+ * Only while no ads exist: once a set is written the question is moot, and a conversation
+ * that was mid-flight when this step shipped must not walk backwards into it.
+ */
+async function advanceCreatives({ io, productId, transcript, meter, extractUses, gatherArgs = {}, nowIso }) {
+  const research = readResearch(io.conversation, { productId });
+  if (!research || hasOpenGaps(research)) return;
+  if (creativesSettled(readCreativesRecord(io.conversation, { productId }))) return;
+  if (currentAngles(readAnglesRecord(io.conversation, { productId }))) return;
+
+  /**
+   * ⚠️ NOT research.sections.creatives.shared — THAT IS A SNAPSHOT AND THIS STEP IS ABOUT
+   * PICTURES THAT ARRIVE LATER. Research runs once, at the gaps step; an owner drops an ad
+   * in whenever they feel like it, and the whole point of this step is to ask about one.
+   * Reading the snapshot meant a picture shared after research had no id this step knew,
+   * so the answer was dropped and the step never closed. See refreshSharedCreatives.
+   *
+   * The live list comes off gatherArgs, which is where research already gets it, so the
+   * two cannot disagree about what the owner has shared.
+   */
+  const shared = await refreshSharedCreatives({
+    ...io, productId,
+    sharedImages: gatherArgs.sharedImages, referenceUrls: gatherArgs.referenceUrls,
+  }).catch(() => research.sections?.creatives?.shared || []);
+
+  // ⚠️ THE BUTTON IS MATCHED, NOT INTERPRETED. Everything else on this step closes on a
+  // fast model reading the reply, and that is right for an answer written in their own
+  // words. It is wrong for a tap: a button whose effect depends on a model read is a
+  // button that can silently fail and ask again, which is the loop the intake step
+  // already paid for. Pressing it settles the step outright, and costs no call.
+  if (saidNoCreatives(lastUserText(transcript))) {
+    await persistCreatives({ ...io, productId, images: [], nowIso });
+    return;
+  }
+
+  const images = await extractUses({ transcript, shared, meter });
+  // null is "they have not answered", [] is "they have nothing" — and only the second one
+  // closes the step. Collapsing them is how a step starts building on silence.
+  if (images === null) return;
+  await persistCreatives({ ...io, productId, images, nowIso });
+}
+
 /** Every record, explicitly empty. Built from the one list so it cannot fall behind it. */
 const NO_RECORDS = Object.freeze(Object.fromEntries(CAMPAIGN_RECORD_KEYS.map((k) => [k, null])));
 
 export async function advanceCampaignFlow({
   supabase, userId, conversationId, conversation, productId, productTitle = null, transcript,
   currency = "USD", gatherArgs = {}, emitSSE = null, meter,
-  extract = extractIntake, gather = gatherResearch, loadProduct = defaultReaders.loadProduct, saveFacts = saveProductFacts, nowIso,
+  extract = extractIntake, gather = gatherResearch, loadProduct = defaultReaders.loadProduct, saveFacts = saveProductFacts,
+  extractUses = extractCreativeUses, nowIso,
 }) {
   const io = { supabase, userId, conversationId, conversation };
   // No product yet: nothing to research, but what they said about budget and goal still
@@ -134,7 +204,7 @@ export async function advanceCampaignFlow({
     return { gathered: false, intake: mergeIntake(null, verified, { currency }), ...NO_RECORDS };
   }
   const saved = readResearch(conversation, { productId });
-  const args = { io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, loadProduct, saveFacts, nowIso };
+  const args = { io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, loadProduct, saveFacts, extractUses, nowIso };
   let step = { gathered: false };
 
   const angles = readAnglesRecord(conversation, { productId });
@@ -151,6 +221,19 @@ export async function advanceCampaignFlow({
     // Saved and read again, so the strategy this turn writes is priced on it.
     step = await readLateAnswer(args);
   }
+
+  /**
+   * ⚠️ LAST, AND NOT AN ELSE. The assets step closes on the owner's words whenever they
+   * say them — including in the same message that closed the questions, which is the only
+   * way "don't ask if they already told you" can work. Its own guards keep it inert on
+   * every turn that is not its own.
+   *
+   * It must close HERE and not in a tool: the phase is resolved once, at the top of a
+   * turn, so a tool closing the step runs after the tool set is already fixed. Live
+   * 2026-09-21, when it was a tool: the owner answered "run as is" and got "Writing those
+   * now." and nothing, because the turn that recorded the answer had no way to write ads.
+   */
+  await advanceCreatives(args).catch((err) => console.error("[advanceCampaignFlow] assets step failed:", err?.message || err));
 
   // ⚠️ READ BACK THROUGH THE SHARED READER, so what this returns and what runBlot reads
   // are the same four keys by construction. They used to be two hand-written lists, which

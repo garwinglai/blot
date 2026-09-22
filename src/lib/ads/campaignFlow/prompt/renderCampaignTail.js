@@ -9,27 +9,32 @@ import { PHASES } from "../phase";
 import { renderResearchBlock, RESEARCH_SCOPES } from "./renderResearchBlock";
 import { renderStrategyBlock } from "./renderStrategyBlock";
 import { renderAnglesBlock } from "./renderAnglesBlock";
+import { renderCreativesBlock } from "./renderCreativesBlock";
 import { renderPhaseBrief } from "./phaseBrief";
 
-const RESEARCH_IN = new Set([PHASES.GAPS, PHASES.ANGLES, PHASES.BUILD]);
+const RESEARCH_IN = new Set([PHASES.GAPS, PHASES.ASSETS, PHASES.ANGLES, PHASES.BUILD]);
 /**
  * ⚠️ THE ADS STEP SEES THE CREATIVE HALF ONLY. Not a preference — it is what stops the
  * angles arriving wrapped in load times and budget maths. See renderResearchBlock.
  */
-const RESEARCH_SCOPE_BY_PHASE = { [PHASES.ANGLES]: RESEARCH_SCOPES.CREATIVE };
+const RESEARCH_SCOPE_BY_PHASE = { [PHASES.ASSETS]: RESEARCH_SCOPES.CREATIVE, [PHASES.ANGLES]: RESEARCH_SCOPES.CREATIVE };
+// The answer travels to the step that uses it: the ads are written from it, and the build
+// passes those ads through, so both need to know what each picture was for.
+const CREATIVES_IN = new Set([PHASES.ANGLES, PHASES.BUILD]);
 const ANGLES_IN = new Set([PHASES.ANGLES, PHASES.BUILD]);
 const STRATEGY_IN = new Set([PHASES.BUILD]);
 
 export function renderCampaignTail({
-  phase, productCheck = null, research = null, strategy = null, angles = null, intake = null, closedGaps = [],
+  phase, productCheck = null, research = null, strategy = null, angles = null, creatives = null, intake = null, closedGaps = [], intakeUnread = false,
   productTitle = null, productType = null, sharedImages = [], currency = "USD",
 } = {}) {
-  const brief = renderPhaseBrief(phase, { productTitle, productType, intake, productCheck, research, closedGaps, strategy, angles });
+  const brief = renderPhaseBrief(phase, { productTitle, productType, intake, productCheck, research, closedGaps, strategy, angles, creatives, sharedImages, intakeUnread });
   if (!brief) return "";
   return [
     RESEARCH_IN.has(phase)
       ? renderResearchBlock(research, { productTitle, sharedImages, scope: RESEARCH_SCOPE_BY_PHASE[phase] || RESEARCH_SCOPES.FULL })
       : "",
+    CREATIVES_IN.has(phase) ? renderCreativesBlock(creatives, { sharedImages }) : "",
     ANGLES_IN.has(phase) ? renderAnglesBlock(angles, { sharedImages }) : "",
     STRATEGY_IN.has(phase) ? renderStrategyBlock(strategy, { currency }) : "",
     brief,

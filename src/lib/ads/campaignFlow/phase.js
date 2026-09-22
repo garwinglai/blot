@@ -2,8 +2,8 @@
  * Where a campaign conversation stands, read from what is saved on it.
  *
  * The steps an owner walks: say what they want (intake), fill in the product's details
- * (product), answer the few things only they know (gaps), agree the ads themselves
- * (angles), and then Blot builds. Each step closes on a saved artifact, never on a guess
+ * (product), answer the few things only they know (gaps), say what they already have to
+ * work with (assets), agree the ads themselves (angles), and then Blot builds. Each step closes on a saved artifact, never on a guess
  * about the latest message, so a misread word can't skip a step or reopen one. Pure.
  *
  * ⚠️ THE BUILD IS ONE SHOT, AND THE STEPS BEFORE IT ARE THE ONLY QUESTIONS. Owner call
@@ -27,12 +27,19 @@ import { hasOpenGaps } from "./research/researchRecord";
 import { productCheckOpen } from "./research/productCheck";
 import { currentStrategy } from "./strategy/strategyRecord";
 import { anglesAgreed, currentAngles } from "./angles/anglesRecord";
+import { creativesSettled } from "./creatives/creativesRecord";
 
 export const PHASES = Object.freeze({
   CREATIVE: "creative",
   INTAKE: "intake",
   PRODUCT: "product",
   GAPS: "gaps",
+  // ⚠️ NOT "creatives". One letter from PHASES.CREATIVE, which is the picture path and a
+  // completely different thing — and the scar this repo already has (campaignRecords.js)
+  // is a campaign key that read as `undefined` and looked exactly like a fresh
+  // conversation. A name that can be mistyped into another live phase is not worth the
+  // nicety.
+  ASSETS: "assets",
   ANGLES: "angles",
   BUILD: "build",
   REVIEW: "review",
@@ -40,7 +47,7 @@ export const PHASES = Object.freeze({
 });
 
 /** The steps Blot walks while building a campaign, as opposed to reviewing or managing one. */
-const FLOW = new Set([PHASES.INTAKE, PHASES.PRODUCT, PHASES.GAPS, PHASES.ANGLES, PHASES.BUILD]);
+const FLOW = new Set([PHASES.INTAKE, PHASES.PRODUCT, PHASES.GAPS, PHASES.ASSETS, PHASES.ANGLES, PHASES.BUILD]);
 export const inCampaignFlow = (phase) => FLOW.has(phase);
 
 /**
@@ -61,7 +68,7 @@ export function adsNeedingCreative(strategyRecord) {
 
 export function resolveCampaignPhase({
   hasCampaignContext = false, activePlanId = null, activeProductId = null, campaignIntent = false,
-  productCheck = null, research = null, angles = null,
+  productCheck = null, research = null, angles = null, creatives = null,
 } = {}) {
   if (hasCampaignContext) return PHASES.MANAGING;
   if (activePlanId) return PHASES.REVIEW;
@@ -69,6 +76,21 @@ export function resolveCampaignPhase({
   if (!activeProductId) return PHASES.INTAKE;
   if (!research) return productCheckOpen(productCheck) ? PHASES.PRODUCT : PHASES.INTAKE;
   if (hasOpenGaps(research)) return PHASES.GAPS;
+  /**
+   * ⚠️ BEFORE THE ADS, BECAUSE IT DECIDES WHAT THE ADS ARE MADE OF. An image the owner
+   * shared says nothing about whether it should run untouched, be rebuilt around their
+   * product, or just lend its idea — three different ads. Asked after the angles were
+   * written, the answer would arrive too late to have shaped them.
+   *
+   * It closes on a saved record either way, including "I have nothing", which is an
+   * answer and has to be storable or the step asks forever.
+   *
+   * ⚠️ ONLY WHILE NO ADS ARE WRITTEN YET. Once a set exists the question is moot — the
+   * ads are decided, and asking what to make them out of afterwards is a step out of
+   * order. It is also what keeps every conversation that was mid-flight when this shipped
+   * from walking backwards into a step that did not exist when it started.
+   */
+  if (!creativesSettled(creatives) && !currentAngles(angles)) return PHASES.ASSETS;
   // A revision after their go reopens this: they agreed ads that have since been rewritten.
   if (!anglesAgreed(angles)) return PHASES.ANGLES;
   return PHASES.BUILD;
@@ -80,7 +102,8 @@ const STATUS = {
   [PHASES.INTAKE]: "Working out what to ask...",
   [PHASES.PRODUCT]: "Going over your product details...",
   [PHASES.GAPS]: "Going over what's missing...",
-  [PHASES.ANGLES]: "Working out the ads...",
+  [PHASES.ASSETS]: "Looking at what you've shared...",
+  [PHASES.ANGLES]: "Working out your ads...",
   [PHASES.REVIEW]: "Going over your plan...",
 };
 
@@ -93,11 +116,24 @@ const STATUS = {
  * propose_strategy recorded leaves the strategy on file, and the next one only has the
  * draft left to build — promising another three minutes for that would be a lie.
  */
-const BUILDING = `Working out your strategy and building the draft, ${BUILD_ESTIMATE_PHRASE}...`;
+const BUILDING = `Building your campaign ${BUILD_ESTIMATE_PHRASE}`;
 const BUILDING_RESUMED = "Building your campaign draft...";
 
-/** Writing a set of ads from scratch is the other turn that runs longer than a beat. */
-const WRITING_ADS = "Writing your ads, normally takes about a minute...";
+/**
+ * Writing a set of ads from scratch is the other turn that runs longer than a beat.
+ *
+ * ⚠️ IT HAS TO FIT ON ONE LINE. This is the thinking indicator's header, which shares its
+ * row with a clock and a chevron and truncates — live 2026-09-22 it read "Writing your
+ * angles, hooks and copy, and drawing up the pictur…", so the sentence naming the wait
+ * lost the part that named it. The parenthetical says the same thing in four characters.
+ *
+ * ⚠️ IT GOT SLOWER ON PURPOSE (owner call 2026-09-21). The step now writes the copy AND
+ * art-directs every picture before the owner sees anything, so they approve or change the
+ * real prompt before a single image is paid for. That is a cohort copy pass plus one art
+ * direction call per ad on top of the ads themselves. Promising a minute for work that
+ * takes two is how a spinner starts looking hung, so the number says what it now costs.
+ */
+const WRITING_ADS = `Writing your ads and copy ${BUILD_ESTIMATE_PHRASE}`;
 
 /**
  * How hard a turn reasons, and on which model.
@@ -106,6 +142,28 @@ const WRITING_ADS = "Writing your ads, normally takes about a minute...";
  * model whatever the composer is set to. It runs at the middle effort: the numbers are
  * already computed, research may have run earlier in the same request, and the request
  * has five minutes.
+ */
+/**
+ * ⚠️ `mustCall` IS THE STEP'S WORK, AND A STEP THAT CAN TALK INSTEAD OF WORKING WILL.
+ *
+ * Every other step in this flow closes on the server, before the model runs. These two
+ * cannot: the ads and the strategy ARE the model's work, so they close on a tool, and a
+ * tool is something a model may simply not call. Live 2026-09-21, conversation 3ba770a8:
+ * at the ads step Blot wrote two ads as PROSE and never called propose_ad_angles. Nothing
+ * failed. The owner read a set that looked finished, said "looks good build it" — and
+ * because no record existed, that go could not be recognised (`currentAngles` was null),
+ * the phase never moved to build, and the next turn wrote the record for the first time
+ * and then NARRATED a campaign it had no tools to build. No strategy, no plan, no error.
+ *
+ * Worse than the lost turn: the ads the owner approved were never the ads on file. The
+ * copy in that message ran 172 characters; the copy finally recorded ran 112, because
+ * `checkLengths` had rejected the first draft and Blot fixed it for the tool and then
+ * wrote the message from its own first draft. They agreed to an ad that did not exist.
+ *
+ * So the turn that opens a step is made to do that step's work: the tool is forced on the
+ * first model step (see prepareStep in chatStreamUnified). Only on the turn the step is
+ * still OPEN — once the ads are written, a revision or a question is a normal turn, and
+ * forcing a tool there would answer "what's a hook?" by rewriting the ads.
  */
 export function phaseSettings(phase, { strategy = null, angles = null } = {}) {
   /**
@@ -122,6 +180,18 @@ export function phaseSettings(phase, { strategy = null, angles = null } = {}) {
       restingStatus: written ? STATUS[PHASES.ANGLES] : WRITING_ADS,
       writesStrategy: false,
       buildsCampaign: false,
+      mustCall: written ? null : "propose_ad_angles",
+      /**
+       * ⚠️ THE ADS MESSAGE IS ASSEMBLED IN CODE FROM THE SET ON RECORD. This is the last
+       * thing the owner approves before a campaign is built, so what they read has to be
+       * what gets built — see renderAdsDocument for the turn where it was not.
+       *
+       * On EVERY turn of this step, not only the first: a revision records a new version
+       * and the owner has to read that one, not a retelling of it. A turn that records
+       * nothing (a question about a hook) falls back to what Blot actually said, so the
+       * cost of holding is that such a turn arrives at once instead of typing out.
+       */
+      composesAds: true,
     };
   }
   if (phase === PHASES.BUILD) {
@@ -132,8 +202,10 @@ export function phaseSettings(phase, { strategy = null, angles = null } = {}) {
       restingStatus: resumed ? BUILDING_RESUMED : BUILDING,
       writesStrategy: !resumed,
       buildsCampaign: true,
+      mustCall: resumed ? "build_campaign" : "propose_strategy",
+      composesAds: false,
     };
   }
-  const effortTier = phase === PHASES.INTAKE || phase === PHASES.PRODUCT || phase === PHASES.MANAGING || !phase ? EFFORT_TIERS.BASE : EFFORT_TIERS.MID;
-  return { effortTier, forcedModel: null, restingStatus: STATUS[phase] || null, writesStrategy: false, buildsCampaign: false };
+  const effortTier = phase === PHASES.INTAKE || phase === PHASES.PRODUCT || phase === PHASES.ASSETS || phase === PHASES.MANAGING || !phase ? EFFORT_TIERS.BASE : EFFORT_TIERS.MID;
+  return { effortTier, forcedModel: null, restingStatus: STATUS[phase] || null, writesStrategy: false, buildsCampaign: false, mustCall: null, composesAds: false };
 }

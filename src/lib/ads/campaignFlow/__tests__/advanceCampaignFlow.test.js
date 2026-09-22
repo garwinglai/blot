@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { advanceCampaignFlow, ownerWentAhead } from "../advanceCampaignFlow";
 import { mergeIntake, CONTINUE_WITHOUT_TEXT } from "../research/researchRecord";
 import { productPatch, economicsPatch } from "../research/saveProductFacts";
+import { NO_CREATIVES_TEXT, SKIP_CREATIVES_TEXT } from "../creatives/creativesRecord";
 
 /** An in-memory conversations row that mergeConversationKey can read and write. */
 function fakeSupabase(metadata = {}) {
@@ -289,5 +290,165 @@ describe("mergeIntake", () => {
     const saved = { daily_budget_cents: 30000, goal: "trial signups", objective: null };
     expect(mergeIntake(saved, { daily_budget_cents: 50000 })).toMatchObject({ daily_budget_cents: 50000, goal: "trial signups" });
     expect(mergeIntake(saved, { objective_named: "LEADS" })).toMatchObject({ daily_budget_cents: 30000, objective: "LEADS" });
+  });
+});
+
+/**
+ * The assets step: what the owner already has, and what each piece is FOR.
+ *
+ * ⚠️ IT CLOSES HERE AND NOT IN A TOOL, and that is the whole reason this block exists. The
+ * phase and the tool set are both fixed at the top of a turn, so a tool closing the step
+ * runs too late for that turn to do anything with the answer. Live 2026-09-21, when it was
+ * a tool: the owner answered "run as is", the record saved correctly, and Blot replied
+ * "Writing those now." and wrote nothing — because the turn that recorded the answer had
+ * no way left to write ads.
+ */
+describe("the assets step closes on the owner's own words", () => {
+  const closed = { campaign_research: { product_id: "p1", intake: { daily_budget_cents: 5000, goal: "signups" }, gaps: [], sections: { creatives: { shared: [{ asset_id: "a1", kind: "finished_ad" }] } } } };
+  const answered = (images) => vi.fn(async () => images);
+
+  it("records the answer on the same turn it is given", async () => {
+    const supabase = fakeSupabase({ ...closed });
+    const extractUses = answered([{ asset_id: "a1", use: "run_as_is", note: "run as is" }]);
+    const out = await advanceCampaignFlow(args(supabase, { transcript: t("run as is"), extract: async () => ({}), gather: gathered(), extractUses }));
+
+    expect(extractUses).toHaveBeenCalled();
+    expect(supabase.row.metadata.campaign_creatives).toMatchObject({ product_id: "p1", images: [{ asset_id: "a1", use: "run_as_is" }] });
+    // Returned through the shared reader, so the turn that follows resolves to the ads.
+    expect(out.creatives.at).toBeTruthy();
+  });
+
+  /**
+   * ⚠️ null AND [] ARE DIFFERENT AND COLLAPSING THEM BREAKS THE STEP. [] is "I have
+   * nothing", which closes it; null is "not answered", which leaves it open so they get
+   * asked. A step that reads silence as an answer builds a campaign on it.
+   */
+  it("tells having nothing apart from not having answered", async () => {
+    const empty = fakeSupabase({ ...closed });
+    await advanceCampaignFlow(args(empty, { transcript: t("nope, nothing"), extract: async () => ({}), gather: gathered(), extractUses: answered([]) }));
+    expect(empty.row.metadata.campaign_creatives.images).toEqual([]);
+
+    const silent = fakeSupabase({ ...closed });
+    await advanceCampaignFlow(args(silent, { transcript: t("what do you mean?"), extract: async () => ({}), gather: gathered(), extractUses: answered(null) }));
+    expect(silent.row.metadata.campaign_creatives).toBeUndefined();
+  });
+
+  // Once a set of ads exists the question is moot, and a conversation that was mid-flight
+  // when this step shipped must not walk backwards into it.
+  it("stays out of the way once ads are written", async () => {
+    const supabase = fakeSupabase({ ...closed, campaign_angles: { version: 1, product_id: "p1", current: 1, versions: [{ n: 1, ads: [{ angle: "A" }] }] } });
+    const extractUses = answered([{ asset_id: "a1", use: "run_as_is", note: "x" }]);
+    await advanceCampaignFlow(args(supabase, { transcript: t("looks good"), extract: async () => ({}), gather: gathered(), extractUses }));
+    expect(extractUses).not.toHaveBeenCalled();
+  });
+
+  /**
+   * ⚠️ THE BUTTON IS MATCHED, NOT INTERPRETED. Everything else here closes on a fast
+   * model reading the reply, which is right for an answer written in their own words and
+   * wrong for a tap: a button whose effect depends on a model read is a button that can
+   * silently fail and ask again. That is the loop the intake step already paid for.
+   */
+  it.each([NO_CREATIVES_TEXT, SKIP_CREATIVES_TEXT])("closes on the button without a model call: %s", async (text) => {
+    const supabase = fakeSupabase({ ...closed });
+    const extractUses = answered(null);
+    await advanceCampaignFlow(args(supabase, { transcript: t(text), extract: async () => ({}), gather: gathered(), extractUses }));
+
+    expect(extractUses).not.toHaveBeenCalled();
+    // [] is the real answer "use none of mine" — it CLOSES the step, so nobody asks again.
+    expect(supabase.row.metadata.campaign_creatives.images).toEqual([]);
+    expect(supabase.row.metadata.campaign_creatives.at).toBeTruthy();
+  });
+
+  /**
+   * ⚠️ A PICTURE SHARED AFTER RESEARCH RAN IS STILL A PICTURE. This is the live failure,
+   * conversation fea78ec6 on 2026-09-21: research gathered at 19:57 with nothing shared,
+   * the owner dropped an ad in at 20:10, said "use it as reference" at 20:11 — and the
+   * step read the 19:57 snapshot, found no picture by that id, dropped the choice and
+   * never closed. With the step still open the turn had NO step tools, so Blot wrote the
+   * ads as prose: no angles record, no grouping, no image prompts, and primary text at
+   * 261 and 279 characters against a 125-character cut, because the tool that measures
+   * them never ran.
+   */
+  it("sees a picture shared after research ran, and closes on it", async () => {
+    const stale = { campaign_research: { product_id: "p1", intake: { daily_budget_cents: 5000, goal: "signups" }, gaps: [], sections: { creatives: { shared: [], references: [], finished_ads: 0 } } } };
+    const supabase = fakeSupabase(stale);
+    // The live catalog, in the shape the vision read hands back. Research would build the
+    // same section from it — this is the input research itself is given.
+    const sharedImages = [{ asset_id: "late", image_kind: "finished_ad", depicts: "a chat window", leads_with: "no re-briefing" }];
+    const extractUses = vi.fn(async ({ shared }) => (shared.some((c) => c.asset_id === "late")
+      ? [{ asset_id: "late", use: "inspiration", note: "use it as reference" }]
+      : null));
+
+    await advanceCampaignFlow(args(supabase, {
+      transcript: t("use it as reference"), extract: async () => ({}), gather: gathered(),
+      extractUses, gatherArgs: { sharedImages, referenceUrls: [] },
+    }));
+
+    // The step closed on the late picture...
+    expect(supabase.row.metadata.campaign_creatives.images).toEqual([{ asset_id: "late", use: "inspiration", note: "use it as reference" }]);
+    // ...and the record the ADS step reads to say what that picture SHOWS caught up too,
+    // so the turn that writes the ads is not told the owner shared nothing.
+    expect(supabase.row.metadata.campaign_research.sections.creatives.shared)
+      .toEqual([{ asset_id: "late", kind: "finished_ad", shows: "a chat window", argues: "no re-briefing" }]);
+  });
+
+  // Nothing new means no write: the common turn costs one in-memory comparison.
+  it("leaves the record alone when nothing new has been shared", async () => {
+    const known = { campaign_research: { product_id: "p1", intake: { daily_budget_cents: 5000, goal: "signups" }, gaps: [], sections: { creatives: { shared: [{ asset_id: "a1", kind: "photo", shows: null, argues: null }], references: [], finished_ads: 0 } } } };
+    const supabase = fakeSupabase(known);
+    const gathered_at = supabase.row.metadata.campaign_research.gathered_at;
+    await advanceCampaignFlow(args(supabase, {
+      transcript: t("what do you mean?"), extract: async () => ({}), gather: gathered(),
+      extractUses: answered(null), gatherArgs: { sharedImages: [{ asset_id: "a1" }], referenceUrls: [] },
+    }));
+    expect(supabase.row.metadata.campaign_research.sections.creatives.shared).toHaveLength(1);
+    expect(supabase.row.metadata.campaign_research.gathered_at).toBe(gathered_at);
+  });
+
+  // Their own words still go to the read: only the exact button text short-circuits.
+  it("sends anything else to the read, however close it sounds", async () => {
+    const supabase = fakeSupabase({ ...closed });
+    const extractUses = answered([]);
+    await advanceCampaignFlow(args(supabase, { transcript: t("generate for me"), extract: async () => ({}), gather: gathered(), extractUses }));
+    expect(extractUses).toHaveBeenCalled();
+  });
+
+  // A failed read must cost the answer, never the turn.
+  it("leaves the step open when the read fails", async () => {
+    const supabase = fakeSupabase({ ...closed });
+    const out = await advanceCampaignFlow(args(supabase, { transcript: t("run as is"), extract: async () => ({}), gather: gathered(), extractUses: async () => { throw new Error("boom"); } }));
+    expect(supabase.row.metadata.campaign_creatives).toBeUndefined();
+    expect(out.research).toBeTruthy();
+  });
+});
+
+/**
+ * ⚠️ A STEP GATED ON A READ CAN LOOP, AND THE LOOP HAS TO BE VISIBLE. Live 2026-09-21: the
+ * intake read could not be verified, so nothing was recorded and the step re-asked on
+ * every turn — three turns, no error anywhere, the owner watching Blot ask the same thing
+ * in different words. Loosening the read fixed that case; only saying so bounds the next.
+ */
+describe("an answer that could not be read", () => {
+  it("says so once it has already asked, so the brief stops repeating itself", () => {
+    const supabase = fakeSupabase();
+    const unreadable = async () => ({});
+    const first = advanceCampaignFlow(args(supabase, { transcript: [{ role: "user", content: "make me a campaign" }], extract: unreadable, gather: gathered() }));
+    const again = advanceCampaignFlow(args(supabase, { transcript: t("signsup"), extract: unreadable, gather: gathered() }));
+    return Promise.all([first, again]).then(([opening, second]) => {
+      // The opening turn has asked nothing yet, so there is nothing to have missed.
+      expect(opening.intakeUnread).toBeFalsy();
+      expect(second.intakeUnread).toBe(true);
+    });
+  });
+
+  it("says nothing of the kind once the intake reads", async () => {
+    const supabase = fakeSupabase();
+    const out = await advanceCampaignFlow(args(supabase, {
+      transcript: t("$300/day, trial signups"),
+      extract: async () => ({ daily_budget_cents: 30000, goal: "trial signups" }),
+      gather: gathered([{ id: "meta_connection" }]),
+    }));
+    expect(out.intakeUnread).toBeFalsy();
+    expect(out.gathered).toBe(true);
   });
 });

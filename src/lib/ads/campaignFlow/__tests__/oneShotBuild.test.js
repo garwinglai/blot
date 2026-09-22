@@ -22,21 +22,18 @@ const RUN_BLOT = read("src/lib/ai/agents/blot/runBlot.js");
 const ORCHESTRATION = read("src/components/features/platform/PersistentChatPanel/useChatOrchestration.js");
 
 describe("the build step writes the strategy and builds it", () => {
-  // Handing this step propose_strategy alone is exactly the old flow: the strategy gets
-  // recorded and then waits for a turn that never comes without the owner typing again.
-  it("holds both tools, so the turn does not stop between them", () => {
-    expect(TOOLS).toMatch(/\[PHASES\.BUILD\]:\s*\["propose_strategy",\s*"build_campaign"\]/);
-  });
-
+  /**
+   * ⚠️ WHICH STEP HOLDS WHICH TOOL IS NO LONGER A STRING, SO IT IS NO LONGER GREPPED FOR
+   * HERE. It used to be two tables — names per phase, factories by name — and this file
+   * pattern-matched the names half. That is exactly how it went wrong: the assets step's
+   * tool was deleted, its factory went, the NAME stayed, and a regex over the name list
+   * could not tell. It is one table now, and simple/__tests__/stepTools.test.js BUILDS
+   * every phase's tools for real, which catches a dead name that no pattern can.
+   */
   it("registers no step that no longer exists", () => {
     for (const gone of ["PHASES.STRATEGY", "PHASES.CREATIVES", "PHASES.DESTINATION"]) {
       expect(TOOLS, gone).not.toContain(gone);
     }
-  });
-
-  // Handing the ads step build_campaign would let one turn skip the only approval left.
-  it("gives the ads step its own tool and nothing that could skip it", () => {
-    expect(TOOLS).toMatch(/\[PHASES\.ANGLES\]:\s*\["propose_ad_angles"\]/);
   });
 
   // Both tools were deleted with the steps that called them. A registration surviving

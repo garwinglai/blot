@@ -78,9 +78,14 @@ const agreedLine = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
 /**
  * The copy that binds onto one cohort box.
  *
- * A box built from an agreed strategy carries `agreed_copy`: the primary text and
- * headline the owner agreed replace the generated ones and ship alone, word for word.
- * The description stays generated. A box without agreed copy binds what was generated.
+ * A box built from an agreed strategy carries `agreed_copy`: the primary text, headline
+ * and description the owner agreed replace the generated ones and ship alone, word for
+ * word. A box without agreed copy binds what was generated.
+ *
+ * ⚠️ THE DESCRIPTION USED TO STAY GENERATED, AND THAT WAS THE ODD ONE OUT. Two of an ad's
+ * three lines came from the ads step and the third from the copy pass during generation,
+ * so one ad was argued by two minds at two different times and the owner approved only
+ * two thirds of what shipped. It is agreed with the rest now.
  *
  * @param {Object} generated — a generateSingleAd result
  * @param {Object} box — the cohort box being bound
@@ -90,13 +95,15 @@ const agreedLine = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
 export function copyForBox(generated, box, { agreedHook = null } = {}) {
   const primaryText = agreedLine(box?.agreed_copy?.primary_text);
   const headline = agreedLine(box?.agreed_copy?.headline);
+  const description = agreedLine(box?.agreed_copy?.description);
   return copyFromGeneratedAd(
     {
       ...generated,
       ...(primaryText && { primary_text: primaryText }),
       ...(headline && { headline }),
+      ...(description && { description }),
     },
-    { agreedHook, ownerStated: { primary_text: Boolean(primaryText), headline: Boolean(headline) } },
+    { agreedHook, ownerStated: { primary_text: Boolean(primaryText), headline: Boolean(headline), description: Boolean(description) } },
   );
 }
 

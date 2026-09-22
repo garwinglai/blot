@@ -8,7 +8,9 @@
  * a schema that rejects a sentence one word too long loses the whole strategy.
  *
  * Ads are listed one per ad, in order. Their position is their identity (Ad 1 is index
- * 0) and ads sharing an angle label test the same angle.
+ * 0) and ads sharing an angle label are the same angle executed differently — they carry
+ * identical angle, angle_strategy and buyer_reason, and sit together. The ads step agreed
+ * the grouping with the owner; this passes it through unchanged.
  *
  * Fields are in the order a media buyer decides them, because the model commits in the
  * order it writes: what the research shows, the objective and buyer, what the test has to
@@ -23,13 +25,14 @@ export const OFFER_TYPES = Object.freeze(["discount_percent", "discount_fixed", 
 export const CREATIVE_SOURCES = Object.freeze(["owner_asset", "owner_reference", "generate"]);
 
 export const adSchema = z.object({
-  angle: z.string().describe("The angle in a few plain words. Ads that share this label test the same angle."),
-  angle_strategy: z.enum(ANGLE_STRATEGIES).describe("The buyer motivation it attacks. No two angles in a set share one."),
-  buyer_reason: z.string().describe("The specific reason this buyer acts on it."),
+  angle: z.string().describe("THE ANGLE: the argument this ad makes, in a few plain words. Ads that share this label are the same angle executed differently, and they sit together in the array."),
+  angle_strategy: z.enum(ANGLE_STRATEGIES).describe("THE ANGLE's buyer motivation. Every ad in an angle carries the same one, and no two angles in a set share one."),
+  buyer_reason: z.string().describe("THE ANGLE's reason this buyer acts on it. Every ad in the angle carries it word for word."),
   awareness: z.enum(AWARENESS_STAGES).describe("What this ad's reader already knows."),
   hook: z.string().describe("The opening line of the ad, word for word."),
   primary_text: z.string().describe("The ad's primary text as it will run."),
   headline: z.string().describe("The headline under the image."),
+  description: z.string().describe("The support line under the headline: a short, concrete reinforcement, never a restatement of the headline. Passed through from the ads step exactly as the owner agreed it."),
   creative_source: z.enum(CREATIVE_SOURCES).describe("owner_asset: a finished ad they shared runs as it is. owner_reference: a new picture is made from an image they shared or a Research ad. generate: a new picture from the product and the angle."),
   asset_id: z.string().nullable().describe("The [asset <id>] of the shared image this ad uses. Null when generated, or when the reference is a Research ad."),
   from_owner: z.boolean().describe("True when the owner wrote this angle, hook or copy earlier in the conversation."),
@@ -64,7 +67,21 @@ export const strategyInputSchema = z.object({
   test_plan: z.object({
     question: z.string().describe("The one thing this test is meant to answer, in plain words."),
     compares: z.enum(["angles", "ads", "nothing"]).describe("What is played against each other: angles (which reason to buy wins), ads (which single ad wins), or nothing (one read of what a result really costs)."),
-    judged_on: z.enum(["results", "views_then_results"]).describe("results: the call is made on sales or leads. views_then_results: an early call on how each pulls attention, then results decide."),
+    /**
+     * ⚠️ `judged_on` WAS HERE AND IS GONE (2026-09-21). It let the strategy forecast, before
+     * a single impression, whether the winner would be called on results or on click rate
+     * first — a decision made from a category benchmark nobody had validated. If the real
+     * cost per result came in well under the estimate, the campaign was readable on the
+     * actual conversion and the forecast had already pointed Blot at a proxy.
+     *
+     * It also was not load-bearing: the analyzer never read it. `evaluateAdSet` picks its
+     * metric from what actually happened, at read time, every time. So this field only ever
+     * described the test to the owner, and what it described could be wrong.
+     *
+     * A campaign is judged on the conversion it is buying. When there are not enough of
+     * them the answer is "not readable yet" — which is a decision that belongs to the data,
+     * not to a plan written before the data exists.
+     */
   }).describe("Decided before the ads, which are sized to answer it from what this budget can learn."),
   offer: z.object({
     type: z.enum(OFFER_TYPES),

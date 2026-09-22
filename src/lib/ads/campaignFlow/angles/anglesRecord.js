@@ -67,8 +67,17 @@ export function pictureDirections(record) {
   }, {});
 }
 
+/**
+ * The drafted picture for each ad, by position: the words going on it and the prompt that
+ * will make it. Stored on the version so the turn that builds uses the exact instruction
+ * the owner read, and so a revision can reuse the drafts for the ads it did not change.
+ */
+export function creativeDrafts(record) {
+  return currentAngles(record)?.drafts || {};
+}
+
 export async function persistAnglesVersion({
-  supabase, userId, conversationId, conversation, productId, ads, changeSummary = null, nowIso,
+  supabase, userId, conversationId, conversation, productId, ads, drafts = {}, opening = null, overCeilingReason = null, changeSummary = null, nowIso,
 }) {
   const at = nowIso || new Date().toISOString();
   return mergeConversationKey({
@@ -80,7 +89,7 @@ export async function persistAnglesVersion({
         version: ANGLES_RECORD_VERSION,
         product_id: productId,
         current: n,
-        versions: [...(prior?.versions || []), { n, at, ads, change_summary: changeSummary }].slice(-KEEP_VERSIONS),
+        versions: [...(prior?.versions || []), { n, at, ads, drafts, opening, over_ceiling_reason: overCeilingReason, change_summary: changeSummary }].slice(-KEEP_VERSIONS),
         agreed_at: null,
         agreed_version: null,
         agreed_owner_said: null,

@@ -1,0 +1,172 @@
+/**
+ * Draft the whole creative at the ADS step: the words that go on each picture, and the
+ * image prompt that will actually make it.
+ *
+ * ⚠️ THE PROMPT SHOWN HERE IS THE PROMPT THAT RUNS. It is stored on the angles record and
+ * written onto the box as `approved_scene` at build, which `generateOneCreative`
+ * short-circuits the art director for. That is the whole point: this product's scar is a
+ * picture DESCRIBED in chat and then generated from something else, collecting agreement
+ * for an ad that never existed (`propose_ad_scenes`, deleted). Showing a prompt that is
+ * not binding would rebuild that bug with a nicer screen in front of it. Showing the real
+ * one closes it — the owner reads, edits, and approves the exact instruction.
+ *
+ * ⚠️ IT RUNS THE SAME TWO PASSES THE RENDER PATH RUNS, ON THE SAME CONTEXT. `planCohortBriefs`
+ * writes the set's on-image lines with every ad in view (so two ads never open the same
+ * way), then `artDirectAd` writes one prompt per ad. `buildCreativePhaseContext` is reused
+ * with `plan: null` — it already falls back to an explicit product — so the art director
+ * sees the same brand palette, business type, register rotation, proof gates and product
+ * photos it would see at render time. A thinner context here would mean worse pictures
+ * than today, permanently, because the approved prompt is the only one that runs.
+ *
+ * ⚠️ AN AD RUNNING THE OWNER'S OWN FINISHED PICTURE IS SKIPPED ENTIRELY. There is nothing
+ * to art-direct: their file ships as it is. It gets no prompt and the message says so.
+ *
+ * ⚠️ NO OFFER YET. The offer is decided in the strategy, which is written after this step,
+ * so `ctx.plan` is null and the art director sees none. An offer the owner has already
+ * named still reaches the copy through the angle itself. If offers start mattering to the
+ * shot, the fix is to decide the offer at this step, not to fake one here.
+ *
+ * Best-effort per ad, always: a failed or slow draft leaves that ad without a prompt, and
+ * generation art-directs it at render time exactly as it does today. Never throws.
+ */
+import { buildBrandKit } from "@/lib/brand/buildBrandKit";
+import { buildCreativePhaseContext } from "@/lib/ai/agents/blot/creativePhase/buildCreativePhaseContext";
+import { planCohortBriefs } from "@/lib/ai/agents/blot/creativePhase/generation/planCohortBriefs";
+import { artDirectAd } from "@/lib/ai/agents/blot/creativePhase/generation/artDirectAd";
+import { registerForAdIndex } from "@/lib/ai/agents/blot/creativePhase/generation/buildArtDirectorPrompt";
+import { resolveBusinessType } from "@/lib/ai/agents/blot/creativePhase/generation/businessTypeRegisters";
+import { resolvePeopleSource, canDepictPerson } from "@/lib/ads/creative/resolvePeopleSource";
+import { resolveReviewProof, canQuoteCustomer, reviewsFromAnchors } from "@/lib/ads/creative/resolveReviewProof";
+import { resolveProofInventory, printableProof } from "@/lib/ads/creative/proofInventory";
+import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
+import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
+
+/** An ad whose picture Blot is making. The owner's own finished ad has nothing to direct. */
+export const needsPicture = (ad) => ad?.creative_source !== "owner_asset";
+
+/** The shape planCohortBriefs and artDirectAd read an angle in (see toBoxAngle). */
+const toAngle = (ad) => ({
+  label: ad.angle,
+  angle_strategy: ad.angle_strategy,
+  buyer_reason: ad.buyer_reason,
+  awareness: ad.awareness,
+  hook: ad.hook,
+});
+
+/**
+ * The gates that decide which shots this advertiser may even be assigned: whether a human
+ * can be claimed as them, whether a customer can be quoted, and whether there is a real
+ * credential to set. Resolved once for the set, exactly as the render path resolves them
+ * per ad — an unavailable shot must never be ASSIGNED, not merely discouraged in prose.
+ */
+function shotGates(ctx, awareness) {
+  const reviews = reviewsFromAnchors(ctx?.voice_anchors);
+  const reviewProof = resolveReviewProof({ reviews });
+  const proofPoints = printableProof(resolveProofInventory({ adGuidance: ctx?.brand?.ad_guidance || null, reviews }));
+  const peopleSource = resolvePeopleSource({ assets: ctx?.assets || [], adGuidance: ctx?.brand?.ad_guidance || null });
+  return {
+    reviewProof,
+    proofPoints,
+    personOpts: {
+      allowPersonIdentity: canDepictPerson(peopleSource),
+      allowTestimonial: canQuoteCustomer(reviewProof),
+      allowProof: proofPoints.length > 0,
+      awareness: awareness || null,
+    },
+  };
+}
+
+/**
+ * @returns {Promise<Object>} ad_index → { overlay_text, replaces, image_prompt, summary }, only for
+ *   the ads that have one. `{}` when nothing could be drafted, which is not an error.
+ */
+export async function draftCreatives({ supabase, userId, product, ads = [] }) {
+  const wanted = ads.map((ad, i) => (needsPicture(ad) ? i : null)).filter((i) => i !== null);
+  if (!supabase || !userId || !wanted.length) return {};
+
+  try {
+    const brandKit = await buildBrandKit(supabase, userId);
+    const ctx = await buildCreativePhaseContext({ supabase, userId, brandKit, plan: null, product });
+
+    // Positional args, and it returns the product row plus its one resolved photo — the
+    // same read the render path grounds on, so the art director sees the same object.
+    const grounded = await fetchProductGrounding(supabase, userId, product?.id).catch(() => null);
+    const productImageUrls = [grounded?.image_url].filter(Boolean);
+    const hasProductPhoto = productImageUrls.length > 0;
+
+    // The on-image lines, written with the whole set in view so two ads never carry the
+    // same words. One call for the set, the same as the render path.
+    const briefs = await planCohortBriefs({
+      creativeCtx: ctx,
+      boxes: wanted.map((i) => ({ ad_index: i, angle: toAngle(ads[i]) })),
+      product,
+      productImageUrls,
+    }).catch(() => null);
+
+    const businessType = resolveBusinessType({
+      industry: ctx?.business?.industry || null,
+      description: ctx?.business?.description || null,
+      hasProductPhoto,
+    });
+    const logoUrl = await resolveBrandLogoUrl(supabase, userId).catch(() => null);
+    const brandMark = ctx?.business?.name || logoUrl
+      ? { name: ctx?.business?.name || null, hasArtwork: Boolean(logoUrl), soleImage: Boolean(logoUrl) && !hasProductPhoto }
+      : null;
+
+    const drafted = {};
+    await Promise.all(wanted.map(async (i) => {
+      const ad = ads[i];
+      const angle = toAngle(ad);
+      const brief = briefs?.[i] || null;
+      const overlay = typeof brief?.overlay_text === "string" && brief.overlay_text.trim() ? brief.overlay_text.trim() : null;
+      const gates = shotGates(ctx, ad.awareness);
+
+      const directed = await artDirectAd({
+        // ⚠️ THE PRICE RIDES ALONG. The grounded row carries the title, live description and
+        // the formatted price the picture is allowed to show; without it the art director
+        // is told to use the advertiser's own numbers and shown none.
+        product: grounded ? { ...grounded, price_cents: product?.price_cents ?? null } : product || null,
+        business: { name: ctx?.business?.name || null, industry: ctx?.business?.industry || null, audience: ctx?.business?.target_audience || null },
+        currency: ctx?.market?.currency || "USD",
+        angle,
+        // No plan yet, so no offer. See the header — this is a known gap, not a silent one.
+        offer: null,
+        headline: overlay,
+        callouts: [],
+        reassurance: null,
+        brand: ctx?.brand?.visual || null,
+        brandMark,
+        // Their own words about this picture always win, and they are already quote-gated.
+        userScene: typeof ad.picture_direction === "string" && ad.picture_direction.trim() ? ad.picture_direction.trim() : null,
+        // The rotation has to come from the same menu the brief shows, or a set comes back
+        // as the same two shots with the other registers live and unreachable.
+        assignedRegister: registerForAdIndex(i, businessType, gates.personOpts),
+        peerRegisters: [...new Set(wanted.filter((j) => j !== i).map((j) => registerForAdIndex(j, businessType, gates.personOpts)))],
+        productImageUrls,
+        // The finish rotates on this: without it every ad in a set is lit the same way.
+        adIndex: i,
+        ...gates.personOpts,
+        reviewProof: gates.reviewProof,
+        proofPoints: gates.proofPoints,
+      }).catch(() => null);
+
+      if (!directed?.prompt && !overlay) return;
+      drafted[i] = {
+        overlay_text: overlay,
+        replaces: typeof brief?.replaces === "string" && brief.replaces.trim() ? brief.replaces.trim() : null,
+        image_prompt: directed?.prompt || null,
+        // ⚠️ `looksLike`, NOT `summary`. `summary` (direction_summary) is written for the
+        // NEXT ad to avoid repeating this one — designer shorthand, by design. This is the
+        // line the owner reads while approving, with the prompt folded away behind it.
+        // Same call as the prompt, so it cannot describe a different picture.
+        summary: directed?.looksLike || null,
+      };
+    }));
+
+    return drafted;
+  } catch (err) {
+    console.error("[draftCreatives] failed:", err?.message || err);
+    // Nothing drafted means generation art-directs at render time, which is today's path.
+    return {};
+  }
+}

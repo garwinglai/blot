@@ -8,7 +8,9 @@ import { formatMoney } from "@/lib/utils/money";
 import { PHASES } from "../phase";
 import { currentStrategy } from "../strategy/strategyRecord";
 import { currentAngles, ANGLES_GO_LABEL } from "../angles/anglesRecord";
+import { renderAngleStrategyMenu } from "@/lib/ai/agents/blot/creativePhase/generation/frameworks";
 import { CONTINUE_WITHOUT_TEXT } from "../research/researchRecord";
+import { NO_CREATIVES_TEXT, SKIP_CREATIVES_TEXT } from "../creatives/creativesRecord";
 import { splitAskedGaps } from "../research/gaps";
 
 const say = (label, text) => `[${label}](/action/say?text=${encodeURIComponent(text)})`;
@@ -40,7 +42,7 @@ const GOALS_BY_TYPE = {
   physical_product: { is: "a physical product", examples: "purchases, first orders" },
 };
 
-function intakeBrief({ productTitle, productType, intake }) {
+function intakeBrief({ productTitle, productType, intake, intakeUnread = false }) {
   const i = intake || {};
   const known = [
     i.daily_budget_cents ? `a daily budget of ${formatMoney(i.daily_budget_cents, i.currency || "USD")}` : i.budget_deferred ? "that you pick the budget" : null,
@@ -60,16 +62,39 @@ function intakeBrief({ productTitle, productType, intake }) {
     opening
       ? `Open with one short line saying what you're doing${productTitle ? `, naming ${productTitle}` : ""}, then ask. No tour of the steps, no list of what happens next, nothing about Meta or spending: they asked for a campaign, so the reply is the question, not a briefing on the product.`
       : null,
-    `Ask for ${needed.join(", and ")}. One question, answerable in a sentence.`,
+    `Ask for ${needed.join(", and ")}.`,
+    /**
+     * ⚠️ ONE ASK PER LINE. This used to read "One question, answerable in a sentence",
+     * and it fused them: live 2026-09-21, "What do you want to spend per day, and what
+     * are you after: more signups, more trial starts, or more people booking a demo?" —
+     * two separate decisions in one sentence, with a list inside the second half. The
+     * owner has to take it apart before they can answer either.
+     */
+    `ONE ASK PER LINE, IN BOLD, AND NOTHING ELSE IN BOLD. Each thing you need is its own short question in the second person, ending in a question mark, on its own line — never two of them joined by "and". After each, at most one plain sentence making it easy to answer. ${needed.length > 1 ? `You are asking for ${needed.length} things, so that is ${needed.length} bold lines.` : "There is one thing to ask for, so there is one bold line."}`,
     needsGoal && kind
-      ? `For the goal, say what you can see ${productTitle || "this"} is (${kind.is}) and give the results that apply to one: ${kind.examples}. Naming what they sell is what makes it a conversation rather than a form, so do it in the same breath as the question, not as a separate observation.`
+      ? `The goal is its own line. Ask what they want more of, then in the sentence under it say what you can see ${productTitle || "this"} is (${kind.is}) and give the results that apply to one: ${kind.examples}. Naming what they sell is what makes it a conversation rather than a form, so it belongs under that question — not folded into the budget one, and not as a separate observation of its own.`
       : needsGoal
-        ? "For the goal, name two or three plain results they might want more of so it is answerable without knowing Meta's objectives. Draw them from what this product actually is, never a generic list."
+        ? "The goal is its own line. Ask what they want more of, then under it name two or three plain results so it is answerable without knowing Meta's objectives. Draw them from what this product actually is, never a generic list."
         : null,
     // ⚠️ GUIDANCE, NOT COPY. This line used to read `"You pick" is a real answer to budget
     // or goal.` and Blot printed it word for word at the end of the message. Say what to DO
     // with the answer, never something that reads as a sentence worth passing on.
     "Handing either one to you is a real answer, so if they do, take it and carry on. Never offer it: an owner told they can skip the question reads it as you not needing them.",
+    /**
+     * ⚠️ THEY ANSWERED AND IT COULD NOT BE READ. Without this line the step asks again as
+     * though nothing was said, which is the loop an owner sees as Blot not listening.
+     * Naming it is both the honest move and the one most likely to get a readable answer.
+     */
+    intakeUnread
+      ? "⚠️ YOU HAVE ALREADY ASKED AND THEIR ANSWER DID NOT COME THROUGH. Do not ask the same open question a second time. Say in a few words that you did not catch it, then ask ONE closed question they can answer with a single word — name the two or three results outright and ask which. If they have now answered twice and you still cannot read it, pick the most likely one, say which you picked and that they can change it, and carry on."
+      : null,
+    /**
+     * ⚠️ NOTHING HAS BEEN READ YET, SO THERE IS NOTHING TO QUOTE. Live 2026-09-21, while
+     * the step was looping: Blot filled three turns with a cost per lead, a break-even and
+     * a projected signup count for a campaign it had not researched. Every figure was
+     * invented, and they read as findings because they were stated like findings.
+     */
+    "⚠️ QUOTE NO FIGURES. Nothing has been researched yet, so you have no cost per result, no break-even, no benchmark and no projection. Do not state one, not even roughly, and do not explain what their budget will or will not achieve. That is the handoff's, after there is a plan.",
     "Don't research, price or plan yet. Everything is read the moment they answer.",
   ].filter(Boolean).join("\n");
 }
@@ -127,12 +152,27 @@ function productBrief({ productCheck, closedGaps }) {
  */
 function gapsBrief({ research, closedGaps }) {
   const { asked } = splitAskedGaps(research?.gaps);
+  // "Roughly is fine" only makes sense for the ones they type. It reads as nonsense
+  // against a step whose whole answer is opening a picker.
+  const typed = asked.some((g) => g.fix?.kind === "ask");
   return [
     closedGaps?.length ? `Just fixed: ${closedGaps.join(", ")}. Say so briefly.` : null,
     "Research is done. These are the only things still missing that would change what you build:",
     ...asked.map(gapLine),
-    "Write one short message: each one with its fix and why it matters, said as what it changes for THEM — what a lead can cost, what a customer is worth, what you'd otherwise have to assume. A number they type in chat is saved on its own. Nothing else is asked: everything else you found goes in the handoff at the end, not here.",
+    "Write one short message, and make THE ASKS the part that stands out. One line of context, then one section per item: the ask on its own line in bold, and under it a sentence or two on what it changes for THEM — what a lead can cost, what a customer is worth, what you'd otherwise have to assume. A number they type in chat is saved on its own. Nothing else is asked: everything else you found goes in the handoff at the end, not here.",
+    /**
+     * ⚠️ THE REASONING EARNS THE QUESTION, IT DOES NOT REPLACE IT. Live 2026-09-21: four
+     * paragraphs of genuinely good arithmetic — a $94 lead against a $59/month
+     * subscription, a $940 CAC at a 10% close rate against $235 at 40% — and not one
+     * question mark in the whole message. Both asks were folded into the ends of
+     * sentences ("Without knowing roughly how long subscribers stick around..."), so the
+     * owner had to work out for themselves what they were supposed to type back.
+     */
+    "⚠️ THE BOLD LINE IS THE ASK ITSELF AND NOTHING ELSE IS BOLD. Where they answer in chat it is a real question, ending in a question mark, written from what THIS business is and answerable in a few words. Where a button or picker does it, it is the plain line saying what to open. Bolding the reasoning too flattens the message back into prose and leaves nothing to scan.",
     "⚠️ A COST YOU QUOTE HERE IS THE FIRST NUMBER THEY HAVE EVER SEEN YOU PUT ON THEIR BUSINESS, so it cannot arrive bare. [RESEARCH] gives each projected cost as a sentence that already says where it came from and how much to trust it. Use that sentence, don't lift the figure out of it. A number with no origin reads as invented, and the owner is right to read it that way.",
+    typed
+      ? "Before the button, one line saying a rough answer is enough, and show one — half a sentence in the words this owner would actually use, not a number to fill in. A precision they do not have is a question they cannot answer."
+      : null,
     `End with ${say("Continue without these", CONTINUE_WITHOUT_TEXT)} on its own line as the last thing in the message. Going ahead is a real answer: you build on category benchmarks and say so.`,
     "You work out the ads with them the moment they answer or go ahead.",
   ].filter(Boolean).join("\n");
@@ -151,31 +191,169 @@ function assumedFrom(research) {
 }
 
 /**
+ * What the owner already has, and what each piece is FOR.
+ *
+ * ⚠️ ONE PICTURE, THREE DIFFERENT ADS. The same image can be a finished ad to run
+ * untouched, a layout to rebuild around their own product, or an idea worth borrowing,
+ * and until this step existed the only way Blot knew which was meant was to guess from
+ * whatever message the image arrived with. Owner call 2026-09-21: ask, unless they
+ * already said.
+ *
+ * ⚠️ IT ADDS A ROUND TRIP AND THAT IS THE POINT OF IT, so it has to earn one. The flow
+ * was cut from eight steps to five on 2026-09-18 because asking for a campaign should
+ * produce a draft and not a questionnaire. What keeps this honest is that it asks ONE
+ * short question, takes any answer, and never asks twice.
+ *
+ * ⚠️ NEVER SAY THE INTERNAL WORDS. run_as_is / remake_for_product / inspiration are keys
+ * the build reads. The owner hears "run it as it is", "rebuild it for your product",
+ * "take the idea".
+ */
+/**
+ * The three things that can be done with something the owner has — offered two ways,
+ * because the two branches of this step are two different questions.
+ *
+ * ⚠️ "IT" NEEDS SOMETHING TO POINT AT. Beside an image on screen, "run it as it is" is
+ * exact: the owner can see what "it" is. Put to someone who has shared NOTHING, the same
+ * words name no object at all, and the list stops saying what would even count as an
+ * answer. Live 2026-09-21, the middle of that message: "Run it as it is. Rebuild it for
+ * your product. Take the idea." — three instructions about a picture that does not exist
+ * yet. Owner call: where there is nothing to point at, name what they would be handing
+ * over, and who made it.
+ *
+ * ⚠️ ONE TABLE, IN CREATIVE_USES ORDER, AND THE MEANING IS SHARED BY CONSTRUCTION. Only
+ * the lead-in changes between the two questions; what each one DOES is one string. Two
+ * lists of three that have to line up are one list waiting to be wrong, and this one
+ * fails silently — the owner agrees to the second thing and the build makes the third.
+ */
+const CREATIVE_USE_OFFER = [
+  { // run_as_is → owner_asset
+    have: "Use an ad you created",
+    thisOne: "Run it as it is",
+    means: "it goes out as its own ad, exactly as you see it, and I write the angle and copy around what it already says",
+  },
+  { // remake_for_product → owner_reference, fidelity exact
+    have: "Copy a competitor's ad exactly",
+    thisOne: "Copy it exactly for your product",
+    means: "same layout, same structure, rebuilt with your product, your words and your logo in it",
+  },
+  { // inspiration → owner_reference, fidelity inspired
+    have: "A reference ad for me to work from",
+    thisOne: "Use it as a reference",
+    means: "something new that borrows what makes it work, not how it looks",
+  },
+];
+
+/**
+ * The lines Blot prints. The dash matters: the numbered steps around them are the
+ * instruction, and at one level the two read as one list and the instruction gets printed.
+ */
+const offerLines = (key) => CREATIVE_USE_OFFER.map((o) => `- **${o[key]}** — ${o.means}`).join("\n");
+
+function assetsBrief({ sharedImages = [] }) {
+  const has = (sharedImages || []).some((i) => i?.asset_id);
+  return [
+    has
+      ? `They have already shared ad images in this conversation — [RESEARCH]'s CREATIVES THEY SHARED says what each one is and shows its thumbnail.
+
+ONE SECTION PER IMAGE, and each one opens with the question:
+1. The image itself as \`![thumb:<short name>](<thumbnail url>)\`, named from what [RESEARCH] says it actually shows, in a few plain words the owner would recognise as theirs — never by its asset id, and never from a description written here, which was written without having seen it.
+2. **How do you want me to use this one?** on its own line, in bold, as the question it is.
+3. The three ways, one per line, worded as these are:
+
+${offerLines("thisOne")}
+
+A video is the exception — a clip can only run as it is, because no model can remake one. For a video, say that and offer nothing else.
+
+Then one more bolded line asking whether there is anything else they want used, and that they can drop it in here.`
+      : `They have shared no ad images in this conversation. Ask once, and keep it to:
+1. **Do you have any ad images you'd like me to use?** on its own line, in bold, as the whole of the question.
+2. The three, one per line, worded as these are — they name what they would be handing over, because there is no picture here to point at yet:
+
+${offerLines("have")}
+
+3. One line: they can drop them in here and say which of the three they want for each.`,
+    /**
+     * ⚠️ ASK DIRECTLY. Live 2026-09-21, the whole of a message on this step: "A finished
+     * Blot ad with headline copy and the approve/deny UI. Three options: run it as it is,
+     * use the same layout with fresh copy and a different angle, or just take the idea and
+     * build something new from scratch." It names what they are looking at and what is
+     * possible, and never once asks them anything — the owner has to work out that a reply
+     * is wanted and what it should contain.
+     */
+    `⚠️ ASK, DO NOT DESCRIBE. A list of what is possible is not a question, and an owner reading one has to work out for themselves that a reply is wanted. Put the question to them in the second person, in bold, on its own line. Naming the image is only so they know which one you mean, so keep it to a few words and never open with it as though the message were about the picture.`,
+    `⚠️ AD IMAGES, NOT PHOTOS. What is being asked for is the thing that runs in the ad, whoever made it: one of theirs, an ad already working for them, an ad of someone else's they like. "Photo" makes it sound like you want a snapshot of the product, which is a different and much smaller question.`,
+    `⚠️ ASK, THEN STOP. Their answer is read off their reply before your next turn starts, and the ads are written on that turn with everything you need for them. There is nothing to call and nothing to record here: end the message with the question. If you are seeing this step at all, they have not answered yet — so do not thank them for an answer, and never say you are writing the ads now, because this turn cannot.`,
+    `⚠️ "REBUILD IT FOR YOUR PRODUCT" MEANS THE IDEA AND THE LAYOUT, NEVER THE BRAND. On someone else's ad that is the structure with THEIR product, their words and their logo in it. Another company's name, logo or claims surviving into the picture is not a rebuild, it is their ad with a different caption. Say it that way when you offer it, so nobody agrees to something else.`,
+    `End with ${has ? say("Generate all of them for me instead", SKIP_CREATIVES_TEXT) : say("Generate for me, I have no images to share", NO_CREATIVES_TEXT)} on its own line as the last thing in the message. It is a real answer: every picture is yours to make and nothing is missing from the campaign.`,
+    `Do not write angles, hooks or copy in this message. It is one question about what they have.`,
+  ].join("\n\n");
+}
+
+/**
  * The ads, worked out with the owner before anything is planned.
  *
  * ⚠️ THIS IS THE ONE THING STILL PUT UP FOR APPROVAL, and it is the creative, not the
  * media plan. The owner can judge whether an angle is right for their buyer and whether
  * the copy sounds like them; they cannot usefully judge a budget cascade. So this step
  * asks, and the plan that follows does not.
+ *
+ * ⚠️ THE MENU OF MOTIVATIONS IS RENDERED HERE BECAUSE NOTHING ELSE RENDERED IT. The 14
+ * ids reached the model only as a zod enum, so the lever an ad pulled was decided by how
+ * self-evident its NAME was, and every set came back pain / urgency / social_proof.
+ * Pointing the step at the buyer and at the angle history is the other half of the same
+ * fix: a model with nothing specific to reason from writes the category's ads.
  */
 const WRITE_ADS = `Write the ads now, from [RESEARCH] and what the owner said. Nothing is planned or priced yet: this step is the creative, and the campaign is built around whatever they agree to here.
-You write every ad whole, copy included, because the strategy is built from it. What you SHOW them is the angles alone: that is the decision that is theirs to make here, and the copy is on the campaign page for them to read and change the moment the draft exists.
-Design the set the way a strong creative strategist would: each ad attacks a DIFFERENT buyer motivation, is written for a reader at a stated awareness stage, and leads with a hook that could stop this buyer specifically. Two ads arguing the same case teach the test nothing.
-Finished ads they shared run as they are: one ad each, creative_source owner_asset with that image's asset_id, and the angle, hook and copy written around what the image already argues, which you can see. An image they shared that is not a finished ad is owner_reference. Everything else is generate.
+You write every ad whole, copy included, because the strategy is built from it. What you SHOW them is the ANGLES, each with its ads under it: the angle is the decision that is theirs to make here, and the copy is on the campaign page for them to read and change the moment the draft exists.
+
+WORK OUT WHO YOU ARE WRITING TO BEFORE YOU WRITE ANYTHING. [RESEARCH] gives you this business specifically: what the product is and what it costs them to make, the brand kit's buyer and voice, what the page actually promises, what they shared with you, and which angles this product has already been tested on. Read those against each other and decide what THESE buyers are moved by — what they are trying to get done, what they do about it today, what they would have to stop believing to buy. A set that would fit any business in the category is a set you wrote from the category, not from them. The brand kit's FACTS can be wrong or stale: where they contradict the product or the page, back what you can see and say so.
+
+⚠️ WHO THE BUYER IS IS THE ONE THING IN THERE THAT IS NOT YOURS TO OVERRULE. The owner wrote it, and a campaign written for a different buyer than the one they named is a campaign for someone else's customers. Work out what moves THAT buyer — what they are trying to get done, what they have already tried, what they would have to stop believing — and say it in the opening in their terms. Adding to them is the job; replacing them is not.
+
+⚠️ THE BRAND KIT IS EVIDENCE, NOT A MENU OF ANGLES, AND propose_ad_angles NOW CHECKS. An angle or hook that comes back in a pain point's or a voice example's own words is sent back to be rewritten — not because the subject is wrong, but because nothing turned a topic into an argument. The voice examples are there so you can hear how they SOUND, never so you can reuse what they SAY. Its pain points and value props are things someone wrote down about this business once, and every one of them is a TOPIC, not an argument. An angle lifted off that list — named after a pain point, in roughly that pain point's own words — is transcription. It proves you read the list and nothing more, and it is how a business whose kit holds eight facts gets the same three angles proposed over and over.
+Do with it what a strategist does with a page of research: read the whole thing at once and work out what is underneath it. Which of these are the same fear wearing different clothes? Which one actually bites, and at what moment? What has this buyer already tried, and why did it fail them? What do they believe about this category that is wrong? The strongest argument is usually the one the whole list adds up to and never states in any single line — several entries that look separate turn out to be one fear, and naming that fear is an argument you had to build rather than pick.
+⚠️ THAT IS A DESCRIPTION OF THE METHOD AND NOT A PHRASE TO REACH FOR. Any wording that appears in this brief is an example of the SHAPE of a good angle, never a candidate for this business: it was written without knowing what they sell. An angle you lifted from these instructions is the same failure as one you lifted from their brand kit, one step further from anything true about them.
+Then say it in your own words, not theirs. If an angle label could be pasted back into their brand kit and nobody would notice, you have not made a call yet.
+
+AN ANGLE IS AN ARGUMENT, AND YOU DECIDE HOW MANY ADS IT TAKES TO TEST IT. Ads sharing an \`angle\` label are that one argument executed more than one way; give an angle one ad when the argument is simple, two or three when the argument is the thing you actually want read and a single execution could sink it for reasons that have nothing to do with the argument. Every ad in an angle carries the same angle, angle_strategy and buyer_reason, and an angle's ads sit together in the list.
+
+⚠️ THE BUDGET DECIDES HOW MANY ADS, AND WHAT THIS BUDGET CAN TEST IN [RESEARCH] IS THAT NUMBER. Every ad in the set splits one daily budget, so each ad you add takes spend off every other one — past a point, no ad gets enough to say anything and a set that looks like a test cannot be read at all. Size the whole set to that ceiling first, then decide how to spend it: how many arguments are worth testing, and which of them earns a second execution. Going over it is a real call you are allowed to make, and if you make it, say so and say why in the same breath. Going over it without saying is the one thing that is not allowed.
+
+EACH ANGLE ATTACKS A DIFFERENT BUYER MOTIVATION. Two angles arguing the same case teach the test nothing, and two angles filed under the same motivation are recorded as one angle, so the result can never say which of them worked. Pick the motivations this buyer is actually moved by, not the ones that are easiest to write — pain and urgency are the easiest to write for every business alive, which is exactly why a set that reaches for them by default says nothing about this one:
+${renderAngleStrategyMenu()}
+Several of those are only honest when the fact behind them exists: social_proof needs real reviews or sales, offer needs a real promotion, objection needs a belief buyers really hold, comparison needs a real named alternative, authority needs real credentials. If [RESEARCH] does not have it, the angle is not available to you.
+Write each ad for a reader at a stated awareness stage, and lead with a hook that could stop this buyer and no one else.
+
+⚠️ EVERY AD HAS TO SAY WHAT THE THING IS. Its reader is cold and this one ad is everything they will ever see of this business: a pain with no product attached sells nothing, and neither does a promise nobody can place. One ad carries all of it — what it is in plain words a stranger would understand, what it does for them, why now, and what happens if they tap. Name the product, say its category the way the owner's own tagline says it, and make the offer plain. propose_ad_angles sends back any ad that never names it. Live 2026-09-22 a whole set went out where no ad said the product was an AI that runs Meta ads; one never named it at all.
+The 125-character cut is the reason to write tighter, never the reason to leave out what the thing is.
+
+⚠️ THEIR OWN MATERIAL IS ALREADY DECIDED — [THEIR CREATIVES] SAYS WHAT EACH PIECE IS FOR, and they agreed that one step ago. Put each piece on an ad the way it says: runs untouched is creative_source owner_asset with that asset_id and reference_fidelity null, rebuilt around their product is owner_reference with that asset_id and reference_fidelity exact, and borrowing the idea is owner_reference with that asset_id and reference_fidelity inspired. Write each ad's angle, hook and copy around what the picture actually shows and argues, which [RESEARCH] describes. Everything else is generate, with a null asset_id and null reference_fidelity. Do not re-ask what a picture is for and do not quietly change one.
+
+⚠️ WHEN THEIR PIECES AND THE AD COUNT DISAGREE, SAY SO — never silently drop one or pad to fit.
+- Fewer pieces than ads: use all of theirs and make up the difference. Say in one line how many you are making, so a set that is half theirs does not read as all theirs.
+- More pieces than the budget reads: this is a real tradeoff and it is theirs to make. Say which of their pieces you would run and why those, what running all of them costs (every ad splits the same daily budget, so more ads means each one takes proportionally longer before it says anything), and make a recommendation. Then let them choose — an ad they provided is never cut without them saying so. They can raise the count and accept a slower read, and if that is what they want, say what it costs rather than arguing twice.
+
+Finished ads they shared run one ad each, and the angle, hook and copy are written around what the image already argues, which you can see.
 Their own angles, hooks and copy stand as theirs, with from_owner true. Never ask them to confirm something they just told you.
 Call propose_ad_angles with the whole set. It returns what doesn't hold up; fix it and call again until it records.`;
 
-const SHOW_ADS = `Then put the ANGLES to the owner in the reply, and only the angles. One short block per ad, in order: what it argues and who it is for, then its hook line. That is the whole message.
-⚠️ NOT IN THIS MESSAGE: the primary text or the headline. You have written them and they are on file, and the owner reads them on the campaign page. Nor the budget, which they told you and which has nothing to do with whether an angle is right. [RESEARCH] is the creative half on purpose: the costs, the account and the page's own problems are not in front of you here, and they are not missing, they are the handoff's.
-Show \`![thumb:<short name>](<thumbnail url>)\` ONLY for an ad running an image they shared with you, taking the url from [RESEARCH]. An ad whose picture you are making needs no thumbnail and no description of the shot: what you would write is not what gets made, so it would collect agreement for an ad that will not exist.
-Ask what they would change, in one line. They can rewrite a hook, swap an angle, cut one, or tell you what a picture should show.
-End with [${ANGLES_GO_LABEL}](/action/go) on its own line as the last thing in the message.`;
+const SHOW_ADS = `⚠️ YOU DO NOT WRITE THE MESSAGE THE OWNER READS, AND THAT IS DELIBERATE. It is assembled from the set propose_ad_angles records: the angles in order, each with its ads under it, every line of copy exactly as recorded, the words going on each picture, the prompt that makes it, a thumbnail for any picture of theirs, what this budget can realistically test, and the button that approves them. You cannot lay it out wrong, and you cannot show them a line that is not on file.
 
-const REVISE_ADS = `The set in [ADS] is written and in front of the owner. Do NOT write it again.
-Answer questions about it from [ADS] and [RESEARCH]. If they want something changed, or what they said changes your recommendation, make the call and call propose_ad_angles with the WHOLE revised set and a change_summary, then say what changed about those angles rather than listing the set again.
-The reply stays on the angles, same as the message that put them up: no primary text, no headline, and nothing about the budget. What you were not given at this step is the handoff's, after the draft exists.
+So write the set, and write ONE thing for the message: \`opening\`, in the tool call. Two or three sentences straight to the owner, before any ad — who they sell to and what those buyers are actually trying to get done, then the one thing this set is built to find out. Their facts, from [RESEARCH], in their words where you have them. Concrete and short, no heading, no compliment about their brand, never a fourth sentence.
+
+⚠️ EVERYTHING ELSE YOU TYPE ON THIS TURN IS DISCARDED. Writing the ads out in the reply costs the owner nothing and costs you the turn. Do not describe the pictures either: what you would write is not what gets made, and the real instruction is already in the message.
+
+⚠️ IF THE COPY LOOKS TOO LONG WHEN YOU WRITE IT, IT IS TOO LONG — fix the ad. The owner reads exactly what is recorded, so there is no version of this that reads better in chat than it will on Meta.`;
+
+const REVISE_ADS = `The set in [ADS] is written and in front of the owner.
+
+A QUESTION ABOUT IT IS JUST A QUESTION. Answer it from [ADS] and [RESEARCH], in the reply, and change nothing. Do not re-record a set the owner has not asked you to change.
+
+A CHANGE IS A NEW VERSION. If they want something changed, or what they said changes your recommendation, make the call and call propose_ad_angles with the WHOLE revised set and a \`change_summary\` saying what moved and why — that sentence is what leads the message they read. ⚠️ THE MESSAGE IS ASSEMBLED FROM THE RECORD, the same as the first time, so do not list the set in your reply: whatever you type on a turn that records is discarded. Leave \`opening\` as it was; they read the business read one message ago.
+An angle can gain or lose ads without the angle changing, and an ad can move to a different angle — either way pass the whole set with each angle's ads together.
+If they ask for more ads than WHAT THIS BUDGET CAN TEST supports, do it, and put what it costs the read into the change_summary — which ads end up short of the spend to say anything. It is their campaign and their call; it is your job that they make it knowing.
 If they asked for a specific picture on an ad, put their words verbatim on that ad's picture_direction: it is honored literally when the ad renders. Leave it empty on every ad they said nothing about.
-End every reply with [${ANGLES_GO_LABEL}](/action/go) on its own line, so they can approve whenever they're ready.`;
+⚠️ THE REPLY STAYS ON THE ADS. No budget maths beyond how many ads it funds. What you were not given at this step is the handoff's, after the draft exists.`;
 
 function anglesBrief({ angles, closedGaps }) {
   const written = Boolean(currentAngles(angles));
@@ -229,8 +407,9 @@ export function renderPhaseBrief(phase, ctx = {}) {
   const body = phase === PHASES.INTAKE ? intakeBrief(ctx)
     : phase === PHASES.PRODUCT ? productBrief(ctx)
       : phase === PHASES.GAPS ? gapsBrief(ctx)
+        : phase === PHASES.ASSETS ? assetsBrief(ctx)
         : phase === PHASES.ANGLES ? anglesBrief(ctx)
-          : phase === PHASES.BUILD ? buildBrief(ctx)
+            : phase === PHASES.BUILD ? buildBrief(ctx)
             : null;
   return body ? `[THIS STEP: ${phase}]\n${body}` : "";
 }

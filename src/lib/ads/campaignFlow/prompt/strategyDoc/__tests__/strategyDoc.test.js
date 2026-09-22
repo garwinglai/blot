@@ -41,7 +41,12 @@ describe("strategy document sections", () => {
     expect(label(out)).toBe("What we are testing");
     expect(out).toContain("Which reason gets founders to start a trial?");
     expect(out).toContain("It runs as 2 angles, 2 ads each.");
-    expect(out).toContain("Click rate decides first, at about 5,000 views an angle, then cost per lead decides once each angle has about 25 leads.");
+    // ⚠️ ONE ANSWER: the conversion being bought decides it. The document used to promise
+    // "click rate decides first" whenever the strategy had forecast that, and the analyzer
+    // would never honor it — a click-ranked read is floored to `directional`, so the call
+    // the owner had been promised could not be made. The forecast field is gone.
+    expect(out).toContain("Cost per lead decides once each angle has about 25 leads.");
+    expect(out).not.toContain("Click rate decides first");
     expect(out).toContain("30 days brings each angle about 4,888 views and about 12 leads, short of that, so the call comes once the data gets there.");
   });
 

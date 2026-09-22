@@ -55,6 +55,8 @@ import { currentStrategy } from "@/lib/ads/campaignFlow/strategy/strategyRecord"
 import { setAwareness } from "@/lib/ads/campaignFlow/angles/anglesRecord";
 import { readCampaignRecords, mergeCampaignRecords } from "@/lib/ads/campaignFlow/campaignRecords";
 import { renderCampaignTail } from "@/lib/ads/campaignFlow/prompt/renderCampaignTail";
+import { renderAdsDocument } from "@/lib/ads/campaignFlow/prompt/renderAdsDocument";
+import { readAnglesRecord } from "@/lib/ads/campaignFlow/angles/anglesRecord";
 import { gapPickerCard } from "@/lib/ads/campaignFlow/gapPicker";
 import { splitAskedGaps } from "@/lib/ads/campaignFlow/research/gaps";
 import { collectReferenceImageUrls } from "@/lib/ai/shared/referenceImages";
@@ -602,7 +604,7 @@ async function runBlotImpl(args) {
   const phaseRun = phaseSettings(phase, records);
   const campaignTail = renderCampaignTail({
     phase, ...records,
-    intake: flowStep.intake, closedGaps: flowStep.closedGaps,
+    intake: flowStep.intake, closedGaps: flowStep.closedGaps, intakeUnread: flowStep.intakeUnread,
     productTitle: activeProduct?.title || null, productType: activeProduct?.product_type || null,
     sharedImages, currency: adCurrency,
   });
@@ -998,6 +1000,37 @@ async function runBlotImpl(args) {
    */
   if (phaseRun.buildsCampaign) emitSSE({ type: "plan_pending", product: activeProduct?.title || null });
 
+  /**
+   * ⚠️ WHAT THIS TURN IS DOING, HELD FOR THE WHOLE TURN. The indicator's header used to be
+   * whatever label arrived last, so on a three-minute ads turn it read "Checking the ads
+   * hold up..." — the name of a two-second validation — while the work everyone was
+   * actually waiting on had scrolled into the list below it. The header answers "what is
+   * Blot doing", which does not change between tool calls; the rows answer "what is it
+   * doing right now", which does.
+   *
+   * The step's resting status is already exactly that sentence, so it is sent once, up
+   * front, and nothing else overwrites it. Absent on an ordinary chat turn, where the
+   * cycling phrase is still the right filler.
+   */
+  if (phaseRun.restingStatus) emitSSE({ type: "thinking_headline", step: phaseRun.restingStatus });
+
+  /**
+   * ⚠️ THE ADS MESSAGE IS ASSEMBLED FROM THE SET ON RECORD, NOT WRITTEN BY THE MODEL. The
+   * ads are the last thing the owner approves before a campaign is built, so what they
+   * read has to be what gets built. What Blot streams on this step is held back and only
+   * goes out if nothing got recorded, so a turn that just answers a question still
+   * answers. See renderAdsDocument for the live turn that made this necessary.
+   *
+   * Read AFTER the stream: propose_ad_angles writes through mergeConversationKey, which
+   * updates the in-memory conversation, so this sees the version the turn just recorded.
+   */
+  const composesAds = Boolean(phaseRun.composesAds);
+  const readAdsDocument = () => renderAdsDocument({
+    angles: readAnglesRecord(conversation, { productId: activeProductId }),
+    research: records.research,
+    sharedImages,
+  });
+
   try {
     const stream = chatStreamUnified({
       message: annotateReferenceableImages(
@@ -1020,6 +1053,9 @@ async function runBlotImpl(args) {
       restingStatus: phaseRun.restingStatus,
       progress: phaseRun.writesStrategy ? createStrategyWriteProgress() : null,
       abortSignal,
+      // The one tool this step exists to call, forced on the first model step. Null on
+      // every turn but the one that opens the ads or the build. See phaseSettings.
+      mustCall: phaseRun.mustCall || null,
     });
 
     for await (const chunk of stream) {
@@ -1101,7 +1137,7 @@ async function runBlotImpl(args) {
         streamedSoFar += chunk.content;
         // What goes ON THE WIRE is filtered, so a URL the model parroted back
         // never types itself across the bubble before the card replaces it.
-        const visible = imageFilter.feed(chunk.content);
+        const visible = composesAds ? "" : imageFilter.feed(chunk.content);
         if (visible) {
           safeEnqueue(
             encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: visible })}\n\n`),
@@ -1110,7 +1146,7 @@ async function runBlotImpl(args) {
       }
     }
     // Release anything the filters were still holding (an "![" that never closed).
-    const tail = imageFilter.flush();
+    const tail = composesAds ? "" : imageFilter.flush();
     if (tail) {
       safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: tail })}\n\n`));
     }
@@ -1211,7 +1247,15 @@ async function runBlotImpl(args) {
     }
   }
 
-  let finalContent = stripXmlFromContent(fullContent);
+  // The ads, drawn from the record. Empty when nothing was recorded, and then the held
+  // text goes out instead so the turn still says something.
+  const adsDocument = composesAds ? readAdsDocument() : "";
+  if (composesAds) {
+    const shown = adsDocument || (streamThrew ? "" : imageFilter.feed(streamedSoFar) + imageFilter.flush());
+    if (shown) safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: shown })}\n\n`));
+  }
+
+  let finalContent = adsDocument || stripXmlFromContent(fullContent);
   // Image tools surface their result as a generated-image card; if the model
   // also echoed that image into its prose as markdown, drop the duplicate so
   // the card is the single render of it. No-op when the turn produced no image.

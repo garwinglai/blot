@@ -21,7 +21,7 @@ describe("StrategyDocBlock", () => {
   it("draws every section of a real strategy document from the markdown the server writes", () => {
     const text = strategyDocBlocks(() => strategyDocContext(conversation(), { productId: "p1" })).map((b) => b.render()).join("\n\n");
     const out = renderToStaticMarkup(createElement(ReactMarkdown, { remarkPlugins: [remarkGfm], components }, text));
-    for (const seen of ["$61.70 a lead", "Benchmark reports", "What we are testing", "Hook 3", "Headline: Headline 3", "run it once it", "What happens next"]) {
+    for (const seen of ["$61.70 a lead", "Benchmark reports", "What we are testing", "Hook 3", "Headline 3", "run it once it", "What happens next"]) {
       expect(out, seen).toContain(seen);
     }
     expect(out).not.toContain("blot-");
@@ -50,6 +50,48 @@ describe("StrategyDocBlock", () => {
     expect(out).toContain("https://x/a1.png");
     // Ad 2 has no picture of its own yet, so there is nothing to open.
     expect(out.match(/aria-label="Enlarge/g)).toHaveLength(1);
+  });
+
+  /**
+   * ⚠️ LABELLED ROWS, NOT A RUN-ON LINE (owner call 2026-09-21). The headline, description
+   * and picture used to share one wrapping line separated by middots, which read as a
+   * sentence rather than as fields and gave the eye nowhere to land. The owner is scanning
+   * for the one thing they want to change.
+   */
+  it("gives every part of an ad its own labelled row", () => {
+    const out = html("ads", JSON.stringify({
+      title: "The 1 ad we'll test",
+      angles: [{ name: "Comfort", why: "They stand all day.", ads: [
+        { label: "Ad 1", hook: "H1", primary_text: "P1", headline: "HL1", description: "D1", picture: { text: "a new image", words_on_image: "On it", image_prompt: null } },
+      ] }],
+    }));
+    for (const name of ["Hook", "Primary", "Headline", "Description", "On image", "Image"]) {
+      expect(out, name).toContain(`>${name}</dt>`);
+    }
+    // The angle carries the argument and the reason it lands; the ad carries the words.
+    expect(out).toContain("Angle 1");
+    expect(out).toContain("They stand all day.");
+  });
+
+  /**
+   * ⚠️ THE PROMPT IS THE CONTRACT, NOT THE EXPLANATION (owner call 2026-09-21). Several
+   * hundred words of hex codes and layout terms per ad, printed in full, buried the copy
+   * the owner is really judging — and its opening sentence, shown alone, still led with
+   * "#1A1A1A". What they approve from is a sentence they can picture; what they must be
+   * ABLE to read is the exact instruction, so it is a closed bar rather than gone.
+   */
+  it("explains the picture in plain words and folds the prompt away", () => {
+    const prompt = "A deep charcoal (#1A1A1A) square field, even catalogue light, no shadows, type set flush left.";
+    const out = html("ads", JSON.stringify({
+      title: "The 1 ad we'll test",
+      angles: [{ name: "Comfort", ads: [
+        { label: "Ad 1", hook: "H1", primary_text: "P1", headline: "HL1", picture: { text: "a new image", summary: "One big number low on a dark field.", image_prompt: prompt } },
+      ] }],
+    }));
+    expect(out).toContain("One big number low on a dark field.");
+    // Closed: the instruction is reachable, not in the owner's way.
+    expect(out).toContain("Read the image prompt");
+    expect(out).not.toContain("#1A1A1A");
   });
 
   it("shows nothing for a block still arriving or of a kind it doesn't know", () => {

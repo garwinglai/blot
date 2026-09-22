@@ -80,6 +80,20 @@ export async function* chatStreamUnified({
   // moment the browser drops the connection, and used to skip the token-spending
   // continuation fallbacks below once the client is gone.
   abortSignal = null,
+  /**
+   * The one tool this turn exists to call, forced on the FIRST model step.
+   *
+   * ⚠️ A STEP THAT CAN TALK INSTEAD OF WORKING WILL. Live 2026-09-21: at the ads step Blot
+   * wrote two finished-looking ads as prose and never called propose_ad_angles. Nothing
+   * failed, nothing was recorded, and the owner approved ads that did not exist. See
+   * phaseSettings' `mustCall` for the full account.
+   *
+   * ⚠️ FIRST STEP ONLY. Left on, it would fire again after the tool returned and the turn
+   * would never reach a reply. Every later step is `auto`, which is also what lets the
+   * model fix what the tool rejected and call it again. Null on every ordinary turn, and
+   * then nothing here changes at all.
+   */
+  mustCall = null,
 }) {
   // `systemPrompt` accepts a plain string OR the { stable, volatile } split from
   // buildSimplePromptParts. The split is what lets the cache breakpoint sit on a
@@ -211,6 +225,14 @@ export async function* chatStreamUnified({
       // "review the brief / Build the ads" message rendered with NO plan card.
       // 12 leaves headroom for the grounding chain plus the propose call.
       ...(hasTools && { tools: cachedTools, stopWhen: stepCountIs(12) }),
+      // See `mustCall` above. Guarded on the tool really being in this turn's set: a name
+      // with no tool behind it is a provider error, and this must never be able to cost a
+      // turn that would otherwise have worked.
+      ...(hasTools && mustCall && cachedTools[mustCall] && {
+        prepareStep: ({ stepNumber }) => (stepNumber === 0
+          ? { toolChoice: { type: "tool", toolName: mustCall } }
+          : undefined),
+      }),
       // No output cap set on purpose. `maxTokens` used to sit here, which is not an
       // AI SDK v6 option (v6 spells it `maxOutputTokens`) and was silently dropped,
       // so the real ceiling has always been the provider's per-model default —
