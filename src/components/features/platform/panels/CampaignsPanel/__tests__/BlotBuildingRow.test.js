@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import BlotBuildingRow from "../BlotBuildingRow";
-import { BUILD_ESTIMATE } from "@/lib/ads/campaignFlow/buildEstimate";
+import { BUILD_ESTIMATE, BUILD_ESTIMATE_PHRASE } from "@/lib/ads/campaignFlow/buildEstimate";
 
 /**
  * The row that stands in for a draft that does not exist yet.
@@ -23,7 +23,8 @@ describe("while Blot is building", () => {
   // ⚠️ The estimate is the whole reason someone waits rather than closing the tab, and it is
   // the SAME constant the chat's resting status reads, so the two cannot promise different waits.
   it("promises the wait the chat promises", () => {
-    expect(BUILD_ESTIMATE).toMatch(/2-3 minutes/);
+    expect(BUILD_ESTIMATE).toMatch(/3-4 minutes/);
+    expect(BUILD_ESTIMATE_PHRASE).toContain("3-4 min");
   });
 
   it("says nothing is on Meta, because minutes of silence invites that worry", () => {

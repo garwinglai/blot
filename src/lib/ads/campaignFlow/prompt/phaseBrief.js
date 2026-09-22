@@ -325,6 +325,12 @@ AN ANGLE IS AN ARGUMENT, AND YOU DECIDE HOW MANY ADS IT TAKES TO TEST IT. Ads sh
 
 ⚠️ THE BUDGET DECIDES HOW MANY ADS, AND WHAT THIS BUDGET CAN TEST IN [RESEARCH] IS THAT NUMBER. Every ad in the set splits one daily budget, so each ad you add takes spend off every other one — past a point, no ad gets enough to say anything and a set that looks like a test cannot be read at all. Size the whole set to that ceiling first, then decide how to spend it: how many arguments are worth testing, and which of them earns a second execution. Going over it is a real call you are allowed to make, and if you make it, say so and say why in the same breath. Going over it without saying is the one thing that is not allowed.
 
+⚠️ THE CEILING IS THE DEFAULT, AND BEATING IT HAS TO BE ARGUED ON THE OWNER'S RETURN, NOT ON YOUR CURIOSITY. Here is the trade, so you can make it honestly. Meta does not split a budget evenly across the ads in an ad set: it concentrates delivery on the one or two it likes early. So an extra ad rarely costs RESULTS — it costs the READ. On a budget that reads two, a set of four still spends the same money and still buys roughly the same number of signups, and at the end of it you know which of two arguments worked instead of which of four, because the other two never got enough delivery to say anything. You also paid to make pictures nobody will learn from.
+
+So the count that gives the best return is the one where every ad you are asking them to pay for can still be graded at the end. Go over it only when a specific thing about THIS campaign makes the extra ad worth more than the read it costs — an argument so different it would change what the next campaign tests, or a picture the owner gave you that must run. "It lets us test more" is not that reason: more is what a bigger budget buys, not what a smaller one affords.
+
+⚠️ AND SAY WHY YOU CHOSE THE NUMBER, not what the number means. Live 2026-09-22 a four-ad set on a two-ad budget was explained as "two ads carry the pain angle because a single execution could sink it on wording alone" — which says how the four were distributed and never once says why four beats two for this owner's money.
+
 EACH ANGLE ATTACKS A DIFFERENT BUYER MOTIVATION. Two angles arguing the same case teach the test nothing, and two angles filed under the same motivation are recorded as one angle, so the result can never say which of them worked. Pick the motivations this buyer is actually moved by, not the ones that are easiest to write — pain and urgency are the easiest to write for every business alive, which is exactly why a set that reaches for them by default says nothing about this one:
 ${renderAngleStrategyMenu()}
 Several of those are only honest when the fact behind them exists: social_proof needs real reviews or sales, offer needs a real promotion, objection needs a belief buyers really hold, comparison needs a real named alternative, authority needs real credentials. If [RESEARCH] does not have it, the angle is not available to you.
@@ -415,14 +421,14 @@ const offerBrief = ({ research }) => {
   const page = research?.sections?.page;
   const promo = page?.offer || page?.promotion || null;
   return [
-    "Ask ONE question and nothing else: is there a promotion running with this campaign?",
+    "Ask ONE question and nothing else: is there an OFFER running with this campaign?",
     promo
-      ? `Their page appears to advertise "${promo}". Put that to them as the thing you will run with unless they say otherwise, in one line, rather than asking an open question.`
-      : "You have read their page and found no promotion on it, so ask plainly and briefly.",
-    `⚠️ A PROMOTION COSTS THEM MARGIN: money off, free shipping, a bundle, a gift with purchase, an extended or refunded guarantee. A free trial, free demo, free consultation or free quote is NOT one — that is how they already sell, it goes in the copy either way, and calling it an offer proposes them nothing. If what they name is one of those, take it as "no promotion" and say the trial will be in the copy regardless.`,
-    "Say in one short line why you are asking: a promotion changes what a sale earns them, so it changes the cost per signup the campaign can afford. Do not price it here.",
+      ? `Their page appears to advertise "${promo}". Put that to them as the offer you will run with unless they say otherwise, in one line, rather than asking an open question.`
+      : "You have read their page and found no offer on it, so ask plainly and briefly.",
+    `⚠️ AN OFFER COSTS THEM MARGIN: money off, free shipping, a bundle, a gift with purchase, an extended or refunded guarantee. A free trial, free demo, free consultation or free quote is NOT one — that is how they already sell, it goes in the copy either way, and calling it an offer proposes them nothing. If what they name is one of those, take it as "no offer" and say the trial will be in the copy regardless. Use the word OFFER with them; "promotion" is the narrower word and reads as a discount only.`,
+    "Say in one short line why you are asking: an offer changes what a sale earns them, so it changes the cost per signup the campaign can afford. Do not price it here.",
     `End with the tab, exactly: [${NO_OFFER_TEXT}](/action/say?text=${encodeURIComponent(NO_OFFER_TEXT)})`,
-    "Most campaigns have no promotion and that is a perfectly good answer. Nothing about this step should read as though one is expected.",
+    "Most campaigns run no offer and that is a perfectly good answer. Nothing about this step should read as though one is expected.",
   ].join("\n\n");
 };
 

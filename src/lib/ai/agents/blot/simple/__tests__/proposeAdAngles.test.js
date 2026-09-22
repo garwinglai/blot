@@ -161,7 +161,11 @@ describe("a set bigger than the budget can read", () => {
    */
   it("refuses an over-large set that comes with no reason, and takes it with one", () => {
     const silent = checkAngles({ ads: three, research: priced, transcript: [] });
-    expect(silent.join(" ")).toContain("put one plain sentence in over_ceiling_reason");
+    expect(silent.join(" ")).toContain("over_ceiling_reason");
+    // ⚠️ AND IT SAYS WHAT A REASON HAS TO ARGUE. The live failure was a reason that
+    // described how four ads were distributed and never said why four beat two, so the
+    // demand is for the trade itself: the extra ad against the read it costs.
+    expect(silent.join(" ")).toContain("worth more than the ad it makes unreadable");
 
     const spoken = checkAngles({
       ads: three, research: priced, transcript: [],

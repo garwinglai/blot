@@ -356,8 +356,12 @@ export function checkAngles({ ads, research, transcript, overCeilingReason = nul
   if (overCapacity(research, ads.length) && !String(overCeilingReason || "").trim()) {
     errors.push(
       `This set is bigger than ${deriveAdCapacity(research)?.max_ads} ads, which is what the budget reads. `
-      + "That is your call to make, but the owner has to be told why it is worth the slower read: "
-      + "put one plain sentence in over_ceiling_reason and call again, or send a smaller set.",
+      + "That is your call to make, but it has to be argued on what the owner gets back. Meta concentrates "
+      + "delivery on the ads it likes early rather than splitting the budget evenly, so an extra ad rarely "
+      + "costs results — it costs the READ, and the owner pays for a picture nobody will learn from. "
+      + "So over_ceiling_reason has to say why the extra ad is worth more than the ad it makes unreadable, "
+      + "for THIS campaign. Not how the set is distributed, and not what running more ads means: those "
+      + "describe the choice instead of defending it. If there is no such reason, send a smaller set.",
     );
   }
 

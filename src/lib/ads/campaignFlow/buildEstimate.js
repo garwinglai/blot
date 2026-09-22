@@ -6,7 +6,14 @@
  * apart the moment either was edited, which reads as two different estimates for one
  * wait. No imports, because the chat bundle reads it too.
  */
-export const BUILD_ESTIMATE = "About 2-3 minutes";
+/**
+ * ⚠️ MEASURED, NOT GUESSED, AND IT WENT UP. Live turns on 2026-09-22: a four-ad set took
+ * 227s and a two-ad set 93s. The step art-directs every picture before the owner sees
+ * anything and redraws the ones that come back wrong, so it scales with the ad count —
+ * and the number has to cover the set that takes longest, because a promise of three
+ * minutes broken at 3:50 is worse than a promise of four kept at three.
+ */
+export const BUILD_ESTIMATE = "About 3-4 minutes";
 
 /**
  * The same estimate as a tail on a status line.
@@ -17,4 +24,4 @@ export const BUILD_ESTIMATE = "About 2-3 minutes";
  * about a wait with the promise cut off. A parenthetical carries the number in four
  * characters where a clause took twenty-six.
  */
-export const BUILD_ESTIMATE_PHRASE = "(2-3 min)";
+export const BUILD_ESTIMATE_PHRASE = "(3-4 min)";
