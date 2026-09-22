@@ -12,7 +12,7 @@ import { deriveWatchConditions } from "@/lib/ads/plan/watchConditions";
 import { readCommitment } from "@/lib/ads/plan/planCommitment";
 import { readTestReach, readPhaseDetail } from "@/lib/ads/plan/readTestReach";
 import {
-  BENCHMARK_BETTER, CHECKPOINT_COPY, WATCH_CATEGORY_ORDER, WATCH_COPY,
+  BENCHMARK_BETTER, BENCHMARK_PLAIN, CHECKPOINT_COPY, WATCH_CATEGORY_ORDER, WATCH_COPY,
 } from "@/lib/ads/plan/planPageCopy";
 
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -231,23 +231,46 @@ export function readAudience(planData, angles) {
  * where the decision is made. What stays here is what the INDUSTRY pays, which is a
  * different question and reads fine as a table.
  */
-// Scanned in the order an operator asks the questions: what does a result cost, what
-// comes back, are they clicking, are they converting, and what is the traffic costing.
-// Hook rate and landing-page-view rate are deliberately absent: the first is video-only
-// and the second is a diagnostic, not a target anyone sets out to hit.
-const BENCHMARK_ORDER = ["roas", "click", "signup", "purchase", "cpm", "cpc"];
+/**
+ * Which measures matter, per objective, in the order an operator asks them: what the
+ * campaign is judged on first, then the funnel above it, then what the traffic costs.
+ *
+ * ⚠️ THIS WAS ONE FIXED LIST AND IT PUT THE WRONG NUMBERS ON THE PAGE. `expected_bands`
+ * is a PRODUCT-level catalog (resolveExpectedBands caches it on the product, deliberately
+ * objective-agnostic), so a traffic campaign for a SaaS carried *signup rate*, *return on
+ * ad spend* and *customer lifetime value* — three things a campaign optimising for clicks
+ * cannot produce. Live on plan 3d6b92ef. The catalog is right; choosing from it is this
+ * function's job.
+ *
+ * Landing-page-view rate earns its place on TRAFFIC (where arriving IS the result) and
+ * nowhere else, where it is a diagnostic rather than a target. Hook and hold rate are
+ * video-only, so they appear only for AWARENESS, where watching is the point.
+ */
+const BENCHMARK_ORDER = {
+  SALES: ["roas", "purchase", "atc", "click", "cpm", "cpc"],
+  LEADS: ["signup", "signup_to_paid", "click", "cpm", "cpc"],
+  TRAFFIC: ["cpc", "click", "lpv", "cpm", "frequency"],
+  AWARENESS: ["cpm", "frequency", "hook", "hold_rate"],
+  ENGAGEMENT: ["cpm", "click", "frequency"],
+};
+// An imported campaign can carry an objective we cannot place. Falling back to the
+// conversion set shows something defensible rather than an empty section.
+const BENCHMARK_FALLBACK = BENCHMARK_ORDER.SALES;
 
 export function readBenchmarks(planData) {
   const h = planData?.hypothesis || {};
   const bands = Array.isArray(h.expected_bands) ? h.expected_bands : [];
   const byMetric = new Map(bands.map((b) => [b?.metric, b]));
 
-  const rows = BENCHMARK_ORDER
+  const objective = normalizeToBlotObjective(
+    text(planData?.objective) || text(planData?.campaigns?.[0]?.objective),
+  );
+  const rows = (BENCHMARK_ORDER[objective] || BENCHMARK_FALLBACK)
     .map((m) => byMetric.get(m))
     .filter((b) => b && b.low != null && b.high != null)
     .map((b) => ({
       key: b.metric,
-      label: text(b.display_name) || b.metric,
+      label: BENCHMARK_PLAIN[b.metric] || text(b.display_name) || b.metric,
       low: b.low,
       high: b.high,
       unit: text(b.unit) || "count",

@@ -22,7 +22,12 @@ const PLAN = {
       expected_bands: [
         { metric: "cpm", unit: "cost_usd", low: 12, high: 28, display_name: "Cost per 1,000 impressions", source: { cited_sources: [{}, {}, {}] } },
         { metric: "click", unit: "rate_pct", low: 0.8, high: 2, display_name: "Click-through rate", source: { cited_sources: [{}, {}] } },
+        // ⚠️ A LEADS PLAN REALLY DOES CARRY THESE. `expected_bands` is a PRODUCT-level
+        // catalog, so signup, ROAS and cost-per-visit all sit on one row together and
+        // readBenchmarks picks the ones this objective can produce.
         { metric: "roas", unit: "ratio", low: 1.5, high: 4, display_name: "Return on ad spend", source: { cited_sources: [{}, {}] } },
+        { metric: "signup", unit: "rate_pct", low: 2, high: 8, display_name: "Signup rate", source: { cited_sources: [{}, {}] } },
+        { metric: "cpc", unit: "cost_usd", low: 1.2, high: 4, display_name: "Cost per link click", source: { cited_sources: [{}, {}, {}] } },
       ],
       projected_outcomes: {
         result_basis: "lead",
@@ -156,9 +161,38 @@ describe("the Campaign Plan page", () => {
     expect(text).not.toContain("has to stay under");
     expect(text).toContain("A lead earns you $11.06");
     expect(text.indexOf("A lead earns you")).toBeLessThan(text.indexOf("Cost per lead"));
-    expect(text).toMatch(/Return on ad spend .*1\.5x to 4\.0x Higher/);
-    expect(text).toMatch(/Cost per 1,000 impressions .*Lower/);
-    expect(text.indexOf("Cost per lead")).toBeLessThan(text.indexOf("Return on ad spend"));
+    expect(text).toMatch(/Share of viewers who click through .*0\.8% to 2\.0% Higher/);
+    expect(text).toMatch(/Cost to show your ad 1,000 times .*Lower/);
+    expect(text.indexOf("Cost per lead")).toBeLessThan(text.indexOf("Share of viewers who click"));
+  });
+
+  /**
+   * ⚠️ THE TABLE IS OBJECTIVE-AWARE NOW, AND IT HAS TO BE. `expected_bands` is a
+   * PRODUCT-level catalog, so a leads plan for a SaaS carries return-on-ad-spend and
+   * lifetime-value bands — measures a campaign optimising for signups cannot produce.
+   * Live traffic plan 3d6b92ef showed exactly that. The catalog is right; choosing from
+   * it belongs to readBenchmarks.
+   */
+  it("shows only the measures the objective can actually produce", () => {
+    const leads = prose(render({ plan: PLAN, creatives: CREATIVES }));
+    expect(leads).toContain("Share of visitors who sign up");
+    expect(leads).not.toContain("Return on ad spend");
+
+    const traffic = { plan_data: { ...PLAN.plan_data, objective: "TRAFFIC" } };
+    const text = prose(render({ plan: traffic, creatives: CREATIVES }));
+    expect(text).toContain("Cost for one visit to your site");
+    expect(text).not.toContain("Share of visitors who sign up");
+    expect(text).not.toContain("Return on ad spend");
+    // Cost per visit is what a traffic campaign is judged on, so it leads.
+    expect(text.indexOf("Cost for one visit")).toBeLessThan(text.indexOf("Cost to show your ad"));
+  });
+
+  /** The industry's name for a measure is right for its citation and wrong for the page. */
+  it("names every measure in words the owner already owns", () => {
+    const text = prose(render({ plan: PLAN, creatives: CREATIVES }));
+    for (const jargon of ["Click-through rate", "Cost per 1,000 impressions", "CTR", "CPM", "CPC"]) {
+      expect(text, jargon).not.toContain(jargon);
+    }
   });
 
   /** CLAUDE.md bars em dashes and semicolons in UI copy, including strings the page inherits. */
