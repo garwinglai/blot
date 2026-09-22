@@ -13,8 +13,8 @@ import StopGeneratingModal from "./StopGeneratingModal";
  * footer, which put it on top of whatever field the owner was reading and let the panel's
  * edge clip its rounded corners and its glow ring. In the footer it has the bar's own
  * padding on every side, so nothing crops it, and it sits in the one strip of this screen
- * that is always visible at any scroll position — the same row as Review, which is where
- * someone looks when they are waiting to move on.
+ * that is always visible at any scroll position — beside Review, which is where someone
+ * looks when they are waiting to move on.
  *
  * Editing is locked during this window (a half-built plan shouldn't be edited under the
  * user), so it says why, counts what has landed, and hands off to the Ads page where the
@@ -47,16 +47,35 @@ export default function GeneratingStatus({ onViewAds, onCancel, done = 0, total 
     }
   }
 
+  /**
+   * ⚠️ RIGHT-ALIGNED, WITH THE REST OF THE FOOTER (owner call 2026-09-21). `mr-auto` shoved
+   * it to the far left of a `justify-end` bar, so the one strip of this screen that is
+   * always visible had a card marooned at one edge and the controls at the other, with a
+   * lake of empty bar between them. Nothing separates the progress from the button it is
+   * blocking, so they belong in the same group.
+   */
   return (
-    <div className="relative mr-auto min-w-0">
+    <div className="relative min-w-0">
       {/* The composer's working ring (ChatInput, ComposerPill): the same rotating
           brand glow, masked to a ~1.5px band so it traces the edge instead of
           washing the card. Its colours are the --glow-* tokens, which flip with
           the theme in CSS. Frozen under reduced motion; the spinner still turns. */}
+      {/**
+        * ⚠️ THE RADIUS BELONGS ON THE MASKED ELEMENT, NOT ONLY ON THE GLOW INSIDE IT. The
+        * mask subtracts this div's own content box from its padding box, and a div with no
+        * radius has SQUARE boxes — so the hole had square corners while the glow inside was
+        * rounded, and the four corners were the one place with glow missing and nothing
+        * subtracted. The ring drew as four disconnected edges. ChatInput's ring has always
+        * set the radius here; this one set it one level in.
+        *
+        * Inset and padding are the same 1.5px, so the band is even and its inner edge lands
+        * exactly on the card's own rounded edge.
+        */}
       <div
-        className="absolute -inset-[1.5px] p-[2px] pointer-events-none"
+        className="absolute -inset-[1.5px] p-[1.5px] pointer-events-none"
         aria-hidden="true"
         style={{
+          borderRadius: "calc(0.75rem + 1.5px)",
           WebkitMask: "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
           WebkitMaskComposite: "xor",
           maskComposite: "exclude",

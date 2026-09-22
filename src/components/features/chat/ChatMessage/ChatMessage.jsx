@@ -25,6 +25,7 @@ import { ProductSelectionChoice } from "../ProductSelectionChoice";
 import ToolErrorCard, { getPanelLink } from "../ApprovalCard/ToolErrorCard";
 import AgentLabel from "./AgentLabel";
 import UserMessageImages from "./UserMessageImages";
+import UserMessageImage from "./UserMessageImage";
 import { CampaignSelectionChoice } from "../CampaignSelectionChoice";
 import AdAccountSelectionChoice from "../AdAccountSelectionChoice";
 import { SeeCampaignCard } from "../SeeCampaignCard";
@@ -215,8 +216,19 @@ function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
     if (alt === "logo") {
       return <img src={src} alt="logo" className="inline-block w-10 h-10 rounded-md object-contain border border-silver/30" loading="lazy" />;
     }
+    /**
+     * A picture of THEIRS that Blot is showing back to them — the ad it is about to run,
+     * rebuild or borrow from.
+     *
+     * ⚠️ THE SAME COMPONENT AS THEIR OWN ATTACHMENTS, ON PURPOSE. It used to be a 48px
+     * square crop, which is a favicon: too small to tell two of their ads apart, cropped
+     * so a story and a square looked identical, and with no way to open it. The owner is
+     * being asked to decide something about that exact picture, so it has to be legible
+     * at a glance and enlargeable in place — which is precisely what the attachment
+     * already does. Reusing it keeps one size and one animation across the whole chat.
+     */
     if (alt?.startsWith("thumb:")) {
-      return <img src={src} alt={alt.slice(6)} className="inline-block w-12 h-12 rounded-md object-cover border border-silver/30 mr-1.5" loading="lazy" />;
+      return <UserMessageImage url={src} label={alt.slice(6) || "this picture"} />;
     }
     return (
       <img src={src} alt={alt || ""} className="my-3 rounded-lg max-w-xs max-h-64 object-contain border border-silver/30" loading="lazy" />
@@ -318,7 +330,7 @@ function renderProseWithCards({ message, variant, onSendMessage, goChipStale }) 
   return <MessageContent content={content} isUser={false} variant={variant} onSendMessage={onSendMessage} goChipStale={goChipStale} />;
 }
 
-export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, showCaret = true, variant, thinkingStep, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestActivePlanEdit = false, redraftSuperseded = false, redraftInherited = null, goChipStale = false, onPlanEditApply, currentPlan = null, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hiddenChoiceMessageIds, hiddenProductSelectionMessageIds, businessAddressResolution = null, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, products = [], assets = [] }) {
+export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, showCaret = true, variant, thinkingStep, thinkingHeadline = null, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestActivePlanEdit = false, redraftSuperseded = false, redraftInherited = null, goChipStale = false, onPlanEditApply, currentPlan = null, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hiddenChoiceMessageIds, hiddenProductSelectionMessageIds, businessAddressResolution = null, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, products = [], assets = [] }) {
   const isUser = message?.role === "user";
 
   // Hooks run BEFORE any early return, always. This component returns early for
@@ -334,7 +346,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
   if (isThinking) {
     return (
       <div className="py-3">
-        <ThinkingIndicator step={thinkingStep} cycling pipelineSteps={pipelineSteps} />
+        <ThinkingIndicator step={thinkingStep} headline={thinkingHeadline} cycling pipelineSteps={pipelineSteps} />
       </div>
     );
   }

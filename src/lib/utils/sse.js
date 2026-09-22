@@ -44,6 +44,10 @@ export async function parseSSEStream(reader, handlers) {
           handlers.onUserMessage?.(data.message);
         } else if (data.type === "thinking") {
           handlers.onThinking?.(data.step);
+        } else if (data.type === "thinking_headline") {
+          // What the whole turn is doing, sent once. The per-step labels keep moving
+          // underneath it; this one does not. See runBlot.
+          handlers.onThinkingHeadline?.(data.step);
         } else if (data.type === "pipeline_plan") {
           handlers.onPipelinePlan?.(data.steps);
         } else if (data.type === "pipeline_step") {

@@ -57,6 +57,15 @@ export function useChat(conversationId) {
     reset: resetReveal,
   } = useStreamReveal();
   const [thinkingStep, setThinkingStep] = useState(null);
+  /**
+   * What this whole turn is doing, as opposed to what it is doing right now.
+   *
+   * ⚠️ IT DOES NOT MOVE WITH THE STEPS. The indicator's header used to be whatever label
+   * arrived last, so a three-minute ads turn ended up headed "Checking the ads hold
+   * up..." — a two-second validation — while the work being waited on sat in the list
+   * below. Sent once per turn and cleared with it; null on an ordinary chat turn.
+   */
+  const [thinkingHeadline, setThinkingHeadline] = useState(null);
   // Pre-LLM acknowledgement chunk (separate from streamingContent so the
   // ThinkingIndicator stays visible BELOW the ack bubble until the LLM
   // actually starts streaming). See runStrategist.js → emitSSE({ type: "ack" }).
@@ -137,6 +146,7 @@ export function useChat(conversationId) {
       setStreamingPlanData(null);
       setStreamingPlanPending(false);
       setThinkingStep(null);
+      setThinkingHeadline(null);
       setAckContent("");
       cancelPipelineDwell();
       setPipelineSteps([]);
@@ -282,6 +292,7 @@ export function useChat(conversationId) {
       setStreamingPlanData(null);
       setStreamingPlanPending(false);
       setThinkingStep(null);
+      setThinkingHeadline(null);
       setAckContent("");
       cancelPipelineDwell();
       setPipelineSteps([]);
@@ -367,6 +378,10 @@ export function useChat(conversationId) {
             if (isStale()) return;
             labelSinceChecklist = true;
             setThinkingStep(step);
+          },
+          onThinkingHeadline: (step) => {
+            if (isStale()) return;
+            setThinkingHeadline(step);
           },
           onPipelinePlan: (steps) => {
             if (isStale()) return;
@@ -822,6 +837,7 @@ export function useChat(conversationId) {
     streamingPlanPending,
     planPendingProduct,
     thinkingStep,
+    thinkingHeadline,
     pipelineSteps,
     error,
     activePlanId,

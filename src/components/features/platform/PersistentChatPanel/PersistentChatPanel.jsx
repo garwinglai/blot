@@ -354,6 +354,7 @@ function ChatView({ o, onSend, composerLocked, readyToUnlock, onUnlock, isTutori
           ackContent={o.ackContent}
           streamingPromptForChoice={o.streamingPromptForChoice}
           thinkingStep={o.effectiveThinkingStep}
+          thinkingHeadline={o.thinkingHeadline}
           pipelineSteps={o.pipelineSteps}
           conversationId={o.currentId}
           scrollContainerRef={o.scrollContainerRef}

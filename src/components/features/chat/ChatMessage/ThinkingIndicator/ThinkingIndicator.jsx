@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { headerPhrase, FIRST_STEP } from "./headerPhrase";
 import { ChevronDownIcon } from "@heroicons/react/24/outline";
 import { BlotMascot } from "@/components/ui/Icons";
 import { ALL_PHRASES, PLAN_PHRASES, pickFromPool } from "@/lib/ai/shared/thinkingPhrases";
@@ -55,17 +56,13 @@ function useElapsed() {
  * read.
  *
  * @param {string} step - Current thinking label (e.g. "Generating image...")
+ * @param {string} headline - What the WHOLE turn is doing, when the server named it.
  * @param {boolean} cycling - When true, rotate through quirky phrases (main chat only)
  */
-/**
- * The first thing the server says on every turn. Shown from the moment the message is
- * sent, because the wait for the server's first word is part of reading it, and a
- * header that shows nothing real for those seconds leaves them out of every time below.
- */
-const FIRST_STEP = "Reading your message...";
 
 export default function ThinkingIndicator({
   step,
+  headline = null,
   cycling = false,
   pipelineSteps,
 }) {
@@ -108,7 +105,9 @@ export default function ThinkingIndicator({
   // replacement, so a long wait walks the whole pool before any phrase comes back
   // around — the thing that makes the wait feel like progress instead of a loop.
   useEffect(() => {
-    if (!cycling) {
+    // A held headline already says what the wait is for, so the filler would be a second
+    // voice saying the same thing less well.
+    if (!cycling || headline) {
       clearInterval(cycleTimerRef.current);
       setCycledPhrase(null);
       return;
@@ -117,11 +116,11 @@ export default function ThinkingIndicator({
       setCycledPhrase(pickFromPool(phrasePool));
     }, CYCLE_INTERVAL_MS);
     return () => clearInterval(cycleTimerRef.current);
-  }, [cycling, phrasePool]);
+  }, [cycling, phrasePool, headline]);
 
   // Reset cycle timer when step changes from backend
   useEffect(() => {
-    if (step && cycling) {
+    if (step && cycling && !headline) {
       setCycledPhrase(null);
       clearInterval(cycleTimerRef.current);
       cycleTimerRef.current = setInterval(() => {
@@ -138,9 +137,8 @@ export default function ThinkingIndicator({
    * bearable, which only matters when the wait really is blank — the resting
    * status (see beatStatusLabel) covers most of the gaps between tools now.
    */
-  const displayPhrase = hasPipeline
-    ? step || "Building your plan"
-    : step || (cycling && !heardFromServer ? FIRST_STEP : cycledPhrase) || "Pondering...";
+  // See headerPhrase: the header holds the turn's work, the rows below carry the rest.
+  const displayPhrase = headerPhrase({ headline, step, hasPipeline, cycling, heardFromServer, cycledPhrase });
 
   /**
    * The header, identical whether or not it can be opened.

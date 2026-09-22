@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { BUILD_ESTIMATE_PHRASE } from "@/lib/ads/campaignFlow/buildEstimate";
 import { TOOL_THINKING_STEPS, TOOL_REPEAT_STEPS, TOOL_RESULT_STEPS } from "../constants";
 import { PHASES, phaseSettings } from "@/lib/ads/campaignFlow/phase";
 
@@ -42,8 +43,10 @@ describe("status labels through a campaign turn", () => {
   it("drops the estimate once the strategy is already on record", () => {
     const fresh = phaseSettings(PHASES.BUILD, { strategy: null });
     const resumed = phaseSettings(PHASES.BUILD, { strategy: { versions: [{ n: 1 }], current: 1 } });
-    expect(fresh.restingStatus).toMatch(/2-3 minutes/);
-    expect(resumed.restingStatus).not.toMatch(/minutes/);
+    // Through the shared constant: what has to hold is that the estimate is THERE, and its
+    // wording has already been shortened once to fit the header it lives in.
+    expect(fresh.restingStatus).toContain(BUILD_ESTIMATE_PHRASE);
+    expect(resumed.restingStatus).not.toContain(BUILD_ESTIMATE_PHRASE);
     expect(resumed.restingStatus).not.toBe(fresh.restingStatus);
   });
 

@@ -65,7 +65,7 @@ function deriveBusinessAddressResolutions(messages) {
   return map;
 }
 
-export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", ackContent = "", streamingPromptForChoice = null, thinkingStep, pipelineSteps, variant, conversationId, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onProductSelectionConfirm, onViewPlan, streamingPlanData, streamingPlanPending = false, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, onPlanEditApply, currentPlan, products = [], assets = [] }) {
+export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", ackContent = "", streamingPromptForChoice = null, thinkingStep, thinkingHeadline = null, pipelineSteps, variant, conversationId, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onProductSelectionConfirm, onViewPlan, streamingPlanData, streamingPlanPending = false, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, onPlanEditApply, currentPlan, products = [], assets = [] }) {
   const latestPendingId = getLatestPendingMessageId(messages);
   const latestActivePlanEditId = getLatestActivePlanEditId(messages);
   // Entry ids whose "Use creative" is superseded by a newer card for the same ad
@@ -254,7 +254,7 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
           />
         )}
       {isLoading && (pipelineSteps?.length > 0 || !streamingContent) && (
-        <ChatMessage key="thinking" isThinking thinkingStep={thinkingStep} pipelineSteps={pipelineSteps} />
+        <ChatMessage key="thinking" isThinking thinkingStep={thinkingStep} thinkingHeadline={thinkingHeadline} pipelineSteps={pipelineSteps} />
       )}
       {/* Testimonial ask, at the foot of the thread once the turn settles. The
           card self-hides unless the server says this user is eligible, so the

@@ -90,7 +90,32 @@ describe("GeneratingStatus", () => {
   it("is in the flow, not floating above the footer", () => {
     const out = html();
     expect(out).not.toContain("bottom-full");
-    expect(out.match(/class="absolute[^"]*"/g) || []).toEqual(['class="absolute -inset-[1.5px] p-[2px] pointer-events-none"']);
+    expect(out.match(/class="absolute[^"]*"/g) || []).toEqual(['class="absolute -inset-[1.5px] p-[1.5px] pointer-events-none"']);
+  });
+
+  /**
+   * ⚠️ THE RADIUS BELONGS ON THE MASKED ELEMENT, NOT ONLY ON THE GLOW INSIDE IT. The mask
+   * subtracts this div's content box from its padding box, and a div with no radius has
+   * SQUARE boxes — so the hole had square corners while the glow inside was rounded, and
+   * the four corners were the one place with glow missing and nothing subtracted. The ring
+   * drew as four disconnected edges, which is what the owner saw on 2026-09-21.
+   */
+  it("rounds the mask itself, so the ring closes at the corners", () => {
+    // The radius and the mask on the SAME element: that is the whole fix, so it is
+    // asserted as one string rather than as two facts that could drift apart.
+    expect(html(), "the masked layer carries its own radius")
+      .toContain("border-radius:calc(0.75rem + 1.5px);-webkit-mask:");
+    // Band thickness and inset agree, so the hole lands on the card's own edge.
+    expect(html()).toContain("-inset-[1.5px] p-[1.5px]");
+  });
+
+  /**
+   * ⚠️ IT SITS WITH THE CONTROLS, NOT MAROONED AT THE FAR EDGE (owner call 2026-09-21).
+   * `mr-auto` in a `justify-end` bar pinned it hard left, so the one always-visible strip
+   * of the screen had a card at one end and Review at the other with a lake between them.
+   */
+  it("sits with the rest of the footer rather than at the far edge", () => {
+    expect(html()).not.toContain("mr-auto");
   });
 
   it("counts what has landed, because that is the only progress anything here knows", () => {
