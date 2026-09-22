@@ -35,8 +35,26 @@
  * mapping those two to each other would compare a rate to a different rate and produce a confident
  * wrong attribution, which is worse than no attribution at all.
  *
- * CPM has no denominator to get wrong, and click-through rate means clicks per impression
- * everywhere. Those two are compared. Everything below the click is handled as a RESIDUAL —
+ * CPM has no denominator to get wrong. ⚠️ CLICK-THROUGH RATE DOES, AND THIS FILE ORIGINALLY SAID IT
+ * DID NOT — "click-through rate means clicks per impression everywhere" was wrong, and it shipped.
+ * Meta reports three: ALL clicks (reactions, comments, profile taps included), LINK clicks (someone
+ * clicked the link), and OUTBOUND clicks (someone actually left Meta and reached the site). The plan's
+ * band is outbound by DECLARATION — funnelTaxonomy.constants names it "Click-through rate
+ * (outbound)" and its `requires` entry says `outbound_click is Meta-native` — while this compared the
+ * funnel's LINK-click rate against it, because the analyzer carried no outbound figure at all.
+ *
+ * Measured across every campaign in the account (2026-09-21), link clicks ran 19%, 61% and 65% above
+ * outbound on three campaigns and matched EXACTLY on five. It changed a verdict: a 36,048-impression
+ * campaign read 0.99% and "in_range" on link clicks where its outbound rate was 0.60%, below the
+ * band's 0.8% floor. And it fed the counterfactuals below, which are exact arithmetic — exact
+ * arithmetic on a mismatched denominator is still wrong.
+ *
+ * ⚠️ THE FIX IS NOT "ALWAYS USE OUTBOUND". A campaign pointing at an on-Meta destination (an Instant
+ * Form) collects link clicks while NOBODY EVER LEAVES META, so its outbound count is 0 on a perfectly
+ * healthy campaign and an outbound band does not describe it. The destination is inferred from the
+ * data rather than a plan field, so it also works on the imported campaigns that are most of the book:
+ * outbound at 0 with real link clicks IS an on-Meta destination. `measured_as` says which denominator
+ * a comparison used and `band_applies` says whether the band describes this campaign at all. Everything below the click is handled as a RESIDUAL —
  * `if_both_at_plan_cents` puts CPM and CTR on plan and asks whether the cost is then acceptable.
  * If it still is not, the leak is below the click, and that inference needs no band at all.
  *
@@ -121,25 +139,56 @@ export function buildFunnelVsPlan(facts, plan, expectedBands) {
   // understates what traffic costs on exactly the campaigns that got engagement.
   const clickStage = (facts?.funnel?.stages || []).find((s) => s.key === "clicks");
   const linkClicks = clickStage?.count ?? null;
+  const outboundClicks = facts?.snapshots?.window?.outbound_clicks ?? null;
+
+  /**
+   * Which click the band is actually about. Outbound when we have it, because that is what the band
+   * is stated in. Link clicks when Meta reported no outbound at all (older rows), or when outbound
+   * is a measured 0 against real link clicks — that is an on-Meta destination, where the band
+   * describes nothing and the honest move is to price the click we DO have and say the band is not
+   * applicable rather than report a false "below range".
+   */
+  const onMetaDestination = outboundClicks === 0 && (linkClicks || 0) > 0;
+  const useOutbound = outboundClicks != null && !onMetaDestination;
+  const clicksForBand = useOutbound ? outboundClicks : linkClicks;
+  const measuredAs = useOutbound ? "outbound_clicks" : "link_clicks";
+  // How many people clicked the link and never arrived. A finding in its own right: on an on-Meta
+  // destination it is all of them BY DESIGN, and on a website campaign it is leakage worth naming.
+  const clickedButDidNotArrivePct = outboundClicks != null && linkClicks > 0 && outboundClicks < linkClicks
+    ? Math.round(((linkClicks - outboundClicks) / linkClicks) * 100)
+    : null;
 
   const cpmActual = facts?.snapshots?.window?.cpm_cents
     ?? (impressions > 0 && spend != null ? cents((spend / impressions) * 1000) : null);
-  const ctrActual = impressions > 0 && linkClicks != null ? round2((linkClicks / impressions) * 100) : null;
+  const ctrActual = impressions > 0 && clicksForBand != null ? round2((clicksForBand / impressions) * 100) : null;
 
   // ── What traffic costs, readable with ZERO results ──────────────────────────
   // This is the half that was fumbled in three of the reads above, and it needs only impressions
   // and clicks — so it lands on the eight-in-nine campaigns that never reached enough results to
   // price one at all.
-  const enoughDelivery = impressions >= MIN_IMPRESSIONS && (linkClicks || 0) >= MIN_CLICKS;
-  const actualPerClick = enoughDelivery && linkClicks > 0 && spend != null ? cents(spend / linkClicks) : null;
+  // ⚠️ GATED AND PRICED ON THE SAME COUNT THE RATE USES, or the ratio compares a cost per link click
+  // to a planned cost per outbound click and reads 61% cheap on a campaign losing people at the door.
+  const enoughDelivery = impressions >= MIN_IMPRESSIONS && (clicksForBand || 0) >= MIN_CLICKS;
+  const actualPerClick = enoughDelivery && clicksForBand > 0 && spend != null ? cents(spend / clicksForBand) : null;
   const plannedPerClick = cpmBand && ctrBand ? cents((cpmBand.mid * 100) / 1000 / (ctrBand.mid / 100)) : null;
 
   const perClick = {
+    // ⚠️ WHICH CLICK EVERY NUMBER BELOW IS ABOUT. Without this the read cannot tell an owner whether
+    // "$5.50 a click" means a click on the link or a person who reached the site.
+    measured_as: measuredAs,
+    // False when the campaign's destination lives on Meta, so an outbound band describes nothing.
+    band_applies: !onMetaDestination,
+    ...(onMetaDestination ? {
+      band_not_applicable_reason: "the destination is on Meta (an Instant Form or similar), so nobody leaves Meta and there are no outbound clicks to compare against the plan's outbound band",
+    } : {}),
+    link_clicks: linkClicks,
+    outbound_clicks: outboundClicks,
+    clicked_but_did_not_arrive_pct: clickedButDidNotArrivePct,
     readable: !!actualPerClick,
     ...(actualPerClick ? {} : {
       not_readable_reason: impressions < MIN_IMPRESSIONS
         ? `only ${impressions} impressions (need ${MIN_IMPRESSIONS}+)`
-        : `only ${linkClicks || 0} link clicks (need ${MIN_CLICKS}+)`,
+        : `only ${clicksForBand || 0} ${useOutbound ? "outbound" : "link"} clicks (need ${MIN_CLICKS}+)`,
     }),
     actual_cents: actualPerClick,
     planned_cents: plannedPerClick,

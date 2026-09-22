@@ -199,6 +199,28 @@ export function extractFunnel(actions) {
   };
 }
 
+/**
+ * Meta returns outbound clicks as an action array even at the top level, so sum it.
+ *
+ * ⚠️ OUTBOUND CLICKS AND LINK CLICKS ARE DIFFERENT NUMBERS AND THE PLAN GRADES AGAINST OUTBOUND.
+ * A link click is someone clicking the link; an OUTBOUND click is someone actually leaving Meta
+ * and reaching the site. They are identical on a campaign pointing at a website and wildly apart
+ * on one pointing at an on-Meta destination like an Instant Form, where the form opens without
+ * anyone ever leaving. Measured across every campaign in the account (2026-09-21), link clicks ran
+ * 19%, 61% and 65% above outbound on three campaigns and matched exactly on five.
+ *
+ * The plan's click band is outbound by DECLARATION, not by inference — funnelTaxonomy.constants
+ * names it "Click-through rate (outbound)" and its `requires` comment says `outbound_click is
+ * Meta-native`. The analyzer had no outbound figure at all, so funnelVsPlan compared a link-click
+ * rate to an outbound band: one 36,048-impression campaign read 0.99% and "in range" where its
+ * outbound rate was 0.60%, under the band's 0.8% floor.
+ */
+function sumOutboundClicks(row) {
+  const arr = row?.outboundClicks || row?.raw?.outbound_clicks || [];
+  if (!Array.isArray(arr)) return 0;
+  return arr.reduce((sum, v) => sum + (parseInt(v?.value, 10) || 0), 0);
+}
+
 function summarizeInsights(row) {
   if (!row) return null;
   const actions = row.actions || row.raw?.actions || [];
@@ -230,6 +252,9 @@ function summarizeInsights(row) {
     // comments, expands, page likes) systematically understates the rate and falsely
     // flags the landing page as the leak. Falls back to all clicks when Meta omits it.
     linkClicks: row.inlineLinkClicks || (row.raw?.inline_link_clicks ? parseInt(row.raw.inline_link_clicks, 10) : 0),
+    // People who actually LEFT Meta and reached the site — what the plan's click band is stated in,
+    // and 0 on an on-Meta destination even when link clicks are healthy. See sumOutboundClicks.
+    outboundClicks: sumOutboundClicks(row),
     conversions,
     conversionValue: purchaseValue ? parseFloat(purchaseValue.value) || 0 : 0,
     roas,
@@ -546,6 +571,7 @@ export function toDailySeries(rows = []) {
       // Link clicks per day (falls back to all clicks when Meta omits it), so the
       // funnel sparklines + CTR trend use the same link-click basis as the snapshot.
       linkClicks: row.inlineLinkClicks || (row.raw?.inline_link_clicks ? parseInt(row.raw.inline_link_clicks, 10) : 0),
+      outboundClicks: sumOutboundClicks(row),
       reach: row.reach || 0,
       frequency: row.frequency || 0, // impressions / reach for the day (per-day fatigue read)
       spend: row.spend || 0, // cents

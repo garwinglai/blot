@@ -1203,11 +1203,23 @@ export function metricSnapshot(window, profile = SALES) {
   const clicks = hasLink ? window.linkClicks : window.clicks || 0;
   const ctr_pct = hasLink ? (window.impressions ? round2((clicks / window.impressions) * 100) : 0) : round2(window.ctr || 0);
   const cpc_cents = hasLink ? (clicks > 0 ? Math.round(spendCents / clicks) : 0) : Math.round(window.cpc || 0);
+  /**
+   * ⚠️ OUTBOUND CLICKS ARE A DIFFERENT NUMBER FROM LINK CLICKS, AND THE PLAN'S BAND IS STATED IN
+   * OUTBOUND. `clicks` above stays LINK clicks on purpose — the funnel's landing-page step divides
+   * by them and every other reader expects that basis. This is carried ALONGSIDE so funnelVsPlan can
+   * compare like with like, and so a gap between the two becomes visible rather than silent: an
+   * on-Meta destination (an Instant Form) takes link clicks while nobody ever leaves Meta, so
+   * outbound sits at 0 with a perfectly healthy click rate. Null when Meta reported none (older
+   * rows, tests) — distinct from a measured 0, which means nobody left.
+   */
+  const outbound = window.outboundClicks == null ? null : window.outboundClicks;
   return {
     spend_cents: spendCents,
     impressions: window.impressions || 0,
     reach: window.reach || 0,
     clicks,
+    outbound_clicks: outbound,
+    outbound_ctr_pct: outbound != null && window.impressions > 0 ? round2((outbound / window.impressions) * 100) : null,
     frequency: round2(window.frequency || 0),
     ctr_pct,
     cpm_cents: Math.round(window.cpm || 0),

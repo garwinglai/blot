@@ -25,6 +25,13 @@ const facts = (spendCents, impressions, linkClicks, results, cpaCents = null, ex
   ...extra,
 });
 
+/** The same, plus the outbound count Meta reports alongside link clicks. */
+const withOutbound = (spendCents, impressions, linkClicks, outboundClicks, results = 0) => {
+  const f = facts(spendCents, impressions, linkClicks, results);
+  f.snapshots.window.outbound_clicks = outboundClicks;
+  return f;
+};
+
 describe("funnel_vs_plan — what traffic costs, before anyone has a theory", () => {
   it("prices a click with ZERO results, which is where 8 of 9 real reads sat", () => {
     // Read 7: $329.91 bought 2,101 impressions and 60 link clicks, and ONE lead. Blot called
@@ -123,5 +130,72 @@ describe("funnel_vs_plan — what traffic costs, before anyone has a theory", ()
       { metric: "cpm", low: 12, high: 28 }, { metric: "click", low: 0.8, high: 2 },
     ]);
     expect(strings.cost_per_click.planned_cents).toBe(numbers.cost_per_click.planned_cents);
+  });
+});
+
+/**
+ * ⚠️ META REPORTS THREE CLICK COUNTS AND THIS FILE ONCE CLAIMED IT REPORTED ONE. The header said
+ * "click-through rate means clicks per impression everywhere" and that is false: ALL clicks, LINK
+ * clicks and OUTBOUND clicks are three different numbers. The plan's band is outbound by
+ * DECLARATION (funnelTaxonomy.constants: "Click-through rate (outbound)", `outbound_click is
+ * Meta-native`) and the analyzer was comparing the funnel's LINK rate to it.
+ *
+ * Every number below is measured, from campaign 120253209543730310: $723.54 over 36,048 impressions,
+ * 357 link clicks, 216 outbound. Across the whole account link clicks ran 19%, 61% and 65% above
+ * outbound on three campaigns and matched EXACTLY on five.
+ */
+describe("which click the band is about", () => {
+  it("flips a verdict that link clicks got wrong", () => {
+    const r = buildFunnelVsPlan(withOutbound(72354, 36048, 357, 216), PLAN, BANDS);
+    expect(r.cost_per_click.measured_as).toBe("outbound_clicks");
+    // 216 / 36,048 = 0.6%, under the band's 0.8% floor. On link clicks it is 0.99% and IN RANGE —
+    // so Blot would have called the click rate fine and gone looking for the problem elsewhere,
+    // which is the exact failure this whole block exists to prevent.
+    expect(r.cost_per_click.click_rate.actual_pct).toBe(0.6);
+    expect(r.cost_per_click.click_rate.position).toBe("below");
+    // And the click is priced on the same count the rate uses: $723.54 / 216, not / 357.
+    expect(r.cost_per_click.actual_cents).toBe(335);
+    expect(r.cost_per_click.ratio).toBe(2.34); // not the 1.42 link clicks implied
+    // 39% clicked the link and never arrived — a finding in its own right.
+    expect(r.cost_per_click.clicked_but_did_not_arrive_pct).toBe(39);
+  });
+
+  it("does not apply an outbound band to a destination that lives on Meta", () => {
+    // An Instant Form takes link clicks while NOBODY EVER LEAVES META, so outbound is a measured 0
+    // on a perfectly healthy campaign. Reporting "below range" there would be pure fiction.
+    const r = buildFunnelVsPlan(withOutbound(72354, 36048, 357, 0), PLAN, BANDS);
+    expect(r.cost_per_click.band_applies).toBe(false);
+    expect(r.cost_per_click.band_not_applicable_reason).toContain("on Meta");
+    // It still prices the click we DO have, on link clicks, and says so.
+    expect(r.cost_per_click.measured_as).toBe("link_clicks");
+    expect(r.cost_per_click.actual_cents).toBe(203); // $723.54 / 357
+    expect(r.cost_per_click.readable).toBe(true);
+  });
+
+  it("agrees with itself when the two counts agree, which is most campaigns", () => {
+    // Five of eight campaigns had link === outbound exactly. Nothing should move on those.
+    const same = buildFunnelVsPlan(withOutbound(82044, 103596, 9000, 9000), PLAN, BANDS);
+    const linkOnly = buildFunnelVsPlan(facts(82044, 103596, 9000, 0), PLAN, BANDS);
+    expect(same.cost_per_click.actual_cents).toBe(linkOnly.cost_per_click.actual_cents);
+    expect(same.cost_per_click.click_rate.actual_pct).toBe(linkOnly.cost_per_click.click_rate.actual_pct);
+    expect(same.cost_per_click.clicked_but_did_not_arrive_pct).toBeNull();
+    expect(same.cost_per_click.band_applies).toBe(true);
+  });
+
+  it("falls back to link clicks when Meta reported no outbound at all", () => {
+    // ⚠️ NULL IS NOT ZERO. Older rows and imported campaigns carry no outbound figure, and treating
+    // that as "nobody left" would call every one of them an on-Meta destination.
+    const r = buildFunnelVsPlan(facts(72354, 36048, 357, 0), PLAN, BANDS);
+    expect(r.cost_per_click.measured_as).toBe("link_clicks");
+    expect(r.cost_per_click.band_applies).toBe(true);
+    expect(r.cost_per_click.outbound_clicks).toBeNull();
+    expect(r.cost_per_click.click_rate.actual_pct).toBe(0.99);
+  });
+
+  it("refuses to read a rate off too few outbound clicks", () => {
+    // The volume gate moves to the count being used, or a 12-outbound-click ratio ships as fact.
+    const r = buildFunnelVsPlan(withOutbound(72354, 36048, 357, 12), PLAN, BANDS);
+    expect(r.cost_per_click.readable).toBe(false);
+    expect(r.cost_per_click.not_readable_reason).toContain("12 outbound clicks");
   });
 });
