@@ -10,6 +10,7 @@
 import { normalizeToBlotObjective } from "@/lib/ads/business/objectiveMapping";
 import { deriveWatchConditions } from "@/lib/ads/plan/watchConditions";
 import { readCommitment } from "@/lib/ads/plan/planCommitment";
+import { readTestReach, readPhaseDetail } from "@/lib/ads/plan/readTestReach";
 import {
   BENCHMARK_BETTER, CHECKPOINT_COPY, WATCH_CATEGORY_ORDER, WATCH_COPY,
 } from "@/lib/ads/plan/planPageCopy";
@@ -126,6 +127,7 @@ export function readRoadmap(planData) {
 
   const learningRead = dayOf("learning_review") || Math.min(7, Math.round(days / 2));
   const decision = dayOf("strategy_decision") || days;
+  const reach = readTestReach(planData);
 
   const phases = [
     {
@@ -139,8 +141,15 @@ export function readRoadmap(planData) {
       key: "read",
       from: learningRead,
       to: decision,
-      title: "Read results and cut",
-      detail: "Angles clearly behind are stopped. Their budget moves to the ones working.",
+      /**
+       * ⚠️ THIS PHASE MAY NOT PROMISE A CUT THE DATA WILL NOT SUPPORT. Both lines were
+       * hardcoded and printed on every plan: live plan 01c06d32 was told "Angles clearly
+       * behind are stopped" at day 7 while its own numbers give 7 results per angle
+       * against the 25 a call takes, putting the real decision 108 days out. readTestReach
+       * is the one place that question is answered; see it before changing this.
+       */
+      title: reach && !reach.reachesCall ? "Read the cost" : "Read results and cut",
+      detail: readPhaseDetail(reach),
     },
   ];
 
@@ -149,8 +158,10 @@ export function readRoadmap(planData) {
       key: "scale",
       from: decision,
       to: days,
-      title: "Back the winners",
-      detail: "Budget steps up on what proved out while cost per result holds. New ads build on the winning angle.",
+      title: reach && !reach.reachesCall ? "Decide what to keep" : "Back the winners",
+      detail: reach && !reach.reachesCall
+        ? "Whatever the cost per result has settled at decides whether this keeps running, runs wider, or stops."
+        : "Budget steps up on what proved out while cost per result holds. New ads build on the winning angle.",
     });
   }
 

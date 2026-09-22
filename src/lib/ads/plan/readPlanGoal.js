@@ -28,6 +28,7 @@
 
 import { normalizeToBlotObjective, isUpperFunnelObjective } from "@/lib/ads/business/objectiveMapping";
 import { readCommitment } from "@/lib/ads/plan/planCommitment";
+import { projectResultsAtGoal } from "@/lib/ads/business/projectResultsAtGoal";
 import { readResultNoun } from "@/lib/ads/plan/readCampaignStrategy";
 
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -138,8 +139,11 @@ function profitGoal({ objective, spendCents, costRange, planData, commitment, ..
    * the goal printed beside it. A test caught exactly that. The stored figure is the
    * promise at launch and belongs to the analyzer's before-and-after, not to this panel.
    */
-  const expectedResults = (spendCents && goalCostCents ? Math.floor(spendCents / goalCostCents) : null)
-    ?? positive(commitment?.expected_results_over_window);
+  const expectedResults = positive(projectResultsAtGoal({
+    dailyBudgetCents: planData.daily_budget_cents ?? planData.budget_cents ?? null,
+    durationDays: planData.schedule?.duration_days ?? null,
+    goalCostCents: goalCostCents,
+  }).over_window) ?? positive(commitment?.expected_results_over_window);
   const valuePerResultCents = positive(perSale.value_per_result_cents);
 
   const revenueCents = expectedResults && valuePerResultCents

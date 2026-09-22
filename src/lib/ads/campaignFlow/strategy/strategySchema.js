@@ -119,7 +119,7 @@ export const strategyInputSchema = z.object({
       condition: z.string().describe("What trips it, with its number, in twelve words at most: \"spend under $35 a day for two days\", \"an ad is rejected\"."),
       action: z.string().describe("What you do, in twelve words at most, starting with I'll and naming the change: \"I'll ask you to approve moving Angle 2's $25 a day to Angle 1\". Every change to the campaign waits for their approval, so say you'll ask for it."),
     })).min(1),
-  })).min(1).describe("How you'll run it once live, stretch by stretch, the way a good buyer runs a campaign. Each stretch says what you watch and what would make you act."),
+  })).min(1).describe("How you'll run it once live, stretch by stretch, the way a good buyer runs a campaign. Each stretch says what you watch and what would make you act. A trigger that waits on a number of results has to be one this budget reaches inside the window: the pricing section says how many each side gets, so check it before promising a call."),
   opening: z.string().describe("The one or two sentences the strategy opens with: what this campaign is and the one thing it tests."),
   tradeoffs: z.string().describe("What this plan gives up, in one to three plain sentences the other sections don't already say. Empty when there is nothing to add."),
   fix_before_launch: z.array(z.object({

@@ -12,6 +12,7 @@ import AnglesTested, { audienceNote } from "./AnglesTested";
 import Benchmarks from "./Benchmarks";
 import Monitoring from "./Monitoring";
 import PlanGoal from "./PlanGoal";
+import TestReach from "./TestReach";
 import PlanEmpty, { PlanLoading } from "./PlanStates";
 import PriorKnowledge from "../PriorKnowledge";
 import { usePriorKnowledge } from "@/hooks/usePriorKnowledge";
@@ -85,6 +86,7 @@ export default function CampaignPlanView({ plan, creatives = [], product = null,
       {angles.length > 0 && (
         <ReportSection heading="Ad angles" count={angles.length} note={audienceNote(readAudience(planData, angles))}>
           <AnglesTested angles={angles} />
+          <TestReach planData={planData} />
         </ReportSection>
       )}
 
