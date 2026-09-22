@@ -872,7 +872,26 @@ async function generateOneCreativeImpl({
    * renderer would change what Meta receives as the ad's headline field, which is a
    * different decision than what gets drawn in the picture.
    */
-  const gateHeadline = approvedText ? null : (headlineInImage || overlayText || null);
+  /**
+   * ⚠️ AN APPROVED SCENE NOW CARRIES ITS OWN WORDS, SO THE CHECK COMES BACK ON.
+   *
+   * The paragraph above is still right about 2026-08-16: the gate was handed `overlayText`,
+   * written by a DIFFERENT pass, and demanded a string the prompt had never been told to
+   * set — a reroll that could not pass. `on_image_text` is not that string. It is the same
+   * draft the prompt was written from (draftCreatives hands the line to artDirectAd as the
+   * headline, and artDirectAd's own repair line puts it into the prompt), so requiring it
+   * asks for exactly what the instruction already says.
+   *
+   * Standing the check down entirely cost what it was always going to cost. Live
+   * 2026-09-22, two of six ads across two accounts shipped with the approved words broken
+   * in the frame: "STILL" set as "ST IL L", and "Most winners die in 3-4 weeks" rendered
+   * with the "in" missing. The owner approved a line, paid for a picture, and got a
+   * different line — with the one check that reads the words switched off.
+   *
+   * Absent (an older box, or a set with no drafted line) it stands down exactly as before.
+   */
+  const gateHeadline = approvedScene?.on_image_text?.trim()
+    || (approvedText ? null : (headlineInImage || overlayText || null));
 
   const imagePromise = renderCreativeChecked({
     advertiser: resolvedCtx?.business?.name || null,

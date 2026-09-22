@@ -19,8 +19,8 @@ import { describe, it, expect } from "vitest";
  * than the wiring — the wiring is covered by the build tests, and the thing that
  * must not silently regress is WHICH string the gate is told to look for.
  */
-const gateHeadlineFor = ({ approvedText, headlineInImage, overlayText }) =>
-  approvedText ? null : (headlineInImage || overlayText || null);
+const gateHeadlineFor = ({ approvedText, approvedOnImageText, headlineInImage, overlayText }) =>
+  approvedOnImageText?.trim() || (approvedText ? null : (headlineInImage || overlayText || null));
 
 describe("which headline the validity gate is asked to verify", () => {
   it("stands down when the owner approved the scene, because the prompt is the spec", () => {
@@ -58,5 +58,36 @@ describe("which headline the validity gate is asked to verify", () => {
 
   it("passes null through when there is no on-image text at all", () => {
     expect(gateHeadlineFor({ approvedText: "", overlayText: null })).toBeNull();
+  });
+
+  /**
+   * ⚠️ AND THE CHECK COMES BACK ON WHEN THE APPROVED SCENE CARRIES ITS OWN WORDS.
+   *
+   * The 2026-08-16 scar above is about a string from a DIFFERENT pass. `on_image_text` is
+   * the same draft the prompt was written from — draftCreatives hands the line to
+   * artDirectAd as the headline, and artDirectAd puts it in the prompt — so requiring it
+   * asks for exactly what the instruction already says, which is a check that can pass.
+   *
+   * Standing down entirely cost what it was always going to cost. Live 2026-09-22, two of
+   * six ads shipped with the approved words broken in the frame: "STILL" set as "ST IL L",
+   * and "Most winners die in 3-4 weeks" rendered with the "in" missing. Approved one line,
+   * paid for the picture, got another — with the check that reads words switched off.
+   */
+  it("requires the words the owner approved when the scene carries them", () => {
+    expect(gateHeadlineFor({
+      approvedText: 'A studio set. "Most winners die in 3-4 weeks" across a caption bar.',
+      approvedOnImageText: "Most winners die in 3-4 weeks",
+    })).toBe("Most winners die in 3-4 weeks");
+  });
+
+  // An older box, or a set whose picture was always meant to be wordless, behaves exactly
+  // as it did before: the scene is the whole specification and nothing is required.
+  it("still stands down for an approved scene with no words of its own", () => {
+    expect(gateHeadlineFor({
+      approvedText: "A single shoe on a warm oak floor.",
+      approvedOnImageText: null,
+      overlayText: "A line from somewhere else",
+    })).toBeNull();
+    expect(gateHeadlineFor({ approvedText: "A quiet desk.", approvedOnImageText: "   " })).toBeNull();
   });
 });
