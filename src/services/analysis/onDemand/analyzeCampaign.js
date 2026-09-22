@@ -34,6 +34,7 @@ import { fetchCreativeLedger, formatCreativeLedger } from "@/services/analysis/c
 import { upsertLedgerItems, ledgerDedupeKey } from "@/services/analysis/ledgerUpsert";
 import { loadConfirmedFacts, buildLedgerContinuity } from "./confirmedFacts";
 import { buildPlanSummary } from "./planSummary";
+import { buildFunnelVsPlan } from "./funnelVsPlan";
 import { reconcilePlanBudgets } from "@/services/analysis/reconcilePlanBudgets";
 import { detectDrift, recentDrift } from "@/services/analysis/drift/planDrift";
 import { planChangeLedger } from "@/lib/ads/plan/planChangeLedger";
@@ -263,6 +264,14 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
   //        same gate from the facts and hand the verdict to the model to grade against
   //        (feedback_surface_the_llm — a fact, not a hard block).
   facts.scale_readiness = computeScaleReadiness(facts);
+
+  // 4a-iii. Where the gap between what a result costs and what it was supposed to cost comes
+  //         from. Pure arithmetic on the fact sheet plus the plan's own cited bands — it exists
+  //         because Blot argues `CPM / 1000 / CTR` in prose and got it wrong in 2 of the 3 reads
+  //         that tried (see funnelVsPlan). The cost-per-CLICK half needs no results at all, which
+  //         is why it lands on the 8-in-9 campaigns that never reach enough to price one.
+  const funnelVsPlan = buildFunnelVsPlan(facts, business.plan, business.planRow?.plan_data?.hypothesis?.expected_bands);
+  if (funnelVsPlan) facts.funnel_vs_plan = funnelVsPlan;
 
   // 4b. Creative context + prior results, in parallel. Creative enrichment (fetch
   //     the full creative + frames, download, downscale) is the slow one; the prior-
