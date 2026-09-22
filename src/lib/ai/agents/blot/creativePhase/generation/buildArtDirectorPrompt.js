@@ -564,6 +564,28 @@ export function buildArtDirectorPrompt({
       + "and never let them echo the headline. Every one is a real value this business would show "
       + "a customer: the campaign's own name, the figure a bar has reached, the audience being "
       + "targeted, the price being charged.",
+      /**
+       * ⚠️ AND A STRANGER IS READING THEM, WHICH IS THE HALF THE RULE ABOVE LEAVES OUT.
+       *
+       * "In its own words" is right about where the words come from and silent about who
+       * receives them. Every ad this path builds runs to a cold audience — people who have
+       * never seen this business, are not looking for it, and will not see it again. A line
+       * that only carries meaning to somebody already inside the product reaches them as
+       * decoration: correct, rendered beautifully, and saying nothing.
+       *
+       * Live 2026-09-22: the headline said what the reader had lived ("Spent the budget. Got
+       * nothing back.") and the panel under it read like the product's own status page. The
+       * copy had been moved to the buyer's side one step earlier and the picture had not,
+       * because nothing on this pass knows who is reading.
+       *
+       * Positive and general, per this file's own rule: the test is whether a stranger could
+       * read the line and know what it means, not a list of words to avoid.
+       */
+      "Those scene words reach a stranger who has never seen this business and is not looking "
+      + "for it, so each one has to carry its own meaning on sight: a thing named the way a "
+      + "customer would say it, a number they can size up without context, a state they can "
+      + "read without knowing the system behind it. Write what the reader would recognise from "
+      + "their own life, never the label the business uses internally for the same thing.",
       // ⚠️ DESCRIBING THE SHAPE OF TEXT IS NOT WRITING IT, AND THE GAP GETS FILLED.
       //
       // A live Blot ad (2026-08-17) asked for "columns of handwritten rows, each a
