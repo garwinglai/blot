@@ -62,12 +62,14 @@ describe("StrategyDocBlock", () => {
     const out = html("ads", JSON.stringify({
       title: "The 1 ad we'll test",
       angles: [{ name: "Comfort", why: "They stand all day.", ads: [
-        { label: "Ad 1", hook: "H1", primary_text: "P1", headline: "HL1", description: "D1", picture: { text: "a new image", words_on_image: "On it", image_prompt: null } },
+        { label: "Ad 1", hook: "H1", primary_text: "P1", headline: "HL1", description: "D1", picture: { text: "a new image", words_in_picture: ["On it", "From $29"], image_prompt: null } },
       ] }],
     }));
-    for (const name of ["Hook", "Primary", "Headline", "Description", "On image", "Image"]) {
+    for (const name of ["Hook", "Primary", "Headline", "Description", "In the picture", "Image"]) {
       expect(out, name).toContain(`>${name}</dt>`);
     }
+    // Every line the frame will set, because each one is a claim the owner is approving.
+    expect(out).toContain("From $29");
     // The angle carries the argument and the reason it lands; the ad carries the words.
     expect(out).toContain("Angle 1");
     expect(out).toContain("They stand all day.");

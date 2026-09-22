@@ -128,7 +128,17 @@ function AdBrief({ ad }) {
         <Field name="Primary">{ad.primary_text}</Field>
         <Field name="Headline">{ad.headline}</Field>
         <Field name="Description">{ad.description}</Field>
-        <Field name="On image">{ad.picture?.words_on_image && <>&ldquo;{ad.picture.words_on_image}&rdquo;</>}</Field>
+        {/* ⚠️ ALL OF IT, NOT THE HEADLINE ALONE. What a comparison table says about a
+            competitor is a claim, and it used to be readable only by opening the prompt. */}
+        <Field name="In the picture">
+          {ad.picture?.words_in_picture?.length > 0 && (
+            <span className="space-y-0.5 block">
+              {ad.picture.words_in_picture.map((line) => (
+                <span key={line} className="block">&ldquo;{line}&rdquo;</span>
+              ))}
+            </span>
+          )}
+        </Field>
         <Field name="Image">
           {/* The picture and what is being done to it sit together, because they are one
               answer to one question: what will this ad look like. */}

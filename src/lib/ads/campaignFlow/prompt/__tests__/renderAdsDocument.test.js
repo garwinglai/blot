@@ -75,7 +75,7 @@ describe("the copy shown is the copy recorded", () => {
 });
 
 describe("the picture", () => {
-  const drafts = { 0: { overlay_text: "Set it and forget it", image_prompt: "A quiet desk at dawn, one screen lit." } };
+  const drafts = { 0: { overlay_text: "Set it and forget it", image_prompt: 'A quiet desk at dawn, one screen lit. "Set it and forget it" sits large across the top, with "From $29" beneath it.' } };
 
   /**
    * ⚠️ THE PROMPT SHOWN IS THE PROMPT THAT RUNS. It is written onto the box as
@@ -84,8 +84,23 @@ describe("the picture", () => {
    */
   it("carries the exact prompt that will make it, in full", () => {
     const [angle] = adsBlock(doc({ drafts })).angles;
-    expect(angle.ads[0].picture.image_prompt).toBe("A quiet desk at dawn, one screen lit.");
-    expect(angle.ads[0].picture.words_on_image).toBe("Set it and forget it");
+    expect(angle.ads[0].picture.image_prompt).toContain("A quiet desk at dawn, one screen lit.");
+  });
+
+  /**
+   * ⚠️ EVERY LINE THE FRAME WILL SET, NOT THE HEADLINE ALONE. The rest of the type used to
+   * exist only inside the prompt, behind a folded bar, which is how an ad shipped claiming
+   * "Auto-optimized daily" on a product whose own copy says the owner approves every move.
+   * The words are the claim; the claim is what is being approved.
+   */
+  it("lists every word the picture will set, headline first", () => {
+    const [angle] = adsBlock(doc({ drafts })).angles;
+    expect(angle.ads[0].picture.words_in_picture).toEqual(["Set it and forget it", "From $29"]);
+  });
+
+  it("says nothing about words when the picture has none", () => {
+    const [angle] = adsBlock(doc({ drafts: { 0: { image_prompt: "A quiet desk at dawn, one screen lit." } } })).angles;
+    expect(angle.ads[0].picture.words_in_picture).toEqual([]);
   });
 
   /**

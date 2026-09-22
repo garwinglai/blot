@@ -23,6 +23,7 @@
 import { currentAngles, creativeDrafts, ANGLES_GO_LABEL } from "../angles/anglesRecord";
 import { capacityLine } from "../angles/adCapacity";
 import { adLabel } from "@/lib/ads/creative/adNumbering";
+import { pictureWords } from "../angles/pictureWords";
 import { clean, fence, join, plural, sentence } from "./strategyDoc/docFormat";
 
 /**
@@ -40,7 +41,13 @@ function picture(ad, draft, url) {
   return {
     text: draft?.image_prompt ? from : `${from}, designed when it renders`,
     image_url: url || null,
-    words_on_image: draft?.overlay_text || null,
+    /**
+     * ⚠️ EVERY WORD THE PICTURE WILL SET, NOT JUST THE HEADLINE. This was the headline line
+     * alone, and the rest of the type — a comparison table's cells, a label, a price —
+     * lived only inside the prompt, folded away behind a bar nobody opens. That is where
+     * both false claims of 2026-09-22 were approved from. See pictureWords.
+     */
+    words_in_picture: pictureWords(draft?.image_prompt, draft?.overlay_text),
     // What the picture will be, in words the owner can read. The prompt below is the
     // instruction; this is the description of it, written in the same call.
     summary: clean(draft?.summary) || null,

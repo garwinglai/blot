@@ -53,6 +53,21 @@ describe("the approved prompt is the one that runs", () => {
   });
 
   /**
+   * ⚠️ AND THE WORDS COME WITH IT, OR THE BOX RECORDS THE WRONG ONES. Carrying only the
+   * scene left `on_image_text` null, so `pictureWordsForBox` fell back to the ad's HOOK and
+   * the box said the picture read "h" while the picture read "Just toss it in". It changed
+   * nothing about what rendered, and everything about what a redraw would put back.
+   */
+  it("carries the words the owner approved with the picture they approved", () => {
+    const { boxes } = seedStrategyBoxes({
+      record: strategy, angles, assetMapping: [],
+      drafts: { 0: { image_prompt: "A kitchen at dawn.", overlay_text: "Just toss it in" } },
+    });
+    expect(boxes[0].approved_scene.on_image_text).toBe("Just toss it in");
+    expect(boxes[0].approved_scene.on_image_text).not.toBe(ad().hook);
+  });
+
+  /**
    * An ad whose draft never came back must art-direct at render time exactly as it did
    * before this existed. A blank approved_scene would be worse than none: it would win the
    * short-circuit and render a picture from an empty instruction.

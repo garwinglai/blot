@@ -209,6 +209,12 @@ export const artDirectionSchema = z.object({
     .describe(
       "This picture in one plain sentence, written to the ADVERTISER, so they can see it in "
       + "their head before it exists. Say what is in the frame and what it is doing. "
+      // ⚠️ SAME CALL IS NOT SAME CONTENT. Live 2026-09-22 the prompt was a flat violet field
+      // with two lines of type and this sentence promised "a white card showing a blurred
+      // ad image, a spend amount and a small amber warning label". The owner reads THIS.
+      + "Describe the picture you just wrote in image_prompt and nothing else: every thing "
+      + "you name here has to be in that frame, or the advertiser approves a picture that "
+      + "was never going to be made. "
       + "NO hex codes, NO layout words (flush left, upper third, two-thirds, band, pill, "
       + "flat-lay), NO type or design terms. If your sentence would sound strange read aloud "
       + "to someone who has never made an ad, rewrite it. "

@@ -65,7 +65,20 @@ export function seedStrategyBoxes({ record, angles, assetMapping, referenceUrls 
      * own finished picture — both of which art-direct (or don't) as they do today.
      */
     ...(drafts[box.ad_index]?.image_prompt
-      ? { approved_scene: { scene: drafts[box.ad_index].image_prompt, drafted_at: new Date().toISOString() } }
+      ? {
+        approved_scene: {
+          scene: drafts[box.ad_index].image_prompt,
+          /**
+           * ⚠️ AND THE WORDS, OR THE BOX RECORDS THE WRONG ONES. This carried only the
+           * scene, so `approved_scene.on_image_text` was null, `pictureWordsForBox` fell
+           * back to the ad's HOOK, and the box recorded the hook as what the picture says
+           * while the picture said the drafted line. Harmless to what rendered (an
+           * approved scene is its own authority) and wrong on every redraw after.
+           */
+          on_image_text: drafts[box.ad_index].overlay_text || null,
+          drafted_at: new Date().toISOString(),
+        },
+      }
       : {}),
     agreed_copy: {
       primary_text: ads[box.ad_index].primary_text,
