@@ -246,12 +246,27 @@ function summarizeInsights(row) {
     impressions: row.impressions || 0,
     reach: row.reach || 0,
     clicks: row.clicks || 0,
-    // Link clicks (clicks to the destination), NOT all clicks. The funnel's
-    // clicks → landing-page-view step must divide by these: landing page views only
-    // fire from link clicks, so dividing by ALL clicks (which include reactions,
-    // comments, expands, page likes) systematically understates the rate and falsely
-    // flags the landing page as the leak. Falls back to all clicks when Meta omits it.
-    linkClicks: row.inlineLinkClicks || (row.raw?.inline_link_clicks ? parseInt(row.raw.inline_link_clicks, 10) : 0),
+    /**
+     * Link clicks (clicks to the destination), NOT all clicks. The funnel's clicks →
+     * landing-page-view step must divide by these: landing page views only fire from link clicks,
+     * so dividing by ALL clicks (which include reactions, comments, expands, page likes)
+     * systematically understates the rate and falsely flags the landing page as the leak.
+     *
+     * ⚠️ FROM THE SAME `actions` ARRAY AS EVERY STAGE IT IS COMPARED WITH. Meta reports link clicks
+     * twice: `actions[link_click]`, on the ad set's attribution window, and the top-level
+     * `inline_link_clicks`, on inline attribution. This read `inline_link_clicks` while
+     * `extractFunnel` below takes landing_page_views, add_to_carts and the rest from `actions` — so
+     * the landing-page rate divided an actions-basis numerator by an inline-basis denominator, and
+     * `campaign_metrics_daily.link_clicks` (also from `actions`) disagreed with the live read on the
+     * same campaign. A rate whose halves come from two attribution bases is not a rate.
+     *
+     * Order is deliberate: actions first for that consistency, inline second because it is a core
+     * field present when the action type is absent, all clicks last so the funnel never divides by 0.
+     */
+    linkClicks:
+      extractActionValue(actions, ACTION_TYPES.LINK_CLICK)
+      || row.inlineLinkClicks
+      || (row.raw?.inline_link_clicks ? parseInt(row.raw.inline_link_clicks, 10) : 0),
     // People who actually LEFT Meta and reached the site — what the plan's click band is stated in,
     // and 0 on an on-Meta destination even when link clicks are healthy. See sumOutboundClicks.
     outboundClicks: sumOutboundClicks(row),
@@ -318,6 +333,10 @@ function summarizeOptimization(entity) {
     custom_event_str: po?.custom_event_str || null,
     pixel_id: po?.pixel_id || null,
     destination: entity.destinationType ? humanizeCode(entity.destinationType) : null,
+    // ⚠️ AND THE RAW ENUM, for the same reason the comment above gives about the event code.
+    // "On Ad" is a label; `ON_AD` is what decides whether an outbound-click band describes this
+    // campaign at all, and whether zero arrivals means an Instant Form or a broken website.
+    destination_code: entity.destinationType || null,
     attribution_window: formatAttributionWindow(entity.attributionSpec),
     has_pixel: !!po?.pixel_id,
   };
@@ -568,9 +587,13 @@ export function toDailySeries(rows = []) {
       date: row.dateStart || row.dateStop || null,
       impressions: row.impressions || 0,
       clicks: row.clicks || 0,
-      // Link clicks per day (falls back to all clicks when Meta omits it), so the
-      // funnel sparklines + CTR trend use the same link-click basis as the snapshot.
-      linkClicks: row.inlineLinkClicks || (row.raw?.inline_link_clicks ? parseInt(row.raw.inline_link_clicks, 10) : 0),
+      // Link clicks per day, on the SAME `actions` basis as the snapshot and as this row's own
+      // funnel below — see the note in summarizeInsights. The trend and the snapshot disagreeing
+      // about one campaign's click count is how a flat CTR reads as a decline.
+      linkClicks:
+        extractActionValue(row.actions || row.raw?.actions || [], ACTION_TYPES.LINK_CLICK)
+        || row.inlineLinkClicks
+        || (row.raw?.inline_link_clicks ? parseInt(row.raw.inline_link_clicks, 10) : 0),
       outboundClicks: sumOutboundClicks(row),
       reach: row.reach || 0,
       frequency: row.frequency || 0, // impressions / reach for the day (per-day fatigue read)

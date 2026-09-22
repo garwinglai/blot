@@ -25,10 +25,11 @@ const facts = (spendCents, impressions, linkClicks, results, cpaCents = null, ex
   ...extra,
 });
 
-/** The same, plus the outbound count Meta reports alongside link clicks. */
-const withOutbound = (spendCents, impressions, linkClicks, outboundClicks, results = 0) => {
+/** The same, plus the outbound count Meta reports alongside link clicks, and its destination. */
+const withOutbound = (spendCents, impressions, linkClicks, outboundClicks, results = 0, destCode = null) => {
   const f = facts(spendCents, impressions, linkClicks, results);
   f.snapshots.window.outbound_clicks = outboundClicks;
+  if (destCode) f.optimization = { destination_code: destCode, destination: destCode === "ON_AD" ? "On Ad" : "Website" };
   return f;
 };
 
@@ -197,5 +198,55 @@ describe("which click the band is about", () => {
     const r = buildFunnelVsPlan(withOutbound(72354, 36048, 357, 12), PLAN, BANDS);
     expect(r.cost_per_click.readable).toBe(false);
     expect(r.cost_per_click.not_readable_reason).toContain("12 outbound clicks");
+  });
+});
+
+/**
+ * ⚠️ ZERO ARRIVALS HAS TWO OPPOSITE MEANINGS AND THE COUNTS CANNOT TELL THEM APART. A normal Instant
+ * Form takes link clicks while nobody was ever meant to leave Meta. A website nobody reached is a
+ * dead link, a redirect loop or a down server — one of the most valuable findings Blot can produce.
+ * The first version of this fix inferred the destination from the counts, which filed the second case
+ * as the first, silently, every time. Meta reports `destination_type` per ad set; that is the answer.
+ */
+describe("an Instant Form is not a broken website", () => {
+  it("raises a broken destination when Meta says WEBSITE and nobody arrived", () => {
+    const r = buildFunnelVsPlan(withOutbound(72354, 36048, 357, 0, 0, "WEBSITE"), PLAN, BANDS);
+    expect(r.cost_per_click.nobody_reached_the_destination).toMatchObject({ link_clicks: 357, outbound_clicks: 0, destination: "WEBSITE" });
+    expect(r.cost_per_click.nobody_reached_the_destination.why_it_matters).toContain("broken destination");
+    // ⚠️ AND IT IS NOT FILED AS AN ON-META DESTINATION, which is what suppressed it before.
+    expect(r.cost_per_click.band_applies).toBe(true);
+    expect(r.cost_per_click.destination_confirmed).toBe(true);
+  });
+
+  it("stays quiet on the same counts when Meta says the destination is the ad itself", () => {
+    const r = buildFunnelVsPlan(withOutbound(72354, 36048, 357, 0, 0, "ON_AD"), PLAN, BANDS);
+    expect(r.cost_per_click.nobody_reached_the_destination).toBeUndefined();
+    expect(r.cost_per_click.band_applies).toBe(false);
+    expect(r.cost_per_click.band_not_applicable_reason).toContain("ON_AD");
+    expect(r.cost_per_click.measured_as).toBe("link_clicks");
+  });
+
+  it("says the destination is unconfirmed when Meta reported none", () => {
+    // Falls back to the count-based guess — right more often than not — but never asserts it.
+    const r = buildFunnelVsPlan(withOutbound(72354, 36048, 357, 0), PLAN, BANDS);
+    expect(r.cost_per_click.destination_confirmed).toBe(false);
+    expect(r.cost_per_click.band_applies).toBe(false);
+    expect(r.cost_per_click.band_not_applicable_reason).toContain("inferred, not confirmed");
+    // ⚠️ And it does NOT claim a broken website off an unconfirmed destination.
+    expect(r.cost_per_click.nobody_reached_the_destination).toBeUndefined();
+  });
+
+  it("does not cry broken over a handful of clicks", () => {
+    // 5 link clicks and no arrivals is noise, not a dead server. Same floor as every other read here.
+    const r = buildFunnelVsPlan(withOutbound(4000, 4000, 5, 0, 0, "WEBSITE"), PLAN, BANDS);
+    expect(r.cost_per_click.nobody_reached_the_destination).toBeUndefined();
+  });
+
+  it("keeps grading a website campaign that IS delivering arrivals", () => {
+    const r = buildFunnelVsPlan(withOutbound(72354, 36048, 357, 216, 0, "WEBSITE"), PLAN, BANDS);
+    expect(r.cost_per_click.nobody_reached_the_destination).toBeUndefined();
+    expect(r.cost_per_click.measured_as).toBe("outbound_clicks");
+    expect(r.cost_per_click.click_rate.position).toBe("below");
+    expect(r.cost_per_click.destination_confirmed).toBe(true);
   });
 });

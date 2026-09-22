@@ -1134,11 +1134,27 @@ function buildOptimizationSummary(campaignDetail, adSets = []) {
   const dominantEvent = uniqEvents[0] || campaignOpt?.conversion_event || null;
   const dominantGoal = [...new Set(goals)][0] || campaignOpt?.goal || null;
   const attributionWindow = perAdSet.find((o) => o.attribution_window)?.attribution_window || null;
+  /**
+   * ⚠️ WHERE THE AD ACTUALLY SENDS PEOPLE, and this summary used to drop it on the floor. Meta
+   * reports `destination_type` per ad set (`WEBSITE`, `ON_AD` for an Instant Form, `MESSENGER`,
+   * `WHATSAPP`, ...) and it is the only authoritative answer to a question the click read cannot
+   * settle from counts alone: zero outbound clicks against healthy link clicks is a NORMAL Instant
+   * Form and a BROKEN WEBSITE, and those need opposite responses. Inferring it from the counts alone
+   * would have quietly filed a dead landing page as "nothing to see here".
+   *
+   * Raw enum, not the pretty label. Mixed destinations across ad sets resolve to null rather than
+   * guessing at one, because "some ads go to a form and some to the site" is not a campaign the
+   * outbound band describes either.
+   */
+  const destCodes = [...new Set(perAdSet.map((o) => o.destination_code).filter(Boolean))];
   if (!dominantEvent && !dominantGoal) return null;
   return {
     objective: campaignDetail?.objective || null,
     goal: dominantGoal,
     conversion_event: dominantEvent, // the identity of the campaign's "result"
+    destination: perAdSet.find((o) => o.destination)?.destination || null,
+    destination_code: destCodes.length === 1 ? destCodes[0] : null,
+    destinations_differ: destCodes.length > 1 ? destCodes : undefined,
     attribution_window: attributionWindow,
     consistent: uniqEvents.length <= 1,
     per_adset_events:

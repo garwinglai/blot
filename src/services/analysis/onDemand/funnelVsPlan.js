@@ -63,6 +63,22 @@
 
 import { MIN_IMPRESSIONS, MIN_CLICKS, MIN_CONVERSIONS_FOR_ECON } from "./gatherFacts";
 
+/**
+ * Destinations where NOBODY EVER LEAVES META, so there is no outbound click to compare against the
+ * plan's outbound band. Meta's own `destination_type` enum, raw.
+ *
+ * ⚠️ NOT A CATCH-ALL. A code absent from this set is not assumed off-Meta either — `UNDEFINED` and
+ * anything unrecognised leave the destination UNKNOWN, and the read falls back to inference while
+ * saying the destination is unconfirmed. Guessing in either direction is what this set exists to stop.
+ */
+const ON_META_DESTINATIONS = new Set([
+  "ON_AD",            // Instant Form, the common one on LEADS
+  "ON_POST", "ON_EVENT", "ON_VIDEO", "ON_PAGE",
+  "MESSENGER", "WHATSAPP", "INSTAGRAM_DIRECT",
+  "FACEBOOK", "INSTAGRAM_PROFILE", "INSTAGRAM_PROFILE_AND_SHOP",
+  "SHOP_AUTOMATIC",
+]);
+
 /** A band's low/mid/high, in the unit the band declares. */
 function band(bands, metric) {
   const b = (Array.isArray(bands) ? bands : []).find((x) => x?.metric === metric);
@@ -143,12 +159,32 @@ export function buildFunnelVsPlan(facts, plan, expectedBands) {
 
   /**
    * Which click the band is actually about. Outbound when we have it, because that is what the band
-   * is stated in. Link clicks when Meta reported no outbound at all (older rows), or when outbound
-   * is a measured 0 against real link clicks — that is an on-Meta destination, where the band
-   * describes nothing and the honest move is to price the click we DO have and say the band is not
-   * applicable rather than report a false "below range".
+   * is stated in. Link clicks when Meta reported no outbound at all (older rows), or when the ad's
+   * destination lives on Meta — there the band describes nothing and the honest move is to price the
+   * click we DO have and say the band is not applicable rather than report a false "below range".
+   *
+   * ⚠️ META'S OWN `destination_type` DECIDES THIS, NOT THE COUNTS. Zero outbound clicks against
+   * healthy link clicks has two opposite meanings: a NORMAL Instant Form, where nobody was ever
+   * meant to leave, or a WEBSITE NOBODY REACHED — a dead link, a redirect loop, a down server. That
+   * second one is among the most valuable findings Blot can produce, and inferring the destination
+   * from the counts alone would file it as "nothing to see here" every single time.
+   *
+   * Only when the destination is genuinely unknown (no `destination_code`, an unrecognised value,
+   * or ad sets pointing different places) does it fall back to the count-based guess, and then it
+   * says the destination is unconfirmed instead of asserting either reading.
    */
-  const onMetaDestination = outboundClicks === 0 && (linkClicks || 0) > 0;
+  const destCode = facts?.optimization?.destination_code || null;
+  const destinationKnown = !!destCode && (ON_META_DESTINATIONS.has(destCode) || destCode === "WEBSITE" || destCode === "APP");
+  const noArrivals = outboundClicks === 0 && (linkClicks || 0) >= MIN_CLICKS;
+  const onMetaDestination = destinationKnown
+    ? ON_META_DESTINATIONS.has(destCode)
+    // Unknown destination: the old guess, which is right far more often than not but must say so.
+    : outboundClicks === 0 && (linkClicks || 0) > 0;
+  /**
+   * ⚠️ PEOPLE CLICKED AND NOBODY ARRIVED, ON A DESTINATION META SAYS IS A WEBSITE. Not a band
+   * comparison and not a rate — a broken destination, and it outranks everything else in this block.
+   */
+  const websiteWithNoArrivals = destinationKnown && !ON_META_DESTINATIONS.has(destCode) && noArrivals;
   const useOutbound = outboundClicks != null && !onMetaDestination;
   const clicksForBand = useOutbound ? outboundClicks : linkClicks;
   const measuredAs = useOutbound ? "outbound_clicks" : "link_clicks";
@@ -179,7 +215,25 @@ export function buildFunnelVsPlan(facts, plan, expectedBands) {
     // False when the campaign's destination lives on Meta, so an outbound band describes nothing.
     band_applies: !onMetaDestination,
     ...(onMetaDestination ? {
-      band_not_applicable_reason: "the destination is on Meta (an Instant Form or similar), so nobody leaves Meta and there are no outbound clicks to compare against the plan's outbound band",
+      band_not_applicable_reason: destinationKnown
+        ? `Meta reports this campaign's destination as ${destCode}, which is on Meta, so nobody leaves Meta and there are no outbound clicks to compare against the plan's outbound band`
+        : "there are no outbound clicks against real link clicks, which usually means the destination is on Meta (an Instant Form or similar) — but Meta did not report a destination for this campaign, so that is inferred, not confirmed",
+    } : {}),
+    // What Meta says the destination is, so the read never has to guess at it in prose.
+    destination: facts?.optimization?.destination || null,
+    destination_confirmed: destinationKnown,
+    /**
+     * ⚠️ THE FINDING THAT OUTRANKS EVERY OTHER LINE IN THIS BLOCK. Meta says the destination is a
+     * website, people clicked the link, and NOT ONE of them arrived. That is a broken link, a
+     * redirect loop or a down server, and no CPM or click-rate reading matters until it is fixed.
+     */
+    ...(websiteWithNoArrivals ? {
+      nobody_reached_the_destination: {
+        link_clicks: linkClicks,
+        outbound_clicks: 0,
+        destination: destCode,
+        why_it_matters: `Meta reports the destination as ${destCode}, ${linkClicks} people clicked the link, and none of them arrived. That is a broken destination, not a creative or audience problem, and every other number here is moot until it is fixed.`,
+      },
     } : {}),
     link_clicks: linkClicks,
     outbound_clicks: outboundClicks,
