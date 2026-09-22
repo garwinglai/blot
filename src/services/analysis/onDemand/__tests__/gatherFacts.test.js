@@ -567,6 +567,35 @@ describe("gatherFacts (integration)", () => {
     expect(d.objective_profile.objective_source).toBe("adset_event");
   });
 
+  /**
+   * ⚠️ ATTRIBUTION IS PER AD SET, SO A CAMPAIGN DOES NOT ALWAYS HAVE ONE. This took the first ad set
+   * that had a window and reported it as the campaign's, with no check that the others agreed — while
+   * the conversion-event handling in the same function does exactly that check. Two ad sets on
+   * different windows get summed into one campaign total across two bases, and the read would then
+   * name a single window as if it described every number on the page.
+   */
+  it("refuses to name one attribution window when the ad sets disagree", () => {
+    const withWindows = (...windows) => gatherFacts({
+      lifetime: recentWindow({ impressions: 300000 }),
+      last7Days: recentWindow(),
+      campaignDetail: null,
+      adSetSummaries: windows.map((w, i) => ({
+        name: `AS${i}`,
+        optimization: { goal: "Conversions", event_code: "LEAD", conversion_event: "Lead", attribution_window: w },
+      })),
+      dailyTrend: {},
+    }, {});
+
+    const agree = withWindows("7-day click, 1-day view", "7-day click, 1-day view").optimization;
+    expect(agree.attribution_window).toBe("7-day click, 1-day view");
+    expect(agree.attribution_windows_differ).toBeUndefined();
+
+    const differ = withWindows("7-day click, 1-day view", "1-day click").optimization;
+    // ⚠️ Null, not the first one. A campaign spanning two bases has no single window.
+    expect(differ.attribution_window).toBeNull();
+    expect(differ.attribution_windows_differ).toEqual(["7-day click, 1-day view", "1-day click"]);
+  });
+
   it("recovers the objective from Blot's own plan as the last resort", () => {
     const fresh = {
       lifetime: recentWindow({ impressions: 300000 }),

@@ -155,6 +155,20 @@ const MAX_INSIGHT_PAGES = 20;
  * @param {Object} options - Query options
  * @returns {Promise<Object>} Insights data with breakdowns
  */
+/**
+ * Attribution windows a caller may request explicitly, as `options.attributionWindows`.
+ *
+ * ⚠️ CONFIRMED VALUES ONLY. `1d_click`, `7d_click`, `28d_click` and `1d_view` are documented;
+ * `7d_view` and `28d_view` were removed from the Ads Insights API in January 2026. `"default"` is
+ * NOT here because it could not be verified as a valid enum — the documented way to report on the ad
+ * set's own setting is the separate `use_unified_attribution_setting` boolean.
+ *
+ * ⚠️ Requesting a window REDEFINES `value` in the response for that call. Never pass this on a call
+ * whose counts are reconciled against the owner's Ads Manager.
+ */
+export const CLICK_ONLY_WINDOW = "7d_click";
+export const CONFIRMED_ATTRIBUTION_WINDOWS = ["1d_click", "7d_click", "28d_click", "1d_view"];
+
 export async function getInsightsWithBreakdowns(accessToken, objectId, options = {}) {
   const client = createMetaClient(accessToken);
 
@@ -180,6 +194,27 @@ export async function getInsightsWithBreakdowns(accessToken, objectId, options =
   const params = {
     fields,
     date_preset: options.datePreset || DATE_PRESETS.MAXIMUM,
+    /**
+     * ⚠️ DELIBERATELY NOT SETTING `action_attribution_windows` HERE. Every analysis in the product
+     * runs through this call, so an unaccepted parameter value 400s the entire analyzer, and two
+     * things could not be verified against Meta's own reference (checked 2026-09-21):
+     *
+     *   1. Whether `"default"` is a valid enum value at all. The documented way to report on the ad
+     *      set's OWN setting is a separate boolean, `use_unified_attribution_setting`, which suggests
+     *      it is not. Only `1d_click`, `7d_click`, `28d_click` and `1d_view` are confirmed, and
+     *      `7d_view`/`28d_view` were REMOVED in January 2026.
+     *   2. What basis Meta reports when the parameter is omitted. One source says a fixed `7d_click`
+     *      rather than the ad set's setting — and if that is true these numbers are ALREADY click-only,
+     *      there is no view-through in them, and a click-vs-default split would always be zero.
+     *
+     * Passing a window here would also silently redefine every `value` in the response, changing the
+     * lead and purchase counts the owner reconciles against Ads Manager. That is the one number in
+     * the product that must not move on an assumption.
+     *
+     * `options.attributionWindows` lets a CALLER opt in explicitly (see ATTRIBUTION_WINDOWS), so the
+     * basis can be verified on one isolated call before anything depends on it.
+     */
+    ...(options.attributionWindows ? { action_attribution_windows: JSON.stringify(options.attributionWindows) } : {}),
   };
 
   // Add breakdowns if specified
@@ -530,12 +565,29 @@ function transformInsightsData(data) {
 }
 
 /**
- * Helper to extract action value by type
+ * Helper to extract action value by type.
+ *
+ * ⚠️ `window` READS ONE ATTRIBUTION BASIS OFF THE SAME ACTION. When a request names
+ * `action_attribution_windows`, Meta adds a key per window to every action object — so one `lead`
+ * entry carries `value` (the ad set's own setting, which is what Ads Manager shows) AND `7d_click`
+ * (the same conversions counted on clicks only). The difference is view-through: people who SAW the
+ * ad, never clicked, and converted anyway.
+ *
+ * Returns null — NOT 0 — when the requested window is absent, because "Meta did not report this
+ * basis" and "this basis counted zero" are different facts and a 0 here would invent a 100%
+ * view-through share out of a missing field.
  */
-export function extractActionValue(actions, actionType) {
-  if (!actions || !Array.isArray(actions)) return 0;
+export function extractActionValue(actions, actionType, window = null) {
+  if (!actions || !Array.isArray(actions)) return window ? null : 0;
   const action = actions.find((a) => a.action_type === actionType);
-  return action ? parseInt(action.value, 10) : 0;
+  if (!action) return window ? null : 0;
+  if (window) {
+    const raw = action[window];
+    if (raw === undefined || raw === null) return null;
+    const n = parseInt(raw, 10);
+    return Number.isFinite(n) ? n : null;
+  }
+  return parseInt(action.value, 10);
 }
 
 /**

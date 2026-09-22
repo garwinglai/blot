@@ -1163,7 +1163,19 @@ function buildOptimizationSummary(campaignDetail, adSets = []) {
   const uniqEvents = [...new Set(events)];
   const dominantEvent = uniqEvents[0] || campaignOpt?.conversion_event || null;
   const dominantGoal = [...new Set(goals)][0] || campaignOpt?.goal || null;
-  const attributionWindow = perAdSet.find((o) => o.attribution_window)?.attribution_window || null;
+  /**
+   * ⚠️ ATTRIBUTION IS PER AD SET, SO A CAMPAIGN DOES NOT ALWAYS HAVE ONE. This took the FIRST ad set
+   * that had a window and presented it as the campaign's, with no check that the others agreed —
+   * while the conversion-event handling three lines up does exactly that check and reports
+   * `per_adset_events` when they differ. Two ad sets on different windows are summed into one
+   * campaign total across two bases, and the read would then name a single window as if it described
+   * every number on the page.
+   *
+   * When they disagree the campaign window is null and `attribution_windows_differ` lists them, so
+   * the read says the campaign spans two bases rather than quietly picking one.
+   */
+  const attributionWindows = [...new Set(perAdSet.map((o) => o.attribution_window).filter(Boolean))];
+  const attributionWindow = attributionWindows.length === 1 ? attributionWindows[0] : null;
   /**
    * ⚠️ WHERE THE AD ACTUALLY SENDS PEOPLE, and this summary used to drop it on the floor. Meta
    * reports `destination_type` per ad set (`WEBSITE`, `ON_AD` for an Instant Form, `MESSENGER`,
@@ -1186,6 +1198,7 @@ function buildOptimizationSummary(campaignDetail, adSets = []) {
     destination_code: destCodes.length === 1 ? destCodes[0] : null,
     destinations_differ: destCodes.length > 1 ? destCodes : undefined,
     attribution_window: attributionWindow,
+    ...(attributionWindows.length > 1 ? { attribution_windows_differ: attributionWindows } : {}),
     consistent: uniqEvents.length <= 1,
     per_adset_events:
       uniqEvents.length > 1
