@@ -287,6 +287,62 @@ function speakable(row, currency) {
  * @param {Map|null} p.productNames  product id → title, so an exclusion names the product
  * @param {string} p.currency
  */
+/**
+ * A campaign that was SET ASIDE, as it is allowed to travel: its name, and why, in words.
+ *
+ * ⚠️ NO FIGURES. NONE. A set-aside campaign's numbers are the numbers we just decided
+ * cannot be read, and handing them over with the reason attached hands over the
+ * ingredients of the very average the reason forbids. Live 2026-09-21, campaign
+ * `deb4c21d`: two campaigns were correctly set aside — one lead at $345.47, five leads on
+ * $24.71 — the record priced the plan on the $94.12 category benchmark exactly as it
+ * should, and Blot then told the owner the goal was **$61.70, "what your own recent ads
+ * actually paid across 6 results"**. That is ($345.47 + $24.71) / 6. It blended a campaign
+ * that got one lead with one that spent twenty-four dollars, and presented the result as
+ * measured fact.
+ *
+ * ⚠️ EACH CAMPAIGN IS INDEPENDENT AND AVERAGING THEM IS A LIE (owner call 2026-09-21). The
+ * blend describes neither campaign and no campaign that could be run. Two thin readings
+ * do not add up to one good one.
+ *
+ * The rule this follows is the one the ads step already proved: a figure a model cannot
+ * see is a figure it cannot quote. Telling it not to average, while giving it the
+ * numerator and the denominator, is an instruction competing with its own context.
+ *
+ * The owner loses nothing real: "too few results to average" is the whole reason, and the
+ * precise count was never what made it true. A campaign they PICK stops being set aside,
+ * and its numbers come back with it.
+ */
+function setAsideEntry(row, why) {
+  return {
+    campaign: row.campaign,
+    ad_set_name: row.ad_set_name,
+    campaign_id: row.campaign_id,
+    ad_set_id: row.ad_set_id,
+    campaign_objective: row.campaign_objective,
+    event_type: row.event_type,
+    killed_in_learning: row.killed_in_learning,
+    why,
+  };
+}
+
+/**
+ * Why it was set aside, said without a number in it. `blockingReasons` keeps its figures
+ * for the CAVEATS on a campaign that is being used, where the numbers are already in play.
+ */
+const MONEYLESS = [
+  [/^\$[\d,.]+ spent, under the \$[\d,.]+/, "barely any spend behind it, under the point"],
+  [/^\d+ results?, too few to average$/, "too few results to average"],
+  [/^ran \d+ days?, less than one learning week$/, "it ran less than one learning week"],
+];
+
+export function wordedReason(reason) {
+  const text = String(reason || "");
+  for (const [pattern, replacement] of MONEYLESS) {
+    if (pattern.test(text)) return text.replace(pattern, replacement);
+  }
+  return text;
+}
+
 export function selectPastEvidence({
   pastAdSets, relevance = null, objective = null, pinnedCampaignId = null,
   productId = null, productNames = null, currency = "USD",
@@ -318,14 +374,11 @@ export function selectPastEvidence({
      */
     const isPick = pinned && (row.campaign_id === pinnedCampaignId || row.ad_set_id === pinnedCampaignId);
     if (!isPick && (blockers.length || unmatched || pinned)) {
-      setAside.push({
-        ...speakable(row, currency),
-        why: pinned && !blockers.length && !unmatched
-          ? "they picked a different campaign as the comparison"
-          : blockers.length
-            ? blockers.join("; ")
-            : verdict?.why || "it is not the same kind of campaign as the one being planned",
-      });
+      setAside.push(setAsideEntry(row, pinned && !blockers.length && !unmatched
+        ? "they picked a different campaign as the comparison"
+        : blockers.length
+          ? blockers.map(wordedReason).join("; ")
+          : verdict?.why || "it is not the same kind of campaign as the one being planned"));
       continue;
     }
     used.push({
@@ -350,7 +403,8 @@ export function selectPastEvidence({
     || (b.weight ?? 0) - (a.weight ?? 0)
     || b.conversions - a.conversions
     || b.spend_cents - a.spend_cents);
-  setAside.sort((a, b) => b.spend_cents - a.spend_cents);
+  // Nothing to sort on any more: a set-aside campaign carries no figures. Insertion
+  // order is the account's own, which is as good an order as any for a list of names.
 
   /**
    * ⚠️ Readable is about statistical power, not provenance, and the two must not be
@@ -389,9 +443,16 @@ export function selectPastEvidence({
     // Everything that ever delivered. `first_campaign` keys off this, so a thin
     // campaign still means they are not a first-timer.
     count: rows.length,
-    total_spend_display: rows.length
-      ? formatMoney(rows.reduce((n, r) => n + r.spend_cents, 0), currency)
-      : null,
+    /**
+     * ⚠️ NO ACCOUNT-WIDE SPEND TOTAL. It was the surviving half of the division. Live
+     * 2026-09-22, after the per-campaign figures had already been stripped: "they spent
+     * $370 total and were both killed in learning with 6 results between them" — $370.18
+     * from here, 6 from delivery.ad_attributed_results, one sentence apart and $61.70
+     * between them. It refused to divide that time. The point is that it could.
+     *
+     * Nothing read it (`count` is what `first_campaign` keys off), and "you have spent
+     * money on Meta before" is already carried by `count` and `reliability`.
+     */
     used: used.slice(0, MAX_SPOKEN),
     used_count: used.length,
     set_aside: setAside.slice(0, MAX_SPOKEN),
@@ -410,7 +471,13 @@ export function selectPastEvidence({
     matcher_ran: Boolean(relevance),
     match_quality: relevance?.match_quality || null,
     any_killed_in_learning: rows.some((r) => r.killed_in_learning),
-    candidates: pickerCandidates(rows, currency),
+    /**
+     * ⚠️ ONLY WHEN THE PICKER IS ACTUALLY GOING UP. Every candidate row carries a detail
+     * line with its own spend and cost per result ("1 lead · 33 days · $345.47 each"),
+     * which is exactly right on a card the owner is choosing from and is loose cost data
+     * sitting in the prompt on every turn that is not asking. Same leak as set_aside.
+     */
+    candidates: ambiguous ? pickerCandidates(rows, currency) : [],
   };
 }
 

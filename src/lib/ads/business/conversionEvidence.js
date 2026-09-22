@@ -110,11 +110,23 @@ export function pastObjectives(adSets, currency = "USD", dailyBudgetCents = null
  * Volumes ride along so the reader can weigh them. Totals, not an average of ratios: a
  * $5 ad set and a $500 one would otherwise count the same. Their own numbers or none.
  *
- * The results here are AD-ATTRIBUTED, the count Meta credits to this spend, so the cost
- * per result is what an ad-driven result has really cost. It rides with its own count
- * because six of them is a different claim than six hundred: whether it is this account's
- * cost or a killed campaign's noise is a judgment, and the reader makes it. This is one
- * total across the account, not the per-ad-set average selectPastEvidence sets aside.
+ * ⚠️ NO COST PER RESULT. NOT EVEN WITH THE COUNT BESIDE IT. This used to divide total
+ * spend by total conversions and hand over both, on the reasoning that six results is a
+ * different claim than six hundred and the reader can weigh it. Live 2026-09-21, campaign
+ * `deb4c21d`, is what that reasoning is worth: one campaign got a single lead for $345.47,
+ * another spent $24.71 for five, both were correctly set aside as unreadable, the record
+ * priced the plan on the $94.12 category benchmark — and Blot told the owner the goal was
+ * "$61.70, what your own recent ads actually paid across 6 results", and that it trusted
+ * that over the benchmark. $370.18 / 6.
+ *
+ * ⚠️ EACH CAMPAIGN IS INDEPENDENT AND AVERAGING THEM IS A LIE (owner call 2026-09-21). The
+ * blend describes neither campaign and no campaign anyone could run; it is a $345 lead and
+ * a $5 lead in a trench coat. A number that thin cannot be rescued by a caveat next to it,
+ * because the number is what gets quoted and the caveat is what gets dropped.
+ *
+ * So `spend_display` and the per-result cost are gone with it — spend over results is the
+ * same division one step apart, and the CPM already says what this account pays to be
+ * seen. The result COUNT stays: "your ads produced 6 leads" is a fact, not a rate.
  */
 export function observedDelivery(adSets, currency = "USD") {
   const t = { ad_sets: 0, impressions: 0, link_clicks: 0, spend_cents: 0, conversions: 0 };
@@ -122,6 +134,19 @@ export function observedDelivery(adSets, currency = "USD") {
     const p = r?.performance || {};
     const impressions = Number(p.impressions) || 0;
     if (impressions <= 0) continue;
+    /**
+     * ⚠️ A CAMPAIGN KILLED IN LEARNING PRICES NOTHING. Its CPM is what the auction charged
+     * while Meta was still exploring — deliberately unsettled, and the reason the campaign
+     * was killed. Live 2026-09-22: two killed ad sets, 2,413 impressions between them, and
+     * this reported "$153.41" as what the account pays to be seen, against a category CPM
+     * around $27. That is the $61.70 failure in the one metric kept on the argument that
+     * pooling impressions is honest — pooling is honest, pooling the LEARNING PHASE is not.
+     *
+     * Skipped rather than caveated, for the reason the rest of this file now follows: a
+     * figure nobody can see is a figure nobody can quote. With nothing left, this returns
+     * null and the category benchmark is used, which is the correct answer.
+     */
+    if (p.killed_in_learning) continue;
     t.ad_sets += 1;
     t.impressions += impressions;
     t.link_clicks += Number(p.link_clicks) || 0;
@@ -130,18 +155,14 @@ export function observedDelivery(adSets, currency = "USD") {
   }
   if (!t.impressions || !t.spend_cents) return null;
   const cpmCents = Math.round((t.spend_cents / t.impressions) * 1000);
-  const perResultCents = t.conversions > 0 ? Math.round(t.spend_cents / t.conversions) : null;
   return {
     ad_sets: t.ad_sets,
     impressions: t.impressions,
     link_clicks: t.link_clicks,
+    // A count, never a rate: what their ads produced, with nothing here to divide it by.
     ad_attributed_results: t.conversions,
-    spend_display: formatMoney(t.spend_cents, currency),
     cpm_display: formatMoney(cpmCents, currency),
     cpm_cents: cpmCents,
-    cost_per_ad_attributed_result_display: perResultCents ? formatMoney(perResultCents, currency) : null,
-    cost_per_ad_attributed_result_cents: perResultCents,
     ctr_pct: t.link_clicks > 0 ? Math.round((t.link_clicks / t.impressions) * 10000) / 100 : null,
-    cvr_pct: t.link_clicks > 0 && t.conversions > 0 ? Math.round((t.conversions / t.link_clicks) * 10000) / 100 : null,
   };
 }

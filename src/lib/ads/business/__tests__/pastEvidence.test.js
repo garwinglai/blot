@@ -46,15 +46,34 @@ describe("the reliability floor", () => {
       objective: "LEADS",
     });
     expect(out.used_count).toBe(0);
-    expect(out.set_aside[0].why).toMatch(/1 result, too few to average/);
+    expect(out.set_aside[0].why).toMatch(/too few results to average/);
+    // ⚠️ AND IT TAKES NOTHING WITH IT. See the "no figures travel" block below.
+    expect(out.set_aside[0].why).not.toMatch(/\$|\d/);
   });
 
-  it("names the dollar bar it applied rather than saying low spend", () => {
+  /**
+   * ⚠️ THE BAR IS NAMED IN FULL ON A CAMPAIGN BEING USED, where the numbers are already
+   * in play and the caveat has to be checkable. On a campaign being SET ASIDE the same
+   * sentence is half of an average nobody should compute — see below.
+   */
+  it("names the dollar bar it applied on a caveat, rather than saying low spend", () => {
+    // Through the owner's own pick, which is the one way a blocked campaign stays USED —
+    // and its caveats keep every figure, because those numbers are now in play.
+    const out = selectPastEvidence({
+      pastAdSets: [adSet({ spend_cents: SPEND_FLOOR_CENTS - 1, conversions: 40 })],
+      objective: "SALES",
+      pinnedCampaignId: "c_1",
+    });
+    expect(out.used[0].caveats.join("; ")).toContain("$49.99 spent, under the $50");
+  });
+
+  it("says the same thing without the figure once the campaign is set aside", () => {
     const out = selectPastEvidence({
       pastAdSets: [adSet({ spend_cents: SPEND_FLOOR_CENTS - 1, conversions: 40 })],
       objective: "SALES",
     });
-    expect(out.set_aside[0].why).toContain("$49.99 spent, under the $50");
+    expect(out.set_aside[0].why).toContain("barely any spend behind it");
+    expect(out.set_aside[0].why).not.toContain("$49.99");
   });
 
   it("drops a run shorter than one learning week", () => {
@@ -62,7 +81,7 @@ describe("the reliability floor", () => {
       pastAdSets: [adSet({ days_active: 5 })],
       objective: "SALES",
     });
-    expect(out.set_aside[0].why).toMatch(/ran 5 days, less than one learning week/);
+    expect(out.set_aside[0].why).toMatch(/it ran less than one learning week/);
   });
 
   it("counts an ad set that never delivered as nothing at all", () => {
@@ -366,16 +385,21 @@ describe("the campaign objective", () => {
 
 describe("the picker", () => {
   it("offers one row per campaign, not one per ad set", () => {
+    // Candidates are only built when the picker is going up, so this is the shape that
+    // raises it: usable campaigns measuring different things, which only the owner can
+    // choose between. See "a set-aside campaign carries no figures at all".
     const out = selectPastEvidence({
       pastAdSets: [
         adSet({ ad_set_id: "as_1", campaign_id: "c_1", conversions: 10, spend_cents: 10000 }),
         adSet({ ad_set_id: "as_2", campaign_id: "c_1", conversions: 5, spend_cents: 5000 }),
-        adSet({ ad_set_id: "as_3", campaign_id: "c_2" }),
+        adSet({ ad_set_id: "as_3", campaign_id: "c_2", event_type: "lead", cost_per_event_cents: 500 }),
       ],
       objective: "SALES",
     });
-    expect(out.candidates).toHaveLength(2);
-    const rolled = out.candidates.find((c) => c.id === "c_1");
+    expect(out.ask_which, "the picker has to be going up").toBe(true);
+    const candidates = out.candidates;
+    expect(candidates).toHaveLength(2);
+    const rolled = candidates.find((c) => c.id === "c_1");
     expect(rolled.spend).toBe(15000);
     expect(rolled.detail).toContain("15 purchases");
   });
@@ -386,5 +410,67 @@ describe("the picker", () => {
       conversions: 10, event_type: "lead", days_active: 14,
     }]);
     expect(row.detail).toBe("10 leads · 14 days · $20 each");
+  });
+});
+
+/**
+ * ⚠️ EACH CAMPAIGN IS INDEPENDENT AND AVERAGING THEM IS A LIE (owner call 2026-09-21).
+ *
+ * Live, campaign `deb4c21d`: two campaigns were correctly set aside — one lead at
+ * $345.47, five leads on $24.71 — and the record priced the plan on the $94.12 category
+ * benchmark exactly as it should have. Blot then told the owner the goal was **$61.70,
+ * "what your own recent ads actually paid across 6 results"**. That is
+ * ($345.47 + $24.71) / 6: a campaign that got one lead blended with one that spent
+ * twenty-four dollars, presented as measured fact. The blend describes neither campaign,
+ * and no campaign anyone could run.
+ *
+ * The fix is not an instruction. A figure a model cannot see is a figure it cannot quote.
+ */
+describe("a set-aside campaign carries no figures at all", () => {
+  const two = [
+    adSet({ ad_set_id: "a1", campaign_id: "c1", campaign_name: "Prospecting", spend_cents: 34547, conversions: 1, cost_per_event_cents: 34547, event_type: "lead" }),
+    adSet({ ad_set_id: "a2", campaign_id: "c2", campaign_name: "Managed", spend_cents: 2471, conversions: 5, cost_per_event_cents: 494, event_type: "lead" }),
+  ];
+  const out = () => selectPastEvidence({ pastAdSets: two, objective: "LEADS" });
+
+  it("sets both aside and keeps their names and reasons", () => {
+    const { set_aside: aside, used_count: used } = out();
+    expect(used).toBe(0);
+    expect(aside.map((a) => a.campaign).sort()).toEqual(["Managed", "Prospecting"]);
+    expect(aside.every((a) => a.why)).toBe(true);
+  });
+
+  // The numerator and the denominator, gone: spend, results and cost per result.
+  it("hands over neither the money nor the count", () => {
+    for (const entry of out().set_aside) {
+      for (const key of ["spend_cents", "spend_display", "conversions", "cost_per_result_display"]) {
+        expect(entry[key], `${entry.campaign}.${key}`).toBeUndefined();
+      }
+      expect(JSON.stringify(entry), entry.campaign).not.toMatch(/\d+(\.\d+)? ?(results?|leads?|purchases?)|\$/);
+    }
+  });
+
+  /**
+   * ⚠️ THE PICKER'S OWN ROWS ARE COST DATA TOO. Each carries "1 lead · 33 days · $345.47
+   * each", which is right on a card the owner is choosing from and is a loose cost sitting
+   * in the prompt on every turn that is not asking one.
+   */
+  /**
+   * ⚠️ AND NO ACCOUNT-WIDE SPEND TOTAL EITHER — it was the surviving half of the division.
+   * Live 2026-09-22, after the per-campaign figures had already gone: "they spent $370
+   * total and were both killed in learning with 6 results between them." $370.18 from
+   * here, 6 from delivery, one sentence apart, $61.70 between them.
+   */
+  it("keeps no account-wide spend total to divide by the result count", () => {
+    const out2 = out();
+    expect(out2.total_spend_display).toBeUndefined();
+    // What it was actually needed for survives: they are not a first-timer.
+    expect(out2.count).toBe(2);
+    expect(out2.reliability).toBe("thin");
+  });
+
+  it("offers no candidate rows when nobody is being asked to choose", () => {
+    expect(out().ask_which).toBe(false);
+    expect(out().candidates).toEqual([]);
   });
 });

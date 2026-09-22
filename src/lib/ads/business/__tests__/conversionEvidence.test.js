@@ -132,8 +132,51 @@ describe("observedDelivery", () => {
     const d = observedDelivery([ran(30000, 20000, 200, 2), ran(1000, 5000, 25, 0)]);
     expect(d).toMatchObject({
       ad_sets: 2, impressions: 25000, link_clicks: 225,
-      spend_display: "$310", cpm_display: "$12.40", ctr_pct: 0.9, cvr_pct: 0.89,
+      cpm_display: "$12.40", ctr_pct: 0.9,
     });
+  });
+
+  /**
+   * ⚠️ EACH CAMPAIGN IS INDEPENDENT AND AVERAGING THEM IS A LIE (owner call 2026-09-21).
+   *
+   * This used to divide total spend by total conversions and hand over both, on the
+   * reasoning that six results is a different claim than six hundred and the reader can
+   * weigh it. Live 2026-09-21, campaign `deb4c21d`: one campaign got a single lead for
+   * $345.47, another spent $24.71 for five, both were correctly set aside as unreadable,
+   * the record priced the plan on the $94.12 category benchmark — and Blot told the owner
+   * the goal was "$61.70, what your own recent ads actually paid across 6 results". That
+   * is $370.18 / 6: a $345 lead and a $5 lead in a trench coat.
+   *
+   * The caveat beside it did not save it. The number is what gets quoted.
+   */
+  it("hands over no cost per result, and nothing left to divide into one", () => {
+    const d = observedDelivery([ran(34547, 24000, 210, 1), ran(2471, 1800, 26, 5)]);
+    // The count is a fact about their ads: "they produced 6 leads".
+    expect(d.ad_attributed_results).toBe(6);
+    // The rate is not, and neither is anything that reconstructs it.
+    for (const key of ["cost_per_ad_attributed_result_cents", "cost_per_ad_attributed_result_display", "spend_display", "spend_cents", "cvr_pct"]) {
+      expect(d[key], key).toBeUndefined();
+    }
+    expect(JSON.stringify(d)).not.toContain("61.7");
+    // What pooling CAN answer stays: 25,800 impressions is a real read of what this
+    // account pays to be seen, even when 6 conversions says nothing about cost.
+    expect(d).toMatchObject({ impressions: 25800, cpm_display: "$14.35", ctr_pct: 0.91 });
+  });
+
+  /**
+   * ⚠️ A CAMPAIGN KILLED IN LEARNING PRICES NOTHING. Its CPM is what the auction charged
+   * while Meta was still exploring — deliberately unsettled, and the reason it was killed.
+   * Live 2026-09-22: two killed ad sets, 2,413 impressions, and this reported "$153.41" as
+   * what the account pays to be seen, against a category CPM around $27.
+   */
+  it("prices nothing from a campaign that was killed in learning", () => {
+    const killed = (spend, impressions, clicks, conversions) => ({
+      performance: { spend_cents: spend, impressions, link_clicks: clicks, conversions, killed_in_learning: true },
+    });
+    expect(observedDelivery([killed(34547, 24000, 210, 1), killed(2471, 1800, 26, 5)])).toBeNull();
+    // A live one beside them still counts, and counts alone.
+    const mixed = observedDelivery([killed(30000, 20000, 200, 2), ran(1000, 5000, 25, 3)]);
+    expect(mixed).toMatchObject({ ad_sets: 1, impressions: 5000, cpm_display: "$2", ad_attributed_results: 3 });
   });
 
   /** Their own numbers or none: nothing served, nothing to say. */
@@ -146,6 +189,6 @@ describe("observedDelivery", () => {
 
   /** Conversions are the thin leg on a small account, and their absence can't erase the rest. */
   it("reports cost to be seen even when nothing converted", () => {
-    expect(observedDelivery([ran(2000, 4000, 40, 0)])).toMatchObject({ cpm_display: "$5", ctr_pct: 1, cvr_pct: null });
+    expect(observedDelivery([ran(2000, 4000, 40, 0)])).toMatchObject({ cpm_display: "$5", ctr_pct: 1, ad_attributed_results: 0 });
   });
 });
