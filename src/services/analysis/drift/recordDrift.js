@@ -34,6 +34,9 @@ export async function recordDrift(adminClient, planRow, drifts) {
       field: d.field,
       entity_type: d.entityType,
       entity_id: d.entityId,
+      // Stored because an id names nothing to a reader, and because the name AT THE
+      // TIME is the one the owner remembers even if the ad set is renamed later.
+      entity_name: d.entityName || null,
       from: d.from,
       to: d.to,
       reason: d.reason,

@@ -4,7 +4,7 @@
  * morning until the change history is thirty identical lines.
  */
 import { describe, it, expect } from "vitest";
-import { detectDrift, lastObservedValue, DRIFT_ACTION } from "../planDrift";
+import { detectDrift, lastObservedValue, recentDrift, DRIFT_ACTION } from "../planDrift";
 
 const CBO_PLAN = {
   campaign: { bid_strategy: "LOWEST_COST_WITHOUT_CAP" },
@@ -208,5 +208,70 @@ describe("detectDrift — ABO, where the strategy lives on the ad set", () => {
     });
     expect(out).toHaveLength(1);
     expect(out[0].entityId).toBe("as2");
+  });
+});
+
+describe("recentDrift — what the analysis actually reads", () => {
+  const NOW = Date.parse("2026-09-21T12:00:00Z");
+  const ago = (d) => new Date(NOW - d * 86400000).toISOString();
+
+  const entry = (over) => ({
+    action: DRIFT_ACTION, by: "meta", field: "bid_strategy", entity_type: "campaign",
+    from: "LOWEST_COST_WITHOUT_CAP", to: "COST_CAP", timestamp: ago(3), ...over,
+  });
+
+  it("carries changes from PREVIOUS runs, not just today's", () => {
+    // ⚠️ The run that detects a change is rarely the run where its effect shows. Pass
+    // only today's findings and the analyzer hears the news on the one morning the
+    // numbers cannot yet speak to it, and never again.
+    const out = recentDrift([entry()], { now: NOW });
+    expect(out).toHaveLength(1);
+    expect(out[0].noticed_days_ago).toBe(3);
+  });
+
+  it("says what changed in the words Ads Manager uses", () => {
+    const out = recentDrift([entry()], { now: NOW });
+    expect(out[0]).toMatchObject({
+      what: "Bid strategy", where: "the campaign",
+      from: "Highest volume", to: "Cost per result goal",
+    });
+  });
+
+  it("derives labels on read rather than trusting what was stored", () => {
+    // Meta renamed these once already. A label frozen into an entry would keep saying
+    // "Lowest cost" long after the owner's own screen stopped.
+    const stale = entry({ from_label: "Lowest cost", to_label: "Cost cap" });
+    expect(recentDrift([stale], { now: NOW })[0].from).toBe("Highest volume");
+  });
+
+  it("names the ad set a change landed on", () => {
+    const out = recentDrift([entry({ entity_type: "adset", entity_name: "Broad" })], { now: NOW });
+    expect(out[0].where).toBe('ad set "Broad"');
+  });
+
+  it("falls back to the id when the name was never recorded", () => {
+    const out = recentDrift([entry({ entity_type: "adset", entity_id: "as1", entity_name: null })], { now: NOW });
+    expect(out[0].where).toBe("ad set as1");
+  });
+
+  it("reads Advantage+ audience as on and off, not as an enum", () => {
+    const out = recentDrift([entry({ field: "audience_mode", from: "advantage_plus", to: "manual" })], { now: NOW });
+    expect(out[0]).toMatchObject({ what: "Advantage+ audience", from: "on", to: "off" });
+  });
+
+  it("drops anything older than the window, and anything undated", () => {
+    const old = entry({ timestamp: ago(60) });
+    const undated = entry({ timestamp: null });
+    expect(recentDrift([old, undated], { now: NOW })).toEqual([]);
+  });
+
+  it("puts the most recent change first", () => {
+    const out = recentDrift([entry({ timestamp: ago(10) }), entry({ timestamp: ago(1) })], { now: NOW });
+    expect(out.map((d) => d.noticed_days_ago)).toEqual([1, 10]);
+  });
+
+  it("ignores entries that are not drift, and an absent log", () => {
+    expect(recentDrift([{ action: "campaign_paused", by: "user", timestamp: ago(1) }], { now: NOW })).toEqual([]);
+    expect(recentDrift(null, { now: NOW })).toEqual([]);
   });
 });

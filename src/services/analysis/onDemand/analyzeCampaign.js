@@ -35,7 +35,7 @@ import { upsertLedgerItems, ledgerDedupeKey } from "@/services/analysis/ledgerUp
 import { loadConfirmedFacts, buildLedgerContinuity } from "./confirmedFacts";
 import { buildPlanSummary } from "./planSummary";
 import { reconcilePlanBudgets } from "@/services/analysis/reconcilePlanBudgets";
-import { detectDrift } from "@/services/analysis/drift/planDrift";
+import { detectDrift, recentDrift } from "@/services/analysis/drift/planDrift";
 import { recordDrift } from "@/services/analysis/drift/recordDrift";
 import { measureCampaign } from "./measurement";
 import { persistLivingState } from "./persistLivingState";
@@ -94,6 +94,9 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
   // 2. Gather the inputs. Live path fetches Meta + DB in parallel; the synthetic path
   //    feeds the fixture straight in (no Meta, no DB benchmark estimator).
   let fresh, ctx, objective, business;
+  // Changes made in Ads Manager, for the reasoning call. Read from the ledger rather
+  // than from this run's findings — see recentDrift for why that distinction matters.
+  let changedOutsideBlot = [];
   let destinationUrl = Promise.resolve(null);
   if (synthetic) {
     fresh = buildSyntheticFresh();
@@ -163,6 +166,9 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
         adSetSummaries: fresh.adSetSummaries,
       });
       if (drifts.length) await recordDrift(adminClient, business.planRow, drifts);
+      // recordDrift has just pushed today's entries into the in-memory log, so this
+      // one read covers both what changed today and what changed in the weeks before.
+      changedOutsideBlot = recentDrift(business.planRow?.audit_log);
     } catch (err) {
       console.warn("[analysis] drift detection failed:", err?.message);
     }
@@ -357,8 +363,18 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
 
   // Fold the open worklist into CONTINUITY so the analyzer sees exactly what the owner still has
   // open (by short handle) and can re-rank or clear each — the read that makes the board persist.
-  const priorAnalysesForPrompt = openWorklist.items.length
-    ? { ...(priorAnalyses || {}), open_worklist: openWorklist.items }
+  // ⚠️ DRIFT RIDES IN CONTINUITY, NOT IN THE FACT SHEET. The fact sheet is what is
+  // true NOW; this is what MOVED, and it is the only input that can explain a cost
+  // cliff the numbers alone cannot account for ("cost per result doubled on the 14th"
+  // meets "Advantage+ audience was turned off, noticed on the 13th"). Detecting it and
+  // filing it in a tab nobody opens was the visible half of this feature, not the
+  // useful one.
+  const continuityExtras = {
+    ...(openWorklist.items.length ? { open_worklist: openWorklist.items } : {}),
+    ...(changedOutsideBlot.length ? { changed_outside_blot: changedOutsideBlot } : {}),
+  };
+  const priorAnalysesForPrompt = Object.keys(continuityExtras).length
+    ? { ...(priorAnalyses || {}), ...continuityExtras }
     : priorAnalyses;
 
   // The money for the ledger comes from the ads the fact sheet already priced (facts.ads

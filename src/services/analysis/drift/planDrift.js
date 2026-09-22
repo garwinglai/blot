@@ -42,6 +42,58 @@ import {
 /** Entries this module writes and reads back. */
 export const DRIFT_ACTION = "drift_detected";
 
+/** What each field is called when the analyzer is told about it. */
+const FIELD_LABELS = {
+  bid_strategy: "Bid strategy",
+  placement_mode: "Placements",
+  audience_mode: "Advantage+ audience",
+};
+
+/**
+ * ⚠️ LABELS ARE DERIVED ON READ, NEVER STORED. Meta renamed its bid strategies once
+ * already, and a label frozen into an audit entry would keep telling the owner
+ * "Lowest cost" forever while their Ads Manager said "Highest volume".
+ */
+function valueLabel(field, value) {
+  if (field === "bid_strategy") return labelBidStrategy(value);
+  if (field === "placement_mode") return labelPlacementMode(value);
+  if (field === "audience_mode") return value === ADVANTAGE ? "on" : "off";
+  return value;
+}
+
+/**
+ * Recent changes made outside Blot, for the analysis to reason with.
+ *
+ * ⚠️ READS THE LOG, NOT JUST THIS RUN'S FINDINGS. The run that DETECTS a change is
+ * rarely the run where its effect shows: the bid strategy moves on Monday, the cost
+ * per result answers on Wednesday. Passing only what was found today would hand the
+ * analyzer the news on the one morning the numbers cannot yet speak to it, and then
+ * never again.
+ *
+ * ⚠️ `noticed_days_ago`, NOT `changed_days_ago`. Blot knows when it LOOKED, not when
+ * the owner clicked. For a daily agent those are close. For a monthly one they are a
+ * month apart, and saying "you changed this 3 days ago" would be an invention.
+ */
+export function recentDrift(auditLog, { now = Date.now(), days = 30 } = {}) {
+  const cutoff = now - days * 86400000;
+  return (Array.isArray(auditLog) ? auditLog : [])
+    .filter((e) => e?.action === DRIFT_ACTION && e.field)
+    .filter((e) => {
+      const at = e.timestamp ? new Date(e.timestamp).getTime() : NaN;
+      return Number.isNaN(at) ? false : at >= cutoff;
+    })
+    .map((e) => ({
+      what: FIELD_LABELS[e.field] || e.field,
+      where: e.entity_type === "adset"
+        ? `ad set ${e.entity_name ? `"${e.entity_name}"` : e.entity_id}`
+        : "the campaign",
+      from: valueLabel(e.field, e.from),
+      to: valueLabel(e.field, e.to),
+      noticed_days_ago: Math.max(0, Math.floor((now - new Date(e.timestamp).getTime()) / 86400000)),
+    }))
+    .sort((a, b) => a.noticed_days_ago - b.noticed_days_ago);
+}
+
 /**
  * What Blot last saw for one field on one entity, or null if it has never recorded it.
  *
