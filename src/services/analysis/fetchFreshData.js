@@ -325,9 +325,20 @@ function formatAttributionWindow(spec) {
  * say how many of the reported conversions were view-through: that depends on which basis Meta
  * reports when `action_attribution_windows` is omitted, which is unverified. See insights.js.
  */
+/**
+ * ⚠️ THREE EVENT TYPES CREDIT A NON-CLICKER, NOT ONE. The live spec on ad account
+ * act_1549034349341999 reads `7-day click, 1-day view, 1-day Engaged Video View` — so
+ * `ENGAGED_VIDEO_VIEW` is a real third entry, and checking only `VIEW_THROUGH` would report
+ * "click-only" on a spec that credits someone who merely watched. Anything that is not
+ * CLICK_THROUGH credits a conversion without a click, so the test is the absence of a click.
+ */
+const CLICK_EVENT_TYPE = "CLICK_THROUGH";
+
 function attributionCreditsViews(spec) {
   if (!Array.isArray(spec) || !spec.length) return null;
-  return spec.some((e) => e?.event_type === "VIEW_THROUGH");
+  const types = spec.map((e) => e?.event_type).filter(Boolean);
+  if (!types.length) return null;
+  return types.some((t) => t !== CLICK_EVENT_TYPE);
 }
 
 // Works on a transformed ad set (full) or campaign (event only, for Advantage+).

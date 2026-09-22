@@ -20,6 +20,9 @@ describe("resultValueLevers", () => {
     // $61.70 / $44.25 — the product of the conversion rate and the periods retained.
     expect(r.required_multiple).toBe(1.39);
     expect(r.example).toEqual({ if_close_rate_pct: 25, then_periods_needed: 5.56 });
+    // The assumption-free version of the same constraint, from the RAW ratio: $61.70 / $44.25.
+    // Over 100% means one period can never cover it however many convert — they must also stay.
+    expect(r.close_rate_to_clear_in_one_period_pct).toBe(139.44);
     // ⚠️ null, NOT false. An unpriced campaign has not failed a test, it has not taken one, and
     // reporting it as unprofitable is what shipped a `weak` verdict on nothing.
     expect(r.clears_break_even).toBeNull();
@@ -36,6 +39,31 @@ describe("resultValueLevers", () => {
     expect(r.required_price_cents).toBe(10969);
     expect(r.required_close_rate_pct).toBe(46.48);
     expect(r.required_periods).toBe(5.58);
+  });
+
+  /**
+   * ⚠️ A FRACTIONAL PERIOD IS NOT A SENTENCE YOU CAN SAY TO AN OWNER. Found on live plan f816ed6e:
+   * a $63.64 goal against $990 of gross profit per sale needs a multiple of 0.06, which came out as
+   * "at 25% converting → 0.24 periods" — arithmetically right and unreadable. On a high-ticket offer
+   * the honest sentence is that it clears inside the first period, and the assumption-free number is
+   * the share that has to convert for one period alone to cover the result.
+   */
+  it("says a high-ticket offer clears in the first period, not in a fraction of one", () => {
+    const highTicket = resultValueLevers({ goalCostPerResultCents: 6364, pricePerSaleCents: 132000, marginPct: 75, resultBasis: "lead" });
+    expect(highTicket.gross_per_sale_per_period_cents).toBe(99000);
+    expect(highTicket.required_multiple).toBe(0.06);
+    // ⚠️ 6.4%, not "0.24 periods" — and it assumes nothing at all.
+    expect(highTicket.close_rate_to_clear_in_one_period_pct).toBe(6.43);
+    expect(highTicket.example).toEqual({ if_close_rate_pct: 25, clears_in_first_period: true });
+    expect(highTicket.example.then_periods_needed).toBeUndefined();
+  });
+
+  it("still gives a periods figure when one period genuinely is not enough", () => {
+    // The boundary: a multiple above the illustrative 25% needs more than one period, so the
+    // periods figure is the useful one and survives.
+    const r = resultValueLevers({ ...BASE, goalCostPerResultCents: 2000 }); // $20 goal, $44.25 gross
+    expect(r.required_multiple).toBe(0.45);
+    expect(r.example).toEqual({ if_close_rate_pct: 25, then_periods_needed: 1.8 });
   });
 
   it("clears when the numbers actually support the goal", () => {

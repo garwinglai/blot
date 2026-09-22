@@ -15,7 +15,8 @@
     "audit:strategy": "vite-node -c scripts/vite.scripts.config.mjs scripts/audit-strategy.mjs --",
     "reset-creative": "node scripts/reset-creative-test.mjs",
     "reset-launch": "node scripts/reset-creative-test.mjs --relaunch",
-    "audit:reads": "vite-node -c scripts/vite.scripts.config.mjs scripts/audit-reads.mjs --"
+    "audit:reads": "vite-node -c scripts/vite.scripts.config.mjs scripts/audit-reads.mjs --",
+    "verify:facts": "vite-node -c scripts/vite.scripts.config.mjs scripts/verify-facts.mjs --"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.38",

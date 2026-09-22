@@ -110,15 +110,31 @@ export function resultValueLevers({
     // the conversion chain behaves, because otherwise it is solving for two unknowns at once.
     required_price_cents: known ? Math.round(goal / ((margin / 100) * (rate / 100) * stayed)) : null,
     /**
+     * The share that must convert for one period alone to cover a result. ⚠️ THE CLEAREST SENTENCE
+     * AVAILABLE WHEN NOBODY HAS ANSWERED, and it needs no assumption at all: "if more than 6% of
+     * trials become customers, this pays for itself in the first month." Verified on live plan
+     * f816ed6e — a $63.64 goal against $990 of gross profit per sale needs 6.4%.
+     */
+    // ⚠️ FROM THE RAW RATIO, NOT `requiredMultiple`. That field is already rounded to 2 places, so
+    // deriving a percentage from it rounds twice: a 0.0643 ratio became 0.06 and then 6% instead of
+    // 6.43%. Small here, and the kind of drift that makes two figures on one page disagree.
+    close_rate_to_clear_in_one_period_pct: grossPerSale > 0 ? round2((goal / grossPerSale) * 100) : null,
+    /**
      * A worked example when both inputs are missing, so the sentence lands. Deliberately anchored on
      * a ROUND, STATED assumption rather than a cited benchmark — the whole point is to stop
      * borrowing a number and calling it a forecast, and "if a quarter convert" is transparently an
      * illustration in a way "the industry rate is 27.5%" is not.
+     *
+     * ⚠️ A FRACTIONAL PERIOD IS NOT A SENTENCE YOU CAN SAY TO AN OWNER. Live plan f816ed6e needs a
+     * multiple of 0.06, which came out as "at 25% converting → 0.24 periods" — arithmetically right
+     * and gibberish to read. When the illustrative rate already clears it inside one period,
+     * `clears_in_first_period` says so and the periods figure is dropped rather than printed.
      */
-    example: known || !requiredMultiple ? null : {
-      if_close_rate_pct: 25,
-      then_periods_needed: round2(requiredMultiple / 0.25),
-    },
+    example: known || !requiredMultiple ? null : (
+      requiredMultiple <= 0.25
+        ? { if_close_rate_pct: 25, clears_in_first_period: true }
+        : { if_close_rate_pct: 25, then_periods_needed: round2(requiredMultiple / 0.25) }
+    ),
     missing: [
       ...(rate == null ? ["close_rate"] : []),
       ...(stayed == null ? ["periods_retained"] : []),
