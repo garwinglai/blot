@@ -124,7 +124,9 @@ function AdBrief({ ad }) {
     <div className="border-l-2 border-plum/25 pl-3.5">
       <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-slate">{ad.label}</p>
       <dl className="mt-1.5 space-y-1.5">
-        <Field name="Hook">{ad.hook}</Field>
+        {/* ⚠️ NO SEPARATE HOOK ROW. The hook IS the line on the picture now, so it leads
+            "In the picture" below — showing it twice reads as two different lines and
+            invites the owner to wonder which one runs. */}
         <Field name="Primary">{ad.primary_text}</Field>
         <Field name="Headline">{ad.headline}</Field>
         <Field name="Description">{ad.description}</Field>

@@ -76,7 +76,9 @@ describe("StrategyDocBlock", () => {
         { label: "Ad 1", hook: "H1", primary_text: "P1", headline: "HL1", description: "D1", picture: { text: "a new image", words_in_picture: ["On it", "From $29"], image_prompt: null } },
       ] }],
     }));
-    for (const name of ["Hook", "Primary", "Headline", "Description", "In the picture", "Image"]) {
+    // ⚠️ NO "Hook" ROW: the hook is the line drawn on the picture now, so it leads "In the
+    // picture" and a row of its own would show the owner the same line twice.
+    for (const name of ["Primary", "Headline", "Description", "In the picture", "Image"]) {
       expect(out, name).toContain(`>${name}</dt>`);
     }
     // Every line the frame will set, because each one is a claim the owner is approving.

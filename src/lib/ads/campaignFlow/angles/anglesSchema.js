@@ -33,7 +33,17 @@ export const angleAdSchema = z.object({
   angle_strategy: z.enum(ANGLE_STRATEGIES).describe("THE ANGLE's buyer motivation. Every ad in an angle carries the same one, and no two angles in a set share one."),
   buyer_reason: z.string().describe("THE ANGLE's reason this buyer acts on it, specific to them. Every ad in the angle carries it word for word."),
   awareness: z.enum(AWARENESS_STAGES).describe("What this ad's reader already knows."),
-  hook: z.string().describe("The opening line of the ad, word for word. It is ONE execution of the angle, never the angle label repeated — the owner reads both, one above the other."),
+  hook: z.string().describe(
+    "THE LINE THAT GOES ON THE PICTURE, word for word, set large as the first thing anyone reads. "
+    + "It is one execution of the angle, never the angle label repeated. Its whole job is to stop a "
+    + "scroll, so it opens on something this reader has already lived through rather than on anything "
+    + "only your product can see. A smaller line underneath it says what is being sold, so this one "
+    + "does not have to carry the product's name — but it must not be a bare question either: a frame "
+    + "that only asks has spent the strongest surface in the ad on setup. "
+    + "Write it as long as it needs to be to land and no longer. Around ten words is what sets cleanly "
+    + "at display size over two lines; past about fifteen it stops being read at a glance, which is the "
+    + "only thing a feed gives it. Clarity first — a line short enough to be missed is wasted, not economical.",
+  ),
   primary_text: z.string().describe(
     `The ad's primary text as it will run. Meta cuts it off at ${META_LIMITS.primary_text.display_max} characters behind a "See more" `
     + "almost nobody taps, so every word past that is written for no one. Keep the whole argument inside it.",

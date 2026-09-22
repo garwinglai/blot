@@ -215,6 +215,31 @@ function namesTheProduct(ads, research) {
  * are what a scroller is guaranteed to see. The picture is held to the same bar one step
  * later, where its words exist (see draftCreatives).
  */
+/**
+ * ⚠️ THE HOOK IS DRAWN AT DISPLAY SIZE NOW, SO IT HAS A CEILING THAT COPY DOES NOT.
+ *
+ * Not a Meta limit — Meta stopped enforcing on-image text in 2021 and none of it applies to
+ * the picture. This is typography: the line is set as the largest thing in a 4:5 frame that a
+ * phone shows about four hundred pixels wide, and past two lines at that size it is no longer
+ * read at a glance, which is the only thing a feed gives it.
+ *
+ * ⚠️ AND IT IS DELIBERATELY LOOSE, because the rule above it is clarity over brevity. The
+ * lines that shipped ran 45-56 characters and set fine. This only catches a hook that could
+ * not be drawn at all, so it sits well clear of a good long one rather than pulling every
+ * hook toward a fragment — the 48-character cap the cohort pass used was written for blunt
+ * stats ("50% OFF") and would reject every hook in every set these dogfoods produced.
+ */
+const HOOK_DRAWABLE_MAX = 90;
+
+function hookFitsThePicture(ads) {
+  return ads.flatMap((ad, i) => (String(ad.hook || "").length <= HOOK_DRAWABLE_MAX
+    ? []
+    : [`${adLabel(i)}'s hook is ${String(ad.hook).length} characters and it is what gets set on the picture, `
+      + `at the largest size in the frame. Past about ${HOOK_DRAWABLE_MAX} it cannot be drawn and read at a `
+      + "glance. Keep the whole thought and cut it to its shortest honest form — do not trade the meaning "
+      + "away for the length."]));
+}
+
 function headlineSaysWhatItIs(ads, research) {
   const terms = distinctiveTerms(research);
   if (!terms.size) return [];
@@ -365,7 +390,7 @@ export function checkAngles({ ads, research, transcript, overCeilingReason = nul
     );
   }
 
-  return [...errors, ...checkGrouping(ads), ...checkLengths(ads), ...echoesAngle(ads), ...echoesBrandKit(ads, research), ...namesTheProduct(ads, research), ...headlineSaysWhatItIs(ads, research), ...usesBannedWords(ads, research), ...machinePunctuation(ads), ...repeatedLines({ ads })];
+  return [...errors, ...checkGrouping(ads), ...checkLengths(ads), ...echoesAngle(ads), ...echoesBrandKit(ads, research), ...namesTheProduct(ads, research), ...headlineSaysWhatItIs(ads, research), ...hookFitsThePicture(ads), ...usesBannedWords(ads, research), ...machinePunctuation(ads), ...repeatedLines({ ads })];
 }
 
 /**
