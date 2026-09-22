@@ -102,8 +102,10 @@ function economicsOf(rows) {
 
 // Aggregate creative signal across campaigns, carrying WHY we trust each angle:
 // won a fair head-to-head (strongest, esp. repeated), Meta's repeated pick
-// (softer), or lost fair tests. Prefer the graded genome observations; fall back
-// to the flat angle lists for older/imported rows that lack them.
+// (softer), or lost fair tests. Prefer the graded genome observations — and inside
+// one, the pooled ANGLE read over the per-ad read, since the question is which
+// argument to make again. Fall back to the flat angle lists for older/imported rows
+// that lack observations entirely.
 function creativeOf(rows) {
   const acc = new Map(); // angle -> { wonFair, wonMeta, lostFair, bestFair, campaigns:Set }
   const get = (a) => {
@@ -114,8 +116,19 @@ function creativeOf(rows) {
   rows.forEach((r, i) => {
     const obs = r.creative_insights?.observations;
     if (Array.isArray(obs) && obs.length) {
-      for (const read of obs) {
-        const wAngle = read.winner?.genome?.angle;
+      for (const o of obs) {
+        /**
+         * ⚠️ THE ANGLE READ WHEN THE OBSERVATION HAS ONE, THE AD READ OTHERWISE. This is
+         * a question about ARGUMENTS — which ones to lead with next time — and once an
+         * angle can carry two or three executions, the winning ad's angle is whichever
+         * argument got the single luckiest ad, while the angle's own weaker ad files the
+         * same argument as a loser. An observation recorded before angles could carry
+         * more than one ad has no `angles`, and reads exactly as it always did.
+         */
+        const read = o.angles || o;
+        const angleOf = o.angles ? (row) => row?.angle : (row) => row?.genome?.angle;
+
+        const wAngle = angleOf(read.winner);
         if (wAngle && isTrusted(read.confidence)) {
           const e = get(wAngle);
           e.campaigns.add(i);
@@ -125,7 +138,7 @@ function creativeOf(rows) {
         // Only a FAIR head-to-head can condemn a loser (never a Meta-starved ad).
         if (!read.meta_allocated) {
           for (const l of read.losers || []) {
-            const lAngle = l?.genome?.angle;
+            const lAngle = angleOf(l);
             if (lAngle) { const e = get(lAngle); e.lostFair += 1; e.campaigns.add(i); }
           }
         }

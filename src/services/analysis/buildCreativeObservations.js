@@ -7,6 +7,11 @@
  * its winner + losers with their genomes, the grade, and the confounds that say
  * how much to trust it. That's what read-time interpretation (the planner) reads.
  *
+ * Every observation carries BOTH reads: which ad won, and which ANGLE won once that
+ * angle's ads are pooled. They are different questions as soon as an angle carries more
+ * than one execution, and the owner is owed both — the ad read says what to run again,
+ * the angle read says what to argue again.
+ *
  * `winning_angles` / `losing_angles` are a CONSERVATIVE projection on top:
  *   - A winner's angle makes `winning_angles` when the read is graded moderate+.
  *     This INCLUDES Meta-allocated picks — in a CBO-heavy world Meta concentrates
@@ -21,6 +26,25 @@
  */
 
 const TRUSTED = new Set(["moderate", "high"]);
+
+/**
+ * The pooled ANGLE read, as the observation carries it: which argument won across every
+ * way it was said, with the same grade and confounds the ad read gets. A pooled row's id
+ * IS its angle, so there is no genome lookup here — the grouping was the pooling.
+ */
+function shapeAngleRead(read) {
+  if (!read) return null;
+  const row = (a) => (a ? { angle: a.id, ad_ids: a.ad_ids || [], cpa_cents: a.cpa_cents || null, conversions: a.conversions || 0, impressions: a.impressions || 0, ctr: a.ctr || null, spend_cents: a.spend_cents || null, impression_share: a.impression_share ?? null } : null);
+  return {
+    metric: read.metric,
+    confidence: read.confidence,
+    confidence_reasons: read.confidence_reasons,
+    meta_allocated: read.meta_allocated,
+    angle_count: read.variantCount,
+    winner: row(read.winners?.[0]),
+    losers: (read.losers || []).map(row),
+  };
+}
 
 function shapeAd(ad, genome) {
   if (!ad) return null;
@@ -59,21 +83,32 @@ export function buildCreativeObservations(cohort, genome = new Map()) {
       },
       winner: shapeAd(winner, genome),
       losers: (read.losers || []).map((l) => shapeAd(l, genome)),
+      angles: shapeAngleRead(read.angles),
     };
   });
 
   // Conservative flat lists. Winners: any trusted read (incl. Meta's picks).
   // Losers: only from a FAIR head-to-head — a Meta-starved ad wasn't tested, so
   // we never condemn its angle.
+  //
+  // ⚠️ THE ANGLE READ ANSWERS THIS, AND THE AD READ ONLY STANDS IN FOR IT. Asked which
+  // ANGLE won, the pooled read is the direct answer; the per-ad read answers "whose ad
+  // won", which is the same thing only while an angle has one ad. Where an angle carries
+  // two, crediting the winning ad's angle hands the prize to the best single execution
+  // and puts that same angle in the losing list for its weaker one. Each set uses its
+  // angle read when it has one and falls back to the ads when it does not — an imported
+  // campaign, or a set whose ads carry no genome.
   const winnerAngles = new Set();
   const loserAngles = new Set();
-  for (const read of adSets) {
+  for (const set of adSets) {
+    const read = set.angles || set;
     if (!TRUSTED.has(read.confidence)) continue;
-    const wAngle = read.winners?.[0] && genome.get(read.winners[0].id)?.angle;
+    const angleOf = set.angles ? (row) => row.id : (row) => genome.get(row.id)?.angle;
+    const wAngle = read.winners?.[0] && angleOf(read.winners[0]);
     if (wAngle) winnerAngles.add(wAngle);
     if (read.meta_allocated) continue; // starved losers give no fair signal
     for (const l of read.losers || []) {
-      const lAngle = genome.get(l.id)?.angle;
+      const lAngle = angleOf(l);
       if (lAngle) loserAngles.add(lAngle);
     }
   }

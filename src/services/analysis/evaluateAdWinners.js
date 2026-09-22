@@ -29,6 +29,9 @@
  * conversions/impressions counts (the Meta ads transform emits exactly this).
  */
 
+import { TESTING_RULES } from "@/playbooks/testingMethodologyPlaybook";
+import { META_LEARNING_EVENTS_PER_WEEK } from "@/lib/ads/business/resultFloors";
+
 // Confidence tiers, low → high. A read is graded to exactly one.
 export const TIERS = ["directional", "low", "moderate", "high"];
 
@@ -36,7 +39,7 @@ export const TIERS = ["directional", "low", "moderate", "high"];
 // "learning" at ~50 optimization events / 7 days — the platform's own "enough
 // signal to trust it" bar. Per AD the readable volume is lower, so these scale
 // the CONFIDENCE, never gate the record out.
-const CONV_HIGH = 50; // Meta learning-exit volume
+const CONV_HIGH = META_LEARNING_EVENTS_PER_WEEK; // Meta learning-exit volume
 const CONV_MODERATE = 15;
 const CONV_LOW = 5;
 
@@ -111,8 +114,12 @@ export function chiSquareHomogeneity(ads) {
 export function gradeConfidence({ winnerConversions, separationPct, chiSquare, learningStatus, completed, variantCount, metric, metaAllocated }) {
   const reasons = [];
   if (variantCount < 2) return { confidence: "directional", confidence_reasons: ["only one ad — nothing to compare against"] };
+  // ⚠️ KEPT THOUGH evaluateAdSet NO LONGER REACHES IT. A read with no conversions returns
+  // through notReadable now and never gets graded at all, which is the stronger version of
+  // this rule. This stays for any caller grading a metric of its own: a click-rate ranking
+  // is not a verdict, and a grader that would ever bless one is worse than a dead branch.
   if (metric === "ctr") {
-    return { confidence: "directional", confidence_reasons: ["no conversions yet — ranked on click-through only, not the actual result"] };
+    return { confidence: "directional", confidence_reasons: ["ranked on click-through only, which is not the result being bought"] };
   }
 
   let idx;
@@ -157,6 +164,67 @@ export function gradeConfidence({ winnerConversions, separationPct, chiSquare, l
 }
 
 /**
+ * Which ad is pulling more attention, as CONTEXT beside a read that has no winner.
+ *
+ * ⚠️ NEVER A VERDICT. Click rate measures the thumb stopping, not the wallet opening, and
+ * the two come apart hardest on exactly the hooks that win clicks — a pain line can take
+ * the click and lose the sale. Reported so Blot can tell an owner what it is seeing early;
+ * gated out of every learning path, because `winning_angles` feeds the NEXT campaign and a
+ * wrong lesson there compounds.
+ *
+ * `views_each_ready` says whether this is even a real attention read yet: below the
+ * playbook's floor per ad it is a hint about a hint.
+ */
+function attentionSignal(withShare) {
+  const seen = withShare.filter((a) => (a.ctr || 0) > 0);
+  if (seen.length < 2) return null;
+  const ranked = [...seen].sort((a, b) => (b.ctr || 0) - (a.ctr || 0));
+  const [leader, next] = ranked;
+  return {
+    metric: "ctr",
+    leader_id: leader.id,
+    leader_ctr: leader.ctr,
+    separation_pct: next.ctr > 0 ? Math.round(((leader.ctr - next.ctr) / next.ctr) * 100) : null,
+    views_each_ready: ranked.every((a) => (a.impressions || 0) >= TESTING_RULES.MIN_IMPRESSIONS),
+    note: "Leading indicator only: click rate is not the result being bought, so this never decides a winner.",
+  };
+}
+
+/**
+ * The honest read when nothing has been bought yet.
+ *
+ * ⚠️ THIS REPLACED A CTR FALLBACK THAT CROWNED A WINNER. It used to rank on click rate
+ * whenever no ad had converted and return that ad in `winners`, floored to `directional`
+ * so nothing downstream could trust it. Two things were wrong with that. The grade said
+ * "not the actual result" while the shape said "here is your winner", and every consumer
+ * had to remember which half to believe. And at a small budget EVERY read is that read, so
+ * the learning loop was permanently silent while still reporting winners.
+ *
+ * A campaign is judged on the conversion it is buying. When there are not enough of them,
+ * the answer is "not readable yet", not a different answer to a different question — and
+ * that stays true however long it takes, because the projected cost this was all sized
+ * against is a benchmark assumption, not a measurement. Results arriving faster than
+ * projected is exactly the case a pre-committed proxy would have thrown away.
+ */
+function notReadable(withShare) {
+  return {
+    level: "ad",
+    readable: false,
+    metric: null,
+    variantCount: withShare.length,
+    winner_impression_share: null,
+    meta_allocated: false,
+    significance: chiSquareHomogeneity(withShare),
+    confidence: "directional",
+    confidence_reasons: ["nothing has converted yet, so no ad has won anything — the call waits for results"],
+    winners: [],
+    losers: [],
+    inconclusive: withShare,
+    early_signal: attentionSignal(withShare),
+  };
+}
+
+/**
  * Evaluate ONE ad set's ads: rank on the outcome, measure the allocation, grade.
  * @param {Array} ads - normalized { id, conversions, impressions, ctr, cpa_cents, spend_cents }
  * @param {object} ctx - { learningStatus, completed }
@@ -170,19 +238,18 @@ export function evaluateAdSet(ads, ctx = {}) {
   const withShare = rankable.map((a) => ({ ...a, impression_share: totalImpr > 0 ? Math.round((a.impressions / totalImpr) * 100) / 100 : null }));
 
   const withConv = withShare.filter((a) => (a.conversions || 0) > 0 && (a.cpa_cents || 0) > 0);
-  const metric = withConv.length ? "cpa" : "ctr";
-  const pool = metric === "cpa" ? withConv : withShare;
-  const ranked = [...pool].sort((a, b) =>
-    metric === "cpa" ? a.cpa_cents - b.cpa_cents : (b.ctr || 0) - (a.ctr || 0),
-  );
+  // ⚠️ NO CONVERSIONS, NO WINNER — see notReadable. Click rate is reported beside it as a
+  // leading indicator and is never the verdict.
+  if (!withConv.length) return notReadable(withShare);
+
+  const metric = "cpa";
+  const ranked = [...withConv].sort((a, b) => a.cpa_cents - b.cpa_cents);
 
   const winner = ranked[0];
   const runnerUp = ranked[1] || null;
-  let separationPct = null;
-  if (runnerUp) {
-    if (metric === "cpa") separationPct = Math.round(((runnerUp.cpa_cents - winner.cpa_cents) / runnerUp.cpa_cents) * 100);
-    else if ((runnerUp.ctr || 0) > 0) separationPct = Math.round((((winner.ctr || 0) - runnerUp.ctr) / runnerUp.ctr) * 100);
-  }
+  const separationPct = runnerUp
+    ? Math.round(((runnerUp.cpa_cents - winner.cpa_cents) / runnerUp.cpa_cents) * 100)
+    : null;
 
   const metaAllocated = (winner.impression_share || 0) >= OVERFED_SHARE;
   const chiSquare = chiSquareHomogeneity(withShare);
@@ -197,10 +264,10 @@ export function evaluateAdSet(ads, ctx = {}) {
     metaAllocated,
   });
 
-  const reasonMetric = metric === "cpa" ? `$${(winner.cpa_cents / 100).toFixed(2)} cost per result` : `${winner.ctr}% click-through`;
+  const reasonMetric = `$${(winner.cpa_cents / 100).toFixed(2)} cost per result`;
   const winnerRow = {
     ...winner,
-    reason: `Best of ${rankable.length} ads at ${reasonMetric}${separationPct != null ? `, ${separationPct}% ahead of the runner-up` : ""}`,
+    reason: `Best of ${rankable.length} ${ctx.noun || "ads"} at ${reasonMetric}${separationPct != null ? `, ${separationPct}% ahead of the runner-up` : ""}`,
     chiSquareResult: chiSquare,
     confidence: grade.confidence,
     confidence_reasons: grade.confidence_reasons,
@@ -209,6 +276,8 @@ export function evaluateAdSet(ads, ctx = {}) {
 
   return {
     level: "ad",
+    readable: true,
+    early_signal: null,
     metric,
     variantCount: rankable.length,
     winner_impression_share: winner.impression_share,
@@ -225,9 +294,66 @@ export function evaluateAdSet(ads, ctx = {}) {
 }
 
 /**
+ * The same ad set read again with its ads POOLED INTO THEIR ANGLES.
+ *
+ * ⚠️ "WHICH AD WON" AND "WHICH ANGLE WON" ARE THE SAME SENTENCE ONLY WHILE AN ANGLE HAS
+ * ONE AD. Once an angle can carry two or three executions, the winning ad's angle is
+ * whichever angle got the single luckiest execution — an angle whose three ads all
+ * placed second beats nothing, and an angle with one strong ad and one weak one lands in
+ * the winning list and the losing list at once. Pooling answers the question actually
+ * being asked: did THIS ARGUMENT outperform that one, across every way we said it.
+ *
+ * Pooling is exact, not an average of averages: conversions, impressions and spend add,
+ * cost per result is the pooled spend over the pooled conversions, and click rate pools
+ * through the clicks each ad's rate implies. The pooled rows then go through the SAME
+ * ranking, allocation and grading as the ads did, so an angle read is confounded, thin or
+ * Meta-allocated under exactly the same rules — there is no second standard of evidence.
+ *
+ * Returns null, never a half-read, when: an ad carries no angle (it would pool as a
+ * phantom angle and every impression share would be wrong), or the set has fewer than two
+ * angles (nothing to compare it to). With one ad per angle every pool holds one ad, so
+ * this reproduces the ad read — which is correct, and is why it changes nothing for a
+ * campaign built before angles could carry more than one ad.
+ */
+export function evaluateAngles(ads, { angleOf, ...ctx } = {}) {
+  if (typeof angleOf !== "function") return null;
+
+  const pools = new Map();
+  for (const a of Array.isArray(ads) ? ads : []) {
+    if (!a?.id) continue;
+    const key = angleOf(a);
+    if (!key) return null;
+    if (!pools.has(key)) pools.set(key, { id: key, ad_ids: [], conversions: 0, impressions: 0, clicks: 0, spend_cents: 0 });
+    const p = pools.get(key);
+    p.ad_ids.push(a.id);
+    p.conversions += a.conversions || 0;
+    p.impressions += a.impressions || 0;
+    // ctr is a percent of THIS ad's impressions, so it only pools back through the
+    // clicks it implies. Averaging the percentages would weight a 200-impression ad
+    // the same as a 20,000-impression one.
+    p.clicks += ((a.ctr || 0) / 100) * (a.impressions || 0);
+    p.spend_cents += a.spend_cents || 0;
+  }
+  if (pools.size < 2) return null;
+
+  const rows = [...pools.values()].map((p) => ({
+    ...p,
+    ctr: p.impressions > 0 ? Math.round((p.clicks / p.impressions) * 10000) / 100 : 0,
+    cpa_cents: p.conversions > 0 ? Math.round(p.spend_cents / p.conversions) : 0,
+  }));
+
+  const read = evaluateAdSet(rows, { ...ctx, noun: "angles" });
+  return read ? { ...read, level: "angle" } : null;
+}
+
+/**
  * Evaluate a whole campaign's ads by grouping into ad sets first (the only clean
  * comparison unit) and reading each set on its own. Ads carry `adsetId`; ads with
  * no set id fall into a single "unsegmented" group.
+ *
+ * `ctx.angleOf` (an ad → its angle key) additionally reads each set by ANGLE, attached
+ * as `angles`. Omit it and every set's `angles` is null, which is what a caller with no
+ * genome to hand gets.
  *
  * @param {Array} ads - normalized per-ad metrics incl. `adsetId`
  * @param {object} ctx - { learningStatusByAdSet?: {[adsetId]: status}, completed }
@@ -245,8 +371,9 @@ export function evaluateAdCohort(ads, ctx = {}) {
   const byAdSet = ctx.learningStatusByAdSet || {};
   const adSets = [];
   for (const [adsetId, group] of groups) {
-    const read = evaluateAdSet(group, { learningStatus: byAdSet[adsetId] || ctx.learningStatus || null, completed: ctx.completed });
-    if (read) adSets.push({ adsetId, ...read });
+    const setCtx = { learningStatus: byAdSet[adsetId] || ctx.learningStatus || null, completed: ctx.completed };
+    const read = evaluateAdSet(group, setCtx);
+    if (read) adSets.push({ adsetId, ...read, angles: evaluateAngles(group, { ...setCtx, angleOf: ctx.angleOf }) });
   }
   return { adSets };
 }
@@ -257,7 +384,7 @@ export function evaluateAdCohort(ads, ctx = {}) {
  * crystallizer feed the evaluator identically. Returns null when there aren't
  * enough ads to compare.
  */
-export function cohortFromFresh(fresh, { completed = false } = {}) {
+export function cohortFromFresh(fresh, { completed = false, angleOf = null } = {}) {
   const ads = (Array.isArray(fresh?.adSummaries) ? fresh.adSummaries : []).map((a) => ({
     id: a.id,
     adsetId: a.adsetId || null,
@@ -272,7 +399,7 @@ export function cohortFromFresh(fresh, { completed = false } = {}) {
   for (const s of Array.isArray(fresh?.adSetSummaries) ? fresh.adSetSummaries : []) {
     if (s?.id) learningStatusByAdSet[s.id] = s.learningStatus || null;
   }
-  return evaluateAdCohort(ads, { learningStatusByAdSet, completed });
+  return evaluateAdCohort(ads, { learningStatusByAdSet, completed, angleOf });
 }
 
 /**
@@ -284,10 +411,23 @@ export function summarizeAdWinners(cohort) {
   const out = [];
   for (const s of cohort?.adSets || []) {
     const w = (s.winners || [])[0];
-    if (!w) continue;
+    // ⚠️ A SET WITH NO WINNER SAYS SO. It used to be skipped, so an ad set with no
+    // conversions simply vanished from the fact sheet and Blot answered "which ad is
+    // winning" from whatever else was in front of it. "Not readable yet" is an answer.
+    if (!w) {
+      out.push({
+        adset_id: s.adsetId,
+        winner_ad_id: null,
+        readable: false,
+        reason: "No ad has converted yet, so there is no winner to report. The call waits for results.",
+        early_signal: s.early_signal || null,
+      });
+      continue;
+    }
     out.push({
       adset_id: s.adsetId,
       winner_ad_id: w.id,
+      readable: true,
       metric: s.metric,
       confidence: s.confidence,
       significant: !!s.significance?.p_lt_05,

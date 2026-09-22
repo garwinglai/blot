@@ -25,8 +25,11 @@ import { buildCreativeObservations } from "./buildCreativeObservations";
  * only clean unit), measures Meta's allocation so a lopsided CBO delivery is
  * flagged not trusted, and joins the winning/losing ads back to their creative
  * genome (Blot-created ads only; imported campaigns record the facts with a null
- * genome). Returns null when the campaign has no rankable ad set (< 2 delivering
- * ads anywhere) so writeProductLearnings falls back to its legacy path.
+ * genome). Each set is read twice — once by ad, once with its ads pooled into their
+ * ANGLES — because an angle can carry more than one execution and "which ad won" stops
+ * answering "which argument won" the moment it does. Returns null when the campaign has
+ * no rankable ad set (< 2 delivering ads anywhere) so writeProductLearnings falls back to
+ * its legacy path.
  */
 export async function buildCreativeLearning(adminClient, userId, fresh, trigger) {
   const ads = (Array.isArray(fresh?.adSummaries) ? fresh.adSummaries : []).map((a) => ({
@@ -45,14 +48,20 @@ export async function buildCreativeLearning(adminClient, userId, fresh, trigger)
   // wrap_up = the campaign finished its planned flight; early_pause = stopped
   // short, so the read is partial (caps confidence at moderate).
   const completed = trigger === "wrap_up";
-  const cohort = evaluateAdCohort(ads, { learningStatusByAdSet, completed });
+
+  /**
+   * ⚠️ THE GENOME IS RESOLVED BEFORE THE READ, AND FOR EVERY AD. It used to be read
+   * after, from the winners and losers the cohort had already picked — which was enough
+   * to label a winner and is not enough to POOL, because pooling an angle needs every ad
+   * that carried it, including the ones the ad read set aside as inconclusive. An angle
+   * missing one of its ads pools to the wrong cost and the wrong impression share.
+   */
+  const genome = await resolveAdGenome(adminClient, userId, ads.map((a) => a.id));
+  const angleOf = (ad) => genome.get(ad.id)?.angle || null;
+
+  const cohort = evaluateAdCohort(ads, { learningStatusByAdSet, completed, angleOf });
   if (!cohort.adSets.length) return null;
 
-  const metaAdIds = cohort.adSets.flatMap((r) => [
-    ...(r.winners || []).map((a) => a.id),
-    ...(r.losers || []).map((a) => a.id),
-  ]);
-  const genome = await resolveAdGenome(adminClient, userId, metaAdIds);
   return buildCreativeObservations(cohort, genome);
 }
 

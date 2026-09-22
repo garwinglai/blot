@@ -126,14 +126,53 @@ describe("evaluateAdSet", () => {
     expect(res.confidence).toBe("moderate");
   });
 
-  it("falls back to CTR ranking (directional) when nobody converted", () => {
+  /**
+   * ⚠️ NOBODY CONVERTED, SO NOBODY WON. This used to rank on click rate and hand back
+   * that ad as the winner, floored to `directional` so no consumer could trust it — a
+   * shape that said "here is your winner" while the grade said "not the actual result",
+   * leaving every reader to know which half to believe. At a small budget every read is
+   * this read, so the learning loop was permanently silent and still reporting winners.
+   *
+   * A campaign is judged on the conversion it is buying. Without enough of them the answer
+   * is "not readable yet", not a different answer to a different question.
+   */
+  it("reports no winner at all when nobody converted", () => {
     const res = evaluateAdSet([
       ad({ id: "a", impressions: 2000, ctr: 3.0 }),
       ad({ id: "b", impressions: 2000, ctr: 1.5 }),
     ]);
-    expect(res.metric).toBe("ctr");
-    expect(res.winners[0].id).toBe("a");
+    expect(res.readable).toBe(false);
+    expect(res.metric).toBeNull();
+    expect(res.winners).toEqual([]);
+    expect(res.losers).toEqual([]);
     expect(res.confidence).toBe("directional");
+    expect(res.confidence_reasons[0]).toContain("nothing has converted yet");
+  });
+
+  // Click rate still gets reported — as a leading indicator sitting beside the empty
+  // verdict, never inside it. It is what lets Blot say something true early without
+  // teaching itself that the click-winner was the angle that worked.
+  it("reports click rate as context, flagged as not a verdict", () => {
+    const res = evaluateAdSet([
+      ad({ id: "a", impressions: 2000, ctr: 3.0 }),
+      ad({ id: "b", impressions: 2000, ctr: 1.5 }),
+    ]);
+    expect(res.early_signal.leader_id).toBe("a");
+    expect(res.early_signal.separation_pct).toBe(100);
+    expect(res.early_signal.note).toContain("never decides a winner");
+    // 2,000 views each is under the playbook's 5,000 floor, so it is a hint about a hint.
+    expect(res.early_signal.views_each_ready).toBe(false);
+  });
+
+  it("marks the attention read ready once each ad clears the views floor", () => {
+    const res = evaluateAdSet([
+      ad({ id: "a", impressions: 6000, ctr: 3.0 }),
+      ad({ id: "b", impressions: 6000, ctr: 1.5 }),
+    ]);
+    expect(res.early_signal.views_each_ready).toBe(true);
+    // Still no winner. A readable attention signal is not a readable result.
+    expect(res.readable).toBe(false);
+    expect(res.winners).toEqual([]);
   });
 
   it("grades a real-but-thin win as low/directional, never silent", () => {
@@ -209,17 +248,29 @@ describe("summarizeAdWinners", () => {
     const cohort = {
       adSets: [
         { adsetId: "s1", metric: "cpa", confidence: "high", meta_allocated: false, significance: { p_lt_05: true }, winners: [{ id: "a1", reason: "lower CPA" }] },
-        { adsetId: "s2", winners: [] }, // no winner → skipped
       ],
     };
-    const out = summarizeAdWinners(cohort);
-    expect(out).toEqual([
-      { adset_id: "s1", winner_ad_id: "a1", metric: "cpa", confidence: "high", significant: true, meta_allocated: false, reason: "lower CPA" },
+    expect(summarizeAdWinners(cohort)).toEqual([
+      { adset_id: "s1", winner_ad_id: "a1", readable: true, metric: "cpa", confidence: "high", significant: true, meta_allocated: false, reason: "lower CPA" },
     ]);
   });
 
-  it("returns null when no set produced a winner", () => {
-    expect(summarizeAdWinners({ adSets: [{ adsetId: "s1", winners: [] }] })).toBeNull();
+  /**
+   * ⚠️ A SET WITH NO WINNER SAYS SO INSTEAD OF VANISHING. It used to be skipped, so an ad
+   * set with no conversions dropped out of the analyst's fact sheet entirely and "which ad
+   * is winning?" got answered from whatever else happened to be in context. Silence is the
+   * one answer that reads as an answer while carrying no information.
+   */
+  it("says a set is not readable rather than leaving it out", () => {
+    const early = { metric: "ctr", leader_id: "a1", views_each_ready: false };
+    const out = summarizeAdWinners({ adSets: [{ adsetId: "s1", winners: [], early_signal: early }] });
+    expect(out).toEqual([
+      { adset_id: "s1", winner_ad_id: null, readable: false, reason: "No ad has converted yet, so there is no winner to report. The call waits for results.", early_signal: early },
+    ]);
+  });
+
+  it("returns null only when there is nothing to report at all", () => {
+    expect(summarizeAdWinners({ adSets: [] })).toBeNull();
     expect(summarizeAdWinners(null)).toBeNull();
   });
 });
