@@ -105,3 +105,73 @@ describe("extractIntake", () => {
     expect(nullable.length).toBeLessThanOrEqual(MAX_NULLABLE_FIELDS);
   });
 });
+
+/**
+ * ⚠️ THE LOOP OF 2026-09-21 (conversation 6b149985). The owner typed "signsup", the read
+ * came back "signups", a verbatim check threw the goal away, `intakeComplete` stayed false
+ * and the step asked the same question on every turn. Nothing was recorded, no error was
+ * raised anywhere, and Blot — with no research block to reason from, because research
+ * never ran — filled three turns with a cost per lead, a break-even and a projection it
+ * had invented.
+ *
+ * A model reading free text NORMALISES it. Rejecting every normalisation as an invention
+ * makes the common case the failing case.
+ */
+describe("a phrase the model tidied is still the owner's", () => {
+  const dogfood = [
+    { role: "user", content: "Create a campaign for @Blot i have $50/day" },
+    { role: "assistant", content: "What do you want more of: free trial signups, paid subscribers, or leads?" },
+    { role: "user", content: "signsup" },
+  ];
+
+  it("takes the goal through a typo, and completes the intake", () => {
+    const v = verifyIntake({ budget_amount: 50, budget_period: "day", goal: "signups", goal_quote: "signups" }, dogfood);
+    expect(v.daily_budget_cents).toBe(5000);
+    expect(v.goal).toBe("signups");
+    expect(intakeComplete(v)).toBe(true);
+  });
+
+  it("takes a plural, a capital and a longer quote anchored on one real word", () => {
+    const said = t("i want more Signups from this");
+    expect(verifyIntake({ goal: "signups", goal_quote: "signup" }, said).goal).toBe("signups");
+    expect(verifyIntake({ goal: "trial signups", goal_quote: "more trial signups" }, said).goal).toBe("trial signups");
+  });
+
+  /**
+   * The gate still has to do its job: a goal the owner never expressed shares no real word
+   * with anything they typed, and is dropped exactly as before.
+   */
+  it("still drops a goal they never said", () => {
+    const v = verifyIntake({ budget_amount: 50, budget_period: "day", goal: "phone calls", goal_quote: "phone calls" }, dogfood);
+    expect(v.goal).toBeNull();
+    expect(intakeComplete(v)).toBe(false);
+  });
+
+  // Filler carries no anchor: "more of them" matching anything would let the gate pass on
+  // a sentence that says nothing.
+  it("does not let filler words anchor an invented quote", () => {
+    expect(verifyIntake({ goal: "sales", goal_quote: "more of them" }, t("i want more signups")).goal).toBeNull();
+  });
+
+  // Below four letters a near miss is a different word, not a typo.
+  it("does not treat a short lookalike as the same word", () => {
+    expect(verifyIntake({ goal: "add-ons", goal_quote: "add" }, t("i want more ads")).goal).toBeNull();
+  });
+});
+
+/**
+ * ⚠️ THE STRICT HALF STAYS STRICT. A field that DESCRIBES can be read loosely, because the
+ * worst case is a goal worded differently and visible on the plan. A field that ACTS
+ * cannot: waving a question through that nobody waved through skips something real.
+ */
+describe("a wave-through is verbatim or it is nothing", () => {
+  it("takes the owner's own words going ahead", () => {
+    const v = verifyIntake({ continue_without_quote: "skip it" }, t("skip it"));
+    expect(v.continue_without).toBe(true);
+  });
+
+  it("refuses one that only nearly matches", () => {
+    const v = verifyIntake({ continue_without_quote: "continue" }, t("i am continuing to think about it"));
+    expect(v.continue_without).toBe(false);
+  });
+});
