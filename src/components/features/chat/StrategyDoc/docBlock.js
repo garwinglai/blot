@@ -1,6 +1,6 @@
 /**
  * The fenced blocks a strategy document is drawn with: ```blot-<kind> holding JSON the
- * server worked out (see lib/ads/campaignFlow/prompt/strategyDoc). Pure.
+ * server worked out (see lib/ads/campaignFlow/prompt/docFormat). Pure.
  */
 
 /** The block's kind from a code element's class, or null for any other code block. */

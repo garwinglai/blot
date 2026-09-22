@@ -24,7 +24,7 @@ import { currentAngles, creativeDrafts, ANGLES_GO_LABEL } from "../angles/angles
 import { capacityLine } from "../angles/adCapacity";
 import { adLabel } from "@/lib/ads/creative/adNumbering";
 import { pictureWords } from "../angles/pictureWords";
-import { clean, fence, join, plural, sentence } from "./strategyDoc/docFormat";
+import { clean, fence, join, plural, sentence } from "./docFormat";
 
 /**
  * What is happening to this ad's picture, and the instruction that makes it.

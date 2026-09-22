@@ -5,8 +5,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import StrategyDocBlock from "../StrategyDocBlock";
 import { docBlockKind } from "../docBlock";
-import { strategyDocBlocks, strategyDocContext } from "@/lib/ads/campaignFlow/prompt/strategyDoc";
-import { conversation } from "@/lib/ads/campaignFlow/prompt/strategyDoc/__tests__/fixture";
+import { fence } from "@/lib/ads/campaignFlow/prompt/docFormat";
 
 /** No jsdom here: rendered with react-dom/server, asserted on the markup. */
 const html = (kind, raw) => renderToStaticMarkup(createElement(StrategyDocBlock, { kind, raw }));
@@ -18,12 +17,24 @@ const components = {
 };
 
 describe("StrategyDocBlock", () => {
-  it("draws every section of a real strategy document from the markdown the server writes", () => {
-    const text = strategyDocBlocks(() => strategyDocContext(conversation(), { productId: "p1" })).map((b) => b.render()).join("\n\n");
+  /**
+   * The block survives the round trip the chat actually puts it through: the server fences
+   * it, react-markdown parses it as a code block, and ChatMessage's `pre`/`code` components
+   * hand it back as a component rather than printing the JSON.
+   *
+   * ⚠️ THIS USED TO RENDER THE WHOLE STRATEGY DOCUMENT, WHICH NO LONGER EXISTS. Its nine
+   * sections stopped rendering in f29fa864 and were deleted; `ads` is the one kind a live
+   * document still emits (renderAdsDocument), so that is what the wiring is proven on.
+   */
+  it("draws a fenced block the server wrote, without ever showing the fence", () => {
+    const text = `Here are the ads.\n\n${fence("ads", {
+      title: "The 1 ad we'll test",
+      angles: [{ name: "Comfort", ads: [{ label: "Ad 1", hook: "H1", primary_text: "P1", headline: "HL1" }] }],
+    })}`;
     const out = renderToStaticMarkup(createElement(ReactMarkdown, { remarkPlugins: [remarkGfm], components }, text));
-    for (const seen of ["$61.70 a lead", "Benchmark reports", "What we are testing", "Hook 3", "Headline 3", "run it once it", "What happens next"]) {
-      expect(out, seen).toContain(seen);
-    }
+    expect(out).toContain("The 1 ad we&#x27;ll test");
+    expect(out).toContain("HL1");
+    // The JSON and its fence never reach the owner.
     expect(out).not.toContain("blot-");
     expect(out).not.toContain("<pre");
     // A brief: no cards, no tables, no headings.
