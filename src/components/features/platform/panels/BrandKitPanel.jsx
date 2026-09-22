@@ -17,6 +17,7 @@ const LEGACY_TABS = {
   industry: "business", // industry/AOV/margin had their own tab; folded into Business
   creative: "voice",    // "Creative Voice" split into Voice + Avatar
   customers: "audience",
+  images: "brand",      // the crawled-image grid is gone; Creatives owns those pictures
 };
 
 function mapLegacyTab(tab) {

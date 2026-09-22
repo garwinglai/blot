@@ -11,8 +11,8 @@ import { TABS } from "@/components/features/settings/BrandKitSection/BrandKitSec
 const PANEL = "src/components/features/platform/panels/BrandKitPanel.jsx";
 
 describe("the tab list", () => {
-  it("includes Images, so what the crawl saved is reachable", () => {
-    expect(TABS.map((t) => t.key)).toContain("images");
+  it("has no Images tab — the crawled pictures live in Creatives", () => {
+    expect(TABS.map((t) => t.key)).not.toContain("images");
   });
 
   it("has a label for every key and no duplicates", () => {
@@ -39,5 +39,7 @@ describe("the panel's deep-link guard", () => {
     // send a saved link to Business instead of where the user actually saved it.
     expect(source).toMatch(/creative:\s*"voice"/);
     expect(source).toMatch(/customers:\s*"audience"/);
+    // Images was removed outright; a saved link to it belongs on Brand, not Business.
+    expect(source).toMatch(/images:\s*"brand"/);
   });
 });

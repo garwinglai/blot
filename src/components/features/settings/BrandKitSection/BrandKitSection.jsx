@@ -8,7 +8,6 @@ import { ImportHero } from "../../brand/ImportHero";
 import { useImportBrand } from "./useImportBrand";
 import BusinessTab from "./BusinessTab";
 import BrandTab from "./BrandTab";
-import { ImagesSection } from "@/components/features/brand/ImagesSection";
 import VoiceTab from "./VoiceTab";
 import AvatarTab from "./AvatarTab";
 import AudienceTab from "./AudienceTab";
@@ -22,9 +21,6 @@ import BrandKitSkeleton from "./BrandKitSkeleton";
 export const TABS = [
   { key: "business", label: "Business" },
   { key: "brand", label: "Brand" },
-  // What Blot pulled off their own site. Next to Brand because both answer what
-  // this business already looks like.
-  { key: "images", label: "Images" },
   { key: "voice", label: "Voice" },
   // Key stays "avatar" for saved links. The label avoids jargon that reads as a
   // profile picture.
@@ -129,7 +125,6 @@ export function BrandKitSection({ initialTab = "business" }) {
           <div className="px-4 @min-[480px]:px-8">
             {activeTab === "business" && <BusinessTab brandKit={brandKit} />}
             {activeTab === "brand" && <BrandTab brandKit={brandKit} />}
-            {activeTab === "images" && <ImagesSection />}
             {activeTab === "voice" && <VoiceTab brandKit={brandKit} />}
             {activeTab === "avatar" && <AvatarTab brandKit={brandKit} />}
             {activeTab === "audience" && <AudienceTab />}
