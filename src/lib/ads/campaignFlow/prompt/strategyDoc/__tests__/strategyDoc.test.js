@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { renderStrategyDocument, strategyDocBlocks, strategyDocContext } from "..";
 import { conversation, STRATEGY } from "./fixture";
+import { renderTestBlock } from "../testBlock";
 
 const ctx = (strategy) => strategyDocContext(conversation(strategy), { productId: "p1" });
 const render = (marker, strategy) => strategyDocBlocks(() => ctx(strategy)).find((b) => b.marker === marker).render();
@@ -47,7 +48,55 @@ describe("strategy document sections", () => {
     // the owner had been promised could not be made. The forecast field is gone.
     expect(out).toContain("Cost per lead decides once each angle has about 25 leads.");
     expect(out).not.toContain("Click rate decides first");
-    expect(out).toContain("30 days brings each angle about 4,888 views and about 12 leads, short of that, so the call comes once the data gets there.");
+    // ⚠️ IT SAYS HOW LONG. "The call comes once the data gets there" sounds like a short wait; at 12
+    // per side against a bar of 25 it is another month, and an owner deciding whether to run this
+    // needs that number before they spend.
+    expect(out).toContain("short of the 25 a decision needs");
+    expect(out).toContain("about 63 days");
+  });
+
+  /**
+   * ⚠️ MOST OWNERS NEVER CLEAR META'S LEARNING BAR, AND THE DOCUMENT USED TO PROMISE A CLEAN
+   * DECISION ANYWAY. Meta needs 50 conversions a week per ad set to finish learning; at a real
+   * owner's budget that is often out of reach, so the budget block warns that cost per result will
+   * swing while the very next paragraph promised a call at a tidy count. The count arriving is not
+   * the same as the count being stable, and the two paragraphs sit next to each other.
+   */
+  it("says a learning-limited campaign's first call is a lean", () => {
+    const out = render("{{test}}", { ...STRATEGY, daily_budget_cents: 5000 });
+    expect(out).toContain("learning-limited");
+    expect(out).toContain("read the first call as a lean");
+  });
+
+  /**
+   * ⚠️ THE ONE FIX THAT COSTS NOTHING: fewer sides splits the same budget fewer ways. Tested against
+   * `renderTestBlock` directly because the document fixture's angle count is derived, so a third
+   * angle added to it does not move `sides_compared` and the branch never runs — a conditional
+   * assertion here passed while testing nothing.
+   */
+  it("offers the free lever when dropping a side would reach the bar sooner", () => {
+    const testCtx = (sides, perSide) => ({
+      strategy: { test_plan: { compares: "angles", question: "Which reason wins?" }, duration_days: 30 },
+      noun: "lead",
+      math: { ad_count: sides * 2, angle_count: sides, sides_compared: sides, results_per_side: perSide, views_per_side: 4888, clears_learning: true },
+    });
+    // 3 sides at 10 each: 75 days to a call, or 50 comparing 2. Worth saying.
+    const three = renderTestBlock(testCtx(3, 10));
+    expect(three).toContain("short of the 25 a decision needs");
+    expect(three).toContain("about 75 days");
+    expect(three).toContain("about 50 comparing 2 instead of 3");
+
+    // ⚠️ Two sides have nothing to give up, so no lever is offered.
+    const two = renderTestBlock(testCtx(2, 10));
+    expect(two).toContain("about 75 days");
+    expect(two).not.toContain("instead of");
+
+    // And a campaign that reaches the bar says none of this.
+    const fine = renderTestBlock(testCtx(2, 40));
+    expect(fine).not.toContain("short of");
+    expect(fine).not.toContain("At this pace");
+    // "30 days brings each angle" still appears — that is the window, not a shortfall.
+    expect(fine).toContain("30 days brings each angle");
   });
 
   it("keeps the buyer to who they are and when they need it", () => {

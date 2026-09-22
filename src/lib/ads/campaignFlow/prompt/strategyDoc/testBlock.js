@@ -43,15 +43,47 @@ export function renderTestBlock(ctx) {
   const each = side && (math.views_per_side || math.results_per_side != null)
     ? [math.views_per_side ? `about ${count(math.views_per_side)} views` : null, math.results_per_side != null ? `about ${count(math.results_per_side)} ${plural(noun, math.results_per_side)}` : null].filter(Boolean).join(" and ")
     : null;
-  // Short of what a call needs, the window says so, because the call waits for the data rather than the date.
-  const short = math.results_per_side != null && math.results_per_side < RESULTS_TO_CALL;
+  /**
+   * Short of what a call needs, the window says so — because the call waits for the data rather than
+   * the date.
+   *
+   * ⚠️ AND IT SAYS HOW LONG, BECAUSE "ONCE THE DATA GETS THERE" IS NOT A FACT AN OWNER CAN USE. This
+   * read "short of that, so the call comes once the data gets there" and stopped, which sounds like a
+   * short wait. On a live plan projecting 12 per side against a bar of 25 it was another month. An
+   * owner deciding whether to run this needs the number, and the lever: fewer sides compared splits
+   * the same budget fewer ways, which is the one fix that costs nothing.
+   */
+  const perSide = math.results_per_side;
+  const short = perSide != null && perSide < RESULTS_TO_CALL;
+  const daysToCall = short && perSide > 0 && days > 0 ? Math.ceil((RESULTS_TO_CALL * days) / perSide) : null;
+  // One fewer side gives the rest proportionally more of the same budget. Only worth saying when
+  // there is a side to drop and dropping it actually reaches the bar.
+  const fewer = short && math.sides_compared > 2 ? math.sides_compared - 1 : null;
+  const fewerReaches = fewer && perSide > 0
+    ? Math.ceil((RESULTS_TO_CALL * days) / (perSide * (math.sides_compared / fewer)))
+    : null;
+  const shortfall = !short ? "" : daysToCall
+    ? `, short of the ${RESULTS_TO_CALL} a decision needs. At this pace that is about ${daysToCall} days${
+      fewerReaches && fewerReaches < daysToCall ? `, or about ${fewerReaches} comparing ${fewer} instead of ${math.sides_compared}` : ""}`
+    : `, short of the ${RESULTS_TO_CALL} a decision needs`;
+  /**
+   * ⚠️ THE BUDGET BLOCK ABOVE ALREADY SAID DELIVERY WILL SWING; THIS CONNECTS IT TO THE CALL. Those
+   * two paragraphs sit next to each other and used to describe different worlds — one warning that
+   * cost per result settles slowly, the next promising a decision at a clean count. Meta needs 50 a
+   * week per ad set to finish learning, and most owners at a real budget never clear it, so the count
+   * arriving is not the same as the count being stable.
+   */
+  const unstable = math.clears_learning === false && side
+    ? `While it runs learning-limited that count settles slowly, so read the first call as a lean and let it hold for a few days before acting on it`
+    : null;
   return join(
     label("What we are testing"),
     para(
       clean(plan.question),
       text ? `It runs as ${text}` : null,
       judging(ctx, side),
-      each ? `${days} days brings each ${side} ${each}${short ? `, short of that, so the call comes once the data gets there` : ""}` : null,
+      each ? `${days} days brings each ${side} ${each}${shortfall}` : null,
+      unstable,
     ),
   );
 }
