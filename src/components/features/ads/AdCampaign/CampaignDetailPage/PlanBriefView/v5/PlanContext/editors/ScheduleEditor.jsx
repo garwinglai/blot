@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useSeedOnOpen } from "@/hooks/ui/useSeedOnOpen";
+import { normalizeSchedule as normalize, formatSchedule } from "@/lib/ads/plan/scheduleSummary";
 import PlanFieldModal from "../PlanFieldModal";
 
 // Schedule modal — start date, end date, duration days, ongoing toggle.
@@ -9,7 +10,17 @@ import PlanFieldModal from "../PlanFieldModal";
 // end recomputes duration; changing duration pushes end. Ongoing = end_date
 // null AND duration_days null (no is_ongoing field persisted — see
 // strategist/proposePlanDocument).
-export default function ScheduleEditor({ isOpen, onClose, schedule, onSave }) {
+//
+// ⚠️ IT EDITS AN AD SET'S FLIGHT TOO, WHICH IS WHY THE WORDING IS A PROP. Meta keeps the
+// dates on the ad set (see lib/ads/plan/scheduleSummary), so this same modal opens from an
+// ad set's Budget & schedule. The caller decides what the thing being scheduled is called;
+// the arithmetic is identical either way. `onSave` always receives the campaign-shaped
+// payload — an ad set caller takes `payload.schedule` and drops the rest.
+export default function ScheduleEditor({
+  isOpen, onClose, schedule, onSave,
+  title = "Schedule",
+  description = "When the campaign runs. Change any field — the others recompute.",
+}) {
   const [draft, setDraft] = useSeedOnOpen(isOpen, normalize(schedule));
 
   const setStart = (next) => {
@@ -55,8 +66,8 @@ export default function ScheduleEditor({ isOpen, onClose, schedule, onSave }) {
     <PlanFieldModal
       isOpen={isOpen}
       onClose={onClose}
-      title="Schedule"
-      description="When the campaign runs. Change any field — the others recompute."
+      title={title}
+      description={description}
       onSave={handleSave}
       canSave={isValid && changed}
     >
@@ -103,14 +114,6 @@ function Field({ label, children }) {
   );
 }
 
-function normalize(schedule) {
-  const startDate = schedule?.start_date || null;
-  const endDate = schedule?.end_date || null;
-  const durationDays = schedule?.duration_days ?? null;
-  const isOngoing = endDate == null && durationDays == null;
-  return { startDate, endDate, durationDays, isOngoing };
-}
-
 function todayIso() { return new Date().toISOString().slice(0, 10); }
 
 function addDays(iso, days) {
@@ -125,24 +128,9 @@ function diffDays(startIso, endIso) {
   return Math.round((b - a) / (1000 * 60 * 60 * 24));
 }
 
-export function formatSchedule(schedule) {
-  const n = normalize(schedule);
-  if (!n.startDate) {
-    // No explicit start date is the COMMON, complete case: campaigns push to
-    // Meta paused and begin when the user activates them. A duration alone is a
-    // real schedule ("starts on launch, runs N days") — only show "—" when
-    // there's no duration either (genuinely unset).
-    if (n.durationDays != null) return `Starts when you launch · ${n.durationDays} days`;
-    return "—";
-  }
-  if (n.isOngoing) return `${formatHuman(n.startDate)} · runs until you pause`;
-  if (n.endDate) return `${formatHuman(n.startDate)} – ${formatHuman(n.endDate)} · ${n.durationDays} days`;
-  return `${formatHuman(n.startDate)} · ${n.durationDays} days`;
-}
-
-function formatHuman(iso) {
-  if (!iso) return "";
-  try {
-    return new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-  } catch { return iso; }
-}
+/**
+ * ⚠️ RE-EXPORTED, NOT DEFINED. It lives in lib/ads/plan/scheduleSummary now, because push
+ * and the campaign rollup need it and neither can import a "use client" editor. The name
+ * stays here so the two settings sections that already import it keep working.
+ */
+export { formatSchedule };

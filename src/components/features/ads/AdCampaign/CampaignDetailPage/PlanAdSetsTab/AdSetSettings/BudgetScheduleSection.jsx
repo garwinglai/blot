@@ -5,7 +5,8 @@ import {
 } from "@/components/features/ads/AdCampaign/CampaignDetailPage/SettingsKit";
 import BidStrategyFields from "@/components/features/ads/AdCampaign/CampaignDetailPage/shared/BidStrategyFields";
 import { budgetSummary, daypartingSummary, spendLimitsSummary } from "@/lib/ads/plan/adSetSummaries";
-import { formatSchedule } from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/editors/ScheduleEditor";
+import { formatSchedule, effectiveAdSetSchedule } from "@/lib/ads/plan/scheduleSummary";
+import { budgetSchedulesSummary } from "@/lib/ads/plan/budgetSchedules";
 
 /**
  * Meta's "Budget & schedule", which is two different sections depending on who
@@ -19,13 +20,23 @@ import { formatSchedule } from "@/components/features/ads/AdCampaign/CampaignDet
  * because one ad set's number only means something next to its siblings' — the
  * campaign spends their sum.
  *
- * The dates stay the campaign's either way: Blot runs one flight, and two
- * places to set an end date is how they end up disagreeing.
+ * ⚠️ THE DATES LIVE HERE, BECAUSE META KEEPS THEM HERE. They used to be the campaign's, on
+ * the reasoning that Blot runs one flight and two places to set an end date is how they end
+ * up disagreeing. That reasoning was sound and the field was in the wrong place anyway:
+ * Meta's campaign start_time is read-only and derived from the ad sets, so a campaign-level
+ * write was accepted and dropped. Putting it where Meta keeps it also buys the thing that
+ * made Meta put it there — prospecting can start on day one and retargeting on day seven,
+ * once there is a pixel pool worth retargeting. An ad set with no dates of its own still
+ * runs the plan's, so a campaign with one flight still behaves like one.
+ * See lib/ads/plan/scheduleSummary.
  */
 export default function BudgetScheduleSection({
-  adSet, planData, budgetLevel, bidStrategy, bidCapCents, isEditable,
-  onEditBudgets, onEditSpendLimits, onSaveBidStrategy, onEditDayparting, onGoToCampaign,
+  adSet, planData, budgetLevel, bidStrategy, bidCapCents, isEditable, locks = null,
+  needsSchedule = false,
+  onEditBudgets, onEditSpendLimits, onSaveBidStrategy, onEditDayparting, onEditSchedule,
+  onEditBudgetSchedules, onGoToCampaign,
 }) {
+  const lock = (key) => locks?.[key] || null;
   const isLifetime = planData?.budget_period === "lifetime" || planData?.budget_period === "total";
   const planDailyCents = planData?.daily_budget_cents || (isLifetime ? 0 : planData?.budget_cents) || 0;
   const isAbo = budgetLevel === "adset";
@@ -47,6 +58,7 @@ export default function BudgetScheduleSection({
     <SettingsSection title="Budget &amp; schedule">
       <SettingField
         label="Budget"
+        lock={lock("budget")}
         action={isAbo ? null : backToCampaign}
         info={isAbo
           ? "What this ad set spends per day. It keeps that amount whether or not it is the one working, and your campaign spends every ad set's amount added together."
@@ -55,7 +67,7 @@ export default function BudgetScheduleSection({
         {isAbo ? (
           <DrawerField
             value={budgetSummary(adSet, { budgetLevel, planDailyCents, isLifetime })}
-            disabled={!isEditable}
+            disabled={!isEditable || !!lock("budget")}
             onOpen={onEditBudgets}
           />
         ) : (
@@ -68,11 +80,12 @@ export default function BudgetScheduleSection({
       {!isAbo && (
         <SettingField
           label="Ad set spending limits"
+          lock={lock("spend_limits")}
           info="The least and the most the campaign may give this ad set in a day. A minimum keeps a test running that Meta would otherwise stop funding, and a maximum stops one ad set taking most of the budget. Both optional."
         >
           <DrawerField
             value={spendLimitsSummary(adSet)}
-            disabled={!isEditable}
+            disabled={!isEditable || !!lock("spend_limits")}
             onOpen={onEditSpendLimits}
           />
         </SettingField>
@@ -84,27 +97,48 @@ export default function BudgetScheduleSection({
           bidStrategy={bidStrategy}
           bidCapCents={bidCapCents}
           isEditable={isEditable}
+          lock={lock("bid_strategy")}
           onSave={onSaveBidStrategy}
         />
       )}
 
+      {isAbo && (
+        <SettingField
+          label="Budget scheduling"
+          lock={lock("budget_schedules")}
+          info="Spend more than usual over a window you pick — a sale weekend, a launch, Black Friday. Meta calls these high demand periods. Outside them this ad set goes back to its normal daily budget."
+        >
+          <DrawerField
+            value={budgetSchedulesSummary(adSet?.budget_schedules)}
+            disabled={!isEditable || !!lock("budget_schedules")}
+            onOpen={onEditBudgetSchedules}
+          />
+        </SettingField>
+      )}
+
       <SettingField
         label="Schedule"
-        action={backToCampaign}
-        info="Every ad set runs on the same dates, so they are set once on the campaign."
+        needed={needsSchedule}
+        lock={lock("schedule")}
+        info="When this ad set runs. Meta keeps the dates on the ad set rather than the campaign, so one can start later than another — retargeting once there are enough people to retarget, or a promo over a sale weekend. Nothing spends until you launch, so the start date can stay empty."
       >
-        <ReadOnlyValue>{formatSchedule(planData?.schedule)}</ReadOnlyValue>
+        <DrawerField
+          value={formatSchedule(effectiveAdSetSchedule(planData, adSet))}
+          disabled={!isEditable || !!lock("schedule")}
+          onOpen={onEditSchedule}
+        />
       </SettingField>
 
       <SettingField
         label="Ad scheduling"
+        lock={lock("dayparting")}
         info={isLifetime
           ? "Run this ad set only on the days and hours you pick. Worth doing when your buyers are only around at certain times, like a lunch offer."
           : "Picking specific hours needs a lifetime budget, and this campaign runs on a daily one."}
       >
         <DrawerField
           value={daypartingSummary(adSet)}
-          disabled={!(isEditable && isLifetime)}
+          disabled={!(isEditable && isLifetime) || !!lock("dayparting")}
           onOpen={onEditDayparting}
         />
       </SettingField>

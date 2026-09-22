@@ -14,7 +14,14 @@ import { buildAdSetGeoUpdate } from "@/lib/ads/plan/adSetEditTransforms";
 // puts location on the ad set). The picked local address is persisted on the
 // targeting so it repopulates on reopen; "Save as default" writes it to the
 // durable Brand Kit business address.
-export default function RegionEditor({ isOpen, onClose, planData, onSave, adSet = null, adSetIndex = null }) {
+/**
+ * ⚠️ `onIntent` IS THE LIVE PATH AND IT TAKES THE PICKER'S OWN ANSWER, NOT A PLAN PATCH. The
+ * Setup tab writes a location straight to Meta, which needs the raw selection (a radius, a
+ * list of states) so it can resolve region keys before it sends anything. Building a plan
+ * partial first and reverse-engineering it back would lose exactly the distinction that
+ * matters. Given `onIntent`, `onSave` is not called and the plan is not touched.
+ */
+export default function RegionEditor({ isOpen, onClose, planData, onSave, onIntent = null, adSet = null, adSetIndex = null }) {
   const { brandKit } = useBrandKit();
   const storedAddress = brandKit?.business?.address || null;
   const perAdSet = adSet != null && adSetIndex != null;
@@ -28,10 +35,14 @@ export default function RegionEditor({ isOpen, onClose, planData, onSave, adSet 
 
   const handleSave = async () => {
     if (!selection?.intent) return;
-    const partial = perAdSet
-      ? buildAdSetGeoUpdate(planData, adSetIndex, selection.intent)
-      : buildGeoUpdate(planData, selection.intent);
-    await onSave(partial);
+    if (onIntent) {
+      await onIntent(selection.intent);
+    } else {
+      const partial = perAdSet
+        ? buildAdSetGeoUpdate(planData, adSetIndex, selection.intent)
+        : buildGeoUpdate(planData, selection.intent);
+      await onSave(partial);
+    }
     // "Save as default" — persist the address to the durable Brand Kit business
     // profile. Awaited direct write (not the debounced useBrandKit path, which
     // the modal's close would cancel), then revalidate the shared brand-kit

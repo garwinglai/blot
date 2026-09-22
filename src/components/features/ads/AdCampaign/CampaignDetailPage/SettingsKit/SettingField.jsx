@@ -63,7 +63,24 @@ export function NeedsInput() {
  * away from this page is not part of the answer, so it gets its own track and
  * the value keeps all 20rem.
  */
-export default function SettingField({ label, htmlFor, info, needed = false, action = null, children }) {
+/**
+ * ⚠️ `lock` IS FOR A FIELD META WILL NOT TAKE BACK, AND IT SAYS SO IN THE FIELD'S OWN NOTE.
+ * On a live campaign half this form is fixed at creation — the objective, the conversion
+ * event, the attribution window — and the control has to stop being a control. That part is
+ * the section's job (it passes `disabled` and the row loses its chevron, which is the whole
+ * affordance). This part is the SENTENCE: "you cannot change this" with no "and here is what
+ * to do instead" is the kind of dead end that sends someone to Ads Manager to find out.
+ *
+ * It leads the note rather than trailing it, because it is the thing that is different about
+ * this page, and it never shows on a draft — nothing is locked before launch.
+ */
+export default function SettingField({ label, htmlFor, info, needed = false, lock = null, action = null, children }) {
+  const note = lock && info ? (
+    <>
+      <span className="block text-ink/85">{lock}</span>
+      <span className="mt-1.5 block">{info}</span>
+    </>
+  ) : (lock || info);
   return (
     <div className="min-w-0 @min-[500px]/form:grid @min-[500px]/form:grid-cols-[11rem_minmax(0,20rem)_auto] @min-[500px]/form:items-start @min-[500px]/form:gap-x-5">
       <div className="mb-1.5 flex items-baseline justify-between gap-3 @min-[500px]/form:mb-0 @min-[500px]/form:flex-col @min-[500px]/form:items-start @min-[500px]/form:gap-1.5 @min-[500px]/form:pt-2">
@@ -78,7 +95,7 @@ export default function SettingField({ label, htmlFor, info, needed = false, act
             className="flex items-center gap-1.5 text-[13px] font-medium leading-tight text-slate"
           >
             {label}
-            {info && <InfoTip label={label}>{info}</InfoTip>}
+            {note && <InfoTip label={label}>{note}</InfoTip>}
           </label>
         )}
         {needed && <NeedsInput />}

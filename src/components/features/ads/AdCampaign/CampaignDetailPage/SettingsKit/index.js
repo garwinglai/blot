@@ -9,6 +9,7 @@
 export { default as SettingField, NeedsInput } from "./SettingField";
 export { default as EditableName } from "./EditableName";
 export { default as SettingsSection } from "./SettingsSection";
+export { default as MoreOptionsSection } from "./MoreOptionsSection";
 export { default as MoneyInput } from "./MoneyInput";
 export { default as InfoTip } from "./InfoTip";
 export { default as SettingsDrawer } from "./SettingsDrawer";

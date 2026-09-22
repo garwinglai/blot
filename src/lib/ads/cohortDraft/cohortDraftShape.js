@@ -51,7 +51,7 @@ export const ROW_KEYS = ["angle", "asset", "landing_url", "cta", "copy"];
 // lives here instead of polluting the fill logic. media_type + cards drive the
 // carousel format: they aren't completeness rows on their own (the `asset` and
 // `copy` rows read them), but the PATCH endpoint must accept them.
-export const WRITABLE_ROW_KEYS = [...ROW_KEYS, "name_override", "media_type", "cards", "overlay", "text_placement"];
+export const WRITABLE_ROW_KEYS = [...ROW_KEYS, "name_override", "media_type", "cards", "overlay", "text_placement", "display_link"];
 
 // The creative's media format. `image` (default) = one image + optional 1:1/4:5/
 // 9:16 crop variants. `carousel` = an ordered `cards[]` of 2–10 images, each with
@@ -236,6 +236,18 @@ export function applyRowUpdate(creative, rowKey, value) {
       break;
     case "landing_url":
       next.landing_url = typeof value === "string" ? value : null;
+      break;
+    /**
+     * The tidy URL drawn on the ad, when the real destination is not one anyone would want
+     * to read. Meta calls it the display link and carries it as link_data.caption.
+     *
+     * ⚠️ IT IS NOT A SECOND DESTINATION AND CANNOT SEND ANYONE ANYWHERE. Meta prints it and
+     * routes the click to `link`, which is why it is free text rather than a URL field —
+     * and why Meta requires it to honestly describe where the click actually goes. Blank
+     * clears it back to Meta's own default, the destination's domain.
+     */
+    case "display_link":
+      next.display_link = typeof value === "string" && value.trim() ? value.trim() : null;
       break;
     case "cta":
       next.cta = typeof value === "string" ? value : null;
@@ -554,6 +566,8 @@ export function makeBlankCreative({ ad_index, ad_set_role = "cold", ad_set_index
     angle: null,
     asset_id: null,
     landing_url: landing_url || null,
+    // Meta shows the destination's domain unless this says otherwise.
+    display_link: null,
     cta: null,
     copy: { primary_texts: [], headlines: [], descriptions: [] },
     // The user's own image bound to this box, when they shared one for it:

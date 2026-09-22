@@ -3,30 +3,43 @@
 import { useMemo, useState } from "react";
 import { useMetaAdSets, useMetaAds } from "@/hooks";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
-import PlanContextRow from "../PlanBriefView/v5/PlanContext/PlanContextRow";
 import { useRailWidth } from "../DraftBuilder/useRailWidth";
 import RailResizeHandle from "../DraftBuilder/RailResizeHandle";
 import { sendToBlot } from "../ReportTab/reportMoveParts";
+import { planShapeFromLive } from "@/lib/ads/plan/fromLiveCampaign";
+import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
 import SetupNavTree from "./SetupNavTree";
-import SetupCard from "./SetupCard";
-import SetupBudgetModal from "./SetupBudgetModal";
 import SetupAddMoreModal from "./SetupAddMoreModal";
+import SetupCampaignPane from "./SetupCampaignPane";
+import SetupAdSetPane from "./SetupAdSetPane";
 import SetupAdPane from "./SetupAdPane";
-import SetupPlacementsModal from "./SetupPlacementsModal";
 import SetupStatusControl from "./SetupStatusControl";
-import { campaignRows, adSetRows, budgetRow } from "./setupRows";
 
 /**
- * Setup — the live campaign in the same shape the draft builder uses: the structure on the
- * left, whatever is selected on the right.
+ * Setup — the live campaign in the draft builder's own screen: the structure on the left,
+ * whatever is selected on the right.
  *
- * ⚠️ It reads Meta, not the plan. Executed actions mirror only the budget back into plan_data
- * (planBudgetSync), and ads are not in the plan at all, so the plan drifts from the live
- * campaign. Imported campaigns, which have no plan, take the same path. Before launch the plan
- * is the truth and this tab does not render.
+ * ⚠️ IT IS THE SAME PAGE AS THE DRAFT, NOT A PAGE THAT LOOKS LIKE IT. Every pane renders the
+ * settings sections the draft renders (CampaignDetailsSection, CampaignBudgetSection,
+ * ConversionSection, BudgetScheduleSection, AudienceSection, DeliverySection) and the same
+ * seven editors behind them. Two things differ, and only two:
  *
- * It reuses the builder's parts, including the rail's stored width, so the two views match.
- * Only rows with a working Meta writer behind them carry a pencil.
+ *   1. THE DATA. planShapeFromLive turns Meta's camelCase shapes into the plan shape those
+ *      components read, so nothing had to learn a second vocabulary. It is a read shape and
+ *      never persisted.
+ *   2. THE SAVE. Every field writes to Meta through /api/campaign-actions/execute, the same
+ *      executor Blot's approval cards use, rather than to plan_data. Nothing here waits for
+ *      a launch, which is why the line at the top of the pane says so.
+ *
+ * ⚠️ WHAT IS LOCKED IS META'S RULE AND IT COMES FROM ONE TABLE. lib/ads/meta/liveEditability
+ * answers, per field, whether Meta will take the change and the sentence saying why not. A
+ * locked row loses its chevron and reads as a record, which is the whole affordance: if it
+ * has an arrow you can change it.
+ *
+ * ⚠️ IT READS META, NOT THE PLAN. Executed actions mirror only the budget back into plan_data
+ * (planBudgetSync), so the plan drifts from the live campaign. Imported campaigns, which have
+ * no plan, take the same path. Before launch the plan is the truth and this tab does not
+ * render.
  */
 export default function SetupTab({ campaignId, campaign, onChanged }) {
   // Settings only — insights would be a second, slower payload rendered nowhere.
@@ -35,9 +48,13 @@ export default function SetupTab({ campaignId, campaign, onChanged }) {
   const { ads, isLoading: adsLoading, mutate: mutateAds } = useMetaAds({ campaignId, includeInsights: false });
   const { railWidth, railRef, startRailDrag } = useRailWidth(campaign?.name);
   const [node, setNode] = useState({ kind: "campaign" });
-  const [budgetTarget, setBudgetTarget] = useState(null);
   const [addOpen, setAddOpen] = useState(false);
-  const [placementsFor, setPlacementsFor] = useState(null);
+
+  const sets = useMemo(() => adsets || [], [adsets]);
+  // One conversion for the whole tab, so the three panes and every editor under them read
+  // the ad sets the same way.
+  const planShape = useMemo(() => planShapeFromLive(campaign, sets), [campaign, sets]);
+  const planAdSets = getAdSets(planShape);
 
   const adsByAdSet = useMemo(() => {
     const map = new Map();
@@ -53,78 +70,53 @@ export default function SetupTab({ campaignId, campaign, onChanged }) {
     return <div className="flex items-center justify-center py-16"><LoadingSpinner /></div>;
   }
 
-  const sets = adsets || [];
-  // Where the budget LIVES decides which card gets the editable row. Under Advantage+
-  // campaign budget Meta splits it, and scaling an ad set is a silent no-op.
-  const campaignOwnsBudget = !!(campaign?.dailyBudget || campaign?.lifetimeBudget);
-  const selectedAdSet = node.kind === "adset" ? sets.find((a) => a.id === node.id) : null;
-  const selectedAd = node.kind === "ad" ? (ads || []).find((a) => a.id === node.id) : null;
-
-  // `edits` puts a pencil on a row; `actions` puts a control there instead (PlanContextRow's
-  // `action` replaces the pencil), which is what Pause/Resume wants — it is a verb, not a form.
-  const rows = (list, edits, actions) =>
-    list.map((r) => (
-      <PlanContextRow
-        key={r.label}
-        label={r.label}
-        info={r.info}
-        onEdit={edits?.[r.label] || null}
-        action={actions?.[r.label] || null}
-      >
-        <span className="text-ink">{r.value}</span>
-      </PlanContextRow>
-    ));
-
   const refresh = () => { mutateAdSets(); mutateAds(); onChanged?.(); };
-
-  const openBudget = (entityType, entityId, entity) => () =>
-    setBudgetTarget({
-      entityType,
-      entityId,
-      currentCents: entity.dailyBudget || entity.lifetimeBudget,
-      isDaily: !!entity.dailyBudget,
-    });
 
   function askBlot(text) {
     setAddOpen(false);
     sendToBlot({ text, campaignId });
   }
 
+  const adSetIndex = node.kind === "adset" ? sets.findIndex((a) => a.id === node.id) : -1;
+  const selectedAdSet = adSetIndex >= 0 ? sets[adSetIndex] : null;
+  const selectedAd = node.kind === "ad" ? (ads || []).find((a) => a.id === node.id) : null;
+
   let pane;
-  if (node.kind === "adset" && selectedAdSet) {
-    const editable = !!budgetRow(selectedAdSet).value && !campaignOwnsBudget;
+  if (selectedAdSet) {
     pane = (
-      <SetupCard kind="Ad set" title={selectedAdSet.name}>
-        {rows(
-          adSetRows(selectedAdSet),
-          {
-            ...(editable ? { Budget: openBudget("adset", selectedAdSet.id, selectedAdSet) } : {}),
-            Placements: () => setPlacementsFor(selectedAdSet),
-          },
-          { Status: <SetupStatusControl entityType="adset" entityId={selectedAdSet.id} entity={selectedAdSet} onSaved={refresh} /> },
-        )}
-      </SetupCard>
+      <SetupAdSetPane
+        // Keyed so switching ad sets remounts the pane with fresh editor state, exactly as
+        // the draft's PlanAdSetsTab does.
+        key={selectedAdSet.id}
+        adSet={selectedAdSet}
+        planAdSet={planAdSets[adSetIndex]}
+        campaign={campaign}
+        schedule={planShape.schedule}
+        index={adSetIndex}
+        onGoToCampaign={() => setNode({ kind: "campaign" })}
+        statusControl={<SetupStatusControl entityType="adset" entityId={selectedAdSet.id} entity={selectedAdSet} onSaved={refresh} />}
+        onChanged={refresh}
+      />
     );
-  } else if (node.kind === "ad" && selectedAd) {
-    // The ad pane renders the real placement preview beside its settings, the way the
-    // draft's ad step does — an ad is the one node you cannot judge from a list of fields.
+  } else if (selectedAd) {
     pane = (
       <SetupAdPane
+        key={selectedAd.id}
         ad={selectedAd}
         adSetName={sets.find((a) => a.id === selectedAd.adsetId)?.name}
         statusControl={<SetupStatusControl entityType="ad" entityId={selectedAd.id} entity={selectedAd} onSaved={refresh} />}
         onReplace={() => askBlot(`I want to replace the ad "${selectedAd.name}". What should we change about it?`)}
+        onChanged={refresh}
       />
     );
   } else {
     pane = (
-      <SetupCard kind="Campaign" title={campaign?.name || "Campaign"}>
-        {rows(
-          campaignRows(campaign, sets),
-          campaignOwnsBudget ? { Budget: openBudget("campaign", campaignId, campaign) } : null,
-          { Status: <SetupStatusControl entityType="campaign" entityId={campaignId} entity={campaign} onSaved={refresh} /> },
-        )}
-      </SetupCard>
+      <SetupCampaignPane
+        campaignId={campaignId}
+        campaign={campaign}
+        adSets={sets}
+        onChanged={refresh}
+      />
     );
   }
 
@@ -146,27 +138,24 @@ export default function SetupTab({ campaignId, campaign, onChanged }) {
         <RailResizeHandle onPointerDown={startRailDrag} />
 
         <div className="relative flex-1 min-w-0 min-h-0 overflow-y-auto">
-          <div className="px-1 pb-8 space-y-3">
-            <p className="text-[12px] leading-relaxed text-slate">
-              How this campaign is set up on Meta, live. Changes Blot makes show up here too.
+          {/* ⚠️ THE SAME INSET AND MEASURE THE BUILDER'S paneBox GIVES ITS PANES, so clicking
+              between a draft and a live campaign does not move the page under the reader.
+              The ad pane opts out of the measure for the same reason it does there: it is a
+              two-column layout that fills the pane. */}
+          <div className={`@container/pane px-4 pt-4 pb-8 ${node.kind === "ad" ? "" : "max-w-2xl"}`}>
+            {/* ⚠️ SAID ONCE, HERE, RATHER THAN ON FOURTEEN FIELDS. Every save on this page
+                reaches Meta immediately, and every targeting or placement change restarts the
+                learning phase. Repeating that on each row is how a warning stops being read. */}
+            <p className="mb-4 text-[12px] leading-relaxed text-slate">
+              This campaign is live on Meta. Anything you change here takes effect right away,
+              and a change to targeting, placements or bidding restarts Meta&apos;s learning phase.
+              Settings Meta fixes when a campaign is created are shown but cannot be edited.
             </p>
             {pane}
           </div>
         </div>
       </div>
 
-      <SetupBudgetModal
-        isOpen={!!budgetTarget}
-        onClose={() => setBudgetTarget(null)}
-        {...(budgetTarget || { entityType: "campaign", entityId: null, currentCents: 0, isDaily: true })}
-        onSaved={() => { setBudgetTarget(null); refresh(); }}
-      />
-      <SetupPlacementsModal
-        isOpen={!!placementsFor}
-        adSet={placementsFor}
-        onClose={() => setPlacementsFor(null)}
-        onSaved={() => { setPlacementsFor(null); refresh(); }}
-      />
       <SetupAddMoreModal
         isOpen={addOpen}
         onClose={() => setAddOpen(false)}

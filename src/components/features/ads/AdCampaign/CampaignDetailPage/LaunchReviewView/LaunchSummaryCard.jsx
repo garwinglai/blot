@@ -2,7 +2,7 @@
 
 import { formatBudgetDisplay, planDailyCents } from "@/lib/utils/budget";
 import { useMoney } from "@/contexts/CurrencyContext";
-import SetupCard from "../SetupTab/SetupCard";
+import SettingsCard from "../shared/SettingsCard";
 import PlanContextRow from "../PlanBriefView/v5/PlanContext/PlanContextRow";
 
 /**
@@ -33,7 +33,7 @@ export default function LaunchSummaryCard({ planData, campaignsCount, adSetsCoun
         <span className="text-ink">Everything goes to Meta paused.</span> Nothing spends until you
         turn it on, here or in Ads Manager.
       </p>
-      <SetupCard title="What goes to Meta">
+      <SettingsCard title="What goes to Meta">
         <PlanContextRow label="Budget">
           {formatBudgetDisplay(dailyCents, "daily", currency)}
         </PlanContextRow>
@@ -45,7 +45,7 @@ export default function LaunchSummaryCard({ planData, campaignsCount, adSetsCoun
             plural(adsCount, "ad"),
           ].join(" · ")}
         </PlanContextRow>
-      </SetupCard>
+      </SettingsCard>
     </section>
   );
 }

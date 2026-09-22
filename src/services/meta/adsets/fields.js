@@ -35,6 +35,7 @@ export const ADSET_FIELDS = [
   "frequency_control_specs",
   "pacing_type",
   "is_dynamic_creative",
+  "is_incremental_attribution_enabled",
   "campaign_attribution",
   "daily_min_spend_target",
   "daily_spend_cap",

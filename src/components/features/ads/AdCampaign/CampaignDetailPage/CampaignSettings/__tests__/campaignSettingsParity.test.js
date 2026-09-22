@@ -112,8 +112,11 @@ describe("the campaign page is the same page on both paths", () => {
   });
 
   it("marks what is missing, and only what is missing", () => {
-    // Objective, budget and schedule — the three completeness reports on a seed.
-    expect(render(handBuilt()).match(/Needs your input/g)).toHaveLength(3);
+    // Objective and budget — the two completeness reports on a seed AT CAMPAIGN LEVEL. The
+    // schedule is the ad set's gap now (Meta keeps the flight there), and the campaign's own
+    // Schedule row is a read-only rollup, so marking it here would ring a field with no
+    // control in it.
+    expect(render(handBuilt()).match(/Needs your input/g)).toHaveLength(2);
     expect(render(decided())).not.toContain("Needs your input");
   });
 

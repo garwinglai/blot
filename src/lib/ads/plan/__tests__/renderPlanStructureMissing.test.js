@@ -26,7 +26,10 @@ describe("renderPlanStructure — STILL MISSING", () => {
   it("names every gap on a fresh hand-built draft", () => {
     const block = renderPlanStructure(seedManualPlan({ objective: "OUTCOME_SALES" }));
     expect(block).toContain("STILL MISSING");
-    expect(block).toContain("Campaign: Budget, Schedule");
+    expect(block).toContain("Campaign: Budget");
+    // The flight is the ad set's, so its gap is reported there — Blot must ask for it on
+    // the object that takes it, or the owner is sent to a page with nothing to fix.
+    expect(block).toMatch(/Ad set 1[^\n]*Schedule/);
     expect(block).toContain("Conversion event");
     expect(block).toContain("Region");
   });

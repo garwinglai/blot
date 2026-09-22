@@ -30,9 +30,31 @@ export async function updateAd(accessToken, adId, updates) {
   const body = {};
   if (updates.name != null) body.name = updates.name;
   if (updates.status != null) body.status = updates.status;
+  // Point the SAME ad at a different creative. This is how Ads Manager edits an ad's copy:
+  // the ad keeps its id, its history and its social proof, and Meta re-reviews it.
+  if (updates.creativeId != null) body.creative = JSON.stringify({ creative_id: updates.creativeId });
   if (Object.keys(body).length === 0) return { success: true };
   await client.request(`/${adId}`, { method: "POST", body });
   return { success: true };
+}
+
+/**
+ * Read one ad's creative in full, including the story spec its copy lives in.
+ *
+ * ⚠️ THE AD'S OWN `creative` FIELD IS A STUB. Asking for an ad returns { id } for its
+ * creative unless the fields are named inside the brackets, and an edit built off a stub
+ * would create a creative with nothing but the changed line in it.
+ */
+export async function getAdCreative(accessToken, adId) {
+  const client = createMetaClient(accessToken);
+  const ad = await client.request(`/${adId}`, {
+    params: { fields: "id,name,account_id,creative{id,name,object_story_spec,asset_feed_spec,url_tags,degrees_of_freedom_spec}" },
+  });
+  // ⚠️ THE AD'S OWN ACCOUNT TRAVELS WITH IT. A replacement creative has to be created on the
+  // account the ad lives on, and an owner running more than one account is not necessarily
+  // looking at their default (see the multi-account model). Creating it on the wrong account
+  // and attaching it here is rejected by Meta.
+  return ad?.creative ? { ...ad.creative, account_id: ad.account_id || null } : null;
 }
 
 export async function copyAd(accessToken, adId, params = {}) {
@@ -80,7 +102,7 @@ export async function bulkUpdateAdsByCampaign(accessToken, campaignId, updates) 
  * creative-refresh executor construct the creative identically. Takes an image_hash (durable,
  * preferred) or a picture URL (what the launch path passes). CTA only rides when there's a link.
  */
-export function buildLinkAdSpec({ pageId, igUserId, imageUrl, imageHash, link, message, headline, description, ctaType, leadFormId }) {
+export function buildLinkAdSpec({ pageId, igUserId, imageUrl, imageHash, link, message, headline, description, ctaType, leadFormId, displayLink }) {
   // No link and no form: an awareness or engagement ad Meta runs on the ad itself. A link ad
   // needs a link, so it goes out as a photo post with the primary text as its caption.
   if (!link && !leadFormId) {
@@ -106,6 +128,15 @@ export function buildLinkAdSpec({ pageId, igUserId, imageUrl, imageHash, link, m
       message,
       name: headline,
       ...(description && { description }),
+      /**
+       * The display link — the address PRINTED on the ad, while the click still goes to
+       * `link`. Meta names it `caption` here.
+       *
+       * ⚠️ OMITTED WHEN EMPTY, NEVER SENT BLANK. Absent, Meta prints the destination's own
+       * domain, which is the right answer for nearly every ad; an empty string is a caption
+       * that says nothing and replaces a good default with a gap under the headline.
+       */
+      ...(displayLink && { caption: displayLink }),
       ...(callToAction && { call_to_action: callToAction }),
     },
   };

@@ -104,10 +104,30 @@ export async function createAdSet(accessToken, adAccountId, params) {
   if (Array.isArray(params.attributionSpec) && params.attributionSpec.length) {
     body.attribution_spec = JSON.stringify(params.attributionSpec);
   }
+  /**
+   * Incremental attribution — Meta holds back a group who never see the ad and credits only
+   * the difference, instead of crediting the last ad inside a click/view window.
+   *
+   * ⚠️ ONLY SENT WHEN IT IS ON. Meta needs a conversion objective, a website conversion
+   * location and a conversions performance goal for it, and sending `false` everywhere else
+   * would put the field on every ad set Blot creates for no reason. Absent is the default.
+   * Eligibility is decided before the payload is built — see
+   * lib/ads/plan/incrementalAttribution, which is also what greys the option out on the page.
+   */
+  if (params.isIncrementalAttribution) body.is_incremental_attribution_enabled = "true";
   const res = await client.request(`/${accountId}/adsets`, { method: "POST", body });
   return { id: res.id };
 }
 
+/**
+ * Change a live ad set.
+ *
+ * ⚠️ A NULL IS AN INSTRUCTION AND AN UNDEFINED IS SILENCE. Meta clears an optional ceiling
+ * when it is sent as "0" and leaves it alone when it is not sent at all, so the two have to
+ * stay distinguishable all the way down. `!= null` skips both, which is right for the fields
+ * that cannot be cleared; the spend limits and the schedule below test for `undefined`,
+ * because "no limit" and "run all the time" are real answers an owner gives.
+ */
 export async function updateAdSet(accessToken, adsetId, updates, options = {}) {
   const client = createMetaClient(accessToken);
   const body = {};
@@ -118,6 +138,24 @@ export async function updateAdSet(accessToken, adsetId, updates, options = {}) {
   if (updates.startTime != null) body.start_time = updates.startTime;
   if (updates.endTime != null) body.end_time = updates.endTime;
   if (updates.targeting != null) body.targeting = typeof updates.targeting === "string" ? updates.targeting : JSON.stringify(updates.targeting);
+  // Ad set spending limits — the floor and ceiling a CAMPAIGN budget may hand this ad set in
+  // a day. "0" is how Meta removes one, which is why these are cleared rather than skipped.
+  if (updates.dailyMinSpendTarget !== undefined) {
+    body.daily_min_spend_target = String(updates.dailyMinSpendTarget ?? 0);
+  }
+  if (updates.dailySpendCap !== undefined) {
+    body.daily_spend_cap = String(updates.dailySpendCap ?? 0);
+  }
+  // Bid strategy lives on the ad set under ABO. A cap strategy needs an amount with it, and
+  // Meta rejects an amount alongside a no-cap strategy, so they move together.
+  if (updates.bidStrategy != null) {
+    body.bid_strategy = updates.bidStrategy;
+    if (updates.bidAmount != null) body.bid_amount = String(updates.bidAmount);
+  }
+  // Dayparting. An empty array is how Meta goes back to running all the time.
+  if (updates.adsetSchedule !== undefined) {
+    body.adset_schedule = JSON.stringify(updates.adsetSchedule || []);
+  }
   if (Object.keys(body).length === 0) return { success: true };
   // Meta validate-only mode: check the edit (e.g. placement validity) WITHOUT applying it —
   // lets us reject an invalid change before the user approves, not after.

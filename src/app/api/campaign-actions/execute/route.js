@@ -24,7 +24,6 @@ import { updateCampaign, copyCampaign, archiveCampaign, setAccountSpendCap } fro
 import { getAdAccountSpendingStatus, getParentCampaignId } from "@/services/meta/campaigns/read";
 import { syncAgentsToCampaignStatus } from "@/services/scheduler/campaignAgents";
 import { updateAdSet, archiveAdSet } from "@/services/meta/adsets/write";
-import { getAdSet } from "@/services/meta/adsets/read";
 import { bulkUpdateAds, archiveAd, addCreativeToAdSet, addCarouselToAdSet, addVideoToAdSet } from "@/services/meta/ads/write";
 import { fetchPageId, fetchInstagramUserId } from "@/services/meta/campaigns/push";
 import { fetchLiveAdSetIdentity } from "@/services/meta/identity/liveAdSetIdentity";
@@ -34,8 +33,11 @@ import { appendAuditEntry } from "@/lib/ads/business/planAudit";
 import { snapshotEntityMetrics } from "@/services/analysis/snapshotEntityMetrics";
 import { syncAdSetBudget, syncCampaignBudget } from "@/lib/ads/plan/planBudgetSync";
 import { buildAdName } from "@/lib/ads/plan/naming";
+// The live-settings executors. They live in services/meta because they are Meta writes with
+// read-back confirmation, and this route is the auth + ledger shell around them.
+import { executeEditCampaign, executeEditAdSet, executeEditAd } from "@/services/meta/liveEdits";
 
-const VALID_ACTIONS = new Set(["pause", "resume", "scale", "duplicate", "revert", "archive", "edit_adset", "add_creative", "set_account_spend_cap", "dismissed"]);
+const VALID_ACTIONS = new Set(["pause", "resume", "scale", "duplicate", "revert", "archive", "edit_campaign", "edit_adset", "edit_ad", "add_creative", "set_account_spend_cap", "dismissed"]);
 const VALID_ENTITY_TYPES = new Set(["campaign", "adset", "ad", "account"]);
 
 // Which report-recommendation action_types a given executed action fulfills. When the action
@@ -47,6 +49,7 @@ const FULFILLS_RECOMMENDATIONS = {
   resume: ["unpause_campaign"],
   archive: ["kill_ad", "kill_adset"],
   edit_adset: ["placement_edit"],
+  edit_campaign: ["bid_strategy_change"],
   add_creative: ["refresh_creative"],
 };
 
@@ -184,8 +187,16 @@ export async function POST(request) {
         });
         break;
 
+      case "edit_campaign":
+        result = await executeEditCampaign({ accessToken, entity_id, actionParams: enrichedParams });
+        break;
+
       case "edit_adset":
         result = await executeEditAdSet({ accessToken, entity_id, actionParams: enrichedParams });
+        break;
+
+      case "edit_ad":
+        result = await executeEditAd({ accessToken, adAccountId, entity_id, actionParams: enrichedParams });
         break;
 
       case "add_creative":
@@ -493,52 +504,6 @@ async function executeArchive({ supabase, userId, accessToken, entity_type, enti
     throw new Error(`Cannot archive entity_type=${entity_type}`);
   }
   return { status: "ARCHIVED" };
-}
-
-// ── Edit ad set settings (first lever: placements) ──────────────────────────
-// Placements (targeting.publisher_platforms / positions) ARE editable in place — a Meta
-// "significant edit", so the ad set re-enters learning. (The conversion event is NOT editable in
-// place, it is immutable on a published ad set.)
-// Meta replaces targeting wholesale on update, so we read the LIVE targeting, apply the placement
-// change to the full spec, validate, write, then read back to confirm.
-
-const PLACEMENT_POSITION_KEYS = {
-  facebook: "facebook_positions",
-  instagram: "instagram_positions",
-  audience_network: "audience_network_positions",
-  messenger: "messenger_positions",
-};
-
-async function executeEditAdSet({ accessToken, entity_id, actionParams }) {
-  const { edit, publisher_platforms } = actionParams;
-  if (edit !== "placements") throw new Error(`Unsupported ad-set edit: ${edit}`);
-  if (!Array.isArray(publisher_platforms) || publisher_platforms.length === 0) {
-    throw new Error("publisher_platforms must be a non-empty list");
-  }
-
-  const before = await getAdSet(accessToken, entity_id);
-  const current = before.targeting?.raw;
-  if (!current) throw new Error("Couldn't read the ad set's current targeting.");
-  const previous_platforms = current.publisher_platforms || [];
-
-  // Set the platform list; keep positions for platforms that stay, drop them for platforms being
-  // removed (send the full targeting spec since Meta replaces it wholesale).
-  const targeting = { ...current, publisher_platforms };
-  for (const [platform, key] of Object.entries(PLACEMENT_POSITION_KEYS)) {
-    if (!publisher_platforms.includes(platform)) delete targeting[key];
-  }
-
-  // Pre-flight: Meta validates the placement spec without applying.
-  await updateAdSet(accessToken, entity_id, { targeting }, { validateOnly: true });
-  // Apply for real, then read back to confirm.
-  await updateAdSet(accessToken, entity_id, { targeting });
-  const after = await getAdSet(accessToken, entity_id);
-  const applied = after.targeting?.raw?.publisher_platforms || [];
-  const ok = applied.length === publisher_platforms.length && publisher_platforms.every((p) => applied.includes(p));
-  if (!ok) {
-    throw new Error(`Meta accepted the change but placements still show ${applied.join(", ") || "unchanged"}. Try again or change it in Ads Manager.`);
-  }
-  return { edit: "placements", previous_platforms, publisher_platforms: applied };
 }
 
 // ── Add a fresh creative to a live ad set (the creative-refresh executor) ────

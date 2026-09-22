@@ -6,6 +6,31 @@ import {
 import { OBJECTIVE_OPTIONS } from "@/lib/ads/plan/objectiveOptions";
 import { objectiveLabel } from "@/lib/ads/plan/naming";
 
+/**
+ * Meta's two ways of selling impressions.
+ *
+ * ⚠️ RESERVATION IS SHOWN AND DISABLED, WHICH IS THE POINT. It is a real Meta buying type, a
+ * buyer who has seen it in Ads Manager will look for it, and a row reading "Auction" with no
+ * way to find out what else exists tells them Blot either does not know about the other one
+ * or is hiding it. Disabled, with the reason, answers the question in the place they asked
+ * it — and the reason is real: Reservation books a fixed number of impressions up front at a
+ * fixed price, which needs a booked prediction, a frozen audience and a committed spend
+ * Blot's owners are not buying at.
+ */
+const BUYING_TYPES = [
+  {
+    value: "AUCTION",
+    label: "Auction",
+    description: "You bid for each chance to show the ad and pay about what the next highest bidder offered. What you pay moves with demand, and you can change the budget, the audience and the ads whenever you like.",
+  },
+  {
+    value: "RESERVED",
+    label: "Reservation",
+    disabled: true,
+    description: "Books a set number of views ahead of time at a fixed price. The audience, the dates and the spend are locked at booking, it only runs on the awareness and engagement objectives, and Meta does not offer it for credit, employment or housing ads. Blot does not buy this way.",
+  },
+];
+
 const SAC_OPTIONS = [
   { value: "HOUSING", label: "Housing", description: "Property listings, rentals, mortgages or home insurance." },
   { value: "EMPLOYMENT", label: "Employment", description: "Jobs, internships, certifications or recruiting." },
@@ -56,10 +81,16 @@ function objectivesFor(objective) {
  * chat (see applyPlanEdit), where changing them re-derives the targets that
  * depend on them instead of leaving a stale number behind.
  */
+/**
+ * `locks` is the live campaign's answer to "which of these can still change", keyed by
+ * CAMPAIGN_FIELDS (lib/ads/meta/liveEditability). A draft passes none, because nothing is
+ * fixed before launch, and every field behaves exactly as it always did.
+ */
 export default function CampaignDetailsSection({
   adAccountName, adAccountId, objective, specialAdCategories, abTest,
-  needsObjective = false, isEditable, onSaveObjective, onSaveSpecialAdCategories,
+  needsObjective = false, isEditable, locks = null, onSaveObjective, onSaveSpecialAdCategories,
 }) {
+  const lock = (key) => locks?.[key] || null;
   return (
     <SettingsSection title="Campaign details">
       {/* ⚠️ FIRST, AND READ-ONLY. The ad account decides which Pages this
@@ -77,16 +108,32 @@ export default function CampaignDetailsSection({
         <ReadOnlyValue>{adAccountName || adAccountId || "Your connected account"}</ReadOnlyValue>
       </SettingField>
 
+      {/* ⚠️ A DRAWER OVER A READ-ONLY ROW EVEN THOUGH ONLY ONE OPTION IS PICKABLE. The row
+          used to state "Auction" and put the whole explanation of Reservation in the "i",
+          which is the one place someone comparing Blot against Ads Manager does not look.
+          The list is where a choice is made, so the list is where the alternative belongs —
+          greyed, with what it would cost them. */}
       <SettingField
         label="Buying type"
-        info="Blot buys at auction. Advertisers bid for each chance to show an ad, and the winner pays about what the next highest bidder offered. The alternative, Reservation, books a set number of views ahead of time at a fixed price."
+        lock={lock("buying_type")}
+        info="How Meta sells you the impressions. Blot buys at auction, bidding for each chance to show an ad. It is fixed when the campaign is created, and every ad set in it has to match."
       >
-        <ReadOnlyValue>Auction</ReadOnlyValue>
+        <SelectDrawer
+          title="Buying type"
+          description="How Meta sells you the impressions. This is fixed when the campaign is created and cannot be changed afterwards."
+          value="AUCTION"
+          options={BUYING_TYPES}
+          disabled={!isEditable || !!lock("buying_type")}
+          /* Auction is already the value and Reservation is disabled, so nothing here can
+             change it. The drawer exists to be READ. */
+          onChange={() => {}}
+        />
       </SettingField>
 
       <SettingField
         label="Campaign objective"
         needed={needsObjective}
+        lock={lock("objective")}
         info="The result Meta tries to get you more of across the whole campaign. Changing it also changes each ad set's conversion event, because Meta only allows certain events under each objective."
       >
         <SelectDrawer
@@ -94,7 +141,7 @@ export default function CampaignDetailsSection({
           description="Meta optimizes delivery for this outcome. It decides which conversion events the ad sets below are even allowed to use, so changing it re-derives them."
           value={objective || ""}
           options={objectivesFor(objective)}
-          disabled={!isEditable}
+          disabled={!isEditable || !!lock("objective")}
           onChange={onSaveObjective}
         />
       </SettingField>
@@ -110,14 +157,15 @@ export default function CampaignDetailsSection({
 
       <SettingField
         label="Special ad categories"
+        lock={lock("special_ad_categories")}
         info="Meta makes you declare ads about credit, jobs, housing, social issues or politics. Declaring one limits which ages, genders and locations you can target on every ad set. Blot suggests one from your industry, but the declaration is yours to make."
       >
         <SelectDrawer
           title="Special ad categories"
-          description="Declare any that apply to this campaign. Meta then limits age, gender and location targeting on every ad set below. Getting this wrong risks the ad account, not just the campaign."
+          description="Declare every category that applies — a campaign can be in more than one, and most are in none. Meta then limits age, gender and location targeting on every ad set below. Getting this wrong risks the ad account, not just the campaign."
           values={specialAdCategories || []}
           options={SAC_OPTIONS}
-          disabled={!isEditable}
+          disabled={!isEditable || !!lock("special_ad_categories")}
           multiple
           onChange={onSaveSpecialAdCategories}
         />

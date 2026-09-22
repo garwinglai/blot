@@ -10,9 +10,10 @@ import HeadlineField from "./fields/HeadlineField";
 import PrimaryTextField from "./fields/PrimaryTextField";
 import CtaField from "./fields/CtaField";
 import DescriptionField from "./fields/DescriptionField";
+import DisplayLinkField from "./fields/DisplayLinkField";
 import AdIdentitySection from "./fields/AdIdentitySection";
 import AdTrackingSection from "./fields/AdTrackingSection";
-import { SettingsSection } from "@/components/features/ads/AdCampaign/CampaignDetailPage/SettingsKit";
+import { SettingsSection, MoreOptionsSection } from "@/components/features/ads/AdCampaign/CampaignDetailPage/SettingsKit";
 import { missingForAd } from "@/lib/ads/plan/completeness";
 
 /**
@@ -29,9 +30,17 @@ import { missingForAd } from "@/lib/ads/plan/completeness";
  * creative, Tracking — so the three settings pages read as one form split across
  * campaign, ad set and ad.
  *
- * ⚠️ NOTHING HERE IS HIDDEN BEHIND A DISCLOSURE. The description used to sit
- * behind "More options" and an owner checking an ad before spending money on it
- * had to know to go looking. Every field Meta will publish is on the page.
+ * ⚠️ DESTINATION COMES SECOND, DIRECTLY AFTER IDENTITY, BECAUSE IT IS THE ONLY FIELD ON THIS
+ * PAGE THAT CAN WASTE THE WHOLE BUDGET. Who the ad posts as and where the click goes are the
+ * two facts that decide whether a click is worth anything; everything below them is the
+ * argument for taking it. It used to sit at the bottom of "Ad creative", under four copy
+ * fields, which put the most expensive mistake on the page in the least-read position.
+ *
+ * ⚠️ ONE FIELD IS HIDDEN AND ONLY ONE: THE DISPLAY LINK. Every field Meta will PUBLISH is on
+ * the page — the description used to sit behind "More options" and an owner checking an ad
+ * before spending money on it had to know to go looking. The display link is different: Meta
+ * already prints the destination's domain, so blank is the correct answer almost always, and
+ * an empty box asking for a URL that already has a good default reads as work outstanding.
  *
  * ⚠️ IDENTITY AND TRACKING READ HERE BUT ARE EDITED A LEVEL UP. Meta stores both
  * on the ad, and an owner about to spend money on this ad should be able to see
@@ -60,6 +69,27 @@ export default function CreativeEditableFields({ creative, planId, planData = nu
     <div className="space-y-5">
       <AdIdentitySection planId={planId} planData={planData} />
 
+      <SettingsSection title="Destination">
+        <LandingUrlField
+          planId={planId}
+          adIndex={adIndex}
+          creative={creative}
+          planData={planData}
+          leadDestination={leadDestination}
+          leadFormName={leadFormName}
+          leadFormSpec={leadFormSpec}
+          needed={needs.has("landing_url") || needs.has("lead_form")}
+          onSaved={onSaved}
+          onLeadFormSaved={onLeadFormSaved}
+        />
+        {/* An in-ad form has no URL on it, so there is nothing to display differently. */}
+        {leadDestination !== "INSTANT_FORM" && (
+          <MoreOptionsSection compact label="More destination options" defaultOpen={!!creative.display_link}>
+            <DisplayLinkField planId={planId} adIndex={adIndex} creative={creative} onSaved={onSaved} />
+          </MoreOptionsSection>
+        )}
+      </SettingsSection>
+
       <SettingsSection title="Ad setup">
         <MediaTypeField {...shared} onBusyChange={setSwitching} />
         {/* Carousel replaces the single asset + per-ad headline/description with a
@@ -80,18 +110,6 @@ export default function CreativeEditableFields({ creative, planId, planData = nu
         {!isCarousel && <HeadlineField {...shared} needed={needs.has("copy")} />}
         {!isCarousel && <DescriptionField {...shared} />}
         <CtaField {...shared} needed={needs.has("cta")} />
-        <LandingUrlField
-          planId={planId}
-          adIndex={adIndex}
-          creative={creative}
-          planData={planData}
-          leadDestination={leadDestination}
-          leadFormName={leadFormName}
-          leadFormSpec={leadFormSpec}
-          needed={needs.has("landing_url") || needs.has("lead_form")}
-          onSaved={onSaved}
-          onLeadFormSaved={onLeadFormSaved}
-        />
         {/* Last, because it governs the copy above it rather than adding to it.
             Carousel copy lives on the cards, and Meta does not offer this there. */}
         {!isCarousel && (

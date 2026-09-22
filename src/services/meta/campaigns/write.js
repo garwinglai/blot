@@ -17,9 +17,14 @@ export async function createCampaign(accessToken, adAccountId, params) {
   };
   if (params.dailyBudget != null) body.daily_budget = String(params.dailyBudget);
   if (params.lifetimeBudget != null) body.lifetime_budget = String(params.lifetimeBudget);
-  // Lifetime budget campaigns require end_time (Meta rejects without it)
-  if (params.startTime) body.start_time = params.startTime;
-  if (params.endTime) body.end_time = params.endTime;
+  /**
+   * ⚠️ NO start_time / stop_time. Meta's docs on the campaign object: "At the campaign level,
+   * start_time is a read only field. You can setup start_time at the ad set level", and both
+   * campaign dates are a "merging of the start_times/stop_times for the ad sets belonging to
+   * this campaign". We used to send them on a lifetime CBO create; Meta accepted the call and
+   * dropped the fields, so the campaign's dates were only ever coming from its ad sets
+   * anyway. push.js writes the flight on each ad set, which is the write that lands.
+   */
   // Campaign-level bid strategy. For CBO (budget on the campaign) Meta REQUIRES
   // the bid strategy here — omit it and the campaign silently inherits the ad
   // account's default, which may be a cap strategy (COST_CAP / TARGET_COST)
@@ -104,6 +109,29 @@ export async function updateCampaign(accessToken, campaignId, updates) {
   if (updates.status != null) body.status = updates.status;
   if (updates.dailyBudget != null) body.daily_budget = String(updates.dailyBudget);
   if (updates.lifetimeBudget != null) body.lifetime_budget = String(updates.lifetimeBudget);
+  // CAMPAIGN spend cap, in cents — unlike the ACCOUNT one (setAccountSpendCap), which takes
+  // whole dollars. "0" removes it, which is why null is sent rather than skipped.
+  if (updates.spendCapCents !== undefined) {
+    body.spend_cap = String(updates.spendCapCents == null ? 0 : Math.round(updates.spendCapCents));
+  }
+  // Campaign bid strategy (CBO only — under ABO the ad sets hold it). A cap strategy needs an
+  // amount with it and a no-cap strategy refuses one, so they travel together.
+  if (updates.bidStrategy != null) {
+    body.bid_strategy = updates.bidStrategy;
+    if (updates.bidAmount != null) body.bid_amount = String(updates.bidAmount);
+  }
+  /**
+   * ⚠️ THIS IS THE LABEL, NOT THE FLIGHT. Meta's docs on the campaign object: "At the
+   * campaign level, start_time is a read only field. You can setup start_time at the ad set
+   * level", and both campaign dates are a "merging of the start_times/stop_times for the ad
+   * sets belonging to this campaign". So a caller that writes ONLY here has changed nothing
+   * — delivery ends when each AD SET's end_time passes, and nothing reads this value back to
+   * catch it. editCampaign's "schedule" case is the one safe caller: it sends this and then
+   * fans the same dates across every ad set, which is the write that actually lands.
+   */
+  if (updates.startTime != null) body.start_time = updates.startTime;
+  // Meta names the campaign's end `stop_time`, not `end_time` like the ad set's.
+  if (updates.endTime !== undefined) body.stop_time = updates.endTime || "";
   if (Object.keys(body).length === 0) return { success: true };
   await client.request(`/${campaignId}`, { method: "POST", body });
 

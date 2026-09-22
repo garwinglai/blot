@@ -39,3 +39,24 @@ export function customAudiencesSummary(adSet) {
   if (exc) parts.push(`${exc} excluded`);
   return parts.join(" · ");
 }
+
+/**
+ * The two halves, separately.
+ *
+ * ⚠️ TARGETING A LIST AND EXCLUDING ONE ARE DIFFERENT DECISIONS AND META TREATS THEM
+ * DIFFERENTLY — under Advantage+ a targeted list is a hint it can go past, while an excluded
+ * list is always obeyed. One row reading "2 targeted · 1 excluded" made the reliable half
+ * and the suggestible half look like one setting, and it hid the exclusion, which is the one
+ * an owner actually has to keep current as their customer list grows.
+ */
+export function customAudiencesTargetedSummary(adSet) {
+  const list = adSet?.targeting?.custom_audiences;
+  const n = Array.isArray(list) ? list.length : 0;
+  return n ? `${n} targeted` : "None";
+}
+
+export function customAudiencesExcludedSummary(adSet) {
+  const list = adSet?.targeting?.excluded_custom_audiences;
+  const n = Array.isArray(list) ? list.length : 0;
+  return n ? `${n} excluded` : "None";
+}

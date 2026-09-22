@@ -156,6 +156,8 @@ export function transformAdSet(adset, insights = null) {
     frequencyControlSpecs: adset.frequency_control_specs || null,
     pacingType: adset.pacing_type || ["standard"],
     isDynamicCreative: adset.is_dynamic_creative || false,
+    // Meta measures this ad set against a holdout group rather than a click/view window.
+    isIncrementalAttribution: adset.is_incremental_attribution_enabled || false,
     campaignAttribution: adset.campaign_attribution || null,
     sourceAdSetId: adset.source_adset_id || null,
     dsaBeneficiary: adset.dsa_beneficiary || null,

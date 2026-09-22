@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import { useSeedOnOpen } from "@/hooks/ui/useSeedOnOpen";
 import PlanFieldModal from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/PlanFieldModal";
-import { revalidateAfterAction } from "@/components/features/chat/CampaignActionApprovalCard/revalidateAfterAction";
+import { setBudget } from "./liveWrite";
 
 const money = (cents) => `$${(cents / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 
@@ -23,8 +22,15 @@ const money = (cents) => `$${(cents / 100).toLocaleString(undefined, { maximumFr
  * phase, which is a real cost and sometimes exactly the intent. Per feedback_no_hard_blocks
  * it is stated and the owner decides.
  */
-export default function SetupBudgetModal({ isOpen, onClose, entityType, entityId, currentCents, isDaily, onSaved }) {
-  const initial = currentCents > 0 ? Math.round(currentCents / 100).toString() : "";
+/**
+ * ⚠️ `proposedCents` CARRIES THE NUMBER THEY ALREADY TYPED. The budget row on the settings
+ * page is the draft's own MoneyInput, so an owner types the new amount THERE and the modal
+ * opens to confirm it. Seeding from the current amount instead would throw their number away
+ * and ask them to type it a second time, which reads as the page not having heard them.
+ */
+export default function SetupBudgetModal({ isOpen, onClose, entityType, entityId, currentCents, proposedCents = null, isDaily, onSaved }) {
+  const seed = proposedCents ?? currentCents;
+  const initial = seed > 0 ? Math.round(seed / 100).toString() : "";
   const [draft, setDraft] = useSeedOnOpen(isOpen, initial);
 
   const n = Number(draft);
@@ -34,24 +40,10 @@ export default function SetupBudgetModal({ isOpen, onClose, entityType, entityId
   const pct = currentCents && nextCents ? Math.round(((nextCents - currentCents) / currentCents) * 100) : 0;
   const period = isDaily ? "per day" : "total";
 
+  // PlanFieldModal surfaces a thrown message and holds the modal open on failure. The write
+  // and the revalidation both live in liveWrite, which every save on this tab goes through.
   async function save() {
-    const res = await fetch("/api/campaign-actions/execute", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action_type: "scale",
-        entity_type: entityType,
-        entity_id: entityId,
-        params: { new_budget_cents: nextCents, current_budget_cents: currentCents },
-      }),
-    });
-    const data = await res.json();
-    // PlanFieldModal surfaces a thrown message and holds the modal open on failure.
-    if (!res.ok || data.success === false) throw new Error(data.error || "Meta rejected the change.");
-    // The same revalidation Blot's approval cards run, so a budget changed HERE and a budget
-    // changed in CHAT leave the app in the same state — including the campaigns list, which
-    // shows the number and which this pane has no other reason to know about.
-    revalidateAfterAction({ campaignId: data?.campaign_id, entityId });
+    await setBudget(entityType, entityId, { newCents: nextCents, currentCents });
     onSaved?.();
   }
 

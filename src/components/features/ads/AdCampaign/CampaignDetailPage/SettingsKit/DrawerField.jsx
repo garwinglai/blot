@@ -48,6 +48,34 @@ export default function DrawerField({ value, onOpen, disabled = false, id }) {
 }
 
 /**
+ * A box you can tick. Only ever drawn for a multi-select.
+ *
+ * ⚠️ IT IS DRAWN EMPTY, NOT OMITTED, AND THAT IS THE WHOLE FIX. A single-select marks the
+ * chosen row with a check that appears on it and nowhere else — which, on a list where
+ * SEVERAL rows may be chosen, reads exactly like a list where one already is. Nothing on
+ * screen said a second tap would add rather than replace, so an owner declaring both Credit
+ * and Employment had no reason to believe the first pick survived. An empty box on every row
+ * says "these are independent" before anyone touches one.
+ */
+function CheckBox({ checked, disabled }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
+        disabled ? "border-hairline bg-transparent"
+          : checked ? "border-plum bg-plum" : "border-slate/45 bg-paper"
+      }`}
+    >
+      {checked && (
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" className="text-on-plum">
+          <path d="M20 6L9 17l-5-5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )}
+    </span>
+  );
+}
+
+/**
  * The options themselves, stacked, each with the sentence that says what
  * choosing it actually does.
  *
@@ -55,6 +83,11 @@ export default function DrawerField({ value, onOpen, disabled = false, id }) {
  * ever show six bare words, so the page had to explain the choice in advance to
  * everyone, whether or not they were making it. Here the explanation arrives at
  * the moment of the decision, which is the only moment it helps.
+ *
+ * ⚠️ A MULTI-SELECT IS A DIFFERENT CONTROL, NOT THE SAME ONE WITH A DIFFERENT HANDLER. It
+ * wears checkboxes, and it tells the screen reader it is a checkbox — `aria-pressed` on a row
+ * that toggles alongside its neighbours announces a button that stays down, which is not what
+ * is happening.
  */
 export function OptionList({ value, values, options, onSelect, multiple = false }) {
   const selected = multiple ? new Set(values || []) : null;
@@ -73,26 +106,33 @@ export function OptionList({ value, values, options, onSelect, multiple = false 
             type="button"
             disabled={off}
             onClick={() => !off && onSelect(o.value)}
-            aria-pressed={on}
+            role={multiple ? "checkbox" : undefined}
+            aria-checked={multiple ? on : undefined}
+            aria-pressed={multiple ? undefined : on}
             className={`block w-full rounded-lg border px-4 py-3 text-left transition-colors ${
               off ? "cursor-not-allowed border-hairline/60 bg-card/50"
                 : on ? "border-plum bg-plum/8" : "border-hairline bg-card hover:border-plum/50"
             }`}
           >
             <span className="flex items-center justify-between gap-3">
-              <span className={`text-[14px] font-medium ${off ? "text-slate" : "text-ink"}`}>{o.label}</span>
+              <span className="flex min-w-0 items-center gap-2.5">
+                {multiple && <CheckBox checked={on} disabled={off} />}
+                <span className={`text-[14px] font-medium ${off ? "text-slate" : "text-ink"}`}>{o.label}</span>
+              </span>
               {o.badge ? (
                 <span className="shrink-0 rounded-full bg-slate/12 px-2 py-0.5 text-[11px] font-medium text-slate">
                   {o.badge}
                 </span>
-              ) : on && (
+              ) : (!multiple && on) && (
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" className="shrink-0 text-plum">
                   <path d="M20 6L9 17l-5-5" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               )}
             </span>
             {o.description && (
-              <span className={`mt-1 block max-w-[52ch] text-[12.5px] leading-relaxed ${off ? "text-slate/70" : "text-slate"}`}>
+              /* Indented past the box so the sentence hangs under its own label rather than
+                 under the column of checkboxes. 16px box + the 10px gap. */
+              <span className={`mt-1 block max-w-[52ch] text-[12.5px] leading-relaxed ${multiple ? "pl-[26px]" : ""} ${off ? "text-slate/70" : "text-slate"}`}>
                 {o.description}
               </span>
             )}
@@ -143,6 +183,15 @@ export function SelectDrawer({
         onSave={multiple ? () => setOpen(false) : null}
         saveLabel="Done"
       >
+        {/* ⚠️ SAID IN WORDS AS WELL AS IN BOXES. The checkboxes carry it for anyone who reads
+            controls; the count carries it for anyone who taps one and looks for confirmation
+            that the LAST pick is still there. Both are cheap and the failure they prevent —
+            declaring one category and losing another — costs an ad account. */}
+        {multiple && (
+          <p className="mb-2.5 text-[12px] font-medium text-slate">
+            Select all that apply{values?.length ? ` · ${values.length} selected` : ""}
+          </p>
+        )}
         <OptionList value={value} values={values} options={options} onSelect={pick} multiple={multiple} />
       </SettingsDrawer>
     </>

@@ -364,8 +364,19 @@ export function resolveAdSetOptimization(planData, adSet, { pixelId = null, page
     // PURCHASE→ATC on a thin ad set). Honor the ad set's own event, else plan —
     // but only if it's a valid sales event, so a stale LEAD (or any non-sales
     // value) falls back instead of getting rejected by Meta at push.
+    /**
+     * ⚠️ VALUE IS STILL BUYING PURCHASES, IT JUST BUYS THE BIGGER ONES. Meta's VALUE goal
+     * maximises the total worth of the conversions rather than their count, which only
+     * differs on a store whose order sizes vary — and only works if the pixel sends a value
+     * with each Purchase. Anything but an explicit VALUE stays on OFFSITE_CONVERSIONS, so
+     * every plan built before the field existed resolves exactly as it did.
+     *
+     * SALES only: a lead has no per-result value for Meta to maximise, which is why the
+     * LEADS branch below has no equivalent and the picker is hidden there.
+     */
     return {
-      optimizationGoal: "OFFSITE_CONVERSIONS", billingEvent: "IMPRESSIONS",
+      optimizationGoal: adSet?.performance_goal === "VALUE" ? "VALUE" : "OFFSITE_CONVERSIONS",
+      billingEvent: "IMPRESSIONS",
       // An ad set may name its OWN custom event; else the plan's. Same precedence
       // as the standard enum above, so the pick survives to the last layer.
       promotedObject: { pixel_id: effectivePixelId, ...adSetConversionTarget("SALES", planData, adSet) },

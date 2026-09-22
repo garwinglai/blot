@@ -17,6 +17,7 @@ import { normalizeToBlotObjective } from "@/lib/ads/business/objectiveMapping";
 import { intentToPlanGeo, buildBudgetUpdate } from "./planEditTransforms";
 import { ATTRIBUTION_DEFAULT } from "./attributionPresets";
 import { buildAdSetName } from "./naming";
+import { normalizeBudgetSchedules } from "./budgetSchedules";
 
 /** Even budget re-split across N ad sets (remainder to the first), as pct. */
 function evenSplit(n) {
@@ -516,6 +517,72 @@ export function buildAdSetLanguagesUpdate(planData, index, locales) {
 export function buildAdSetAttributionUpdate(planData, index, presetKey) {
   const value = presetKey && presetKey !== ATTRIBUTION_DEFAULT ? presetKey : null;
   const next = getAdSets(planData).map((a, i) => (i === index ? { ...a, attribution_window: value } : a));
+  return adSetContainerPartial(planData, next);
+}
+
+/**
+ * What ONE ad set's budget chases: the NUMBER of purchases, or their VALUE.
+ *
+ * ⚠️ NULL IS THE DEFAULT AND IT MEANS "NUMBER". Writing "CONVERSIONS" explicitly would put a
+ * field on every plan that touches the row, and the push resolver already treats anything
+ * but VALUE as the conversion goal — one spelling of the default, not two.
+ */
+export function buildAdSetPerformanceGoalUpdate(planData, index, goal) {
+  const value = goal === "VALUE" ? "VALUE" : null;
+  const next = getAdSets(planData).map((a, i) => (i === index ? { ...a, performance_goal: value } : a));
+  return adSetContainerPartial(planData, next);
+}
+
+/**
+ * Turn Meta's incremental attribution on or off for ONE ad set.
+ *
+ * ⚠️ IT REPLACES THE WINDOW RATHER THAN NARROWING IT. Standard attribution credits a
+ * conversion to the last ad within a click or view window; incremental holds back a group
+ * who never see the ad and credits only the difference. They are two different questions, so
+ * an ad set running incremental has no window to set — which is why the editor shows the
+ * window as governed rather than leaving two controls that can contradict each other.
+ */
+export function buildAdSetIncrementalAttributionUpdate(planData, index, enabled) {
+  const on = Boolean(enabled);
+  const next = getAdSets(planData).map((a, i) => (i === index ? { ...a, incremental_attribution: on || null } : a));
+  return adSetContainerPartial(planData, next);
+}
+
+/**
+ * Set ONE ad set's flight.
+ *
+ * ⚠️ THIS IS WHERE META KEEPS IT, AND THE CAMPAIGN'S COPY IS A ROLLUP IT COMPUTES. See
+ * lib/ads/plan/scheduleSummary for the docs quote. An ad set with no schedule of its own
+ * runs the plan's, so clearing one here (null) hands it back to the plan rather than
+ * leaving it with no dates, which is not a state Meta has.
+ *
+ * ⚠️ IT WRITES ONLY THIS AD SET, WHICH IS THE WHOLE REASON THE FIELD MOVED. Prospecting can
+ * start on day one and retargeting on day seven, once there is a pixel pool worth
+ * retargeting. Fanning out to every ad set would be the campaign-level field again wearing
+ * a different label.
+ */
+export function buildAdSetScheduleUpdate(planData, index, schedule) {
+  const clean = schedule?.start_date || schedule?.end_date || schedule?.duration_days != null
+    ? {
+        start_date: schedule.start_date || null,
+        end_date: schedule.end_date || null,
+        duration_days: schedule.duration_days ?? null,
+      }
+    : null;
+  const next = getAdSets(planData).map((a, i) => (i === index ? { ...a, schedule: clean } : a));
+  return adSetContainerPartial(planData, next);
+}
+
+/**
+ * ONE ad set's booked budget increases, under ad set budgets.
+ *
+ * ⚠️ PER AD SET BECAUSE THE MONEY IS. Under ABO each ad set holds its own amount, so a
+ * scheduled "+$50 a day" belongs to the one whose budget it raises. The CBO twin is
+ * buildBudgetSchedulesUpdate, which writes one list at plan level.
+ */
+export function buildAdSetBudgetSchedulesUpdate(planData, index, rows) {
+  const clean = normalizeBudgetSchedules(rows);
+  const next = getAdSets(planData).map((a, i) => (i === index ? { ...a, budget_schedules: clean } : a));
   return adSetContainerPartial(planData, next);
 }
 

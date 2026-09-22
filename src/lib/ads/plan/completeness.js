@@ -23,6 +23,7 @@ import { buildAdSetName, buildAdName } from "./naming";
 import { normalizeToBlotObjective } from "@/lib/ads/business/objectiveMapping";
 import { isRowFilled } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { adNeedsPageLink, adPageLink } from "./pageLinkRule";
+import { effectiveAdSetSchedule } from "./scheduleSummary";
 
 // Per-ad required rows, with the words the owner sees on the page. Mirrors
 // REQUIRED_FOR_COMPLETE in cohortDraftShape. The link is not one of them because
@@ -67,9 +68,15 @@ function hasAdSetBudget(adSet) {
  * A real schedule. No start date is the COMMON complete case — campaigns push
  * to Meta paused and begin when the owner activates them — so a duration alone
  * counts. Mirrors formatSchedule's "—" condition without importing the editor.
+ *
+ * ⚠️ IT TAKES A SCHEDULE, NOT A PLAN, BECAUSE THE FLIGHT IS AN AD SET FIELD NOW. Meta keeps
+ * start and end on the ad set and derives the campaign's copy from them (see
+ * lib/ads/plan/scheduleSummary), so the thing that can be incomplete is an AD SET. Asking
+ * for it on the campaign left a "Needs your input" mark on a row that had become a read-only
+ * rollup — a flag in the nav tree pointing at a page with nothing to fix.
  */
-function hasSchedule(planData) {
-  const s = planData?.schedule || {};
+function hasSchedule(schedule) {
+  const s = schedule || {};
   if (typeof s.start_date === "string" && s.start_date.trim()) return true;
   return Number(s.duration_days || 0) > 0;
 }
@@ -136,7 +143,6 @@ export function missingForCampaign(planData) {
   const missing = [];
   if (!objective) missing.push({ key: "objective", label: "Objective" });
   if (!hasBudget(planData)) missing.push({ key: "budget", label: "Budget" });
-  if (!hasSchedule(planData)) missing.push({ key: "schedule", label: "Schedule" });
   return missing;
 }
 
@@ -224,6 +230,11 @@ export function buildCompleteness({ planData, creatives = [] } = {}) {
   const adSets = rawAdSets.map((adSet, index) => {
     const missing = [];
     if (abo && !hasAdSetBudget(adSet)) missing.push({ key: "budget", label: "Budget" });
+    // The flight lives here now, and an ad set with none of its own runs the plan's — so
+    // this only fires on a draft where nobody has set dates anywhere.
+    if (!hasSchedule(effectiveAdSetSchedule(planData, adSet))) {
+      missing.push({ key: "schedule", label: "Schedule" });
+    }
     if (!hasGeo(adSet)) missing.push({ key: "geo", label: "Region" });
     if (eventIsAChoice && !(adSet?.optimization_event || planData.optimization_event)) {
       missing.push({ key: "optimization_event", label: "Conversion event" });

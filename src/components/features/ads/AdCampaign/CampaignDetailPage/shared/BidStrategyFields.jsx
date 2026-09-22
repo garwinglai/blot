@@ -24,7 +24,7 @@ export const isCapStrategy = (s) => s === "COST_CAP" || s === "LOWEST_COST_WITH_
  * write either way — Meta wants every ad set in a campaign bidding the same, and
  * a campaign whose sets disagree is a test that can't be read.
  */
-export default function BidStrategyFields({ bidStrategy, bidCapCents, isEditable, onSave, scope = "campaign" }) {
+export default function BidStrategyFields({ bidStrategy, bidCapCents, isEditable, lock = null, onSave, scope = "campaign" }) {
   const strategy = bidStrategy || "LOWEST_COST_WITHOUT_CAP";
   const onAdSet = scope === "adset";
 
@@ -32,6 +32,7 @@ export default function BidStrategyFields({ bidStrategy, bidCapCents, isEditable
     <>
       <SettingField
         label={onAdSet ? "Bid strategy" : "Campaign bid strategy"}
+        lock={lock}
         info={onAdSet
           ? "How much Meta is willing to bid to show your ad. With ad set budgets Meta reads this from the ad set and expects all of them to match, so changing it here changes every one."
           : "How much Meta is willing to bid to show your ad. Highest volume spends your whole budget on as many results as it can get. A goal or a cap keeps your cost per result down and usually buys fewer."}
@@ -41,7 +42,7 @@ export default function BidStrategyFields({ bidStrategy, bidCapCents, isEditable
           description="How hard Meta bids for each result. The trade is always the same: control your cost and buy less, or spend the budget and let the auction set the price."
           value={strategy}
           options={BID_STRATEGIES}
-          disabled={!isEditable}
+          disabled={!isEditable || !!lock}
           onChange={(next) => onSave(next, isCapStrategy(next) ? bidCapCents : null)}
         />
       </SettingField>
@@ -50,6 +51,7 @@ export default function BidStrategyFields({ bidStrategy, bidCapCents, isEditable
         <SettingField
           label={strategy === "COST_CAP" ? "Cost per result goal" : "Bid cap"}
           htmlFor={`${scope}-bid-cap`}
+          lock={lock}
           info={strategy === "COST_CAP"
             ? "What you want a result to cost on average. Meta goes over on some and under on others, so set it below what a result is actually worth to you."
             : "The most Meta will bid for a single chance to show your ad. This is not what a result costs, and setting it too low can stop your ads showing at all."}
@@ -57,7 +59,7 @@ export default function BidStrategyFields({ bidStrategy, bidCapCents, isEditable
           <MoneyInput
             id={`${scope}-bid-cap`}
             cents={bidCapCents}
-            disabled={!isEditable}
+            disabled={!isEditable || !!lock}
             onSave={(cents) => onSave(strategy, cents)}
           />
         </SettingField>

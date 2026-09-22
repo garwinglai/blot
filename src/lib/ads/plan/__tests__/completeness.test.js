@@ -76,9 +76,24 @@ describe("buildCompleteness", () => {
       expect(r.campaign.missing.map((m) => m.key)).toContain("objective");
     });
 
-    it("flags a schedule with neither a start date nor a duration", () => {
+    /**
+     * ⚠️ THE SCHEDULE IS AN AD SET GAP, NOT A CAMPAIGN ONE. Meta keeps start and end on the
+     * ad set and derives the campaign's from them, so the campaign page shows a read-only
+     * rollup — and flagging a field there would put a "Needs your input" mark on a row with
+     * no control on it, and a ⚠ in the nav tree pointing at a page with nothing to fix.
+     */
+    it("flags a schedule with neither a start date nor a duration on the AD SET", () => {
       const r = buildCompleteness({ planData: plan({ schedule: {} }), creatives: [completeAd(0)] });
-      expect(r.campaign.missing.map((m) => m.key)).toEqual(["schedule"]);
+      expect(r.campaign.missing.map((m) => m.key)).toEqual([]);
+      expect(r.adSets[0].missing.map((m) => m.key)).toContain("schedule");
+    });
+
+    it("an ad set with its own dates is complete even when the plan has none", () => {
+      const r = buildCompleteness({
+        planData: plan({ schedule: {}, campaigns: [{ objective: "OUTCOME_SALES", ad_sets: [adSet({ schedule: { start_date: "2026-11-01", duration_days: 14 } })] }] }),
+        creatives: [completeAd(0)],
+      });
+      expect(r.adSets[0].missing.map((m) => m.key)).not.toContain("schedule");
     });
 
     it("a duration with no start date IS a schedule — campaigns start when you launch", () => {
@@ -87,6 +102,7 @@ describe("buildCompleteness", () => {
         creatives: [completeAd(0)],
       });
       expect(r.campaign.missing).toEqual([]);
+      expect(r.adSets[0].missing.map((m) => m.key)).not.toContain("schedule");
     });
   });
 
@@ -259,11 +275,12 @@ describe("describeMissing", () => {
       creatives: [{ ad_index: 0, ad_set_index: 0, angle: { label: "Speed" }, cta: "SHOP_NOW", copy: { primary_texts: [{ text: "hi" }], headlines: [{ text: "yo" }] } }],
     });
     const lines = describeMissing(r);
-    expect(lines[0]).toBe("Campaign: Schedule");
-    expect(lines[1]).toContain("Ad set 1");
-    expect(lines[1]).toContain("Conversion event");
-    expect(lines[2]).toContain("Ad 1");
-    expect(lines[2]).toContain("Media");
+    // The schedule is the ad set's gap now, so the ad set is the first level with one.
+    expect(lines[0]).toContain("Ad set 1");
+    expect(lines[0]).toContain("Schedule");
+    expect(lines[0]).toContain("Conversion event");
+    expect(lines[1]).toContain("Ad 1");
+    expect(lines[1]).toContain("Media");
   });
 
   it("says nothing when nothing is missing", () => {

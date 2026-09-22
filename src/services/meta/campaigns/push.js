@@ -47,6 +47,9 @@ import { resolveOptimization, resolveAdSetOptimization } from "@/lib/ads/plan/re
 import { angleLabelFromId, buildAdNames, buildAdSetName } from "@/lib/ads/plan/naming";
 import { buildUrlTags } from "@/lib/ads/plan/trackingParams";
 import { attributionSpec } from "@/lib/ads/plan/attributionPresets";
+import { effectiveAdSetSchedule } from "@/lib/ads/plan/scheduleSummary";
+import { normalizeBudgetSchedules } from "@/lib/ads/plan/budgetSchedules";
+import { createBudgetSchedules } from "@/services/meta/budgetSchedules";
 
 /** Meta's Lead Ads guide: on a form ad's link_data, "the value associated with the link field can only be https://fb.me/". */
 const LEAD_AD_LINK = "https://fb.me/";
@@ -299,9 +302,14 @@ async function pushSingleCampaign({
   if (isCBO) {
     if (isLifetime) {
       campaignParams.lifetimeBudget = Math.round(planData.budget_cents * (campaignEntry.budget_pct || 100) / 100);
-      // Lifetime campaigns require end_time on Meta
-      if (planData.schedule?.start_date) campaignParams.startTime = new Date(planData.schedule.start_date).toISOString();
-      if (planData.schedule?.end_date) campaignParams.endTime = new Date(planData.schedule.end_date).toISOString();
+      /**
+       * ⚠️ NO start_time/stop_time HERE, AND THAT IS NOT AN OMISSION. Meta's docs: "At the
+       * campaign level, start_time is a read only field. You can setup start_time at the ad
+       * set level" — the campaign's dates are a merge of its ad sets'. Sending them was
+       * accepted and dropped, and it read as the place the flight was decided, which is how
+       * the live editor came to write a field Meta ignores. The ad set loop below sends the
+       * real thing.
+       */
     } else {
       campaignParams.dailyBudget = campaignEntry.budget_cents;
     }
@@ -331,6 +339,23 @@ async function pushSingleCampaign({
   const campaign = await createCampaign(accessToken, adAccountId, campaignParams);
   const metaCampaignId = campaign.id;
   log("campaign_created", { metaCampaignId, label });
+
+  /**
+   * Booked budget increases (Meta's high demand periods), on whichever object holds the
+   * budget — the campaign under CBO, each ad set under ABO (see the ad set loop).
+   *
+   * ⚠️ IT CANNOT FAIL THE LAUNCH. The campaign exists by now, and createBudgetSchedules
+   * collects rejections rather than throwing, so a bad Black Friday window is logged and the
+   * working campaign still lands. Throwing here would hit the archive-and-rethrow below and
+   * destroy a live campaign over a scheduled bump.
+   */
+  if (isCBO) {
+    const periods = normalizeBudgetSchedules(planData.budget_schedules);
+    if (periods.length) {
+      const { created, failed } = await createBudgetSchedules(accessToken, metaCampaignId, periods);
+      log("budget_schedules_created", { level: "campaign", created: created.length, failed: failed.length, errors: failed.map((f) => f.error) });
+    }
+  }
 
   // From this point on we own a real Meta campaign. If anything below
   // throws, archive it locally before re-throwing — otherwise the outer
@@ -651,10 +676,16 @@ async function pushAdSetsAndAds({
       }
     }
 
-    // Attribution window — only valid on a conversion (OFFSITE_CONVERSIONS) ad
-    // set; Meta rejects it elsewhere. Only send when the user picked a non-default
-    // window (unset = Meta's default, which is the same 7d-click/1d-view).
-    if (optimizationGoal === "OFFSITE_CONVERSIONS" && adSet.attribution_window) {
+    // Attribution window — only valid on a conversion ad set (OFFSITE_CONVERSIONS, or VALUE
+    // when the goal is the worth of those conversions rather than their count); Meta rejects
+    // it elsewhere. Only send when the user picked a non-default window (unset = Meta's
+    // default, which is the same 7d-click/1d-view).
+    //
+    // ⚠️ AND NOT AT ALL UNDER INCREMENTAL ATTRIBUTION. That model replaces the window with a
+    // holdout comparison, so a window sent alongside it is a rule Meta is not applying — the
+    // settings page shows the same thing, as a record rather than a picker.
+    const isConversionGoal = optimizationGoal === "OFFSITE_CONVERSIONS" || optimizationGoal === "VALUE";
+    if (isConversionGoal && adSet.attribution_window && !adSet.incremental_attribution) {
       params.attributionSpec = attributionSpec(adSet.attribution_window);
     }
 
@@ -669,10 +700,17 @@ async function pushAdSetsAndAds({
       }];
     }
 
-    // Schedule applies regardless of budget type — user's picked start/end dates
-    // flow to Meta for both daily and lifetime budgets, ABO and CBO adsets.
-    if (planData.schedule?.start_date) params.startTime = new Date(planData.schedule.start_date).toISOString();
-    if (planData.schedule?.end_date) params.endTime = new Date(planData.schedule.end_date).toISOString();
+    // ⚠️ THE AD SET'S OWN FLIGHT, FALLING BACK TO THE PLAN'S. Meta keeps start and end on
+    // the ad set — the campaign's copy is a read-only merge of them — so this is the write
+    // that actually decides when anything runs. An ad set with no dates of its own takes the
+    // plan's, which is every campaign built before the field moved.
+    const adSetFlight = effectiveAdSetSchedule(planData, adSet);
+    if (adSetFlight?.start_date) params.startTime = new Date(adSetFlight.start_date).toISOString();
+    if (adSetFlight?.end_date) params.endTime = new Date(adSetFlight.end_date).toISOString();
+
+    // Incremental attribution: Meta holds back a group who never see the ad and credits only
+    // the difference. Only sent when it was turned on — absent means Meta's standard model.
+    if (adSet.incremental_attribution) params.isIncrementalAttribution = true;
 
     // promotedObject is resolved per ad set (the SALES per-ad-set conversion
     // event and the LEADS form/pixel promoted object are both folded into
@@ -686,6 +724,15 @@ async function pushAdSetsAndAds({
     });
     const metaAdSet = await createAdSet(accessToken, adAccountId, params);
     metaAdSetIds.push(metaAdSet.id);
+    // Under ad set budgets the periods belong to the object that holds the money, so they
+    // are booked here rather than on the campaign. Same non-fatal contract as above.
+    if (!isCBO) {
+      const periods = normalizeBudgetSchedules(adSet.budget_schedules);
+      if (periods.length) {
+        const { created, failed } = await createBudgetSchedules(accessToken, metaAdSet.id, periods);
+        log("budget_schedules_created", { level: "adset", metaAdSetId: metaAdSet.id, created: created.length, failed: failed.length, errors: failed.map((f) => f.error) });
+      }
+    }
     adSetDestByMetaId[metaAdSet.id] = { leadFormId, destinationType };
     log("adset_created", { metaAdSetId: metaAdSet.id, name: adSetName });
   }
@@ -1108,6 +1155,8 @@ async function pushFixedCreatives({
             objectStorySpec: buildLinkAdSpec({
               pageId, igUserId, imageHash: ad.metadata?.meta_image_hash, imageUrl: ad.image_url, link: adLinkUrl,
               message, headline, description, ctaType, leadFormId: adLeadFormId,
+              // What the ad PRINTS as its address. The click still goes to adLinkUrl.
+              displayLink: ad.metadata?.display_link || null,
             }),
             urlTags: adUrlTags,
           };

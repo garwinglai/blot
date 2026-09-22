@@ -6,7 +6,9 @@ import { assessABTestViability } from "@/playbooks/abTest";
 import {
   buildObjectiveUpdate, buildBudgetLevelUpdate, buildBidStrategyUpdate, buildBudgetSharingUpdate,
   buildBudgetUpdate, convertBudgetCadence, buildSpecialAdCategoriesUpdate,
+  buildBudgetSchedulesUpdate,
 } from "@/lib/ads/plan/planEditTransforms";
+import { campaignScheduleSummary } from "@/lib/ads/plan/scheduleSummary";
 import { buildAdSetBudgetsUpdate } from "@/lib/ads/plan/adSetEditTransforms";
 import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
 import { missingForCampaign } from "@/lib/ads/plan/completeness";
@@ -14,7 +16,7 @@ import { getPlanAdAccountId } from "@/lib/ads/plan/planAccessors";
 import { pickBudgetContext } from "../PlanBriefView/v5/PlanContext/planContextHelpers";
 import CampaignDetailsSection from "./CampaignDetailsSection";
 import CampaignBudgetSection from "./CampaignBudgetSection";
-import CampaignPickers from "./CampaignPickers";
+import BudgetSchedulesEditor from "../PlanBriefView/v5/PlanContext/editors/BudgetSchedulesEditor";
 import AdSetBudgetsEditor from "../PlanAdSetsTab/AdSetBudgetsEditor";
 
 /**
@@ -135,12 +137,15 @@ export default function CampaignSettings({ plan, vm, v5, isEditable, updatePlan 
         dailyCents={budget.dailyCents}
         lifetimeCents={lifetimeCents}
         durationDays={budget.durationDays}
-        schedule={planData.schedule || vm?.campaign?.schedule || null}
+        /* ⚠️ THE ROLLUP, NOT THE PLAN'S OWN FIELD. Meta derives a campaign's dates from its
+           ad sets, so this says what the ad sets come to — and says so plainly when they
+           disagree, rather than showing the first one's flight as if it were the campaign's. */
+        scheduleSummary={campaignScheduleSummary(planData, adSets)}
+        budgetSchedules={planData.budget_schedules}
         bidStrategy={campaign?.bid_strategy || "LOWEST_COST_WITHOUT_CAP"}
         bidCapCents={campaign?.bid_amount_cents ?? null}
         spendCapCents={campaign?.spend_cap_cents ?? planData.spend_cap_cents ?? null}
         needsBudget={missing.has("budget")}
-        needsSchedule={missing.has("schedule")}
         isEditable={isEditable}
         onSaveBudgetLevel={saveBudgetLevel}
         onSaveBudget={(cents) => updatePlan(buildBudgetUpdate(planData, { period, cents, durationDays: budget.durationDays }))}
@@ -148,8 +153,8 @@ export default function CampaignSettings({ plan, vm, v5, isEditable, updatePlan 
         onSaveBidStrategy={(strategy, capCents) => updatePlan(buildBidStrategyUpdate(planData, strategy, capCents))}
         onSaveSpendCap={(cents) => updatePlan({ spend_cap_cents: cents })}
         onSaveBudgetSharing={(on) => updatePlan(buildBudgetSharingUpdate(planData, on))}
-        onEditSchedule={open("schedule")}
         onEditAdSetBudgets={open("adSetBudgets")}
+        onEditBudgetSchedules={open("budgetSchedules")}
       />
 
       <AdSetBudgetsEditor
@@ -162,11 +167,17 @@ export default function CampaignSettings({ plan, vm, v5, isEditable, updatePlan 
         }}
       />
 
-      <CampaignPickers
-        picker={picker}
+      {/* Under a campaign budget the periods hang off the campaign; under ad set budgets
+          they hang off each ad set and are edited there. Meta's rule, not ours. */}
+      <BudgetSchedulesEditor
+        isOpen={picker === "budgetSchedules"}
         onClose={() => setPicker(null)}
-        schedule={planData.schedule || vm?.campaign?.schedule || null}
-        updatePlan={updatePlan}
+        schedules={planData.budget_schedules}
+        baseCents={budget.dailyCents}
+        onSave={(rows) => {
+          updatePlan(buildBudgetSchedulesUpdate(planData, rows));
+          setPicker(null);
+        }}
       />
     </div>
   );

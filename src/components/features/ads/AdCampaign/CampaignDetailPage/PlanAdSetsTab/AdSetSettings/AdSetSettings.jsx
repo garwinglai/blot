@@ -13,7 +13,11 @@ import { EditableName } from "@/components/features/ads/AdCampaign/CampaignDetai
 import { normalizeToBlotObjective } from "@/lib/ads/business/objectiveMapping";
 import {
   buildAdSetAudienceUpdate, buildAdSetOptimizationEventUpdate,
-  buildAdSetAttributionUpdate, buildAdSetPixelUpdate,
+  buildAdSetAttributionUpdate, buildAdSetPixelUpdate, buildAdSetGeoUpdate,
+  buildAdSetPerformanceGoalUpdate, buildAdSetIncrementalAttributionUpdate,
+  buildAdSetCustomAudiencesUpdate, buildAdSetInterestsUpdate, buildAdSetBudgetsUpdate,
+  buildAdSetSpendLimitsUpdate, buildAdSetLanguagesUpdate, buildAdSetPlacementsUpdate,
+  buildAdSetDaypartingUpdate, buildAdSetScheduleUpdate, buildAdSetBudgetSchedulesUpdate,
 } from "@/lib/ads/plan/adSetEditTransforms";
 import { buildBidStrategyUpdate } from "@/lib/ads/plan/planEditTransforms";
 
@@ -50,6 +54,30 @@ export default function AdSetSettings({
   const open = (name) => () => setPicker(name);
   const close = () => setPicker(null);
 
+  /**
+   * The pickers hand back a semantic answer and this turns it into a plan patch. The Setup
+   * tab hands the same answers to Meta instead — see AdSetPickers on why the binding is the
+   * caller's rather than the modal stack's.
+   */
+  const applyPicker = (kind, payload) => {
+    switch (kind) {
+      case "geo": return onSave(buildAdSetGeoUpdate(planData, index, payload));
+      case "interests": return onSave(buildAdSetInterestsUpdate(planData, index, payload));
+      case "customAudiences": return onSave(buildAdSetCustomAudiencesUpdate(planData, index, payload));
+      case "languages": return onSave(buildAdSetLanguagesUpdate(planData, index, payload));
+      case "placements": return onSave(buildAdSetPlacementsUpdate(planData, index, payload));
+      case "adSetBudgets": return onSave(buildAdSetBudgetsUpdate(planData, payload));
+      case "spendLimits": return onSave(buildAdSetSpendLimitsUpdate(planData, index, payload));
+      case "dayparting": return onSave(buildAdSetDaypartingUpdate(planData, index, payload));
+      // ⚠️ THE SCHEDULE MODAL HANDS BACK THE CAMPAIGN-SHAPED PAYLOAD, so only its schedule
+      // half is taken. `budget_period` in that payload belongs to the campaign's cadence and
+      // writing it from an ad set would flip the whole plan's budget model.
+      case "schedule": return onSave(buildAdSetScheduleUpdate(planData, index, payload?.schedule));
+      case "budgetSchedules": return onSave(buildAdSetBudgetSchedulesUpdate(planData, index, payload));
+      default: return undefined;
+    }
+  };
+
   const isLeads = normalizeToBlotObjective(planData?.objective) === "LEADS";
   const metaObjective = planData?.campaigns?.[0]?.objective || null;
   const budgetLevel = planData?.campaigns?.[0]?.budget_level || planData?.budget_level || "campaign";
@@ -85,11 +113,15 @@ export default function AdSetSettings({
           onSetDestination={onSetDestination}
           onSaveEvent={(event) => onSave(buildAdSetOptimizationEventUpdate(planData, index, event))}
           onSavePixel={(pixelId) => onSave(buildAdSetPixelUpdate(planData, index, pixelId))}
+          onSaveGoal={(goal) => onSave(buildAdSetPerformanceGoalUpdate(planData, index, goal))}
         />
         <BudgetScheduleSection
           adSet={adSet}
           planData={planData}
           budgetLevel={budgetLevel}
+          needsSchedule={needs.has("schedule")}
+          onEditSchedule={open("schedule")}
+          onEditBudgetSchedules={open("budgetSchedules")}
           bidStrategy={planData?.campaigns?.[0]?.bid_strategy || planData?.bid_strategy}
           bidCapCents={planData?.campaigns?.[0]?.bid_amount_cents ?? planData?.bid_amount_cents ?? null}
           isEditable={isEditable}
@@ -107,6 +139,7 @@ export default function AdSetSettings({
           onEditRegion={open("region")}
           onEditInterests={open("interests")}
           onEditCustomAudiences={open("customAudiences")}
+          onEditExcludedAudiences={open("excludedAudiences")}
           onEditLanguages={open("languages")}
         />
         <DeliverySection
@@ -115,6 +148,7 @@ export default function AdSetSettings({
           isEditable={isEditable}
           onEditPlacements={open("placements")}
           onSaveAttribution={(key) => onSave(buildAdSetAttributionUpdate(planData, index, key))}
+          onSaveIncremental={(on) => onSave(buildAdSetIncrementalAttributionUpdate(planData, index, on))}
         />
       </div>
 
@@ -124,7 +158,7 @@ export default function AdSetSettings({
         index={index}
         adSet={adSet}
         planData={planData}
-        onSave={onSave}
+        onApply={applyPicker}
       />
     </div>
   );

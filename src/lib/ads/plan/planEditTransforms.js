@@ -21,6 +21,7 @@ import { getAdSets, adSetContainerPartial } from "./adSetAccessors";
 import { optimizationEventOptions } from "./resolveOptimization";
 import { normalizeToBlotObjective, toMetaObjective } from "@/lib/ads/business/objectiveMapping";
 import { buildCampaignName } from "./naming";
+import { normalizeBudgetSchedules } from "./budgetSchedules";
 
 /**
  * Apply a per-ad-set transform across every ad-set structure on plan_data.
@@ -289,6 +290,18 @@ export function buildBudgetSharingUpdate(planData, enabled) {
     update.campaigns = planData.campaigns.map((c) => ({ ...c, adset_budget_sharing: on }));
   }
   return update;
+}
+
+/**
+ * The campaign's booked budget increases (Meta's "high demand periods").
+ *
+ * ⚠️ PLAN LEVEL BECAUSE THIS IS THE CBO LIST. Under ad set budgets the periods belong to
+ * each ad set and buildAdSetBudgetSchedulesUpdate writes them there — "add $50 a day" is a
+ * different amount of money depending on how many objects it lands on. See
+ * lib/ads/plan/budgetSchedules.
+ */
+export function buildBudgetSchedulesUpdate(planData, rows) {
+  return { budget_schedules: normalizeBudgetSchedules(rows) };
 }
 
 /**

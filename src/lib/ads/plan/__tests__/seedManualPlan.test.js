@@ -143,7 +143,8 @@ describe("seedManualPlan", () => {
     expect(next.objective).toBe("SALES");
     expect(next.campaigns[0].objective).toBe("OUTCOME_SALES");
     const r = buildCompleteness({ planData: next });
-    expect(r.campaign.missing.map((m) => m.key).sort()).toEqual(["budget", "schedule"]);
+    // The schedule is an ad set gap — Meta keeps the flight there. See scheduleSummary.
+    expect(r.campaign.missing.map((m) => m.key).sort()).toEqual(["budget"]);
   });
 
   /**
@@ -184,7 +185,7 @@ describe("seedManualPlan", () => {
   it("reports exactly the gaps the builder will mark", () => {
     const r = buildCompleteness({ planData: seedManualPlan({ objective: "OUTCOME_SALES", product }) });
     expect(r.ok).toBe(false);
-    expect(r.campaign.missing.map((m) => m.key).sort()).toEqual(["budget", "schedule"]);
-    expect(r.adSets[0].missing.map((m) => m.key).sort()).toEqual(["ads", "geo", "optimization_event"]);
+    expect(r.campaign.missing.map((m) => m.key).sort()).toEqual(["budget"]);
+    expect(r.adSets[0].missing.map((m) => m.key).sort()).toEqual(["ads", "geo", "optimization_event", "schedule"]);
   });
 });

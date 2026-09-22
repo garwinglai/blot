@@ -291,6 +291,9 @@ export async function persistBridge({ supabase, userId, planId, creatives, planD
           lead_form_spec: ad.lead_form_spec || null,
           lead_form_id: ad.lead_form_id || null,
           landing_url: ad.landing_url ?? null,
+          // The address PRINTED on the ad (Meta's link_data.caption). Null means Meta shows
+          // the destination's own domain, which is the right answer for nearly every ad.
+          display_link: ad.display_link ?? null,
           asset_id: ad.asset_id,
           angle_id: ad.angle_id,
           placements: ad.placements,

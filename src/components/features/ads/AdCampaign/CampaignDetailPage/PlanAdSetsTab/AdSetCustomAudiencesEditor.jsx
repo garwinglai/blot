@@ -8,12 +8,21 @@ import { flattenCustomAudienceOptions } from "@/lib/ads/plan/customAudienceOptio
 
 /**
  * Per-ad-set custom audiences. Each of the user's saved customer lists exposes
- * real Meta audiences (the list itself, its lookalike). Each audience is
- * 3-state for THIS ad set: Off, Target (include), or Exclude. Target and Exclude
- * stay disjoint because a single toggle can't be both — Meta rejects an id in
- * both lists. Save hands back { include, exclude } as arrays of audience IDs.
+ * real Meta audiences (the list itself, its lookalike). Save hands back
+ * { include, exclude } as arrays of audience IDs — always BOTH, whichever half is
+ * being edited, because the transform rewrites the pair.
+ *
+ * ⚠️ `mode` SCOPES THE SCREEN TO ONE DECISION, BECAUSE THEY ARE TWO DECISIONS. Targeting a
+ * list and excluding one behave differently on Meta — under Advantage+ a targeted list is a
+ * hint it delivers past, while an exclusion is always obeyed — so the settings page gives
+ * them a row each and each row opens this on its own half. The other half is still shown,
+ * greyed, with the reason: an id cannot be in both lists (Meta rejects it), and an audience
+ * that silently vanished from one screen because it was set on the other is how someone ends
+ * up excluding the list they meant to target.
  */
-export default function AdSetCustomAudiencesEditor({ isOpen, adSet, onClose, onSave }) {
+export default function AdSetCustomAudiencesEditor({ isOpen, adSet, mode = "both", onClose, onSave }) {
+  const scoped = mode === "target" || mode === "exclude";
+  const other = mode === "target" ? "exclude" : "target";
   const { lists, loading } = useCustomerLists(isOpen);
   const options = useMemo(() => flattenCustomAudienceOptions(lists), [lists]);
 
@@ -35,8 +44,12 @@ export default function AdSetCustomAudiencesEditor({ isOpen, adSet, onClose, onS
     <PlanFieldModal
       isOpen={isOpen}
       onClose={onClose}
-      title="Custom audiences"
-      description="Target or exclude your saved customer lists on this ad set. Target a lookalike to prospect, or exclude past customers so cold budget isn't wasted on buyers."
+      title={mode === "exclude" ? "Excluded audiences" : "Custom audiences"}
+      description={mode === "exclude"
+        ? "People who must never see this ad. Meta obeys an exclusion even under Advantage+, so this is where past customers go to stop cold budget being spent on people who already bought."
+        : mode === "target"
+          ? "Lists to show this ad to. Target a lookalike to prospect from people who resemble your buyers. Under Advantage+ this is a starting hint rather than a fence."
+          : "Target or exclude your saved customer lists on this ad set. Target a lookalike to prospect, or exclude past customers so cold budget isn't wasted on buyers."}
       onSave={() => onSave({ include, exclude })}
       canSave={changed}
     >
@@ -48,25 +61,43 @@ export default function AdSetCustomAudiencesEditor({ isOpen, adSet, onClose, onS
         </p>
       ) : (
         <div className="space-y-2">
-          {options.map((opt) => (
-            <div key={opt.id} className="flex items-center justify-between gap-3">
-              <span className="text-[13px] text-ink truncate">{opt.label}</span>
-              <div className="inline-flex rounded-md border border-slate/25 p-0.5 gap-0.5 shrink-0">
-                {[["off", "Off"], ["target", "Target"], ["exclude", "Exclude"]].map(([val, label]) => (
-                  <button
-                    key={val}
-                    type="button"
-                    onClick={() => setChoice((c) => ({ ...c, [opt.id]: val }))}
-                    className={`text-[12px] px-2.5 py-1 rounded transition-colors ${
-                      (choice[opt.id] || "off") === val ? "bg-plum text-on-plum" : "text-slate hover:text-ink"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
+          {options.map((opt) => {
+            const state = choice[opt.id] || "off";
+            // Set on the OTHER screen. Shown rather than hidden, and not clickable here:
+            // Meta rejects an audience id that appears in both lists.
+            const heldElsewhere = scoped && state === other;
+            const states = scoped
+              ? [["off", "Off"], [mode, mode === "target" ? "Target" : "Exclude"]]
+              : [["off", "Off"], ["target", "Target"], ["exclude", "Exclude"]];
+            return (
+              <div key={opt.id} className="flex items-center justify-between gap-3">
+                <span className={`truncate text-[13px] ${heldElsewhere ? "text-slate" : "text-ink"}`}>
+                  {opt.label}
+                  {heldElsewhere && (
+                    <span className="ml-2 text-[11.5px] text-slate">
+                      {other === "exclude" ? "excluded on this ad set" : "targeted on this ad set"}
+                    </span>
+                  )}
+                </span>
+                <div className="inline-flex shrink-0 gap-0.5 rounded-md border border-slate/25 p-0.5">
+                  {states.map(([val, label]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      disabled={heldElsewhere}
+                      onClick={() => setChoice((c) => ({ ...c, [opt.id]: val }))}
+                      className={`rounded px-2.5 py-1 text-[12px] transition-colors ${
+                        heldElsewhere ? "cursor-not-allowed text-slate/50"
+                          : state === val ? "bg-plum text-on-plum" : "text-slate hover:text-ink"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </PlanFieldModal>
