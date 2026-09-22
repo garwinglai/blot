@@ -539,6 +539,27 @@ export function buildArtDirectorPrompt({
       "These strings are the COMPLETE set of designed ad text. Do NOT add a badge, burst, sticker, "
       + "banner, caption or label of your own, and above all do not restate the headline's idea in "
       + "a second piece of type — one claim, said once, is what makes it land.",
+      /**
+       * ⚠️ THE BAN IS ON REPEATING, NOT ON EXPLAINING, AND IT WAS BEING READ AS BOTH.
+       *
+       * Read strictly, the line above forbids a SECOND PHRASING of the same claim. Read at
+       * speed, which is how a model reads it, it lands as "one line in the frame" — and that
+       * is what shipped. Live 2026-09-22 a picture's entire text was "Which ad paid off?":
+       * five words, a question, and a stranger could not tell whether it was about Meta,
+       * Google, a spreadsheet or a course.
+       *
+       * ⚠️ AND IT NOW PULLS AGAINST A RULE THAT HOLDS THE FRAME TO SAYING WHAT IS SOLD. Two
+       * instructions in one prompt disagreeing is how the weaker one quietly wins, so the
+       * permission is stated rather than left to be inferred from a prohibition.
+       *
+       * Owner call 2026-09-22: clarity over brevity wherever the two compete. A line short
+       * enough to be missed is not economical, it is wasted.
+       */
+      "A second line that ADDS something is not a repeat and is wanted: what the thing actually "
+      + "is, what it costs, what they get. Say it plainly and small, under the headline, in this "
+      + "business's own words for itself. A frame a stranger can read without already knowing the "
+      + "brand beats a shorter one every time — length is only worth saving when nothing is lost "
+      + "with it.",
       // The other half of the same problem: words that are part of the DEPICTED
       // WORLD (a screen, a notebook, a sign) are not free either. They are where the
       // ad can show what the product actually is, which is the job the invented
