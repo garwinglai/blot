@@ -44,6 +44,16 @@ const { data: product } = await admin.from("products").select("id").eq("user_id"
 const productId = product?.id || must(await admin.from("products").insert({
   user_id: user.id, shopify_product_id: `manual-${Date.now()}`, title: "Ad Creative Shoot", status: "active",
   product_type: "service", price_cents: 180000, margin_percent: 55, currency: "USD",
+  /**
+   * ⚠️ WITHOUT THIS THE PLAN PIPELINE CANNOT SEE THE PRODUCT AND THE BUILD NEVER COMPLETES.
+   * loadProducts filters on it, so the strategist's context came back with zero products,
+   * the budget cascade had nothing to price, and the emit bailed `missing_economics` on a
+   * row carrying a $1,800 price and a 55% margin — three times, telling the owner to say
+   * "build it" again each time. Every real creation path (Shopify import, onboarding,
+   * tutorial scrape) sets it; only this fixture did not, so the one business type it seeds
+   * could approve its ads and never get a campaign.
+   */
+  selected_for_import: true,
   description: "One shoot day: 40 edited product images and 6 short vertical videos, shot for Meta ads, delivered in 7 days.",
 }).select("id").single(), "product").id;
 

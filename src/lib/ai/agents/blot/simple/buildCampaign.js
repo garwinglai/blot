@@ -164,7 +164,24 @@ export function createBuildCampaignTool(context) {
         }
       }
       // A pipeline bounce (budget, geo, economics) goes back to Blot verbatim.
-      if (emitted.error || !emitted.plan_id) return emitStr;
+      if (emitted.error || !emitted.plan_id) {
+        /**
+         * ⚠️ AND IT LEAVES A TRACE, BECAUSE IT DID NOT. Live 2026-09-22 a service account
+         * approved its ads, build_campaign ran twice, no plan row was written, and the
+         * whole event left NOTHING in the log — the emit's dozen bail points all return a
+         * bare `{ error }` string to the model and none of them say so anywhere else. The
+         * owner was told the draft "didn't finish assembling, say build it again", which
+         * for a deterministic bail is a loop with no way out and no way in for anyone
+         * trying to fix it. One line, at the one place the build path reads the result.
+         */
+        console.error("[build_campaign] plan emit bailed", {
+          plan_error: emitted.error || "no plan_id returned",
+          code: emitted.code || null,
+          user_id: userId,
+          product_id: productId,
+        });
+        return emitStr;
+      }
 
       const planId = emitted.plan_id;
       /**
