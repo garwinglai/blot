@@ -2,6 +2,7 @@
 
 import { ChevronRightIcon } from "@heroicons/react/20/solid";
 import { timeAgo } from "@/lib/utils/timeAgo";
+import { tidyCampaignName } from "@/lib/ads/plan/campaignDisplayName";
 
 // Dot color by notification type, grouped by what the user should feel:
 //   apricot = needs attention   sage = good news   grape = routine/watch
@@ -29,11 +30,7 @@ const SEVERITY_COLORS = {
   activation: "bg-plum", // onboarding nudge — run your first analysis
 };
 
-// "Ellie Pad | Traffic | Prospecting | Jul 9, 2026" → "Ellie Pad · Traffic".
-// Product + objective places the campaign; the audience + date are noise.
-function tidyContext(name) {
-  return String(name).split(" | ").map((s) => s.trim()).filter(Boolean).slice(0, 2).join(" · ");
-}
+
 
 // Lead with the ALERT, demote the campaign to a subtitle — consistently, across
 // every producer. Prefer the structured metadata.campaign_name (new producers):
@@ -49,12 +46,12 @@ function deriveDisplay(notification) {
     if (title.startsWith(metaName)) {
       headline = title.slice(metaName.length).replace(/^[\s:|·—-]+/, "").trim() || title;
     }
-    return { headline, context: tidyContext(metaName) };
+    return { headline, context: tidyCampaignName(metaName) };
   }
 
   const i = title.indexOf(": ");
   if (i > -1 && title.slice(0, i).includes(" | ")) {
-    return { headline: title.slice(i + 2), context: tidyContext(title.slice(0, i)) };
+    return { headline: title.slice(i + 2), context: tidyCampaignName(title.slice(0, i)) };
   }
   return { headline: title, context: null };
 }

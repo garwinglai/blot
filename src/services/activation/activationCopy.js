@@ -23,6 +23,8 @@
  */
 
 import { formatMoney } from "@/lib/utils/money";
+import { tidyCampaignName } from "@/lib/ads/plan/campaignDisplayName";
+import { RESULTS_TO_PRICE_ONE } from "@/lib/ads/business/resultFloors";
 
 /** "Purchase" → "purchases". Crude on purpose: Meta's result labels are all nouns. */
 function plural(label) {
@@ -47,15 +49,24 @@ const money = (cents, currency) => formatMoney(cents, currency, { precision: "wh
  * @returns {string}
  */
 export function activationSubject({ campaignName, signal = {}, currency = "USD" }) {
-  const name = (campaignName || "Your campaign").trim();
+  // ⚠️ THE TIDIED NAME. Blot's own convention produces "Blot | Leads | Prospecting |
+  // 2026-08", which in a subject line reads as a log entry. Checked against the real
+  // rows in the database, which is where this showed up.
+  const name = tidyCampaignName(campaignName) || "Your campaign";
   const { spend_cents: spend, results, cpa_cents: cpa, result_label: label } = signal || {};
   const unit = String(label || "result").toLowerCase();
 
-  if (cpa > 0 && results > 0) {
+  // ⚠️ A COST PER RESULT NEEDS ENOUGH RESULTS TO BE A RATE. A real row in the database
+  // had one lead at $345, and "is paying $345 per lead" claims a price that the next
+  // two conversions could halve. `RESULTS_TO_PRICE_ONE` is the product's own floor for
+  // this, so below it we report the volume instead — just as true, just as concrete,
+  // and arguably harder to read: one lead for $345 is the whole story.
+  if (cpa > 0 && results >= RESULTS_TO_PRICE_ONE) {
     return `${name} is paying ${money(cpa, currency)} per ${unit}`;
   }
   if (results > 0 && spend > 0) {
-    return `${name}: ${results} ${plural(label)} from ${money(spend, currency)}`;
+    const noun = results === 1 ? String(label || "result").toLowerCase() : plural(label);
+    return `${name}: ${results} ${noun} from ${money(spend, currency)}`;
   }
   if (spend > 0 && results === 0) {
     // The hardest number to receive and the most useful. Say it.

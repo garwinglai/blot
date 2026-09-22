@@ -4,9 +4,27 @@ import { activationSubject, activationNotification } from "../activationCopy";
 const sub = (signal, currency) => activationSubject({ campaignName: "Glow Serum", signal, currency });
 
 describe("activationSubject", () => {
-  it("leads with cost per result when the campaign has produced results", () => {
-    expect(sub({ spend_cents: 18800, results: 4, cpa_cents: 4700, result_label: "Purchase" }))
+  it("leads with cost per result once there are enough results to price one", () => {
+    expect(sub({ spend_cents: 188000, results: 40, cpa_cents: 4700, result_label: "Purchase" }))
       .toBe("Glow Serum is paying $47 per purchase");
+  });
+
+  it("refuses to call a rate off too few results", () => {
+    // ⚠️ A real row had ONE lead at $345. "Paying $345 per lead" claims a price the
+    // next two conversions could halve, so below RESULTS_TO_PRICE_ONE it reports the
+    // volume instead — just as true and arguably harder to read.
+    expect(sub({ spend_cents: 34547, results: 1, cpa_cents: 34547, result_label: "Lead" }))
+      .toBe("Glow Serum: 1 lead from $345");
+    expect(sub({ spend_cents: 18800, results: 4, cpa_cents: 4700, result_label: "Purchase" }))
+      .toBe("Glow Serum: 4 purchases from $188");
+  });
+
+  it("shortens Blot own naming convention, which reads as a log line in an inbox", () => {
+    // Found by rendering every real signal in the database, not by fixtures.
+    expect(activationSubject({
+      campaignName: "Blot | Leads | Prospecting | 2026-08",
+      signal: { spend_cents: 34547, results: 0, result_label: "Lead" },
+    })).toBe("Blot · Leads has spent $345 with no leads yet");
   });
 
   it("uses the objective's own word for a result", () => {
@@ -26,6 +44,11 @@ describe("activationSubject", () => {
   it("reports volume when there is no cost per result to give", () => {
     expect(sub({ spend_cents: 18000, results: 3, cpa_cents: null, result_label: "Lead" }))
       .toBe("Glow Serum: 3 leads from $180");
+  });
+
+  it("keeps the noun singular for a single result", () => {
+    expect(sub({ spend_cents: 18000, results: 1, cpa_cents: null, result_label: "Purchase" }))
+      .toBe("Glow Serum: 1 purchase from $180");
   });
 
   it("falls back to spend alone when results cannot be counted", () => {
@@ -63,7 +86,7 @@ describe("activationNotification", () => {
     // open the way a subject line does.
     const n = activationNotification({
       campaignName: "Glow Serum",
-      signal: { spend_cents: 18800, results: 4, cpa_cents: 4700, result_label: "Purchase" },
+      signal: { spend_cents: 188000, results: 40, cpa_cents: 4700, result_label: "Purchase" },
     });
     expect(n.title).toBe("We ran an analysis on one of your campaigns");
     expect(n.body).toBe("Glow Serum is paying $47 per purchase");
