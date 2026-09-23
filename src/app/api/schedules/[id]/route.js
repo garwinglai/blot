@@ -16,6 +16,7 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import { validateScheduleInput } from "@/lib/scheduler/scheduleInput";
 import { nextRunAt } from "@/lib/scheduler/nextRunAt";
 import { findWatchableCampaign } from "@/lib/scheduler/watchableCampaign";
+import { AUTO_PAUSED_REASON } from "@/lib/scheduler/agentDefaults";
 
 const TIMING_FIELDS = ["cadence", "weekday", "day_of_month", "hour", "minute", "timezone"];
 
@@ -40,11 +41,13 @@ export async function PATCH(request, { params }) {
   // ⚠️ A CHANGED CAMPAIGN IS RE-CHECKED, EXACTLY AS ON CREATE. Without this, PATCH
   // would accept any campaign UUID — including one belonging to another account —
   // and the sweep would analyse it and deliver the read to whoever owns the schedule.
-  // The `user_id` match is the tenancy boundary; `live` is the same rule create
+  // The `user_id` match is the tenancy boundary, and the rest is the same rule create
   // applies, so an agent cannot be edited into watching something create refused.
+  let movedToNotLive = false;
   if (check.value.campaign_entity_id && check.value.campaign_entity_id !== current.campaign_entity_id) {
     const watchable = await findWatchableCampaign(supabase, user.id, check.value.campaign_entity_id);
     if (!watchable.ok) return NextResponse.json({ error: watchable.error }, { status: watchable.status });
+    movedToNotLive = !watchable.live;
   }
 
   const patch = { ...check.value, updated_at: new Date().toISOString() };
@@ -74,6 +77,21 @@ export async function PATCH(request, { params }) {
     });
     if (!next) return NextResponse.json({ error: "Couldn't work out when that would run." }, { status: 400 });
     patch.next_run_at = next.toISOString();
+  }
+
+  /**
+   * ⚠️ MOVING AN AGENT ONTO A CAMPAIGN THAT IS NOT LIVE YET PARKS IT, AND THIS WINS OVER
+   * EVERYTHING ABOVE. An agent left armed on a draft would wake each morning, find nothing on
+   * Meta to read, and switch itself off — one wasted run and one needless notification. Parking
+   * it here with the marker means go-live starts it instead, exactly as if it had been created
+   * on that campaign. It runs last because it must also override an `is_active: true` sent in
+   * the same request: the owner can ask for an agent to be on, but not for a campaign that has
+   * not launched to be readable.
+   */
+  if (movedToNotLive) {
+    patch.is_active = false;
+    patch.paused_reason = AUTO_PAUSED_REASON;
+    patch.next_run_at = null;
   }
 
   const { data, error } = await supabase

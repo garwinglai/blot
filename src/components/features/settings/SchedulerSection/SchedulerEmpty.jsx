@@ -10,9 +10,13 @@
  * there are schedules, and this is left with one job: say what happens when you make
  * one.
  *
- * ⚠️ IT TELLS THE TRUTH WHEN THERE IS NOTHING TO WATCH. With no live campaign the
- * sell is not the point — the next step is. Saying "pick a campaign" to someone with
- * none to pick is how a product reads as broken.
+ * ⚠️ IT TELLS THE TRUTH WHEN THERE IS NOTHING TO WATCH. With no campaign at all the sell is
+ * not the point — the next step is. Saying "pick a campaign" to someone with none to pick is
+ * how a product reads as broken.
+ *
+ * ⚠️ THE EMPTY BRANCH USED TO SAY "once it's live on Meta", WHICH IS NO LONGER THE RULE. An
+ * agent can be set on a campaign that has not launched; it waits and starts itself at go-live.
+ * The thing genuinely missing at this point is a campaign.
  */
 export default function SchedulerEmpty({ canCreate }) {
   return (
@@ -25,8 +29,8 @@ export default function SchedulerEmpty({ canCreate }) {
           </>
         ) : (
           <>
-            Blot can watch a campaign once it&rsquo;s live on Meta. Launch one and it
-            will show up here.
+            Build a campaign and Blot will watch it for you. Its agent starts reporting
+            the morning after you launch.
           </>
         )}
       </p>

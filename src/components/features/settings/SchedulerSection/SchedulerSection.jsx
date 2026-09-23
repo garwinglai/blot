@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { useSchedules } from "@/hooks/scheduler";
 import { useCampaigns } from "@/hooks/campaign";
+import { TERMINAL_CAMPAIGN_STATUSES } from "@/lib/scheduler/watchableCampaign";
 import SchedulerEmpty from "./SchedulerEmpty";
 import ScheduleRow from "./ScheduleRow";
 import ScheduleModal from "./ScheduleModal";
@@ -13,9 +14,14 @@ import DeleteAgentModal from "./DeleteAgentModal";
  * Settings > Auto Agent. The owner's standing instructions for what Blot watches.
  *
  * ⚠️ NOTHING WATCHES A CAMPAIGN UNLESS AN AGENT SAYS SO. The nightly sweep over
- * every live plan was removed, so this screen is the whole of Blot's attention. That
- * is why the empty state explains what an agent does rather than shrugging, and why
- * a paused row always says why it stopped.
+ * every live plan was removed, so agents are the whole of Blot's attention. That is why
+ * the empty state explains what an agent does rather than shrugging, and why a paused row
+ * always says why it stopped.
+ *
+ * ⚠️ THIS IS NO LONGER WHERE AGENTS COME FROM. Blot creates one with every campaign plan and
+ * the plan's own footer edits it, so most owners arrive here with rows already in place. This
+ * screen is the list across all campaigns, and the only place a genuinely RUNNING agent can be
+ * paused rather than deleted.
  *
  * ⚠️ THE CREATE BUTTON LIVES IN THE HEADER, IN ONE PLACE, ALWAYS. It used to sit in
  * the middle of the empty state and then jump to the corner the moment a first agent
@@ -33,22 +39,30 @@ export default function SchedulerSection() {
   // { id, action } — per action, so only the button pressed spins. See ScheduleRow.
   const [busy, setBusy] = useState(null);
 
-  // Only a live campaign can be watched — the server enforces it too, this just
-  // keeps the picker from offering something it would then refuse.
-  const liveCampaigns = (campaigns || []).filter(
-    (c) => c.status === "live" && c.meta_campaign_id,
+  /**
+   * Any campaign that has not finished — the server applies the same rule, this just keeps the
+   * picker from offering something it would then refuse.
+   *
+   * ⚠️ IT USED TO FILTER TO LIVE CAMPAIGNS AND THAT EMPTIED THE SCREEN. Blot now makes an agent
+   * when it builds a plan, so the campaigns an owner most wants to watch are ones that have not
+   * launched yet. Offering only live ones meant this picker was empty for anybody who had not
+   * launched, on the screen whose whole job is setting up monitoring. An agent on a campaign
+   * that is not live yet is created paused and starts itself at go-live.
+   */
+  const watchableCampaigns = (campaigns || []).filter(
+    (c) => !TERMINAL_CAMPAIGN_STATUSES.includes(c.status),
   );
 
   /**
-   * ⚠️ AN AGENT'S OWN CAMPAIGN IS ALWAYS IN ITS PICKER, live or not. Editing one that
-   * watches a since-paused campaign would otherwise open on an empty picker, and the
-   * owner would have to re-pick a campaign to change the time. The server still
-   * refuses to MOVE an agent onto a campaign that isn't live.
+   * ⚠️ AN AGENT'S OWN CAMPAIGN IS ALWAYS IN ITS PICKER, whatever state it is in. Editing one
+   * that watches a since-finished campaign would otherwise open on a picker missing the very
+   * campaign it names, and the owner would have to re-pick one just to change the time. The
+   * server still refuses to MOVE an agent onto a campaign that has finished.
    */
   const pickerCampaigns = (schedule) => {
     const own = schedule?.campaigns;
-    if (!own || liveCampaigns.some((c) => c.id === own.id)) return liveCampaigns;
-    return [...liveCampaigns, own];
+    if (!own || watchableCampaigns.some((c) => c.id === own.id)) return watchableCampaigns;
+    return [...watchableCampaigns, own];
   };
 
   const toggle = async (schedule) => {
@@ -79,7 +93,7 @@ export default function SchedulerSection() {
           {[0, 1].map((i) => <div key={i} className="h-16 rounded-lg bg-slate/10 animate-pulse" />)}
         </div>
       ) : schedules.length === 0 ? (
-        <SchedulerEmpty canCreate={liveCampaigns.length > 0} />
+        <SchedulerEmpty canCreate={watchableCampaigns.length > 0} />
       ) : (
         <div>
           {schedules.map((s) => (

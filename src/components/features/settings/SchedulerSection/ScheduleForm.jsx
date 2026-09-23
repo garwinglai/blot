@@ -78,9 +78,11 @@ export default function ScheduleForm({ value, onChange, campaigns = [], lockedCa
           options={campaigns.map((c) => ({ key: c.id, label: c.name }))}
         />
         {/* Only said when it explains the empty list. Repeating the rule to someone
-            who can already see their campaigns is a line they read once and never again. */}
+            who can already see their campaigns is a line they read once and never again.
+            ⚠️ IT NO LONGER SAYS "ONLY A LIVE CAMPAIGN". An agent can be set on a campaign that
+            has not launched, so the empty list now means there are no campaigns at all. */}
         {!hasCampaigns && (
-          <Hint>Blot can only watch a campaign that&rsquo;s live on Meta.</Hint>
+          <Hint>Build a campaign first, then Blot can watch it.</Hint>
         )}
       </Field>
       )}

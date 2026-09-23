@@ -4,7 +4,9 @@
  *
  * ⚠️ `next_run_at` IS SERVER-DERIVED, NEVER ACCEPTED FROM THE CLIENT. It is the only
  * field the sweeper reads, so a client that could set it could make a schedule fire
- * whenever it liked, as often as it liked, at the owner's expense.
+ * whenever it liked, as often as it liked, at the owner's expense. `is_active` and
+ * `paused_reason` are server-decided here for the same reason: they follow from whether the
+ * campaign is live, which the client does not get a vote on.
  */
 
 import { NextResponse } from "next/server";
@@ -12,6 +14,7 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import { validateScheduleInput } from "@/lib/scheduler/scheduleInput";
 import { nextRunAt } from "@/lib/scheduler/nextRunAt";
 import { findWatchableCampaign } from "@/lib/scheduler/watchableCampaign";
+import { AUTO_PAUSED_REASON } from "@/lib/scheduler/agentDefaults";
 
 export async function GET() {
   const { user, error: authError, supabase } = await getAuthUser();
@@ -39,24 +42,45 @@ export async function POST(request) {
   const check = validateScheduleInput(body);
   if (!check.ok) return NextResponse.json({ error: check.error }, { status: 400 });
 
-  // The campaign has to be the owner's, and it has to be live. Checked server-side
-  // because the picker's "live only" filter is a convenience, not a rule.
+  // The campaign has to be the owner's and not already finished. Checked server-side
+  // because the picker's filter is a convenience, not a rule.
   const watchable = await findWatchableCampaign(supabase, user.id, check.value.campaign_entity_id);
   if (!watchable.ok) return NextResponse.json({ error: watchable.error }, { status: watchable.status });
 
-  const next = nextRunAt({
-    cadence: check.value.cadence,
-    weekday: check.value.weekday,
-    dayOfMonth: check.value.day_of_month,
-    hour: check.value.hour,
-    minute: check.value.minute,
-    timezone: check.value.timezone,
-  });
-  if (!next) return NextResponse.json({ error: "Couldn't work out when that would run." }, { status: 400 });
+  /**
+   * ⚠️ A CAMPAIGN THAT IS NOT LIVE YET GETS A PAUSED AGENT, NOT A REFUSAL. This route used to
+   * reject anything but a live campaign, which made it useless for the case the product now
+   * creates most often: an agent for a campaign still being built. The row it writes here is
+   * deliberately IDENTICAL to the one `createDefaultAgent` writes at plan build — off, no next
+   * run, marked `campaign_not_live` — so both paths produce the same thing and go-live starts
+   * either of them through the same `resumeAutoPaused`.
+   *
+   * ⚠️ `next_run_at` STAYS NULL WHILE PAUSED. It is the only column the sweep queries, so an
+   * instant on a paused agent is a report fired at a campaign that has never launched.
+   */
+  const next = watchable.live
+    ? nextRunAt({
+      cadence: check.value.cadence,
+      weekday: check.value.weekday,
+      dayOfMonth: check.value.day_of_month,
+      hour: check.value.hour,
+      minute: check.value.minute,
+      timezone: check.value.timezone,
+    })
+    : null;
+  if (watchable.live && !next) {
+    return NextResponse.json({ error: "Couldn't work out when that would run." }, { status: 400 });
+  }
 
   const { data, error } = await supabase
     .from("campaign_schedules")
-    .insert({ ...check.value, user_id: user.id, next_run_at: next.toISOString() })
+    .insert({
+      ...check.value,
+      user_id: user.id,
+      is_active: watchable.live,
+      paused_reason: watchable.live ? null : AUTO_PAUSED_REASON,
+      next_run_at: next ? next.toISOString() : null,
+    })
     .select("*, campaigns!campaign_entity_id (id, name, status)")
     .single();
 
