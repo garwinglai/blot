@@ -29,6 +29,15 @@ const ALLBIRDS = { email: "research-e2e@blot.dev", productId: "ac828aaa-6113-404
 /** Made by seedServiceAccount.mjs. */
 const STUDIO = { email: "service-e2e@blot.dev", productId: "72a4f619-4de5-44be-9b41-666956a6143c", title: "Ad Creative Shoot", priceCents: 180000 };
 
+/**
+ * ⚠️ PRODUCT FACTS ARE SCRIPTED UNDER `product`, NOT `gaps`. They are two steps and they
+ * ask different things: `product` wants margin, type and the link; `gaps` wants what only
+ * the owner knows about their economics. Both offer "Continue without these", so a script
+ * filed under the wrong one is not a failure anyone sees — the harness falls back to the
+ * tab, the answer is never said, and the check then asserts a fact the scripted owner
+ * never gave. Two scenarios sat like that until 2026-09-23, reporting FAIL on every run
+ * for margin and product type the owner was never scripted to reach.
+ */
 export const SCENARIOS = [
   {
     name: "answers-together", account: BLOT, serial: true,
@@ -67,12 +76,12 @@ export const SCENARIOS = [
   },
   {
     name: "physical-many-gaps", account: ALLBIRDS,
-    says: { intake: ["$300/day, more online sales"], gaps: ["It's a physical product and our margin is about 55%", CONTINUE], assets: [NO_IMAGES] },
+    says: { intake: ["$300/day, more online sales"], product: ["It's a physical product and our margin is about 55%"], gaps: [CONTINUE], assets: [NO_IMAGES] },
     expect: { marginPct: 55, productType: "physical_product" },
   },
   {
     name: "physical-unit-cost-done", account: ALLBIRDS,
-    says: { intake: ["$200 a day for sales"], gaps: ["each pair costs us $30 to make, it's a physical product", "done"], assets: [NO_IMAGES] },
+    says: { intake: ["$200 a day for sales"], product: ["each pair costs us $30 to make, it's a physical product"], gaps: ["done"], assets: [NO_IMAGES] },
     expect: { marginPct: 69, productType: "physical_product" },
   },
   {

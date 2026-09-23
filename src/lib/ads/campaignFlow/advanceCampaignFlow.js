@@ -23,9 +23,9 @@ import { checkProduct } from "./productStep";
 import { readResearch, hasOpenGaps, mergeIntake, settleLeadDestination, persistResearch, markContinuedWithout, refreshSharedCreatives, CONTINUE_WITHOUT_TEXT } from "./research/researchRecord";
 import { readStrategyRecord } from "./strategy/strategyRecord";
 import { readAnglesRecord, currentAngles, anglesAgreed, markAnglesAgreed, ANGLES_GO_LABEL } from "./angles/anglesRecord";
-import { readOfferRecord, offerSettled, persistOffer, saidNoOffer } from "./offer/offerRecord";
+import { readOfferRecord, offerSettled, persistOffer, saidNoOffer, NO_OFFER_TEXT } from "./offer/offerRecord";
 import { extractOffer } from "./offer/extractOffer";
-import { readCreativesRecord, creativesSettled, persistCreatives, saidNoCreatives } from "./creatives/creativesRecord";
+import { readCreativesRecord, creativesSettled, persistCreatives, saidNoCreatives, NO_CREATIVES_TEXT, SKIP_CREATIVES_TEXT } from "./creatives/creativesRecord";
 import { extractCreativeUses } from "./creatives/extractCreativeUses";
 import { readCampaignRecords, CAMPAIGN_RECORD_KEYS } from "./campaignRecords";
 import { saveProductFacts } from "./research/saveProductFacts";
@@ -68,11 +68,21 @@ export function ownerWentAhead(transcript) {
   const offered = [...(transcript || [])].reverse().find((m) => m?.role === "assistant")?.content || "";
   const tabs = [...offered.matchAll(/\]\(\/action\/say\?text=([^)]+)\)/g)]
     .map((m) => { try { return normalizeSaid(decodeURIComponent(m[1])); } catch { return ""; } });
-  const ourTab = tabs.includes(normalizeSaid(CONTINUE_WITHOUT_TEXT));
-  // A message offering a DIFFERENT way out is a different question, and the answer to it is
-  // not an answer to this one. A message offering none is still this step's to read: the
-  // gaps can be waved through in the owner's own words, and a step that only accepts its
-  // own button is a step that can ask forever.
+
+  /**
+   * ⚠️ NAMED, NOT SHAPED. The offer step's way out is "Continue without an offer" and the
+   * product step's can be "Continue without a website link" — both begin the same way, and
+   * only one of them means "skip what you asked me". The first is an ANSWER: there is no
+   * promotion. So the other steps are excluded by their own constants rather than by how
+   * their words look, because the words are too close to tell apart and one of them is
+   * written by the model.
+   */
+  const elsewhere = new Set([NO_OFFER_TEXT, NO_CREATIVES_TEXT, SKIP_CREATIVES_TEXT].map(normalizeSaid));
+  const ourTab = tabs.some((t) => !elsewhere.has(t));
+  // Every way out on offer belongs to another step, so this reply is that step's answer.
+  // A message offering none is still this one's to read: the questions can be waved
+  // through in the owner's own words, and a step that only accepts its own button is a
+  // step that can ask forever.
   if (tabs.length && !ourTab) return false;
 
   if (said.split(" ").length <= 8 && GO_AHEAD.test(said)) return true;

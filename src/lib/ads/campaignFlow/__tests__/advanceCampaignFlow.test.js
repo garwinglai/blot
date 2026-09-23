@@ -91,6 +91,15 @@ describe("advanceCampaignFlow", () => {
     const assetsAsk = `Do you have any ad images?\n\n${tab("Generate for me, I have no images to share")}`;
     expect(ownerWentAhead(after(assetsAsk, "Generate for me, I have no images to share"))).toBe(false);
 
+    /**
+     * ⚠️ AND THE PRODUCT STEP WRITES ITS OWN. With one detail left it offers "Continue
+     * without a website link" rather than "Continue without these" — which begins exactly
+     * like the offer tab and means the opposite of it. Excluding by shape would have
+     * broken this; the other steps are excluded by their own constants instead.
+     */
+    const linkAsk = `The one thing still missing is the product website link.\n\n${tab("Continue without a website link")}`;
+    expect(ownerWentAhead(after(linkAsk, "Continue without a website link"))).toBe(true);
+
     // Its own tab still works, in their words or by the button.
     const gapsAsk = `How many become paying customers?\n\n${tab(CONTINUE_WITHOUT_TEXT)}`;
     expect(ownerWentAhead(after(gapsAsk, CONTINUE_WITHOUT_TEXT))).toBe(true);
