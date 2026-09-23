@@ -13,7 +13,7 @@ import ReportHistorySection from "./ReportHistorySection";
 
 const HEADER = "text-[11px] font-semibold uppercase tracking-[0.08em] text-slate";
 
-// Column title — mirrors "Blot's report" in col 1 so the two columns read as a pair.
+// Sits directly above "Blot's report", so the two headings read as a pair down one column.
 const Title = () => <h2 className="mb-5 text-[18px] font-semibold text-ink tracking-tight">Blot&apos;s advice</h2>;
 
 function Card({ children }) {
@@ -67,7 +67,7 @@ export function groupMoves(executable) {
 }
 
 // Compact sort control, sized to the section header (the nav Dropdown is 14px + left-anchored, too
-// heavy for the 300px sidebar). Right-anchored so its menu never overflows the column edge.
+// heavy for a row of section chrome). Right-anchored so its menu never overflows the edge.
 function SortMenu({ value, onChange }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
@@ -102,11 +102,17 @@ function SortMenu({ value, onChange }) {
 }
 
 /**
- * The actions sidebar (col 2) — every next step the owner can take, as compact cards. Operational
- * blockers (account cap) and platform nudges (link product) pin to the top; below them the LIVE
- * worklist — executable moves and advisory checks merged into ONE list, ranked by the importance
- * Blot assigned this run (sortable to Newest). Completed and Dismissed cards drop into collapsed
- * history sections. While the analysis streams the moves aren't ready, so a working state shows.
+ * What to do next — every step the owner can take, as compact cards, at the TOP of the report.
+ * Operational blockers (account cap) and platform nudges (link product) pin above the rest;
+ * below them the LIVE worklist — executable moves and advisory checks merged into ONE list,
+ * ranked by the importance Blot assigned this run (sortable to Newest). Completed and Dismissed
+ * drop into collapsed history. While the analysis streams the moves aren't ready, so a working
+ * state shows.
+ *
+ * ⚠️ IT IS NO LONGER A 300px SIDEBAR, so the board pairs its cards once there is room. Stacked
+ * full width, eight recommendations would push the read most of a screen down — which is the
+ * cost that made the two-column layout worth dropping in the first place. Blockers stay full
+ * width: they are one thing, and pairing them would read as two options.
  */
 export default function ReportMoves({ streaming, refreshing = false, accountCap = null, platform = [], executable = [], ledger = [], dismissed = [], ledgerDismissed = [], completed = [], ledgerCompleted = [], analyzedAt = null, campaignId, onRefresh, onPlatformCta }) {
   const [sort, setSort] = useState("important");
@@ -179,17 +185,21 @@ export default function ReportMoves({ streaming, refreshing = false, accountCap 
                   <ReportPlatformItem finding={p} onAction={onPlatformCta} />
                 </Card>
               ))}
-              {board.map((entry) => (
-                <Card key={entry._type === "linked" ? `g:${entry.id}` : entry.data.id}>
-                  {entry._type === "move" ? (
-                    <ReportActionItem action={entry.data} campaignId={campaignId} onStatusChange={onRefresh} />
-                  ) : entry._type === "linked" ? (
-                    <ReportLinkedMove actions={entry.members} campaignId={campaignId} onStatusChange={onRefresh} />
-                  ) : (
-                    <ReportLedgerItem item={entry.data} campaignId={campaignId} onStatusChange={onRefresh} />
-                  )}
-                </Card>
-              ))}
+              {board.length > 0 && (
+                <div className="grid gap-3 @min-[640px]:grid-cols-2">
+                  {board.map((entry) => (
+                    <Card key={entry._type === "linked" ? `g:${entry.id}` : entry.data.id}>
+                      {entry._type === "move" ? (
+                        <ReportActionItem action={entry.data} campaignId={campaignId} onStatusChange={onRefresh} />
+                      ) : entry._type === "linked" ? (
+                        <ReportLinkedMove actions={entry.members} campaignId={campaignId} onStatusChange={onRefresh} />
+                      ) : (
+                        <ReportLedgerItem item={entry.data} campaignId={campaignId} onStatusChange={onRefresh} />
+                      )}
+                    </Card>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </>
