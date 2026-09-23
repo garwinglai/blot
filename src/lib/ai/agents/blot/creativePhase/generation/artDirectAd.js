@@ -586,6 +586,7 @@ export async function artDirectAd({
   cardArgument = null,
   replacingDirection = null,
   replacingFaults = [],
+  supportingLine = null,
   assignedRegister = null,
   peerRegisters = [],
   productImageUrls = [],
@@ -640,7 +641,7 @@ export async function artDirectAd({
     });
     const brief = buildArtDirectorPrompt({
       product, business, angle, offer, headline, callouts, reassurance, brand,
-      siblingDirections, userScene, cardScene, cardArgument, replacingDirection, replacingFaults, assignedRegister,
+      siblingDirections, userScene, cardScene, cardArgument, replacingDirection, replacingFaults, supportingLine, assignedRegister,
       peerRegisters,
       hasProductPhoto: hasReference,
       hasScreenImage: Boolean(screenImageUrl),

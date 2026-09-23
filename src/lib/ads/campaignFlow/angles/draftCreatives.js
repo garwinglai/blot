@@ -158,6 +158,21 @@ export async function draftCreatives({ supabase, userId, product, ads = [], offe
         // reached the picture too late to be in it.
         offer,
         headline: overlay,
+        /**
+         * ⚠️ THE FRAME WAS BEING ASKED TO REINVENT A LINE THAT ALREADY EXISTED.
+         *
+         * The brief holds the HOOK to what the reader has already lived and explicitly NOT
+         * to what only the product can show. `headlineSaysWhatItIs` holds the HEADLINE to
+         * naming what is sold. The art director was handed the hook alone and asked to come
+         * up with a second line doing the headline's job — so the one field written to say
+         * what the thing is never reached the surface being checked for saying it.
+         *
+         * Measured 2026-09-22 on a three-ad set: every frame failed `saysNothing`, twice
+         * through the redraw loop, while the headlines beside them read "Blot finds your
+         * winning Meta ad" and "Blot audits your Meta ads, $59/mo". The words were right
+         * there. Nothing carried them across.
+         */
+        supportingLine: typeof ad.headline === "string" && ad.headline.trim() ? ad.headline.trim() : null,
         callouts: [],
         reassurance: null,
         brand: ctx?.brand?.visual || null,

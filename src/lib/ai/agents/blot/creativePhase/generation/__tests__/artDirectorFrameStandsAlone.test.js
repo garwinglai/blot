@@ -37,6 +37,35 @@ describe("the frame is designed to stand alone", () => {
   });
 });
 
+/**
+ * ⚠️ THE FRAME WAS BEING ASKED TO REINVENT A LINE THAT ALREADY EXISTED. The brief holds the
+ * HOOK to what the reader has lived and explicitly NOT to what only the product can show;
+ * `headlineSaysWhatItIs` holds the HEADLINE to naming what is sold. The art director got
+ * the hook alone, so the one field written to say what the thing is never reached the
+ * surface checked for saying it. Measured 2026-09-22: three frames of three said nothing,
+ * twice through the redraw loop, while their own headlines read "Blot finds your winning
+ * Meta ad" and "Blot audits your Meta ads, $59/mo".
+ */
+describe("the line that says what it is comes from the ad, not from invention", () => {
+  it("hands over the headline verbatim", () => {
+    const out = buildArtDirectorPrompt({ ...base, supportingLine: "Blot finds your winning Meta ad" });
+    expect(out).toContain('The ad\'s headline is "Blot finds your winning Meta ad"');
+    expect(out).toMatch(/Set it in the frame under the hook/i);
+  });
+
+  // Better words are allowed; vaguer ones are not. The bar is the stranger, not the string.
+  it("allows different words only when they say it at least as clearly", () => {
+    expect(buildArtDirectorPrompt({ ...base, supportingLine: "Blot manages your Meta ads" }))
+      .toMatch(/different words only if they say what this is at least as clearly/i);
+  });
+
+  it("asks for nothing when the ad has no headline to give", () => {
+    for (const line of [null, "", "   "]) {
+      expect(buildArtDirectorPrompt({ ...base, supportingLine: line })).not.toContain("That second line is already written");
+    }
+  });
+});
+
 describe("a redraw is told why", () => {
   const faults = [
     "nothing in the frame said what is being sold, so a stranger seeing only the picture learns nothing about it",

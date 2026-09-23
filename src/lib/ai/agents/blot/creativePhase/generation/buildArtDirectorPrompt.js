@@ -262,6 +262,7 @@ export function buildArtDirectorPrompt({
   cardArgument = null,
   replacingDirection = null,
   replacingFaults = [],
+  supportingLine = null,
   assignedRegister = null,
   peerRegisters = [],
   /**
@@ -576,6 +577,23 @@ export function buildArtDirectorPrompt({
       + "business's own words for itself. A frame a stranger can read without already knowing the "
       + "brand beats a shorter one every time — length is only worth saving when nothing is lost "
       + "with it.",
+      /**
+       * ⚠️ AND IT IS HANDED THAT LINE RATHER THAN ASKED TO INVENT ONE. The ad already has a
+       * field whose whole job is naming what is sold — the headline, which is checked for
+       * exactly that one step earlier. Asking the art director to come up with a second
+       * one, from a hook deliberately written about the reader's life instead of the
+       * product, is asking it to rediscover a sentence sitting three feet away. It did not:
+       * measured 2026-09-22, three frames out of three said nothing while their own
+       * headlines read "Blot finds your winning Meta ad".
+       */
+      // Guarded here rather than only at the call site: a whitespace-only line is truthy,
+      // and would put an empty pair of quotes in front of the model as though it were copy.
+      ...(String(supportingLine || "").trim() ? [
+        `That second line is already written. The ad's headline is "${String(supportingLine).trim()}" — it is what this `
+        + "business says it sells, in its own words. Set it in the frame under the hook, small and plain. "
+        + "Use different words only if they say what this is at least as clearly to someone who has never "
+        + "heard of it.",
+      ] : []),
       // The other half of the same problem: words that are part of the DEPICTED
       // WORLD (a screen, a notebook, a sign) are not free either. They are where the
       // ad can show what the product actually is, which is the job the invented
