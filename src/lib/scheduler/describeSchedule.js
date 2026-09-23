@@ -114,6 +114,26 @@ export function windowPhrase(hour = 7, minute = 0) {
 }
 
 /**
+ * "Every day, 6:00 to 8:00 AM" — the same fact with the words taken out.
+ *
+ * For places with one line and no room to spend on grammar: the plan footer's pill sits beside
+ * the button that launches the campaign, and a full sentence there pushed the button around and
+ * read as a paragraph nobody scans. The long form still exists for the modal, where the owner is
+ * deciding rather than glancing, and for the accessible name, which should stay a sentence.
+ */
+export function describeWindowShort(schedule) {
+  if (!schedule?.cadence) return "";
+  const { cadence, weekday, day_of_month: dayOfMonth, hour = 7, minute = 0 } = schedule;
+  const day = cadence === "daily"
+    ? "Every day"
+    : cadence === "weekly"
+      ? `Every ${WEEKDAYS.find((d) => d.value === weekday)?.label || "week"}`
+      : dayOfMonth ? `The ${ordinal(dayOfMonth)}` : "Monthly";
+  // "and" becomes "to": a range reads shorter and less formal without the conjunction.
+  return `${day}, ${windowPhrase(hour, minute).replace(" and ", " to ")}`;
+}
+
+/**
  * "Every day between 6:00 and 8:00 AM" — the sentence the owner reads everywhere.
  *
  * Shares `describeSchedule`'s cadence wording so a schedule cannot be described two ways, and

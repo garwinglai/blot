@@ -22,14 +22,27 @@ import { describeAutoAgent } from "./autoAgentCopy";
  * is an offer to set one up rather than a row that quietly isn't there. That branch is also the
  * whole recovery path for any plan built before this shipped.
  *
- * The tone dot is deliberately the only colour: three states that read alike at a glance are
- * exactly the ones worth distinguishing, and the sentence beside it already says which.
+ * ⚠️ IT WEARS BLOT'S OWN TINT, NOT THE BAR'S (owner call 2026-09-22). On `bg-paper` inside a
+ * `bg-paper` bar it was a hairline rectangle that dogfooding walked straight past. Plum is the
+ * accent this product reserves for "this belongs to Blot rather than to you", which is exactly
+ * what this is, so the tint does the noticing without a badge, a glow or an animation. It is
+ * pitched one step above the bar and well below the launch button beside it: this is a status
+ * worth seeing, not an action competing for the click.
+ *
+ * ⚠️ THE WORDS ARE THE SHORT ONES AND THE SENTENCE IS THE ACCESSIBLE NAME. On one line beside
+ * the launch button a full sentence pushed the button around and read as a paragraph. See
+ * `describeAutoAgent`, which returns both.
+ */
+/**
+ * The dot is the only colour in the pill, and it carries the one thing the words no longer do:
+ * whether a report is actually coming. Sage is running, apricot is waiting on launch, grey is
+ * stopped. Small on purpose — a status light, not a badge.
  */
 const TONE_DOT = {
   live: "bg-sage",
   waiting: "bg-apricot",
   paused: "bg-slate/50",
-  none: "bg-slate/30",
+  none: "bg-slate/40",
 };
 
 export default function AutoAgentChip({ campaignEntityId, campaignName, isLive = false }) {
@@ -45,7 +58,7 @@ export default function AutoAgentChip({ campaignEntityId, campaignName, isLive =
   // The agent for THIS campaign. An owner can hold several agents across several campaigns and
   // the footer speaks only for the one it belongs to.
   const schedule = schedules.find((s) => s.campaign_entity_id === campaignEntityId) || null;
-  const { title, detail, tone } = describeAutoAgent(schedule, isLive);
+  const { title, detail, full, tone } = describeAutoAgent(schedule, isLive);
 
   const submit = async (form) => {
     if (schedule) return updateSchedule(schedule.id, form);
@@ -57,18 +70,25 @@ export default function AutoAgentChip({ campaignEntityId, campaignName, isLive =
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="group flex min-w-0 items-center gap-2 rounded-lg border border-ink/10 bg-paper px-2.5 py-1.5 text-left transition-colors hover:border-plum/30 hover:bg-plum/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-plum/60"
-        // The sentence is the label. Naming the state twice (once here, once in the title
+        className="group flex min-w-0 items-center gap-2.5 rounded-lg border border-plum/25 bg-plum/[0.07] px-3 py-2 text-left transition-colors hover:border-plum/45 hover:bg-plum/[0.12] focus:outline-none focus-visible:ring-2 focus-visible:ring-plum/60"
+        // The full sentence is the label. Naming the state twice (once here, once in a title
         // attribute) is how a screen reader ends up reading the row back as two rows.
-        aria-label={`${title}. ${detail}`}
+        aria-label={`${title}. ${full}`}
       >
-        <BlotMark size={14} />
-        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${TONE_DOT[tone]}`} aria-hidden="true" />
+        {/* The mark and the status light sit together, so the pill has one visual anchor
+            instead of two things to look at before the words start. */}
+        <span className="relative shrink-0">
+          <BlotMark size={15} />
+          <span
+            className={`absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full ring-2 ring-paper ${TONE_DOT[tone]}`}
+            aria-hidden="true"
+          />
+        </span>
         <span className="min-w-0">
-          <span className="block text-[12px] font-medium leading-tight text-ink">{title}</span>
+          <span className="block text-[12px] font-semibold leading-tight text-plum">{title}</span>
           {/* ⚠️ TRUNCATES RATHER THAN WRAPS. This bar is pinned and shares its row with the
               button that launches the campaign; a second line here pushes that button off a
-              narrow panel. The full sentence is in the modal and the aria-label. */}
+              narrow panel. The whole sentence is in the modal and the accessible name. */}
           <span className="block truncate text-[11px] leading-tight text-slate">{detail}</span>
         </span>
       </button>

@@ -1,9 +1,10 @@
 /**
- * The footer sentence.
+ * The footer pill's words.
  *
- * Two things it must get right. The window, because the stored hour is a DEADLINE and the run
- * starts two hours earlier, so a single time is wrong at one end. And the owner-paused state,
- * which is the one state that must never claim to be monitoring: go-live resumes only the agents
+ * Three things it must get right. The SHORT form is what gets drawn and the sentence is the
+ * accessible name, so both have to say the same thing. The window, because the stored hour is a
+ * deadline and the run starts two hours earlier, so a single time is wrong at one end. And the
+ * owner-paused state, which must never claim to be monitoring: go-live resumes only the agents
  * Blot itself parked, so telling a hand-paused one it watches anything is untrue.
  */
 import { describe, it, expect } from "vitest";
@@ -16,21 +17,30 @@ const agent = (over = {}) => ({
 });
 
 describe("describeAutoAgent", () => {
-  it("names the window the report lands in, not the hour that was picked", () => {
+  it("draws the short form and keeps the sentence for the accessible name", () => {
     // ⚠️ 8:00 IS THE DEADLINE. Saying "at 8:00" would promise a report at the moment the work
-    // begins; saying "between 6:00 and 8:00" is what the scheduler actually does.
+    // begins; the window is what the scheduler actually does, and both forms carry it.
     const live = describeAutoAgent(agent({ is_active: true, paused_reason: null }), true);
     expect(live.tone).toBe("live");
-    expect(live.detail).toBe("Monitors your campaign every day between 6:00 and 8:00 AM and sends you a report.");
+    expect(live.detail).toBe("Every day, 6:00 to 8:00 AM");
+    expect(live.full).toBe("Monitors your campaign every day between 6:00 and 8:00 AM and sends you a report.");
+  });
+
+  it("keeps the drawn line short enough to sit beside the launch button", () => {
+    // Not a style preference: a long line here pushes Review off a narrow panel. The sentence
+    // is allowed to be long because nothing lays out around it.
+    for (const a of [agent(), agent({ cadence: "weekly", weekday: 2 }), agent({ cadence: "monthly", day_of_month: 1 })]) {
+      expect(describeAutoAgent(a, true).detail.length).toBeLessThanOrEqual(34);
+    }
   });
 
   it("says the same job before launch, and marks it waiting rather than live", () => {
-    // The state every freshly built plan is in. The sentence is the agent's standing job; the
-    // dot is what separates waiting from running.
+    // The state every freshly built plan is in. The words are the agent's standing job; the dot
+    // is what separates waiting from running.
     for (const a of [agent(), agent({ is_active: true, paused_reason: null })]) {
       const waiting = describeAutoAgent(a, false);
       expect(waiting.tone).toBe("waiting");
-      expect(waiting.detail).toMatch(/^Monitors your campaign every day between 6:00 and 8:00 AM/);
+      expect(waiting.detail).toBe("Every day, 6:00 to 8:00 AM");
     }
   });
 
@@ -39,8 +49,9 @@ describe("describeAutoAgent", () => {
     // which go-live does not undo.
     const paused = describeAutoAgent(agent({ paused_reason: null }), false);
     expect(paused.tone).toBe("paused");
-    expect(paused.detail).toBe("Paused. It was set for every day between 6:00 and 8:00 AM.");
-    expect(paused.detail).not.toMatch(/Monitors/);
+    expect(paused.detail).toBe("Paused");
+    expect(paused.full).toBe("Paused. It was set for every day between 6:00 and 8:00 AM.");
+    expect(paused.full).not.toMatch(/Monitors/);
     // Still paused, still not claimed, even once the campaign is live.
     expect(describeAutoAgent(agent({ paused_reason: null }), true).tone).toBe("paused");
   });
@@ -48,17 +59,20 @@ describe("describeAutoAgent", () => {
   it("offers to set one up when the plan has no agent", () => {
     const none = describeAutoAgent(null, false);
     expect(none.tone).toBe("none");
-    expect(none.detail).toMatch(/Not set up/);
+    expect(none.detail).toBe("Not set up");
+    expect(none.full).toMatch(/No agent yet/);
   });
 
   it("reads the time and cadence off the row, so a retimed agent describes itself correctly", () => {
     expect(describeAutoAgent(agent({ hour: 17, minute: 30 }), false).detail)
-      .toMatch(/between 3:30 and 5:30 PM/);
+      .toBe("Every day, 3:30 to 5:30 PM");
     expect(describeAutoAgent(agent({ cadence: "weekly", weekday: 2 }), false).detail)
-      .toMatch(/every Tuesday between 6:00 and 8:00 AM/);
+      .toBe("Every Tuesday, 6:00 to 8:00 AM");
+    expect(describeAutoAgent(agent({ cadence: "monthly", day_of_month: 1 }), false).detail)
+      .toBe("The 1st, 6:00 to 8:00 AM");
     // A window that crosses noon keeps both halves, where dropping one would be ambiguous.
     expect(describeAutoAgent(agent({ hour: 13 }), false).detail)
-      .toMatch(/between 11:00 AM and 1:00 PM/);
+      .toBe("Every day, 11:00 AM to 1:00 PM");
   });
 
   it("uses no em dash or semicolon, the house rule for every string an owner reads", () => {
@@ -69,7 +83,7 @@ describe("describeAutoAgent", () => {
       describeAutoAgent(agent({ is_active: true, paused_reason: null }), true),
     ];
     for (const s of states) {
-      expect(`${s.title} ${s.detail}`).not.toMatch(/[—;]/);
+      expect(`${s.title} ${s.detail} ${s.full}`).not.toMatch(/[—;]/);
     }
   });
 });
