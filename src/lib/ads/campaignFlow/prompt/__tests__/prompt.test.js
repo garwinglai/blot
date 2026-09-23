@@ -676,18 +676,44 @@ describe("renderCampaignTail", () => {
       expect(tail).not.toContain("minding the store");
     });
 
-    // The block itself has to say what it is, because the brief is one instruction and
-    // the rendered shape of a labelled list is another.
     const withKit = { ...research, sections: { ...research.sections,
-      brand: { found: true, buyer: { who: "founders running their own ads", pain_points: ["$500 spent, no conversions", "creative fatigue in 5 days"] } },
+      brand: {
+        found: true,
+        buyer: { who: "founders running their own ads", pain_points: ["$500 spent, no conversions", "creative fatigue in 5 days"], use_cases: ["building a campaign from scratch"] },
+        business: { name: "Blot", description: "An AI agent that runs Meta ads.", value_props: ["Agency-level recommendations at 10x the speed"] },
+      },
     } };
 
-    it("labels the kit as evidence where the ads are written", () => {
-      expect(renderCampaignTail({ phase: PHASES.ANGLES, research: withKit }))
-        .toContain("evidence to reason from and never a list of angles to pick off");
-      // The build still gets the plain label: it is not writing angles.
-      expect(renderCampaignTail({ phase: PHASES.BUILD, research: withKit, angles: AGREED_ANGLES }))
-        .not.toContain("never a list of angles to pick off");
+    /**
+     * ⚠️ THE INSTRUCTION AND THE MENU WERE TWO LINES APART. The header said "evidence to
+     * reason from and never a list of angles to pick off" and six finished problem
+     * statements sat directly beneath it. An instruction competing with its own context
+     * loses: across twelve real runs `pain_points` items 2 and 4 became the angles in 12
+     * of 12, and `pain` carried 17 of 33 ads.
+     *
+     * Measured across four variants before shipping — rewriting the list as prose barely
+     * moved it, which is the finding that mattered. The format was never the problem; a
+     * written conclusion is a menu whatever shape it is printed in. So the conclusions
+     * come out of the step that writes the arguments, and everything they were drawn FROM
+     * stays.
+     */
+    it("keeps the kit's conclusions out of the step that writes the arguments", () => {
+      const angles = renderCampaignTail({ phase: PHASES.ANGLES, research: withKit });
+      expect(angles).not.toContain("$500 spent, no conversions");
+      expect(angles).not.toContain("creative fatigue in 5 days");
+      expect(angles).not.toContain("building a campaign from scratch");
+      expect(angles).not.toContain("Agency-level recommendations at 10x the speed");
+      // What they were drawn FROM is exactly what this step needs, and it stays.
+      expect(angles).toContain("founders running their own ads");
+      expect(angles).toContain("An AI agent that runs Meta ads.");
+    });
+
+    /** Every other scope reads those fields as facts, for pricing and the handoff. */
+    it("leaves the full kit where it is being read rather than argued from", () => {
+      const build = renderCampaignTail({ phase: PHASES.BUILD, research: withKit, angles: AGREED_ANGLES });
+      expect(build).toContain("$500 spent, no conversions");
+      expect(build).toContain("Agency-level recommendations at 10x the speed");
+      expect(build).not.toContain("never a list of angles to pick off");
     });
 
     /**

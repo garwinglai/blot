@@ -125,6 +125,42 @@ function capacitySection(research) {
 
 export const RESEARCH_SCOPES = Object.freeze({ FULL: "full", CREATIVE: "creative", OFFER: "offer" });
 
+/**
+ * The brand kit with its CONCLUSIONS taken out, for the step that writes the arguments.
+ *
+ * ⚠️ THE INSTRUCTION AND THE MENU WERE TWO LINES APART. The header said "evidence to reason
+ * from and never a list of angles to pick off", and directly under it sat six finished
+ * problem statements. An instruction competing with its own context loses, and it did:
+ * across twelve real runs, `pain_points` items 2 and 4 became the angles in 12 of 12, and
+ * `pain` carried 17 of 33 ads while nine of the fourteen motivations were never used once.
+ *
+ * ⚠️ MEASURED BEFORE SHIPPING, 2026-09-23, four variants and twelve trials on the same
+ * record, same brief, same model — only this block changed:
+ *
+ *     today                                  pain 46% of ads
+ *     pain points rewritten as prose         pain 33%
+ *     pain points removed                    pain 21%
+ *     all three conclusion fields removed    pain  0%, six motivations, evenly spread
+ *
+ * Rewriting them as prose barely helped, which is the finding that matters: the format was
+ * never the problem. A written conclusion is a menu whatever shape it is printed in.
+ *
+ * What stays is everything the conclusions were drawn FROM — what the business says it
+ * does, its tagline and industry, who the owner says the buyer is, how they speak, what
+ * their page says, what has already been tested. The arguments are Blot's to make from
+ * that, which is the whole of what this step is for. Every other scope keeps the full kit:
+ * the pricing and the handoff read those fields as facts, not as prompts to invent from.
+ */
+function rawBrand(brand) {
+  if (!brand || typeof brand !== "object") return brand;
+  const { buyer, business, ...rest } = brand;
+  return {
+    ...rest,
+    ...(buyer ? { buyer: (({ pain_points, use_cases, ...who }) => who)(buyer) } : {}),
+    ...(business ? { business: (({ value_props, ...b }) => b)(business) } : {}),
+  };
+}
+
 export function renderResearchBlock(research, { productTitle = null, sharedImages = [], scope = RESEARCH_SCOPES.FULL } = {}) {
   if (!research?.sections) return "";
   const s = research.sections;
@@ -187,9 +223,9 @@ export function renderResearchBlock(research, { productTitle = null, sharedImage
          * The rest of the kit stays evidence: the pain points and voice examples are
          * things somebody wrote down once, and an angle copied off them is transcription.
          */
-        ? "BRAND KIT (their own record of the business). ⚠️ WHO THE BUYER IS is the owner's own answer and stands: write to THEM, and sharpen what moves them rather than deciding they are somebody else. Everything else here — pain points, value props, the voice examples — is evidence to reason from and never a list of angles to pick off"
+        ? "BRAND KIT (their own record of the business). ⚠️ WHO THE BUYER IS is the owner's own answer and stands: write to THEM, and sharpen what moves them rather than deciding they are somebody else. What hurts them and what this is worth are NOT here — those are yours to work out from what the business says it does, what its page says, and how it speaks"
         : "BRAND KIT (their own record). ⚠️ WHO THE BUYER IS is the owner's own answer and stands; everything else is evidence to weigh against the product and the page",
-      s.brand,
+      creativeOnly ? rawBrand(s.brand) : s.brand,
     ),
     section("LANDING PAGE", creativeOnly ? creativePage(s.page) : s.page),
     creativeOnly ? null : section("META ACCOUNT", s.account),
