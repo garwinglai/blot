@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ArrowRightIcon } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
-import { MoveIcon, AskBlotButton, ResolvedFooter, DismissMoveModal, CardAge, resolvedAtOf, sendToBlot, withTopic } from "./reportMoveParts";
+import { MoveIcon, AskBlotButton, ResolvedFooter, DismissMoveModal, CardAge, resolvedAtOf, sendToBlot, withTopic, MoveOrdinal } from "./reportMoveParts";
 
 // A ledger item is a non-executable next-step Blot surfaced — a check to confirm, a question it
 // needs answered, or a manual task to do. Unlike the executable action cards, nothing fires on
@@ -15,7 +15,7 @@ import { MoveIcon, AskBlotButton, ResolvedFooter, DismissMoveModal, CardAge, res
 // A short opener also gets a short answer.
 const SEED = "Okay, I'm ready. What's next?";
 
-export default function ReportLedgerItem({ item, campaignId, onStatusChange }) {
+export default function ReportLedgerItem({ item, campaignId, onStatusChange, ordinal = null }) {
   const { openPanel } = useWorkspace();
   /**
    * The page read this card came out of, opened in the Landing panel.
@@ -120,7 +120,10 @@ export default function ReportLedgerItem({ item, campaignId, onStatusChange }) {
 
   return (
     <div className="flex gap-2.5">
-      <MoveIcon state={state} label={item.title} busy={loading} onToggle={canTick ? handleToggleDone : null} />
+      {/* ⚠️ The tick outranks the number: a check-off is a control, an ordinal is a label. */}
+      {canTick || !ordinal || state !== "open"
+        ? <MoveIcon state={state} label={item.title} busy={loading} onToggle={canTick ? handleToggleDone : null} />
+        : <MoveOrdinal n={ordinal} />}
       <div className="flex-1 min-w-0">
         <p className={`text-[13px] font-semibold leading-snug ${isHistory ? "text-ink/70" : "text-ink"}`}>{item.title}</p>
         {item.detail && state === "open" && <p className="mt-1 text-[12px] text-ink/55 leading-relaxed">{item.detail}</p>}

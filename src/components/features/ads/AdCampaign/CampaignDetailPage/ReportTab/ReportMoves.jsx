@@ -20,6 +20,25 @@ function Card({ children }) {
   return <div className="rounded-xl border border-slate/12 bg-paper px-3.5 py-3">{children}</div>;
 }
 
+/**
+ * The ranked list, as one framed list of rows.
+ *
+ * ⚠️ IT WAS A GRID OF BORDERED CARDS AND THAT IS WHY IT PUSHED THE READ OFF THE PAGE. Each move
+ * carried its own border, radius and padding, two to a line — so eight of them read as eight
+ * objects to weigh rather than one list to work down, and the numbers the report is built on
+ * started most of a screen below. One frame, one divider per row, one column: the order is the
+ * ranking, and a row costs a line instead of a box.
+ */
+function MoveList({ children }) {
+  return (
+    <div className="overflow-hidden rounded-xl border border-slate/12 bg-paper">
+      {children}
+    </div>
+  );
+}
+
+const ROW = "border-b border-slate/10 px-3.5 py-3 last:border-b-0";
+
 // The board is one ranked list: Blot rates every card's importance each analysis, so the owner
 // always sees what to handle first. "Newest" falls back to when the card was raised. Priority is
 // authoritative; created_at only breaks ties (and drives the Newest sort).
@@ -186,19 +205,19 @@ export default function ReportMoves({ streaming, refreshing = false, accountCap 
                 </Card>
               ))}
               {board.length > 0 && (
-                <div className="grid gap-3 @min-[640px]:grid-cols-2">
-                  {board.map((entry) => (
-                    <Card key={entry._type === "linked" ? `g:${entry.id}` : entry.data.id}>
+                <MoveList>
+                  {board.map((entry, i) => (
+                    <div key={entry._type === "linked" ? `g:${entry.id}` : entry.data.id} className={ROW}>
                       {entry._type === "move" ? (
-                        <ReportActionItem action={entry.data} campaignId={campaignId} onStatusChange={onRefresh} />
+                        <ReportActionItem action={entry.data} campaignId={campaignId} onStatusChange={onRefresh} ordinal={i + 1} />
                       ) : entry._type === "linked" ? (
-                        <ReportLinkedMove actions={entry.members} campaignId={campaignId} onStatusChange={onRefresh} />
+                        <ReportLinkedMove actions={entry.members} campaignId={campaignId} onStatusChange={onRefresh} ordinal={i + 1} />
                       ) : (
-                        <ReportLedgerItem item={entry.data} campaignId={campaignId} onStatusChange={onRefresh} />
+                        <ReportLedgerItem item={entry.data} campaignId={campaignId} onStatusChange={onRefresh} ordinal={i + 1} />
                       )}
-                    </Card>
+                    </div>
                   ))}
-                </div>
+                </MoveList>
               )}
             </div>
           )}

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ArrowRightIcon } from "@heroicons/react/24/outline";
-import { MoveIcon, AskBlotButton, ResolvedFooter, DismissMoveModal, CardAge, resolvedAtOf, sendToBlot, withTopic } from "./reportMoveParts";
+import { MoveIcon, AskBlotButton, ResolvedFooter, DismissMoveModal, CardAge, resolvedAtOf, sendToBlot, withTopic, MoveOrdinal } from "./reportMoveParts";
 
 /**
  * Two or more moves that are one decision, as a single card.
@@ -14,7 +14,7 @@ import { MoveIcon, AskBlotButton, ResolvedFooter, DismissMoveModal, CardAge, res
  * The steps still execute one at a time through chat, each behind its own approval card.
  * "Next" hands Blot the entire group.
  */
-export default function ReportLinkedMove({ actions, campaignId, onStatusChange }) {
+export default function ReportLinkedMove({ actions, campaignId, onStatusChange, ordinal = null }) {
   const [loading, setLoading] = useState(false);
   const [dismissed, setDismissed] = useState(actions.every((a) => a.status === "dismissed"));
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -68,7 +68,7 @@ export default function ReportLinkedMove({ actions, campaignId, onStatusChange }
 
   return (
     <div className="flex gap-2.5">
-      <MoveIcon state={state} />
+      {ordinal && state === "open" ? <MoveOrdinal n={ordinal} /> : <MoveIcon state={state} />}
       <div className="flex-1 min-w-0">
         <p className={`text-[13px] font-semibold leading-snug ${isHistory ? "text-ink/70" : "text-ink"}`}>{title}</p>
 

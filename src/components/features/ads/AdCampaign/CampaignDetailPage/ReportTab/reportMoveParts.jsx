@@ -63,6 +63,27 @@ export function MoveIcon({ state, onToggle = null, label = "", busy = false }) {
 
 /** How long a still-open card has been on the board — so persistence reads as continuity, not
  *  staleness. Sits under the card's buttons, right-aligned. */
+/**
+ * The move's place in Blot's ranking, as the row's leading mark.
+ *
+ * ⚠️ IT REPLACES THE STATE ICON ONLY WHILE THE MOVE IS OPEN. On a resolved row the icon IS the
+ * information — done, cleared, passed on — and a number there would say nothing. A ledger item
+ * that can be ticked keeps its checkbox for the same reason: the control outranks the label.
+ *
+ * Decorative: the order it states is already the order of the rows, so it is hidden from
+ * screen readers rather than read out before every title.
+ */
+export function MoveOrdinal({ n }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="mt-px flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-plum text-[10.5px] font-bold tabular-nums text-paper"
+    >
+      {n}
+    </span>
+  );
+}
+
 export function CardAge({ createdAt }) {
   if (!createdAt) return null;
   return <p className="mt-2 text-right text-[11px] text-slate">Flagged {relativeTime(createdAt)}</p>;

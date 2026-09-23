@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ArrowRightIcon } from "@heroicons/react/24/outline";
-import { MoveIcon, AskBlotButton, ResolvedFooter, DismissMoveModal, CardAge, resolvedAtOf, sendToBlot, withTopic } from "./reportMoveParts";
+import { MoveIcon, MoveOrdinal, AskBlotButton, ResolvedFooter, DismissMoveModal, CardAge, resolvedAtOf, sendToBlot, withTopic } from "./reportMoveParts";
 
 // The card is just the directive + the decision. Title = the model's short imperative
 // (signal_data.title), falling back to a generic per-action label. The reasoning
@@ -16,7 +16,7 @@ const ACTION_LABELS = {
   refresh_creative: "Refresh the creative",
 };
 
-export default function ReportActionItem({ action, campaignId, onStatusChange }) {
+export default function ReportActionItem({ action, campaignId, onStatusChange, ordinal = null }) {
   const [loading, setLoading] = useState(false);
   // The owner passed on this move. Persisted server-side too (status: dismissed), but we keep
   // the card mounted with a red ✕ for the session so the decision reads back immediately.
@@ -88,40 +88,44 @@ export default function ReportActionItem({ action, campaignId, onStatusChange })
     });
   }
 
+  /**
+   * ⚠️ A ROW, NOT A CARD, AND THE BUTTONS DECIDE WHERE IT WRAPS. Eight of these used to be
+   * eight bordered boxes in two columns, which pushed the read most of a screen down. As rows
+   * the title and the buttons share one line once there is room for both, and the panel is
+   * drag-resizable — so the strip carries `w-full` and drops under the text below ~560px
+   * rather than squeezing three controls into a column of crushed words.
+   */
   return (
-    <div className="flex gap-2.5">
-      <MoveIcon state={state} />
-      <div className="flex-1 min-w-0">
+    <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+      {ordinal && state === "open" ? <MoveOrdinal n={ordinal} /> : <MoveIcon state={state} />}
+      <div className="min-w-[12rem] flex-1">
         <p className={`text-[13px] font-semibold leading-snug ${isHistory ? "text-ink/70" : "text-ink"}`}>{title}</p>
         {action.signal_data?.goal && !isHistory && <p className="mt-1 text-[12px] text-ink/55 leading-relaxed">{action.signal_data.goal}</p>}
         {isCleared && action.resolution_reason && <p className="mt-1 text-[12px] text-ink/55 leading-relaxed">Cleared: {action.resolution_reason}</p>}
         {error && <p className="text-[11px] text-apricot mt-1.5">{error}</p>}
-        {isHistory ? (
-          <ResolvedFooter state={state} at={resolvedAt} onAskBlot={handleChat} />
-        ) : (
-          <>
-            <div className="mt-2.5 flex items-center gap-1">
-              <button
-                type="button"
-                onClick={handleNextSteps}
-                className="inline-flex items-center gap-1 rounded-md bg-plum px-2.5 py-1 text-[12px] font-medium text-paper transition-colors hover:bg-plum/90"
-              >
-                Next
-                <ArrowRightIcon className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmOpen(true)}
-                className="rounded-md px-2 py-1 text-[12px] font-medium text-slate transition-colors hover:text-ink"
-              >
-                Not now
-              </button>
-              <AskBlotButton onClick={handleChat} className="ml-auto" />
-            </div>
-            <CardAge createdAt={action.created_at} />
-          </>
-        )}
+        {isHistory && <ResolvedFooter state={state} at={resolvedAt} onAskBlot={handleChat} />}
+        {!isHistory && <CardAge createdAt={action.created_at} />}
       </div>
+      {!isHistory && (
+        <div className="flex w-full shrink-0 items-center gap-1 @min-[560px]:w-auto @min-[560px]:self-center">
+          <button
+            type="button"
+            onClick={handleNextSteps}
+            className="inline-flex items-center gap-1 rounded-md bg-plum px-2.5 py-1.5 text-[12px] font-medium text-paper transition-colors hover:bg-plum/90"
+          >
+            Next
+            <ArrowRightIcon className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfirmOpen(true)}
+            className="rounded-md px-2 py-1.5 text-[12px] font-medium text-slate transition-colors hover:text-ink"
+          >
+            Not now
+          </button>
+          <AskBlotButton onClick={handleChat} className="ml-auto @min-[560px]:ml-0" />
+        </div>
+      )}
 
       <DismissMoveModal
         isOpen={confirmOpen}
