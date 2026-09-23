@@ -36,7 +36,7 @@
 import { planCampaignBidStrategy, planAdSetBidStrategy, labelBidStrategy } from "@/lib/ads/plan/planBidStrategy";
 import {
   planPlacementMode, planAudienceMode, livePlacementMode, liveAudienceMode,
-  labelPlacementMode, ADVANTAGE,
+  planAgeBand, liveAgeBand, labelPlacementMode, ADVANTAGE,
 } from "@/lib/ads/plan/planTargeting";
 
 /** Entries this module writes and reads back. */
@@ -163,6 +163,18 @@ export function detectDrift({ planData, auditLog, metaCampaignId, campaignDetail
       live: liveAudienceMode(as.audience),
       planned: planAudienceMode(planData, id),
     });
+
+    // ⚠️ THE AGE BAND, NOT THE WHOLE TARGETING SENTENCE. Geo is the obvious thing to watch and
+    // the one that cannot be compared honestly: the plan stores country CODES ("US") while Meta
+    // answers with display NAMES ("United States"), so a string comparison would report a
+    // change on every campaign forever. Age is stored as numbers on both sides and narrowing it
+    // materially changes who is reached, which is the signal worth having.
+    consider(drifts, {
+      ...at,
+      field: "age_band",
+      live: liveAgeBand(as.ageRange),
+      planned: planAgeBand(planData, id),
+    });
   }
 
   return drifts;
@@ -204,6 +216,13 @@ function reasonFor({ field, entityType, entityName, from, to }) {
   if (field === "audience_mode") {
     const verb = to === ADVANTAGE ? "turned on" : "turned off";
     return `Advantage+ audience${where} was ${verb} in Ads Manager. ${RESTARTS_LEARNING}`;
+  }
+  if (field === "age_band") {
+    // Said in terms of reach rather than settings, because that is what actually moved: a
+    // narrower band raises the price of being seen, which shows up as a CPM the numbers alone
+    // cannot explain.
+    return `Age${where} changed in Ads Manager from ${from} to ${to}. `
+      + "That changes who Blot is buying, so expect the cost to reach them to move with it.";
   }
   return `${field} changed in Ads Manager from ${from} to ${to}.`;
 }

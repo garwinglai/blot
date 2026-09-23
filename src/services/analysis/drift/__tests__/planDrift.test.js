@@ -275,3 +275,55 @@ describe("recentDrift — what the analysis actually reads", () => {
     expect(recentDrift(null, { now: NOW })).toEqual([]);
   });
 });
+
+/**
+ * ⚠️ AGE IS WATCHED AND GEO IS NOT, AND THAT IS A DECISION RATHER THAN AN OVERSIGHT. The plan
+ * stores country CODES ("US") while Meta answers with display NAMES ("United States"), so
+ * comparing those as strings would report a change on every campaign, every morning, forever —
+ * the exact failure the drift ledger exists to avoid. Age is numbers on both sides.
+ */
+describe("detectDrift — age band", () => {
+  const planned = {
+    campaigns: [{
+      meta_campaign_id: "120c",
+      ad_sets: [{ meta_adset_id: "as1", targeting: { age_min: 25, age_max: 55 } }],
+    }],
+  };
+  const liveAdSets = (min, max) => [{ id: "as1", name: "Prospecting", ageRange: { min, max } }];
+
+  it("notices the age band narrowing in Ads Manager, and says what it costs", () => {
+    const [d] = run(planned, [], { adSets: liveAdSets(35, 45) });
+    expect(d).toMatchObject({ field: "age_band", entityId: "as1", from: "25-55", to: "35-45" });
+    expect(d.reason).toContain("Age on ad set \"Prospecting\" changed in Ads Manager from 25-55 to 35-45");
+    // Said in terms of reach, because that is what actually moved.
+    expect(d.reason).toContain("cost to reach them");
+  });
+
+  it("says nothing when the band still matches the plan", () => {
+    expect(run(planned, [], { adSets: liveAdSets(25, 55) }).some((d) => d.field === "age_band")).toBe(false);
+  });
+
+  it("treats an unset age as 18 to 65 on both sides", () => {
+    /**
+     * ⚠️ OTHERWISE EVERY PLAN THAT NEVER NARROWED THE AGE DRIFTS THE MOMENT META ANSWERS. Meta
+     * reports its own defaults, so "unset" has to mean the same number on both sides.
+     */
+    const open = { campaigns: [{ meta_campaign_id: "120c", ad_sets: [{ meta_adset_id: "as1", targeting: {} }] }] };
+    expect(run(open, [], { adSets: liveAdSets(18, 65) }).some((d) => d.field === "age_band")).toBe(false);
+  });
+
+  it("reports against the last value Blot saw, not the original plan", () => {
+    // The ledger rule: a field that never converges differs from the plan forever, so the
+    // baseline is what was last recorded.
+    const log = [drift("age_band", "as1", "35-45")];
+    const [d] = run(planned, log, { adSets: liveAdSets(30, 50) }).filter((x) => x.field === "age_band");
+    expect(d).toMatchObject({ from: "35-45", to: "30-50" });
+  });
+
+  it("says nothing about an ad set the plan does not know", () => {
+    // An ad set created in Ads Manager has no planned band, so there is no "before" it moved
+    // from. The first read of an imported campaign is not a change.
+    expect(run(planned, [], { adSets: [{ id: "unknown", ageRange: { min: 30, max: 40 } }] })
+      .some((d) => d.field === "age_band")).toBe(false);
+  });
+});

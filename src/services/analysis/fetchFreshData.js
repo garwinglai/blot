@@ -438,6 +438,13 @@ function summarizeAdSets(adSets) {
     // read alone reports "not set" for every ad set the owner actually tuned.
     bidStrategy: as.bidStrategy || null,
     targeting: summarizeTargeting(as.targeting),
+    // ⚠️ THE RAW AGE BOUNDS AS WELL AS THE SENTENCE. `targeting` above is a display string
+    // ("25-55 | M/F | United States") and the plan stores `age_min`/`age_max` as numbers, so
+    // comparing the two for drift would compare a sentence against a pair of integers and report
+    // a change on every campaign forever. Drift needs the numbers; the reader keeps the sentence.
+    ageRange: as.targeting?.ageMin || as.targeting?.ageMax
+      ? { min: as.targeting.ageMin ?? 18, max: as.targeting.ageMax ?? 65 }
+      : null,
     // Automatic (Advantage+) vs manual placements — tells Blot whether a placement cut is
     // even a sane move (with Advantage+, Meta already reallocates and cuts usually hurt).
     placements: summarizePlacements(as.targeting),
