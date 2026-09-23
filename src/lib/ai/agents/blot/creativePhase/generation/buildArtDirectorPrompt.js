@@ -261,6 +261,7 @@ export function buildArtDirectorPrompt({
   cardScene = null,
   cardArgument = null,
   replacingDirection = null,
+  replacingFaults = [],
   assignedRegister = null,
   peerRegisters = [],
   /**
@@ -555,7 +556,20 @@ export function buildArtDirectorPrompt({
        * Owner call 2026-09-22: clarity over brevity wherever the two compete. A line short
        * enough to be missed is not economical, it is wasted.
        */
-      "The headline given to you is the ad's HOOK — the line that has to stop a scroll — so it is "
+      /**
+       * ⚠️ THE FRAME IS OFTEN THE WHOLE AD, AND THAT IS A FACT ABOUT THE MEDIUM RATHER THAN
+       * A RULE ANYONE INVENTED. Meta's own placement specs: in Reels and Stories the
+       * description does not render at all, and the recommended primary text for Facebook
+       * Reels is 40 characters. So for a large share of delivery, the copy the owner
+       * approved is collapsed behind a tap or absent, and the picture is everything the
+       * reader gets. Stated as the fact it is, because a designer who knows why a
+       * constraint exists solves for it instead of satisfying it.
+       */
+      "In Reels and Stories the ad's description is not shown at all and its body copy is cut to "
+      + "about 40 characters, so for much of where this runs the picture IS the ad. Design it to "
+      + "work with no copy beside it at all: someone who sees only this frame, for a second, "
+      + "should be able to say what is being sold and why they would care. "
+      + "The headline given to you is the ad's HOOK — the line that has to stop a scroll — so it is "
       + "the largest thing in the frame and the first thing read. "
       + "A second line that ADDS something is not a repeat and is wanted: what the thing actually "
       + "is, what it costs, what they get. Say it plainly and small, under the headline, in this "
@@ -889,6 +903,15 @@ export function buildArtDirectorPrompt({
       + "it. Change the register, not just the props: if that one was a before/after, this one is "
       + "not. Anything they explicitly asked to keep still holds.",
     );
+    /**
+     * ⚠️ AND WHY IT DID NOT LAND. Without this a frame rejected for saying nothing came
+     * back saying nothing in a different register — the fault was known at the moment the
+     * redraw was requested and simply never travelled with it.
+     */
+    const faults = (replacingFaults || []).filter((f) => typeof f === "string" && f.trim());
+    if (faults.length) {
+      parts.push("What was wrong with it:", ...faults.map((f) => `- ${f}`), "Fix that. A new register that repeats the same fault is not a fix.");
+    }
   }
 
   // The brand's OWN look, straight from the brand kit. Without this the model

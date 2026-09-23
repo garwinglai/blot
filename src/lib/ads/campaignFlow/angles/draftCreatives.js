@@ -118,7 +118,7 @@ export async function draftCreatives({ supabase, userId, product, ads = [], offe
     const drafted = {};
     const directions = {};
 
-    const draftOne = async (i, replacingDirection = null) => {
+    const draftOne = async (i, replacingDirection = null, replacingFaults = []) => {
       const ad = ads[i];
       const angle = toAngle(ad);
       const brief = briefs?.[i] || null;
@@ -165,6 +165,14 @@ export async function draftCreatives({ supabase, userId, product, ads = [], offe
         // Set only on a redraw: the shot being replaced, so the model changes register
         // rather than restyling the same panel. See the redraw pass below.
         replacingDirection,
+        /**
+         * ⚠️ AND WHAT WAS WRONG WITH IT. "This shot did not land" was all a redraw used to
+         * be told, so a frame rejected for saying nothing came back saying nothing in a
+         * different register — which is exactly what happened live 2026-09-22, twice in a
+         * row. The faults are already computed to decide the redraw; not passing them was
+         * asking the model to guess at a reason we were holding.
+         */
+        replacingFaults,
         // Their own words about this picture always win, and they are already quote-gated.
         userScene: typeof ad.picture_direction === "string" && ad.picture_direction.trim() ? ad.picture_direction.trim() : null,
         // The rotation has to come from the same menu the brief shows, or a set comes back
@@ -247,8 +255,19 @@ export async function draftCreatives({ supabase, userId, product, ads = [], offe
       const saysNothing = words.length > 0 && saysWhatItIs?.size
         && !words.some((w) => carriesWhatItIs(w, saysWhatItIs));
 
-      return [...insiderWords(words), ...foreignDomains(words, owned), ...echoes].length
-        + (onlyAsks ? 1 : 0) + (saysNothing ? 1 : 0);
+      /**
+       * ⚠️ REASONS, NOT A COUNT. The count decides whether to redraw; the reasons are what
+       * the redraw is told. They are written as the reader's experience rather than as the
+       * rule that fired, because "a stranger learns nothing" is something a model can
+       * design against and "failed saysWhatItIs" is not.
+       */
+      return [
+        ...insiderWords(words).map((w) => `"${w}" is trade jargon the reader would not use`),
+        ...foreignDomains(words, owned).map((w) => `"${w}" is a web address this business does not own`),
+        ...echoes.map((w) => `"${w}" repeats a line another ad in this set already uses`),
+        ...(onlyAsks ? ["every word in the frame was a question, so it opened and never said what is sold"] : []),
+        ...(saysNothing ? ["nothing in the frame said what is being sold, so a stranger seeing only the picture learns nothing about it"] : []),
+      ];
     };
 
     /**
@@ -258,12 +277,14 @@ export async function draftCreatives({ supabase, userId, product, ads = [], offe
      * frame with no faults never costs a second call.
      */
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const flagged = wanted.filter((i) => drafted[i] && faultsIn(drafted[i], i) > 0);
+      const flagged = wanted
+        .map((i) => [i, drafted[i] ? faultsIn(drafted[i], i) : []])
+        .filter(([, faults]) => faults.length);
       if (!flagged.length) break;
-      await Promise.all(flagged.map(async (i) => {
-        const retry = await draftOne(i, directions[i]);
+      await Promise.all(flagged.map(async ([i, faults]) => {
+        const retry = await draftOne(i, directions[i], faults);
         if (!retry) return;
-        if (faultsIn(retry.entry, i) < faultsIn(drafted[i], i)) {
+        if (faultsIn(retry.entry, i).length < faults.length) {
           drafted[i] = retry.entry;
           directions[i] = retry.direction;
         }
