@@ -56,6 +56,7 @@ import { setAwareness } from "@/lib/ads/campaignFlow/angles/anglesRecord";
 import { readCampaignRecords, mergeCampaignRecords } from "@/lib/ads/campaignFlow/campaignRecords";
 import { renderCampaignTail } from "@/lib/ads/campaignFlow/prompt/renderCampaignTail";
 import { renderAdsDocument } from "@/lib/ads/campaignFlow/prompt/renderAdsDocument";
+import { renderTradeoffs } from "@/lib/ads/campaignFlow/prompt/renderTradeoffs";
 import { readAnglesRecord } from "@/lib/ads/campaignFlow/angles/anglesRecord";
 import { gapPickerCard } from "@/lib/ads/campaignFlow/gapPicker";
 import { splitAskedGaps } from "@/lib/ads/campaignFlow/research/gaps";
@@ -1256,6 +1257,20 @@ async function runBlotImpl(args) {
   }
 
   let finalContent = adsDocument || stripXmlFromContent(fullContent);
+
+  /**
+   * ⚠️ THE TRADEOFFS ARE APPENDED, NOT REQUESTED. They reached the model as text under the
+   * heading "TRADEOFFS THE OWNER HAS TO HEAR" and it still shipped two of four, dropping
+   * both of the ones that undercut the campaign it had just built. Everything upstream was
+   * right; the unreliable step was asking. See renderTradeoffs.
+   *
+   * After the model's own words, because the handoff is the part only it can write and
+   * this is the part it must not be able to edit. Nothing is added when the plan has none.
+   */
+  if (phaseRun.buildsCampaign && finalContent?.trim()) {
+    const tradeoffs = renderTradeoffs(readCampaignRecords(conversation, { productId: activeProductId }).strategy);
+    if (tradeoffs) finalContent = `${finalContent.trimEnd()}\n\n${tradeoffs}`;
+  }
   // Image tools surface their result as a generated-image card; if the model
   // also echoed that image into its prose as markdown, drop the duplicate so
   // the card is the single render of it. No-op when the turn produced no image.

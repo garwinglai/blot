@@ -35,6 +35,13 @@ export function renderStrategyBlock(record, { currency = "USD" } = {}) {
     ["ADS", ...adLines(ads)].join("\n"),
     ["FINDINGS IT RESTS ON", ...findings.map((f) => `- ${f.claim} (${f.source})`)].join("\n"),
     ["NUMBERS (every figure you state comes from here)", ...factLines(withMoney(version.math, currency), "  ")].join("\n"),
-    version.warnings?.length ? ["TRADEOFFS THE OWNER HAS TO HEAR", ...version.warnings.map((w) => `- ${w.say}`)].join("\n") : null,
+    version.warnings?.length ? [
+      // ⚠️ PRINTED UNDER THE HANDOFF WORD FOR WORD, so this is what to reason from rather
+      // than a list to recite. Asking for them is what lost two of four — see
+      // renderTradeoffs.
+      "THE TRADEOFFS IN THIS PLAN. These are appended to your handoff message automatically,"
+      + " so do not repeat them. Lead with the one that most changes what the owner would do:",
+      ...version.warnings.map((w) => `- ${w.say}`),
+    ].join("\n") : null,
   ].filter(Boolean).join("\n\n");
 }
