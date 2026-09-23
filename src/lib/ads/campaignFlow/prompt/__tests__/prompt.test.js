@@ -43,6 +43,97 @@ describe("factLines", () => {
  * it sells for, what their page already advertises. Everything a step cannot see is
  * something it cannot volunteer, which is the rule the creative scope was cut on too.
  */
+/**
+ * ⚠️ THE WORK HAPPENS BEFORE THE FIRST WORD, AND NOTHING USED TO SAY SO. "Create a campaign
+ * for @Blot with a $50/day budget looking for more signups" closes the intake, checks the
+ * product, scrapes and audits the page, reads the ad account and prices every candidate
+ * objective — then whichever step inherits that turn writes the first thing the owner ever
+ * reads. Live 2026-09-23 the offer step inherited it and opened with "The 7-day free trial
+ * is already on your landing page, so it'll be in the copy either way": no sign the budget
+ * had been heard, no sign anything had been read, and an argument about a trial the owner
+ * had never mentioned.
+ */
+describe("the first thing Blot says about a campaign", () => {
+  const READ = {
+    ...research,
+    intake: { daily_budget_cents: 5000, goal: "signups", currency: "USD" },
+    sections: {
+      ...research.sections,
+      page: { read: true, url: "https://blot.dev", findings: [{ issue: "slow", fix: "compress" }], promotion: null },
+      brand: { found: true, missing: [] },
+      account: { meta: { connected: true, account_name: "Blot Ads" }, past: { count: 6, used_count: 4 }, pixel: {}, missing: [] },
+    },
+  };
+  const opens = (phase, over = {}) => renderCampaignTail({
+    phase, research: READ, productTitle: "Blot", firstFlowTurn: true, ...over,
+  });
+
+  it("says back what they asked for", () => {
+    const tail = opens(PHASES.OFFER);
+    expect(tail).toContain("[OPENING]");
+    expect(tail).toContain("a campaign for Blot, $50 a day, going after signups");
+  });
+
+  it("names the sources it read, on whichever step inherits the turn", () => {
+    for (const phase of [PHASES.OFFER, PHASES.GAPS, PHASES.ASSETS]) {
+      const tail = opens(phase);
+      expect(tail).toContain("their landing page");
+      expect(tail).toContain("their ad account");
+      expect(tail).toContain("the campaigns they have already run");
+      // ⚠️ ONE LINE MEANS A CLAUSE, NOT AN INVENTORY. The list is capped so the
+      // acknowledgement cannot turn into the tour it exists to avoid.
+      expect(tail).not.toContain("their brand kit");
+    }
+  });
+
+  /**
+   * A finding here is a finding in the wrong message, and a count is the first number the
+   * owner has seen Blot put on their business arriving with no plan to make sense of it.
+   * Both belong in the handoff, once there is a draft for them to be about.
+   */
+  it("hands over no finding and no count to open with", () => {
+    const tail = opens(PHASES.OFFER).split("[THIS STEP:")[0];
+    expect(tail).toContain("report nothing they said");
+    expect(tail).not.toContain("6 ");
+    expect(tail).not.toMatch(/slow|compress/);
+  });
+
+  // The other scar: the first fix for a bare intake question was a tour of the steps.
+  it("does not turn the acknowledgement into a tour", () => {
+    const tail = opens(PHASES.OFFER);
+    expect(tail).toContain("No list, no heading, no tour of the steps to come");
+    expect(tail).not.toMatch(/Nothing reaches Meta/);
+  });
+
+  it("says nothing has been read when nothing has", () => {
+    const tail = renderCampaignTail({
+      phase: PHASES.PRODUCT, productTitle: "Blot", firstFlowTurn: true,
+      intake: { daily_budget_cents: 5000, goal: "signups", currency: "USD" },
+      productCheck: { gaps: [{ id: "margin", label: "Profit margin", why: "no break-even without it" }] },
+    });
+    expect(tail).toContain("Nothing has been read yet");
+    expect(tail).not.toContain("their landing page");
+  });
+
+  // Every later turn of the flow is mid-conversation, and an opening printed twice is
+  // worse than one printed never.
+  it("opens once and never again", () => {
+    expect(opens(PHASES.OFFER, { firstFlowTurn: false })).not.toContain("[OPENING]");
+    expect(opens(PHASES.ASSETS, { firstFlowTurn: false })).not.toContain("[OPENING]");
+  });
+
+  /**
+   * ⚠️ INTAKE OWNS ITS OWN. That step can be asked twice — an answer that comes back
+   * unreadable reopens it — and it has nothing saved to tell the two turns apart, so the
+   * flow-level flag would print the acknowledgement again on the second ask.
+   */
+  it("leaves the intake step's opening to the intake step", () => {
+    const tail = renderCampaignTail({ phase: PHASES.INTAKE, productTitle: "Blot", intake: {}, firstFlowTurn: true });
+    expect(tail).not.toContain("[OPENING]");
+    expect(tail).toContain("Open with one short line");
+  });
+});
+
 describe("what the offer step is shown", () => {
   const tail = () => renderCampaignTail({ phase: PHASES.OFFER, research, productTitle: "Blot" });
 
@@ -66,7 +157,52 @@ describe("what the offer step is shown", () => {
   });
 
   it("still asks its one question", () => {
-    expect(tail()).toMatch(/Ask ONE question and nothing else/);
+    expect(tail()).toMatch(/Ask ONE question: is there an OFFER/);
+    expect(tail()).toContain("the only thing you put to them this turn");
+    expect(tail()).toContain("This turn asks about the offer and nothing else");
+  });
+
+  /**
+   * ⚠️ THE ONE STEP WITH NO SHAPE, AND IT SHOWED. Intake, product, gaps and assets all say
+   * where the ask sits and that nothing else is bold. This one said only "ask one
+   * question", so live it came back as a paragraph with the question folded into the middle
+   * of the second sentence: nothing to scan, and nothing that reads as a question.
+   */
+  it("puts the ask on its own bold line, like every other step", () => {
+    const out = tail();
+    expect(out).toContain("the ask on its own line, in bold");
+    expect(out).toContain("ending in a question mark");
+    expect(out).toContain("nothing else in the message is bold");
+  });
+
+  it("says what counts as an offer and what it changes for them", () => {
+    const out = tail();
+    expect(out).toContain("costs them margin");
+    expect(out).toMatch(/why you are asking/i);
+    expect(out).toContain("do not quote a figure");
+  });
+
+  /**
+   * ⚠️ A NAMED PROHIBITION SUMMONS THE THING. The rule is right and it is the owner's own:
+   * a free trial is how the business already converts, so calling it an offer proposes
+   * nothing. Written as an unconditional warning, the model obeyed it unprompted — live
+   * 2026-09-23 the very first words of a campaign were a rebuttal of a free trial the owner
+   * had never mentioned, because their page happened to advertise one.
+   */
+  it("holds the free-trial rule until the owner names one", () => {
+    const out = tail();
+    expect(out).toContain("If THEY name a free trial");
+    expect(out).toContain("Until they name one, do not raise it");
+    expect(out).toContain("A trial advertised on their page is not them naming one");
+  });
+
+  /**
+   * ⚠️ THE TAB SAYS THE ANSWER, NOT "SKIP". Every way out in this flow began "Continue
+   * without", so the answer most campaigns give was dressed as walking past the question.
+   */
+  it("offers the answer as an answer", () => {
+    expect(tail()).toContain("[No offer running](/action/say?text=No%20offer%20running)");
+    expect(tail()).not.toContain("Continue without an offer");
   });
 });
 

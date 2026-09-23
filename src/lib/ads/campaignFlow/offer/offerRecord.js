@@ -33,12 +33,27 @@ export const OFFER_RECORD_VERSION = 1;
  * ⚠️ AND IT MUST NOT COLLIDE WITH THE GAPS STEP'S "Continue without these". Two buttons
  * that read as each other would let an owner clear a step they never looked at.
  */
-export const NO_OFFER_TEXT = "Continue without an offer";
+/**
+ * ⚠️ IT SAYS THE ANSWER, NOT "SKIP". It read "Continue without an offer" until the owner
+ * pointed out that every tab in the flow began the same way: the one answer most campaigns
+ * give was dressed as walking past the question, which is why the step around it kept
+ * having to explain that no offer is a fine answer.
+ */
+export const NO_OFFER_TEXT = "No offer running";
+/** The wording this tab used to carry, still on every message sent before it changed. */
+const LEGACY_NO_OFFER_TEXTS = Object.freeze([NO_OFFER_TEXT, "Continue without an offer"]);
 
 const normalize = (text) => String(text || "").trim().toLowerCase().replace(/[.!,]+$/, "");
 
 /** Did they press it? Pure. */
-export const saidNoOffer = (text) => normalize(NO_OFFER_TEXT) === normalize(text);
+export const saidNoOffer = (text) => LEGACY_NO_OFFER_TEXTS.some((t) => normalize(t) === normalize(text));
+
+/**
+ * Every wording this tab has ever had, for the readers that must tell it apart from another
+ * step's way out. See ownerWentAhead: two tabs that read as each other would let an owner
+ * clear a step they never looked at.
+ */
+export const NO_OFFER_TEXTS = LEGACY_NO_OFFER_TEXTS;
 
 export function readOfferRecord(conversation, { productId } = {}) {
   const record = conversation?.metadata?.[CAMPAIGN_OFFER_KEY];

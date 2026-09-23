@@ -36,9 +36,9 @@ const STRATEGY_IN = new Set([PHASES.BUILD]);
 
 export function renderCampaignTail({
   phase, productCheck = null, research = null, strategy = null, angles = null, creatives = null, offer = null, intake = null, closedGaps = [], intakeUnread = false,
-  productTitle = null, productType = null, sharedImages = [], currency = "USD",
+  productTitle = null, productType = null, sharedImages = [], currency = "USD", firstFlowTurn = false,
 } = {}) {
-  const brief = renderPhaseBrief(phase, { productTitle, productType, intake, productCheck, research, closedGaps, strategy, angles, creatives, offer, sharedImages, intakeUnread });
+  const brief = renderPhaseBrief(phase, { productTitle, productType, intake, productCheck, research, closedGaps, strategy, angles, creatives, offer, sharedImages, intakeUnread, firstFlowTurn });
   if (!brief) return "";
   return [
     RESEARCH_IN.has(phase)

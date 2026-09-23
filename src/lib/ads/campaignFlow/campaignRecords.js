@@ -44,6 +44,17 @@ export function readCampaignRecords(conversation, { productId } = {}) {
 }
 
 /**
+ * Has anything been saved for this campaign yet?
+ *
+ * ⚠️ READ IT BEFORE THE TURN'S WORK RUNS, NEVER AFTER. `advanceCampaignFlow` writes the
+ * product check and the research on the very turn the owner asks for a campaign, so read
+ * afterwards this is false on the one turn it exists to identify. It answers "is this the
+ * first thing Blot will say about this campaign", which is what the opening line is owed
+ * to — see openingBrief.
+ */
+export const noCampaignRecordsYet = (records) => !CAMPAIGN_RECORD_KEYS.some((k) => records?.[k]);
+
+/**
  * What this turn's work moved, over what was already saved.
  *
  * `??` and not `||`: a step that returns `null` for a record it did not touch must keep

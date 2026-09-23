@@ -17,7 +17,75 @@ import { splitAskedGaps } from "../research/gaps";
 const say = (label, text) => `[${label}](/action/say?text=${encodeURIComponent(text)})`;
 
 /**
- * The opening: the first thing anyone reads about the campaign they just asked for.
+ * The opening: one line, on the first turn of a campaign, whichever step that turn lands on.
+ *
+ * ⚠️ THE WORK HAPPENS BEFORE THE FIRST WORD, AND NOTHING USED TO SAY SO. A message naming
+ * the product, the budget and the goal closes the intake, checks the product, scrapes and
+ * audits the page, reads the ad account and the past campaigns, and prices every candidate
+ * objective — all on the server, all before a model is picked. Whichever step inherits that
+ * turn then writes the first thing the owner ever reads. Live: the offer step inherited it
+ * and opened with "The 7-day free trial is already on your landing page, so it'll be in the
+ * copy either way." No sign the budget had been heard, no sign anything had been read, and
+ * an argument about a trial the owner had never mentioned. It reads like walking in on a
+ * conversation already in progress, because that is what it is.
+ *
+ * ⚠️ IT BELONGS TO THE FLOW, NOT TO THE INTAKE STEP. The acknowledgement used to live
+ * inside intakeBrief, gated on that step having nothing on file — so an owner who named
+ * the product, the budget and the goal in one sentence skipped the only step that had one.
+ * The owner who says the most gets the least back, which is exactly backwards.
+ *
+ * ⚠️ ONE LINE, AND IT REPORTS NO FINDINGS. The scar on the other side is just as real: the
+ * first fix for a bare intake question overcorrected into a tour of the steps, which is a
+ * product explaining itself to someone who has already decided to use it. So this says two
+ * things and stops — what they asked for, and which sources were read. What those sources
+ * SAID is the handoff's, once there is a draft for it to be about.
+ */
+
+/** What they asked for, in their own terms, to be said back to them. Pure. */
+function heardLine(intake, productTitle) {
+  const i = intake || {};
+  return [
+    productTitle ? `a campaign for ${productTitle}` : "a campaign",
+    i.daily_budget_cents ? `${formatMoney(i.daily_budget_cents, i.currency || "USD")} a day` : null,
+    i.goal ? `going after ${i.goal}` : null,
+  ].filter(Boolean).join(", ");
+}
+
+/**
+ * The sources this turn read, named so the opening can say what was done.
+ *
+ * ⚠️ SOURCES, NEVER WHAT THEY SAID, AND NEVER A COUNT. A finding here is a finding in the
+ * wrong message, and a number here is the first number the owner has seen Blot put on
+ * their business arriving with no plan around it to make sense of.
+ */
+function readSources(research) {
+  const s = research?.sections || {};
+  return [
+    s.page?.read ? "their landing page" : null,
+    s.account?.meta?.connected ? "their ad account" : null,
+    s.account?.past?.used_count ? "the campaigns they have already run" : null,
+    s.brand?.found ? "their brand kit" : null,
+    // ⚠️ THREE, BECAUSE THE INSTRUCTION SAYS ONE LINE. Handed all of them the line becomes
+    // an inventory, and an inventory is the tour this is written to avoid. They are ordered
+    // by how much the owner cares that it was read, so the tail is what falls off.
+  ].filter(Boolean).slice(0, 3);
+}
+
+function openingBrief({ productTitle, intake, research }) {
+  const sources = readSources(research);
+  return [
+    "[OPENING] This is the first thing they have read from you about this campaign, and the work below it already happened without them seeing any of it. Open with ONE line, then a blank line, then the step's message.",
+    sources.length
+      ? `The line says two things and then stops: what they asked you for (${heardLine(intake || research?.intake, productTitle)}), and what you have already read (${joinAnd(sources)}).`
+      : `The line says one thing and then stops: what they asked you for (${heardLine(intake, productTitle)}). Nothing has been read yet, so do not suggest anything has.`,
+    "Name the sources and report nothing they said. No finding, no figure, no cost, no verdict on their page: all of that is the handoff's, once there is a draft for it to be about.",
+    "One line. No list, no heading, no tour of the steps to come, nothing about Meta or about what is and is not spent yet. They asked for a campaign, so they do not need the product explained back to them.",
+    "Write it in your own words for this business. It is one sentence of acknowledgement, not a receipt read back field by field.",
+  ].join("\n");
+}
+
+/**
+ * The intake step's own opening, which is NOT the flow's (see openingBrief above).
  *
  * ⚠️ IT IS A QUESTION, NOT A BRIEFING. Two dogfood passes bracketed the right answer. One
  * line of bare questions told the owner nothing about what they had started; the fix
@@ -25,6 +93,14 @@ const say = (label, text) => `[${label}](/action/say?text=${encodeURIComponent(t
  * product, then we work out the ads, then I build the draft. Nothing reaches Meta...") —
  * which is a product explaining itself to someone who has already decided to use it.
  * What is wanted is one line of acknowledgement and then the ask.
+ *
+ * ⚠️ AND IT IS GATED ON WHAT IS ON FILE, NOT ON WHETHER THIS IS THE FIRST TURN, because at
+ * this step those are the same picture. Nothing is saved until the intake completes, so
+ * "they have said nothing yet" and "they answered and it could not be read" leave identical
+ * state behind, and an acknowledgement printed again on the second ask is worse than none.
+ * The flow-level opening exists for every step AFTER this one, where a saved record tells
+ * the two apart. The cost is that an owner who names a budget and a goal but no product is
+ * still bare-asked which product.
  *
  * ⚠️ THE GOAL EXAMPLES ARE GROUNDED IN THE PRODUCT, and that is what makes the question
  * feel answered-for rather than generic. "Signups, free trials, demos" for a subscription
@@ -424,12 +500,36 @@ const offerBrief = ({ research }) => {
   const page = research?.sections?.page;
   const promo = page?.offer || page?.promotion || null;
   return [
-    "Ask ONE question and nothing else: is there an OFFER running with this campaign?",
+    // ⚠️ "ONE QUESTION" IS ABOUT THE ASKS, NOT THE WHOLE MESSAGE. It used to read "ask one
+    // question and nothing else", which on the turn that opens a campaign also forbids the
+    // line of acknowledgement that turn is owed. The scar it guards is a budget essay
+    // instead of a question, and the line below says that in the words that mean it.
+    "Ask ONE question: is there an OFFER running with this campaign? It is the only thing you put to them this turn.",
     promo
       ? `Their page appears to advertise "${promo}". Put that to them as the offer you will run with unless they say otherwise, in one line, rather than asking an open question.`
-      : "You have read their page and found no offer on it, so ask plainly and briefly.",
-    `⚠️ AN OFFER COSTS THEM MARGIN: money off, free shipping, a bundle, a gift with purchase, an extended or refunded guarantee. A free trial, free demo, free consultation or free quote is NOT one — that is how they already sell, it goes in the copy either way, and calling it an offer proposes them nothing. If what they name is one of those, take it as "no offer" and say the trial will be in the copy regardless. Use the word OFFER with them; "promotion" is the narrower word and reads as a discount only.`,
-    "Say in one short line why you are asking: an offer changes what a sale earns them, so it changes the cost per signup the campaign can afford. Do not price it here.",
+      : "You have read their page and found no promotion on it, so ask plainly and briefly.",
+    /**
+     * ⚠️ THE ONE STEP WITH NO SHAPE, AND IT SHOWED. Intake, product, gaps and assets all
+     * say where the ask sits and that nothing else is bold. This step said only "ask one
+     * question", so live it came back as a paragraph with the question folded into the
+     * middle of the second sentence — nothing to scan, nothing that reads as a question,
+     * and the owner working out for themselves what they were meant to type.
+     */
+    "SHAPE: the ask on its own line, in bold, in the second person, ending in a question mark, and nothing else in the message is bold. Under it at most two plain sentences, then the tab.",
+    "In those sentences, name what counts so the question is answerable without guessing what you mean: an offer is something that costs them margin, like money off, free shipping, a bundle or a gift with purchase. Use the word OFFER with them; \"promotion\" is the narrower word and reads as a discount only.",
+    "And say why you are asking, in their terms and in one sentence: an offer changes what a signup earns them, so it changes what one can cost you. Do not price it here and do not quote a figure.",
+    /**
+     * ⚠️ A NAMED PROHIBITION SUMMONS THE THING. The rule underneath this is right and is
+     * the owner's own (2026-09-12, after seven messages arguing the point): a free trial is
+     * how the business already converts, it is on their page either way, and calling it an
+     * offer proposes nothing. But it was written as an unconditional warning, and the model
+     * obeyed it unprompted — live, the very first words of a campaign were a rebuttal of a
+     * free trial the owner had never mentioned, because their page happened to advertise
+     * one. Arguing a position nobody took is not a conversation. So the rule now fires on
+     * their words and is inert until they say them.
+     */
+    "If THEY name a free trial, demo, consultation or free quote, that is not an offer: it is how they already sell and it goes in the ad copy either way. Take it as no offer, say so in a clause, and move on.",
+    "Until they name one, do not raise it. A trial advertised on their page is not them naming one, and opening on it argues with something they have not said.",
     "This turn asks about the offer and nothing else. No budget read, no cost estimate, and no second question bolted onto the first — the steps that need those numbers come next and have their own turn.",
     `End with the tab, exactly: [${NO_OFFER_TEXT}](/action/say?text=${encodeURIComponent(NO_OFFER_TEXT)})`,
     "Most campaigns run no offer and that is a perfectly good answer. Nothing about this step should read as though one is expected.",
@@ -448,6 +548,14 @@ function buildBrief({ strategy, research }) {
   ].filter(Boolean).join("\n\n");
 }
 
+/**
+ * ⚠️ THE INTAKE STEP KEEPS ITS OWN OPENING AND IS EXCLUDED HERE. That step can be asked
+ * twice — an answer that comes back unreadable reopens it — and an acknowledgement printed
+ * again on the second ask is worse than none at all. Its own gate is the right one there,
+ * because at intake there is nothing saved to tell the two turns apart.
+ */
+const opensTheCampaign = (phase, ctx) => Boolean(ctx.firstFlowTurn) && phase !== PHASES.INTAKE;
+
 export function renderPhaseBrief(phase, ctx = {}) {
   const body = phase === PHASES.INTAKE ? intakeBrief(ctx)
     : phase === PHASES.PRODUCT ? productBrief(ctx)
@@ -457,5 +565,7 @@ export function renderPhaseBrief(phase, ctx = {}) {
         : phase === PHASES.ANGLES ? anglesBrief(ctx)
             : phase === PHASES.BUILD ? buildBrief(ctx)
             : null;
-  return body ? `[THIS STEP: ${phase}]\n${body}` : "";
+  if (!body) return "";
+  // The opening first, so the step's own job is still the last thing read.
+  return [opensTheCampaign(phase, ctx) ? openingBrief(ctx) : "", `[THIS STEP: ${phase}]\n${body}`].filter(Boolean).join("\n\n");
 }

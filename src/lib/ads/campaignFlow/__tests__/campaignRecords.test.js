@@ -13,7 +13,7 @@
  */
 import { describe, it, expect, vi } from "vitest";
 import { BUILD_ESTIMATE_PHRASE } from "../buildEstimate";
-import { CAMPAIGN_RECORD_KEYS, readCampaignRecords, mergeCampaignRecords } from "../campaignRecords";
+import { CAMPAIGN_RECORD_KEYS, readCampaignRecords, mergeCampaignRecords, noCampaignRecordsYet } from "../campaignRecords";
 import { advanceCampaignFlow } from "../advanceCampaignFlow";
 import { resolveCampaignPhase, phaseSettings, hasCampaignIntent, PHASES } from "../phase";
 import { renderCampaignTail } from "../prompt/renderCampaignTail";
@@ -120,5 +120,26 @@ describe("every consumer reads the records by the names the reader produces", ()
     const withAds = renderCampaignTail({ phase: PHASES.BUILD, ...records });
     expect(withAds).toContain("Your ads shouldn't need you");
     expect(renderCampaignTail({ phase: PHASES.BUILD, ...records, angles: null })).not.toContain("Your ads shouldn't need you");
+  });
+
+  /**
+   * ⚠️ IT ANSWERS "IS THIS THE FIRST THING BLOT WILL SAY ABOUT THIS CAMPAIGN", AND IT HAS
+   * TO BE READ BEFORE THE TURN'S WORK RUNS. The turn an owner asks for a campaign is the
+   * turn the product check and the research are both saved, so read afterwards it is false
+   * on the one turn it exists to identify.
+   */
+  describe("noCampaignRecordsYet", () => {
+    it("is true only while nothing at all is saved", () => {
+      expect(noCampaignRecordsYet(readCampaignRecords({ metadata: {} }, { productId: "p1" }))).toBe(true);
+      expect(noCampaignRecordsYet({})).toBe(true);
+      expect(noCampaignRecordsYet(records)).toBe(false);
+    });
+
+    // Every key counts, so a new record cannot quietly stop closing it.
+    it("is closed by any one record on the list", () => {
+      for (const key of CAMPAIGN_RECORD_KEYS) {
+        expect(noCampaignRecordsYet({ [key]: { at: "t" } })).toBe(false);
+      }
+    });
   });
 });

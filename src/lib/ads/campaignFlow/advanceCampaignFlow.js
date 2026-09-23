@@ -23,7 +23,7 @@ import { checkProduct } from "./productStep";
 import { readResearch, hasOpenGaps, mergeIntake, settleLeadDestination, persistResearch, markContinuedWithout, refreshSharedCreatives, CONTINUE_WITHOUT_TEXT } from "./research/researchRecord";
 import { readStrategyRecord } from "./strategy/strategyRecord";
 import { readAnglesRecord, currentAngles, anglesAgreed, markAnglesAgreed, ANGLES_GO_LABEL } from "./angles/anglesRecord";
-import { readOfferRecord, offerSettled, persistOffer, saidNoOffer, NO_OFFER_TEXT } from "./offer/offerRecord";
+import { readOfferRecord, offerSettled, persistOffer, saidNoOffer, NO_OFFER_TEXTS } from "./offer/offerRecord";
 import { extractOffer } from "./offer/extractOffer";
 import { readCreativesRecord, creativesSettled, persistCreatives, saidNoCreatives, NO_CREATIVES_TEXT, SKIP_CREATIVES_TEXT } from "./creatives/creativesRecord";
 import { extractCreativeUses } from "./creatives/extractCreativeUses";
@@ -77,7 +77,7 @@ export function ownerWentAhead(transcript) {
    * their words look, because the words are too close to tell apart and one of them is
    * written by the model.
    */
-  const elsewhere = new Set([NO_OFFER_TEXT, NO_CREATIVES_TEXT, SKIP_CREATIVES_TEXT].map(normalizeSaid));
+  const elsewhere = new Set([...NO_OFFER_TEXTS, NO_CREATIVES_TEXT, SKIP_CREATIVES_TEXT].map(normalizeSaid));
   const ourTab = tabs.some((t) => !elsewhere.has(t));
   // Every way out on offer belongs to another step, so this reply is that step's answer.
   // A message offering none is still this one's to read: the questions can be waved

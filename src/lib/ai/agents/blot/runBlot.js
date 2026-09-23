@@ -53,7 +53,7 @@ import {
 import { advanceCampaignFlow } from "@/lib/ads/campaignFlow/advanceCampaignFlow";
 import { currentStrategy } from "@/lib/ads/campaignFlow/strategy/strategyRecord";
 import { setAwareness } from "@/lib/ads/campaignFlow/angles/anglesRecord";
-import { readCampaignRecords, mergeCampaignRecords } from "@/lib/ads/campaignFlow/campaignRecords";
+import { readCampaignRecords, mergeCampaignRecords, noCampaignRecordsYet } from "@/lib/ads/campaignFlow/campaignRecords";
 import { renderCampaignTail } from "@/lib/ads/campaignFlow/prompt/renderCampaignTail";
 import { renderAdsDocument } from "@/lib/ads/campaignFlow/prompt/renderAdsDocument";
 import { renderTradeoffs } from "@/lib/ads/campaignFlow/prompt/renderTradeoffs";
@@ -578,6 +578,14 @@ async function runBlotImpl(args) {
   // hand-threading these is how the angles record went missing from three of its six call
   // sites with nothing failing. Every consumer below takes them by the same names.
   let records = readCampaignRecords(conversation, { productId: activeProductId });
+  /**
+   * ⚠️ CAPTURED HERE, BEFORE THE FLOW STEP WRITES ANYTHING. The turn an owner asks for a
+   * campaign is the turn the product check and the research are saved, so read after
+   * `advanceCampaignFlow` this is false on the one turn that needs it. It is what tells the
+   * step brief that whatever it writes is the first thing the owner will read about this
+   * campaign — see openingBrief.
+   */
+  const firstFlowTurn = noCampaignRecordsYet(records);
   const campaignIntent = hasCampaignIntent({
     conversation, activePlanId, hasCampaignContext, ...records, scenes: adScenes,
   });
@@ -607,7 +615,7 @@ async function runBlotImpl(args) {
     phase, ...records,
     intake: flowStep.intake, closedGaps: flowStep.closedGaps, intakeUnread: flowStep.intakeUnread,
     productTitle: activeProduct?.title || null, productType: activeProduct?.product_type || null,
-    sharedImages, currency: adCurrency,
+    sharedImages, currency: adCurrency, firstFlowTurn,
   });
   // The awareness stage the set is written for, so the shot menu sorts toward what this
   // buyer already knows. Read off the ADS first: the strategy carries the same field but
