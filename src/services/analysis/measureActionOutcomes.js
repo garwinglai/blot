@@ -91,18 +91,60 @@ export function splitPrePost(rows, executedDay) {
 /**
  * Verdict from the aggregated windows. Lower CPA is better. "inconclusive" when either
  * window is thin — an honest "we can't tell" beats a confident wrong call.
+ *
+ * ⚠️ "IMPROVED" IS A DIRECTION, NOT AN ACHIEVEMENT, AND ON ITS OWN IT TAUGHT BLOT THE WRONG
+ * LESSON. A move that took cost per lead from $120 to $100 was stored as a win on a campaign
+ * whose goal was $35, and that verdict is what accumulates into the learning the next plan is
+ * built from. An autopilot has to know whether a move CLOSED THE GAP, not merely which way it
+ * went. So the goal rides in and the verdict carries both halves.
+ *
+ * The outcome label is deliberately unchanged. Direction is real information, several things
+ * already read it, and a move can be genuinely good without reaching a goal in one step. The
+ * goal fields sit beside it rather than overriding it.
+ *
+ * @param {Object} preAgg
+ * @param {Object} postAgg
+ * @param {number|null} [goalCents] - the plan's committed cost per result. Absent on an
+ *   imported campaign, or one built before commitments existed, and then the goal half is null
+ *   rather than guessed.
  */
-export function classifyOutcome(preAgg, postAgg) {
+export function classifyOutcome(preAgg, postAgg, goalCents = null) {
   const preCpa = cpaCents(preAgg);
   const postCpa = cpaCents(postAgg);
   if (preAgg.conversions < MIN_CONVERSIONS || postAgg.conversions < MIN_CONVERSIONS || preCpa == null || postCpa == null) {
-    return { outcome: "inconclusive", cpa_change_pct: null };
+    return { outcome: "inconclusive", cpa_change_pct: null, ...goalBlank() };
   }
   const changePct = Math.round(((postCpa - preCpa) / preCpa) * 100);
   let outcome = "flat";
   if (changePct <= -CPA_MATERIAL_PCT) outcome = "improved";
   else if (changePct >= CPA_MATERIAL_PCT) outcome = "worse";
-  return { outcome, cpa_change_pct: changePct };
+  return { outcome, cpa_change_pct: changePct, ...gradeAgainstGoal(preCpa, postCpa, goalCents) };
+}
+
+const goalBlank = () => ({ goal_cpa_cents: null, reached_goal: null, gap_closed_pct: null, post_vs_goal_pct: null });
+
+/**
+ * How much of the distance to the goal this move actually covered.
+ *
+ * ⚠️ THE GAP IS MEASURED FROM WHERE THE MOVE STARTED, not from zero. Closing $120 to $100
+ * against a $35 goal is 24% of the gap, and that is the number worth learning from. Over 100%
+ * means it went past the goal, which is true and worth saying rather than clamping away.
+ *
+ * ⚠️ NO GAP MEANS NO SCORE. When the campaign was already at or under its goal before the move
+ * there is nothing to close, and dividing by that would produce a wild percentage off a tiny
+ * denominator. `reached_goal` still answers the question that matters there.
+ */
+function gradeAgainstGoal(preCpa, postCpa, goalCents) {
+  const goal = typeof goalCents === "number" && Number.isFinite(goalCents) && goalCents > 0 ? goalCents : null;
+  if (goal == null) return goalBlank();
+  const gap = preCpa - goal;
+  return {
+    goal_cpa_cents: goal,
+    reached_goal: postCpa <= goal,
+    gap_closed_pct: gap > 0 ? Math.round(((preCpa - postCpa) / gap) * 100) : null,
+    // How far off it still is, which is the half an owner feels: +186% is nearly 3x the bar.
+    post_vs_goal_pct: Math.round(((postCpa - goal) / goal) * 100),
+  };
 }
 
 /** Build the post_metrics payload persisted onto the decision_log row. */
@@ -114,6 +156,13 @@ function buildPostMetrics(subject, preAgg, postAgg, verdict, windowDays) {
     pre: { ...preAgg, cpa_cents: cpaCents(preAgg), roas: roas(preAgg) },
     post: { ...postAgg, cpa_cents: cpaCents(postAgg), roas: roas(postAgg) },
     cpa_change_pct: verdict.cpa_change_pct,
+    // The goal half, so what a move achieved is stored beside which way it went. Null on a
+    // campaign with no committed goal rather than absent, so a reader can tell "no goal" from
+    // "not measured".
+    goal_cpa_cents: verdict.goal_cpa_cents ?? null,
+    reached_goal: verdict.reached_goal ?? null,
+    gap_closed_pct: verdict.gap_closed_pct ?? null,
+    post_vs_goal_pct: verdict.post_vs_goal_pct ?? null,
   };
 }
 
@@ -185,6 +234,9 @@ export async function measureActionOutcomes(adminClient, userId, now = new Date(
     }
   }
 
+  // The bar each of these moves was supposed to be closing on. One batched lookup per sweep.
+  const goalByCampaign = await readGoalsByCampaign(adminClient, userId, due);
+
   let measured = 0;
   let deferred = 0;
   for (const { row, subject, executedDay, elapsedDays } of due) {
@@ -203,7 +255,7 @@ export async function measureActionOutcomes(adminClient, userId, now = new Date(
       const { pre, post } = splitPrePost(metricRows, executedDay);
       const preAgg = aggregate(pre);
       const postAgg = aggregate(post);
-      const verdict = classifyOutcome(preAgg, postAgg);
+      const verdict = classifyOutcome(preAgg, postAgg, goalByCampaign.get(row.campaign_id) ?? null);
       outcome = verdict.outcome;
       postMetrics = metricRows.length
         ? buildPostMetrics(subject, preAgg, postAgg, verdict, COMPARE_WINDOW_DAYS)
@@ -219,4 +271,43 @@ export async function measureActionOutcomes(adminClient, userId, now = new Date(
   }
 
   return { measured, deferred };
+}
+
+/**
+ * The committed cost per result for each campaign these moves belong to.
+ *
+ * ⚠️ TWO HOPS, BECAUSE `decision_log.campaign_id` IS THE META ID AND THE PLAN IS KEYED ON THE
+ * ENTITY ROW. campaigns.meta_campaign_id → campaigns.id → campaign_plans.campaign_entity_id.
+ * Matching a Meta id straight against a plan would quietly find nothing and grade every move
+ * with no goal, which is exactly the silence this change exists to end.
+ *
+ * ⚠️ BEST-EFFORT, AND A MISS IS A NULL RATHER THAN A SKIP. An imported campaign has no plan and
+ * a plan built before commitments existed has no goal. Those moves still get their direction
+ * verdict; they simply have no gap to score against.
+ */
+async function readGoalsByCampaign(adminClient, userId, due) {
+  const metaIds = [...new Set(due.map((d) => d.row.campaign_id).filter(Boolean))];
+  const out = new Map();
+  if (!metaIds.length) return out;
+
+  const { data: campaigns } = await adminClient
+    .from("campaigns")
+    .select("id, meta_campaign_id")
+    .eq("user_id", userId)
+    .in("meta_campaign_id", metaIds);
+  if (!campaigns?.length) return out;
+
+  const byEntity = new Map(campaigns.map((c) => [c.id, c.meta_campaign_id]));
+  const { data: plans } = await adminClient
+    .from("campaign_plans")
+    .select("campaign_entity_id, plan_data")
+    .eq("user_id", userId)
+    .in("campaign_entity_id", [...byEntity.keys()]);
+
+  for (const plan of plans || []) {
+    const goal = plan?.plan_data?.commitment?.goal_cost_per_result_cents;
+    const metaId = byEntity.get(plan.campaign_entity_id);
+    if (metaId && typeof goal === "number" && Number.isFinite(goal) && goal > 0) out.set(metaId, goal);
+  }
+  return out;
 }

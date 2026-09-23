@@ -598,15 +598,36 @@ function describeDecision(d) {
   }
 }
 
-// The measured result, when the outcome sweep has judged it. cpa_change_pct is the
-// number that makes a verdict earn its keep — "improved" alone teaches nothing.
+/**
+ * The measured result, when the outcome sweep has judged it.
+ *
+ * ⚠️ "IMPROVED" ALONE TEACHES NOTHING, AND "IMPROVED BY 17%" TEACHES THE WRONG THING ON ITS
+ * OWN. A move that took cost per result from $120 to $100 improved by every measure here and
+ * was still nowhere near a $35 goal, so a read that saw only the direction would bank it as a
+ * win and recommend more of the same. The sweep now scores the gap as well, and this is where
+ * the model finally sees it: how much of the distance to the bar the move actually covered, and
+ * whether it got there.
+ *
+ * The goal half is silently dropped when the campaign committed no goal (imported, or built
+ * before commitments existed), rather than rendered as an empty clause.
+ */
 function fmtDecisionOutcome(d) {
   if (d.error) return "FAILED (never landed on Meta)";
   if (!d.outcome) return "too early to judge";
-  const delta = d.post_metrics?.cpa_change_pct;
-  return typeof delta === "number"
+  const pm = d.post_metrics || {};
+  const delta = pm.cpa_change_pct;
+  const head = typeof delta === "number"
     ? `${d.outcome} (cost per result ${delta > 0 ? "+" : ""}${Math.round(delta)}%)`
     : d.outcome;
+
+  if (pm.reached_goal === true) return `${head}, and reached the goal`;
+  if (pm.reached_goal !== false) return head;
+
+  // Missed the goal. Say by how much, and how far the move got, because the two answer
+  // different questions: one is where the campaign stands, the other is whether to do it again.
+  const over = typeof pm.post_vs_goal_pct === "number" ? `still ${pm.post_vs_goal_pct}% over goal` : "still over goal";
+  const closed = typeof pm.gap_closed_pct === "number" ? `, closed ${pm.gap_closed_pct}% of the gap` : "";
+  return `${head}, ${over}${closed}`;
 }
 
 // The product this campaign sells, with its id. Generating an ad needs the id, not the

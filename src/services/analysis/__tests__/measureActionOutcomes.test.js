@@ -183,3 +183,72 @@ describe("measureActionOutcomes (orchestration)", () => {
     }
   });
 });
+
+/**
+ * ⚠️ "IMPROVED" ON ITS OWN TAUGHT BLOT THE WRONG LESSON. A move that took cost per lead from
+ * $120 to $100 was stored as a win on a campaign whose goal was $35, and that stored verdict is
+ * what accumulates into the learning the next plan is built from. These pin the half that says
+ * whether the move actually closed the gap.
+ */
+describe("classifyOutcome — against the goal", () => {
+  const agg = (spend, conv) => ({ spend_cents: spend, conversions: conv, conversion_value_cents: 0 });
+
+  it("scores how much of the gap a move closed, measured from where it started", () => {
+    // $250 to $200 a result against a $100 goal: the gap was $150, it closed $50.
+    const v = classifyOutcome(agg(100000, 4), agg(100000, 5), 10000);
+    expect(v.outcome).toBe("improved");
+    expect(v.gap_closed_pct).toBe(33);
+    expect(v.reached_goal).toBe(false);
+    // And how far off it still is, which is the half an owner feels.
+    expect(v.post_vs_goal_pct).toBe(100);
+  });
+
+  it("calls an improvement that is still nowhere near the goal exactly that", () => {
+    // The case the whole change exists for: better, and still miles off.
+    const v = classifyOutcome(agg(120000, 10), agg(100000, 10), 3500);
+    expect(v.outcome).toBe("improved");
+    expect(v.reached_goal).toBe(false);
+    expect(v.post_vs_goal_pct).toBe(186); // nearly 3x the bar
+    expect(v.gap_closed_pct).toBe(24);
+  });
+
+  it("says so when a move actually gets there, or goes past it", () => {
+    expect(classifyOutcome(agg(100000, 4), agg(30000, 4), 10000)).toMatchObject({ reached_goal: true });
+    // Past the goal reads over 100%, which is true and worth saying rather than clamped away.
+    expect(classifyOutcome(agg(100000, 4), agg(20000, 5), 10000).gap_closed_pct).toBe(140);
+  });
+
+  it("scores a move that made things worse as negative, not as zero", () => {
+    const v = classifyOutcome(agg(100000, 5), agg(100000, 4), 10000);
+    expect(v.outcome).toBe("worse");
+    expect(v.gap_closed_pct).toBeLessThan(0);
+  });
+
+  it("does not score a gap that was not there", () => {
+    // ⚠️ Already under the goal before the move: there is nothing to close, and dividing by
+    // that gap would produce a wild number off a tiny denominator. $50 drifting to $60 against
+    // a $100 goal is still inside the bar, and `reached_goal` is the question that survives.
+    const v = classifyOutcome(agg(20000, 4), agg(24000, 4), 10000);
+    expect(v.gap_closed_pct).toBeNull();
+    expect(v.reached_goal).toBe(true);
+    // Drifting past the bar from under it is caught by reached_goal, with still no gap to score.
+    const past = classifyOutcome(agg(20000, 4), agg(60000, 4), 10000);
+    expect(past.gap_closed_pct).toBeNull();
+    expect(past.reached_goal).toBe(false);
+  });
+
+  it("leaves the goal half null when the campaign committed no goal", () => {
+    // An imported campaign, or a plan built before commitments existed. The direction verdict
+    // still stands; there is simply no bar to score against.
+    const v = classifyOutcome(agg(1000, 4), agg(900, 6));
+    expect(v.outcome).toBe("improved");
+    expect(v).toMatchObject({ goal_cpa_cents: null, reached_goal: null, gap_closed_pct: null, post_vs_goal_pct: null });
+    expect(classifyOutcome(agg(1000, 4), agg(900, 6), 0).goal_cpa_cents).toBeNull();
+  });
+
+  it("keeps the goal half null when the windows are too thin to judge at all", () => {
+    const v = classifyOutcome(agg(1000, 1), agg(900, 1), 10000);
+    expect(v.outcome).toBe("inconclusive");
+    expect(v.gap_closed_pct).toBeNull();
+  });
+});
