@@ -103,8 +103,8 @@ export default function ScheduleModal({
         * phrase that makes someone wonder whether it also acts on its own.
         */}
       <p className="mb-5 text-sm leading-relaxed text-slate">
-        Blot reads your campaign, tells you what changed and what to do next, and never changes
-        anything on Meta without your approval.
+        Blot monitors your campaign, tells you what changed and what to do next, and never
+        changes anything on Meta without your approval.
       </p>
 
       <ScheduleForm value={form} onChange={setForm} campaigns={campaigns} lockedCampaignName={lockedCampaignName} />
