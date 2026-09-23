@@ -5,25 +5,37 @@ import {
   hasStrategy, readAngles, readAudience, readBenchmarks, readRoadmap, readStrategyFacts,
 } from "@/lib/ads/plan/readCampaignStrategy";
 import ReportSection from "./ReportSection";
-import StrategyFacts from "./StrategyFacts";
 import OfferNote from "./OfferNote";
 import Roadmap from "./Roadmap";
-import Milestones from "./Milestones";
+import PlanChecks from "./PlanChecks";
 import AnglesTested, { audienceNote } from "./AnglesTested";
+import TestReach from "./TestReach";
 import Benchmarks from "./Benchmarks";
 import Blockers from "./Blockers";
+import LearningNote from "./LearningNote";
 import PlanGoal from "./PlanGoal";
 import PlanEmpty, { PlanLoading } from "./PlanStates";
 import PriorKnowledge from "../PriorKnowledge";
 import { usePriorKnowledge } from "@/hooks/usePriorKnowledge";
 
 /**
- * The Campaign Plan: what runs, in what order, what it is measured against, and what
- * gets checked. Read, not sold, so every section is a plain name and a table.
+ * The Campaign Plan: what it is aiming for, what it is testing, what normal looks like, and
+ * when each thing becomes knowable. Read, not sold, so every section is a plain name and a
+ * table.
  *
- * ⚠️ Nothing here is aspirational. Phases come from the campaign's real checkpoints,
- * angles from the cohort actually being built, benchmarks from cited bands, and checks
- * from the same function the daily cron evaluates.
+ * ⚠️ FOUR QUESTIONS IN THE ORDER AN OWNER ASKS THEM, and the headings are the questions.
+ * "Benchmarks" and "Summary" were section names for people who already knew what was in
+ * them.
+ *
+ * ⚠️ THE SUMMARY SECTION IS GONE AND MUST NOT COME BACK. It was a grid of daily budget,
+ * planned spend, length and angle count — every one of which is already in the header line
+ * one inch above it. Two layers stating the same four facts is how they end up disagreeing,
+ * and it pushed the decision (can this campaign make money) below the fold. The goal in
+ * plain words leads the header line now; what Meta optimises for moved to the Setup tab,
+ * where the settings written to Meta live.
+ *
+ * ⚠️ Nothing here is aspirational. Angles come from the cohort actually being built,
+ * benchmarks from cited bands, and the days from the budget rather than a calendar.
  */
 export default function CampaignPlanView({ plan, creatives = [], product = null, loading = false }) {
   const { money } = useMoney();
@@ -35,18 +47,19 @@ export default function CampaignPlanView({ plan, creatives = [], product = null,
   const angles = readAngles(creatives);
   const facts = readStrategyFacts(planData, product);
   const b = readBenchmarks(planData);
-  const hasBenchmarks = b.rows.length > 0 || !!b.projectedCostLowCents;
-  // ⚠️ Gated like every other section. Roadmap draws nothing without a flight
-  // length, so an ungated heading left an empty "Timeline" on the page — which
-  // only ever happened on a hand-built draft, where the schedule is blank until
-  // the owner sets it. A heading with nothing under it reads as a section that
-  // failed to load, not as one with nothing to say.
+  const hasBenchmarks = b.rows.length > 0;
+  // ⚠️ Gated like every other section. Both the phase bar and the checks strip are sized
+  // from the flight length, so a hand-built draft with no schedule would otherwise get a
+  // heading with nothing under it, which reads as a section that failed to load.
   const hasTimeline = !!readRoadmap(planData);
 
-  // The header line is the Summary in one breath, so a glance at the top answers it.
+  // The facts a buyer checks before reading anything else, in one line. The goal leads it
+  // because it is the only one that says what this campaign is for.
   const meta = [
-    facts.durationDays && `${facts.durationDays} days`,
-    facts.dailyBudgetCents && `${money(facts.dailyBudgetCents)} a day`,
+    facts.goal && cap(facts.productName ? `${facts.goal} for ${facts.productName}` : facts.goal),
+    facts.dailyBudgetCents && facts.durationDays
+      ? `${money(facts.dailyBudgetCents)} a day for ${facts.durationDays} days`
+      : facts.dailyBudgetCents && `${money(facts.dailyBudgetCents)} a day`,
     facts.totalSpendCents && `${money(facts.totalSpendCents)} total`,
     angles.length > 0 && `${angles.length} ad angle${angles.length === 1 ? "" : "s"}`,
   ].filter(Boolean);
@@ -54,7 +67,9 @@ export default function CampaignPlanView({ plan, creatives = [], product = null,
   return (
     <article>
       <header>
-        <h1 className="text-[24px] font-semibold leading-tight tracking-[-0.015em] text-ink">Campaign Plan</h1>
+        <h1 className="text-[24px] font-semibold leading-tight tracking-[-0.015em] text-ink">
+          {facts.productName || "Campaign Plan"}
+        </h1>
         {meta.length > 0 && (
           <p className="mt-1.5 text-[13.5px] tabular-nums text-slate">
             {meta.map((m, i) => (
@@ -64,54 +79,50 @@ export default function CampaignPlanView({ plan, creatives = [], product = null,
         )}
       </header>
 
-      <ReportSection heading="Summary">
-        <StrategyFacts planData={planData} product={product} angleCount={angles.length} />
-        <OfferNote offer={planData.offer} />
-      </ReportSection>
-
-      {/*
-        Directly under the Summary, above everything else, because it is the decision the
-        rest of the page supports. It renders nothing without a plan to price, so a
-        hand-built draft stays clean.
-      */}
+      {/* The decision the rest of the page supports, so it comes first. Renders nothing
+          without a plan to price, which keeps a hand-built draft clean. */}
       <PlanGoal planData={planData} />
 
-      {hasTimeline && (
-        <ReportSection heading="When you'll know" note="Results decide when a call happens, so these days follow from the budget rather than a calendar.">
-          <Roadmap planData={planData} />
-          <Milestones planData={planData} />
-        </ReportSection>
-      )}
-
       {angles.length > 0 && (
-        <ReportSection heading="Ad angles" count={angles.length} note={audienceNote(readAudience(planData, angles))}>
+        <ReportSection heading="What we are testing" count={angles.length} note={audienceNote(readAudience(planData, angles))}>
           <AnglesTested angles={angles} />
+          <OfferNote offer={planData.offer} />
+          <TestReach planData={planData} />
         </ReportSection>
       )}
 
       {hasBenchmarks && (
-        <ReportSection heading="Benchmarks to watch for" note="Published ranges for this category. A number outside its range needs a look.">
+        <ReportSection heading="What we are watching, and what is normal" note="Published ranges for this category, not your account. A number outside its range needs a look.">
           <Benchmarks planData={planData} />
         </ReportSection>
       )}
 
-      {/* What to fix before it spends, and what it was built without. Placed after the
-          benchmarks and before the monitoring plan: everything above is what the campaign IS,
-          and this is the short list of what the owner has to do about it. */}
+      {hasTimeline && (
+        <ReportSection heading="What we check, and when">
+          <Roadmap planData={planData} />
+          <PlanChecks planData={planData} />
+        </ReportSection>
+      )}
+
+      {/* What to fix before it spends, then the one caution that is not a blocker. Both
+          belong at the end: everything above is what the campaign IS, and these are what
+          the owner has to do about it. */}
       <Blockers planData={planData} />
+      <LearningNote planData={planData} />
 
       <PriorKnowledgeSection planData={planData} />
     </article>
   );
 }
 
+const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+
 /**
  * What this product's past campaigns already settled.
  *
- * It reads here, next to the plan it shaped, rather than beside the settings
- * form: a buyer weighing whether to trust these numbers wants to know what the
- * last run proved. Renders nothing for a product with no completed campaigns,
- * so a first plan stays clean.
+ * It reads here, next to the plan it shaped, rather than beside the settings form: a buyer
+ * weighing whether to trust these numbers wants to know what the last run proved. Renders
+ * nothing for a product with no completed campaigns, so a first plan stays clean.
  */
 function PriorKnowledgeSection({ planData }) {
   const productId = planData?.product_focus?.product_id || planData?.product_id || null;

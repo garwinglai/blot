@@ -166,6 +166,17 @@ function profitGoal({ objective, spendCents, costRange, planData, commitment, ..
     // How far the plan is from paying for itself, as the multiple an owner can sanity-check.
     overBreakEvenMultiple: goalCostCents && breakEvenCents
       ? Math.round((goalCostCents / breakEvenCents) * 100) / 100 : null,
+    /**
+     * Money back per $1 spent, at the cost we are aiming for. The same ratio Meta reports as
+     * ROAS, so a surface can put the plan's target in the same column as the published band
+     * instead of printing "higher" next to it.
+     *
+     * ⚠️ REVENUE PER RESULT, NOT MARGIN. It is what the owner will see in Ads Manager, which
+     * is the only number the benchmark band is comparable to. Whether that revenue clears
+     * cost is `net` and `perResultNetCents`, above.
+     */
+    targetRoas: goalCostCents && valuePerResultCents
+      ? Math.round((valuePerResultCents / goalCostCents) * 100) / 100 : null,
     perResultNetCents: goalCostCents && breakEvenCents ? breakEvenCents - goalCostCents : null,
     flow: buildFlow({ spendCents, expectedResults, revenueCents, keptCents, netCents, noun }),
     net: netCents == null ? null : { cents: netCents, profitable: netCents > 0 },

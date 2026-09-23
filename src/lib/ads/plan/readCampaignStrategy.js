@@ -256,6 +256,18 @@ export function readBenchmarks(planData) {
       unit: text(b.unit) || "count",
       better: BENCHMARK_BETTER[b.metric] || null,
       sourceCount: num(b.source?.cited_sources?.length) ?? num(b.data_volume?.sources),
+      /**
+       * Whether this measure can only ever be reported with a working pixel.
+       *
+       * ⚠️ IT COMES OFF THE BAND'S OWN `requires`, NOT A LIST HERE. resolveExpectedBands
+       * already records what each band depends on (`pixel_installed`, `capi_recommended`,
+       * `pixel_emq_*`), so a second list of "which metrics need the pixel" would be a copy
+       * that drifts the moment a band's requirements change. On a leads plan this marks
+       * signup, signup-to-paid and landing-page views; on sales, purchase, add-to-cart and
+       * return on ad spend. Those are exactly the rows that stay blank forever on an
+       * account whose pixel never fired.
+       */
+      needsPixel: Array.isArray(b.requires) && b.requires.includes("pixel_installed"),
     }));
 
   return {

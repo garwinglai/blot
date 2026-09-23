@@ -12,8 +12,10 @@
 export default function OfferNote({ offer }) {
   const summary = buildOfferSummary(offer);
   if (!summary) return null;
+  // Stands on its own under the angles now, not as a cell in the Summary grid that used to
+  // hold it, so it carries no table rule of its own.
   return (
-    <div className="border-b border-silver/35 py-3 pr-4">
+    <div className="mt-4">
       <p className="text-[12px] text-slate">Offer</p>
       <p className="mt-0.5 max-w-[60ch] text-[15px] font-medium leading-snug text-ink">{summary.value}</p>
       {summary.note && <p className="mt-0.5 text-[12px] leading-relaxed text-slate">{summary.note}</p>}

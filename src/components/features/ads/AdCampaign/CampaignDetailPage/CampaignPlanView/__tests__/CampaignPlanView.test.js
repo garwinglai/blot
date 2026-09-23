@@ -26,7 +26,11 @@ const PLAN = {
         // catalog, so signup, ROAS and cost-per-visit all sit on one row together and
         // readBenchmarks picks the ones this objective can produce.
         { metric: "roas", unit: "ratio", low: 1.5, high: 4, display_name: "Return on ad spend", source: { cited_sources: [{}, {}] } },
-        { metric: "signup", unit: "rate_pct", low: 2, high: 8, display_name: "Signup rate", source: { cited_sources: [{}, {}] } },
+        // ⚠️ `requires` IS REAL AND LOAD-BEARING. resolveExpectedBands records what each band
+        // depends on, and every conversion band on a live leads plan carries `pixel_installed`.
+        // The page flags those rows, because they stay blank forever on an account whose pixel
+        // never fired. Verified against plan 5e859abc.
+        { metric: "signup", unit: "rate_pct", low: 2, high: 8, display_name: "Signup rate", requires: ["pixel_installed", "pixel_emq_lead_>=5"], source: { cited_sources: [{}, {}] } },
         { metric: "cpc", unit: "cost_usd", low: 1.2, high: 4, display_name: "Cost per link click", source: { cited_sources: [{}, {}, {}] } },
       ],
       projected_outcomes: {
@@ -67,9 +71,23 @@ describe("the Campaign Plan page", () => {
     // Headings are matched on the decoded text: an apostrophe reaches the markup as
     // `&#x27;`, so a raw match on "When you'll know" fails on a heading that is correct.
     const text = prose(html);
-    for (const heading of ["Campaign Plan", "Summary", "When you'll know", "Ad angles", "Benchmarks to watch for"]) {
+    for (const heading of [
+      "What we are aiming for",
+      "What we are testing",
+      "What we are watching, and what is normal",
+      "What we check, and when",
+    ]) {
       expect(text, heading).toContain(heading);
     }
+    /**
+     * ⚠️ THE SUMMARY SECTION MUST STAY GONE. It restated the four facts in the header line
+     * one inch above it, which is how two layers end up disagreeing, and it pushed the
+     * decision below the fold. Its one unique cell, what Meta optimises for, is a setting
+     * and lives on the Setup tab.
+     */
+    expect(text).not.toContain("Summary");
+    expect(text).not.toContain("Planned spend");
+    expect(text).not.toContain("Meta optimizes for");
     expect(html).not.toMatch(/What good looks like|How it gets watched|The plan</);
     // None of the diagnostic register belongs on a plan page.
     expect(html).not.toMatch(/loses money on every result/i);
@@ -77,12 +95,12 @@ describe("the Campaign Plan page", () => {
     expect(html).not.toMatch(/learning phase/i);
   });
 
-  it("leads with the budget, the goal and what Meta chases", () => {
+  it("says the goal, the money and the shape of the test in one header line", () => {
     const text = prose(render({ plan: PLAN, creatives: CREATIVES, product: { title: "Blot" } }));
-    expect(text).toContain("30 days · $50 a day · $1,500 total · 1 ad angle");
-    expect(text).toContain("Planned spend $1,500 over 30 days");
-    expect(text).toContain("Bring in leads for Blot");
-    expect(text).toContain("Lead signups");
+    // The goal leads, because it is the only one of the four that says what this is for.
+    expect(text).toContain("Bring in leads for Blot · $50 a day for 30 days · $1,500 total · 1 ad angle");
+    // And the product names the page, rather than the words "Campaign Plan".
+    expect(text).toContain("Blot");
   });
 
   it("works out the planned spend from the budget when the projection has no total", () => {
@@ -147,16 +165,28 @@ describe("the Campaign Plan page", () => {
      * reaching for is the Milestones table, whose days come off the budget.
      */
     expect(text).not.toContain("Launch check");
-    expect(text).toMatch(/What a lead really costs you 10 leads about day \d+/);
+    expect(text).toMatch(/About day \d+ What a lead really costs you takes 10 leads/);
+    /**
+     * ⚠️ NO DAY IS PROMISED. Blot checks every morning, so the page may say the checking
+     * happens; what it cannot say is what any one check will find. Owner's rule, 2026-09-23:
+     * "we do check every day but we can't promise what is happening."
+     */
+    expect(text).toContain("Blot monitors this campaign every morning once it is live");
+    expect(text).toContain("What gets decided depends on what the numbers show, not on the date");
   });
 
-  // Row one is Blot's projection (`projected_cpa_range_cents`). The rest are cited
-  // ranges (`expected_bands`). The page labels which is which.
-  it("does not pass its own projection off as a published benchmark", () => {
-    const html = render({ plan: PLAN, creatives: CREATIVES });
-    expect(html).toContain("Blot projects this at your budget");
-    expect(html).toContain("2 sources");
-    expect(html).toContain(">Blot<");
+  /**
+   * ⚠️ BLOT'S PROJECTION LEFT THIS TABLE ENTIRELY. It used to lead as "Cost per lead, Blot
+   * projects this at your budget" under a heading saying these were published ranges, which
+   * made one modelled number look like several sources agreed with it. What we plan to pay
+   * is stated once, by PlanGoal, above.
+   */
+  it("keeps its own projection out of the published ranges", () => {
+    const text = prose(render({ plan: PLAN, creatives: CREATIVES }));
+    expect(text).not.toContain("Blot projects this");
+    expect(text).toContain("2 sources");
+    // A measure Meta cannot report without a working pixel says so on its own row.
+    expect(text).toContain("needs your pixel");
   });
 
   /**
@@ -165,16 +195,20 @@ describe("the Campaign Plan page", () => {
    * work at all, below the fold, under a table. PlanGoal states it at the top of the page,
    * and this table keeps only what the INDUSTRY pays.
    */
-  it("puts the affordable cost above the industry ranges, and says which way is better", () => {
+  it("walks the funnel and lands on the measure that decides it, marked", () => {
     const text = prose(render({ plan: PLAN, creatives: CREATIVES }));
-    expect(text).toContain("Cost per lead");
-    expect(text).toContain("$64.81 to $141.98");
     expect(text).not.toContain("has to stay under");
     expect(text).toContain("A lead earns you $11.06");
-    expect(text.indexOf("A lead earns you")).toBeLessThan(text.indexOf("Cost per lead"));
     expect(text).toMatch(/Share of viewers who click through .*0\.8% to 2\.0% Higher/);
     expect(text).toMatch(/Cost to show your ad 1,000 times .*Lower/);
-    expect(text.indexOf("Cost per lead")).toBeLessThan(text.indexOf("Share of viewers who click"));
+    /**
+     * readBenchmarks returns the deciding measure FIRST, because naming what the campaign is
+     * judged on is a data question. Read top to bottom, a table lands on its verdict, so the
+     * presentation moves that row to the bottom and marks it. Same rows, better reading order.
+     */
+    expect(text).toContain("this is the one that decides it");
+    expect(text.indexOf("Share of visitors who sign up"))
+      .toBeGreaterThan(text.indexOf("Share of viewers who click through"));
   });
 
   /**
@@ -194,8 +228,8 @@ describe("the Campaign Plan page", () => {
     expect(text).toContain("Cost for one visit to your site");
     expect(text).not.toContain("Share of visitors who sign up");
     expect(text).not.toContain("Return on ad spend");
-    // Cost per visit is what a traffic campaign is judged on, so it leads.
-    expect(text.indexOf("Cost for one visit")).toBeLessThan(text.indexOf("Cost to show your ad"));
+    // Cost per visit is what a traffic campaign is judged on, so it lands last and marked.
+    expect(text.indexOf("Cost for one visit")).toBeGreaterThan(text.indexOf("Cost to show your ad"));
   });
 
   /** The industry's name for a measure is right for its citation and wrong for the page. */
@@ -250,7 +284,7 @@ describe("the Campaign Plan page", () => {
 
   it("drops a section rather than inventing content for it", () => {
     const html = render({ plan: PLAN, creatives: [] });
-    expect(html).not.toContain("Ad angles");
+    expect(html).not.toContain("What we are testing");
     expect(html).toContain("Test the angles");
   });
 
@@ -264,8 +298,8 @@ describe("the Campaign Plan page", () => {
    */
   it("drops the Timeline too, rather than heading an empty gap", () => {
     const html = render({ plan: { plan_data: { daily_budget_cents: 10000, objective: "SALES" } } });
-    expect(html).toContain("Summary");
-    expect(html).not.toContain("Timeline");
+    expect(html).toContain("$100 a day");
+    expect(html).not.toContain("What we check, and when");
   });
 
   it("has an honest empty state and survives a null plan", () => {
