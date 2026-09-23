@@ -69,6 +69,41 @@ describe("advanceCampaignFlow", () => {
     expect(ownerWentAhead(after(offer, "don't continue yet"))).toBe(false);
   });
 
+  /**
+   * ⚠️ ANOTHER STEP'S TAB IS ANOTHER STEP'S QUESTION. `GO_AHEAD` matches the bare word
+   * "continue", and the offer step's own way out reads "Continue without an offer" — four
+   * words, one of them "continue". So tapping it also told the research step the owner had
+   * gone ahead without questions it had not asked yet.
+   *
+   * Measured 2026-09-23, three accounts in one harness run: the owner tapped the offer tab
+   * and `lead_value` — how many leads become paying customers, the number the whole plan is
+   * priced against — was marked "gone ahead without" twelve seconds later, having never
+   * been put to them. `questions_unasked` stayed false, so even the net that exists to say
+   * "these were never asked, ask them now" believed they had been.
+   */
+  it("does not read another step's tab as going ahead on this one", () => {
+    const after = (blot, owner) => [{ role: "assistant", content: blot }, { role: "user", content: owner }];
+    const tab = (text) => `[${text}](/action/say?text=${encodeURIComponent(text)})`;
+
+    const offerAsk = `Is there an offer running with this campaign?\n\n${tab("Continue without an offer")}`;
+    expect(ownerWentAhead(after(offerAsk, "Continue without an offer"))).toBe(false);
+
+    const assetsAsk = `Do you have any ad images?\n\n${tab("Generate for me, I have no images to share")}`;
+    expect(ownerWentAhead(after(assetsAsk, "Generate for me, I have no images to share"))).toBe(false);
+
+    // Its own tab still works, in their words or by the button.
+    const gapsAsk = `How many become paying customers?\n\n${tab(CONTINUE_WITHOUT_TEXT)}`;
+    expect(ownerWentAhead(after(gapsAsk, CONTINUE_WITHOUT_TEXT))).toBe(true);
+    expect(ownerWentAhead(after(gapsAsk, "just continue"))).toBe(true);
+
+    /**
+     * ⚠️ AND A MESSAGE OFFERING NO TAB IS STILL THIS STEP'S TO READ. Requiring the button
+     * would make "go ahead" inert whenever the tab failed to render, and a step that only
+     * accepts its own button is a step that can ask forever.
+     */
+    expect(ownerWentAhead(after("Anything else?", "go ahead"))).toBe(true);
+  });
+
   it("does nothing once research is settled", async () => {
     const supabase = fakeSupabase({ campaign_research: { product_id: "p1", gaps: [] } });
     const extract = vi.fn();

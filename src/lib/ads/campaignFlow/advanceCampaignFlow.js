@@ -40,11 +40,43 @@ const HOLD = /\b(don ?t|not|no|wait|stop|hold|before|until|yet)\b|\d/;
  */
 export function ownerWentAhead(transcript) {
   const said = normalizeSaid(lastUserText(transcript));
-  if (!said || HOLD.test(said)) return said === normalizeSaid(CONTINUE_WITHOUT_TEXT);
+  if (!said) return false;
+
+  // The tap itself always counts, wherever it is typed. It is an exact string and it
+  // means one thing.
   if (said === normalizeSaid(CONTINUE_WITHOUT_TEXT)) return true;
-  if (said.split(" ").length <= 8 && GO_AHEAD.test(said)) return true;
+  if (HOLD.test(said)) return false;
+
+  /**
+   * ⚠️ AND EVERYTHING LOOSER ONLY IN REPLY TO THE MESSAGE THAT OFFERED IT. `GO_AHEAD`
+   * matches the bare word "continue", and the offer step's own tab reads "Continue without
+   * an offer" — four words, one of them "continue" — so tapping it ALSO told the research
+   * step the owner had gone ahead without the questions it had not asked yet.
+   *
+   * Measured 2026-09-23 across three accounts in one harness run: the owner tapped the
+   * offer tab and `lead_value` — how many leads become paying customers, the number the
+   * whole plan is priced against — was marked "gone ahead without" 12 seconds later,
+   * having never been put to them. `questions_unasked` stayed false, so even the net that
+   * exists to say "these were never asked, ask them now" believed they had been.
+   *
+   * The same collision closes the economics questions when an owner taps "Continue without
+   * these" at the PRODUCT step, which is a different step wearing the same words.
+   *
+   * So a loose reading only counts as an answer to the message that actually offered the
+   * way out. Anything else is a reply to a different question.
+   */
   const offered = [...(transcript || [])].reverse().find((m) => m?.role === "assistant")?.content || "";
-  return (offered.includes(CONTINUE_WITHOUT_TEXT) || offered.includes(encodeURIComponent(CONTINUE_WITHOUT_TEXT))) && ownerSaidGo(transcript);
+  const tabs = [...offered.matchAll(/\]\(\/action\/say\?text=([^)]+)\)/g)]
+    .map((m) => { try { return normalizeSaid(decodeURIComponent(m[1])); } catch { return ""; } });
+  const ourTab = tabs.includes(normalizeSaid(CONTINUE_WITHOUT_TEXT));
+  // A message offering a DIFFERENT way out is a different question, and the answer to it is
+  // not an answer to this one. A message offering none is still this step's to read: the
+  // gaps can be waved through in the owner's own words, and a step that only accepts its
+  // own button is a step that can ask forever.
+  if (tabs.length && !ourTab) return false;
+
+  if (said.split(" ").length <= 8 && GO_AHEAD.test(said)) return true;
+  return ourTab && ownerSaidGo(transcript);
 }
 
 /** "done" is what the gaps message asks for once they've fixed what they want to. */
