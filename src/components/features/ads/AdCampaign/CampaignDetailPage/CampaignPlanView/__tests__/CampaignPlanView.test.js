@@ -67,7 +67,7 @@ describe("the Campaign Plan page", () => {
     // Headings are matched on the decoded text: an apostrophe reaches the markup as
     // `&#x27;`, so a raw match on "When you'll know" fails on a heading that is correct.
     const text = prose(html);
-    for (const heading of ["Campaign Plan", "Summary", "When you'll know", "Ad angles", "Benchmarks to watch for", "Monitoring plan"]) {
+    for (const heading of ["Campaign Plan", "Summary", "When you'll know", "Ad angles", "Benchmarks to watch for"]) {
       expect(text, heading).toContain(heading);
     }
     expect(html).not.toMatch(/What good looks like|How it gets watched|The plan</);
@@ -231,60 +231,21 @@ describe("the Campaign Plan page", () => {
   });
 
   /**
-   * The page may not promise a watch nothing performs.
+   * ⚠️ THE MONITORING SECTION IS GONE, AND THIS TEST IS WHY IT SHOULD STAY GONE (owner call,
+   * asked twice, and the agreed plan canvas carries no such section).
    *
-   * ⚠️ IT DID, FOR THE LIFE OF THIS SECTION. The note read "Checked every morning once live"
-   * while monitoring was opt-in behind Settings, and not one schedule had ever been created
-   * across 43 plans, so the sentence was false on every plan that ever rendered it. Blot now
-   * creates the agent with the plan, which is what earns the claim. So the assertion is on the
-   * note that NAMES the agent and its control: an unattributed promise is the old bug.
+   * It listed the checks Blot would run and promised "Checked every morning once live" while
+   * monitoring was opt-in behind Settings and not one schedule existed across 43 plans. Blot
+   * now creates the agent with the plan, and the agent explains itself where it lives: the
+   * pill in the footer and its own modal. Saying it twice, once in a section frozen at build,
+   * is how the two drift apart.
    */
-  it("lists the checks the daily monitor actually evaluates, delivery first", () => {
+  it("no longer carries a monitoring section, because the agent speaks for itself", () => {
     const text = prose(render({ plan: PLAN, creatives: CREATIVES }));
-    expect(text).toContain("Your Auto-agent checks these every morning once this campaign is live");
-    expect(text).toContain("never changes anything without your approval");
-    // The way to change or stop it, said here because this is where the promise is made.
-    expect(text).toContain("under Auto-agent at the bottom of this page");
-    // "Trips when" is the monitor's own sentence, threshold included.
-    expect(text).toContain("above the $11.06 break-even");
-    expect(text.indexOf("Stopped delivering")).toBeLessThan(text.indexOf("Above break-even"));
-    expect(text).toContain("No leads");
-  });
-
-  /**
-   * ⚠️ THESE WERE WRITTEN ON EVERY PLAN AND DRAWN ON NONE. `fix_before_launch` and `still_open`
-   * are recorded at the strategy step, the prompt calls them "what they act on", and the
-   * analyzer reads them back later to see what the campaign launched without. The owner could
-   * not see a single one. This is the test that keeps them on the page.
-   */
-  it("shows what has to be fixed before launch, problem and fix together", () => {
-    const withBlockers = {
-      ...PLAN,
-      plan_data: {
-        ...PLAN.plan_data,
-        commitment: {
-          ...(PLAN.plan_data.commitment || {}),
-          fix_before_launch: [
-            { problem: "Your page loads in 4.4s on a phone.", fix: "Get it under 2.5s by cutting unused scripts." },
-          ],
-          still_open: [
-            { missing: "How long a subscriber stays", changes: "It decides how much a signup can cost." },
-          ],
-        },
-      },
-    };
-    const text = prose(render({ plan: withBlockers, creatives: CREATIVES }));
-    expect(text).toContain("Fix before this can launch");
-    expect(text).toContain("Your page loads in 4.4s on a phone.");
-    expect(text).toContain("Get it under 2.5s by cutting unused scripts.");
-    // The open question is a different ask and keeps its own heading.
-    expect(text).toContain("What I still do not know");
-    expect(text).toContain("How long a subscriber stays");
-  });
-
-  it("says nothing about blockers on a plan that has none", () => {
-    // The good case, and it must not leave an empty heading behind.
-    expect(prose(render({ plan: PLAN, creatives: CREATIVES }))).not.toContain("Fix before this can launch");
+    expect(text).not.toContain("Monitoring plan");
+    expect(text).not.toContain("Checked every morning");
+    // The checks themselves went with it: they were derived at build and never updated.
+    expect(text).not.toContain("Trips when");
   });
 
   it("drops a section rather than inventing content for it", () => {

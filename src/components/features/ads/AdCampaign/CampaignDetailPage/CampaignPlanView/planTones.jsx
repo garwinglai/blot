@@ -16,13 +16,6 @@ export const PHASE_TONE = {
   scale: "bg-sage",
 };
 
-export const CATEGORY = {
-  delivery: { label: "Delivery", tone: "bg-apricot" },
-  spend: { label: "Spend", tone: "bg-amber" },
-  creative: { label: "Creative", tone: "bg-grape" },
-  schedule: { label: "Schedule", tone: "bg-silver" },
-};
-
 /** A small square in a phase's colour, for a legend or a table row. */
 export function PhaseSwatch({ phase }) {
   return <span aria-hidden="true" className={`inline-block h-2 w-2 shrink-0 rounded-[2px] ${PHASE_TONE[phase] || PHASE_TONE.read}`} />;

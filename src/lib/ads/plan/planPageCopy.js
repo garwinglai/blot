@@ -8,31 +8,6 @@
  * condition or checkpoint still shows up, just in its longer wording.
  */
 
-
-/**
- * Watch condition `key` → its row on the monitoring table. `category` sets the dot
- * colour and the sort: delivery first, because a campaign that is not running makes
- * every other check moot.
- *
- * `recommends` is null where the stored decision depends on the plan's own numbers
- * (the deadline call leans on projected cost against break-even), so the table
- * shows that decision rather than a flattened one.
- */
-export const WATCH_COPY = {
-  dormant: { name: "Stopped delivering", category: "delivery", recommends: "Check the budget, schedule and account status." },
-  no_conversions: { name: "No results", category: "delivery", recommends: "Check the pixel fires and the landing page converts." },
-  weekly_volume: { name: "Low volume", category: "delivery", recommends: "Widen the audience or raise the budget." },
-  metric_anomaly: { name: "Cost spike", category: "spend", recommends: "Find what shifted: the auction, the audience or the creative." },
-  break_even: { name: "Above break-even", category: "spend", recommends: "Fix the funnel or stop the campaign." },
-  cost_per_result: { name: "Cost per result too high", category: "spend", recommends: "Reassess targeting or creative." },
-  budget_pace: { name: "Overspending", category: "spend", recommends: "Lower the daily budget or extend the end date." },
-  budget_underdelivery: { name: "Underspending", category: "spend", recommends: "Widen targeting or lower the budget so the test spends." },
-  fatigue: { name: "Creative fatigue", category: "creative", recommends: "Refresh the creative." },
-  deadline_approaching: { name: "End date", category: "schedule", recommends: null },
-};
-
-export const WATCH_CATEGORY_ORDER = ["delivery", "spend", "creative", "schedule"];
-
 /** Which way a benchmark should move. Cost metrics win low, everything else wins high. */
 export const BENCHMARK_BETTER = {
   roas: "higher",

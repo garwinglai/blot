@@ -2,7 +2,7 @@
 
 import { useMoney } from "@/contexts/CurrencyContext";
 import {
-  hasStrategy, readAngles, readAudience, readBenchmarks, readMonitoringPlan, readRoadmap, readStrategyFacts,
+  hasStrategy, readAngles, readAudience, readBenchmarks, readRoadmap, readStrategyFacts,
 } from "@/lib/ads/plan/readCampaignStrategy";
 import ReportSection from "./ReportSection";
 import StrategyFacts from "./StrategyFacts";
@@ -11,7 +11,6 @@ import Roadmap from "./Roadmap";
 import Milestones from "./Milestones";
 import AnglesTested, { audienceNote } from "./AnglesTested";
 import Benchmarks from "./Benchmarks";
-import Monitoring from "./Monitoring";
 import Blockers from "./Blockers";
 import PlanGoal from "./PlanGoal";
 import PlanEmpty, { PlanLoading } from "./PlanStates";
@@ -37,7 +36,6 @@ export default function CampaignPlanView({ plan, creatives = [], product = null,
   const facts = readStrategyFacts(planData, product);
   const b = readBenchmarks(planData);
   const hasBenchmarks = b.rows.length > 0 || !!b.projectedCostLowCents;
-  const hasChecks = readMonitoringPlan(planData).length > 0;
   // ⚠️ Gated like every other section. Roadmap draws nothing without a flight
   // length, so an ungated heading left an empty "Timeline" on the page — which
   // only ever happened on a hand-built draft, where the schedule is blank until
@@ -101,18 +99,6 @@ export default function CampaignPlanView({ plan, creatives = [], product = null,
           benchmarks and before the monitoring plan: everything above is what the campaign IS,
           and this is the short list of what the owner has to do about it. */}
       <Blockers planData={planData} />
-
-      {/* ⚠️ THE NOTE BELOW USED TO PROMISE A CHECK NOTHING PERFORMED. It read "Checked every
-          morning once live", while monitoring was opt-in and lived in Settings: across 43 plans
-          not one schedule had ever been created, so on every plan ever built the sentence was
-          false. Blot now makes the agent with the plan, which is what earns the claim back. It
-          still names WHO does it and points at the control that changes or stops it, because the
-          owner can do both, and a promise with no visible owner is the same promise as before. */}
-      {hasChecks && (
-        <ReportSection heading="Monitoring plan" note="Your Auto-agent checks these every morning once this campaign is live, and sends you a report. It never changes anything without your approval. Change the time or stop it under Auto-agent at the bottom of this page.">
-          <Monitoring planData={planData} />
-        </ReportSection>
-      )}
 
       <PriorKnowledgeSection planData={planData} />
     </article>

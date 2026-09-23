@@ -8,11 +8,10 @@
  */
 
 import { normalizeToBlotObjective } from "@/lib/ads/business/objectiveMapping";
-import { deriveWatchConditions } from "@/lib/ads/plan/watchConditions";
 import { readCommitment } from "@/lib/ads/plan/planCommitment";
 import { readTestReach, readPhaseDetail } from "@/lib/ads/plan/readTestReach";
 import {
-  BENCHMARK_BETTER, BENCHMARK_PLAIN, WATCH_CATEGORY_ORDER, WATCH_COPY,
+  BENCHMARK_BETTER, BENCHMARK_PLAIN,
 } from "@/lib/ads/plan/planPageCopy";
 
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -266,79 +265,6 @@ export function readBenchmarks(planData) {
     projectedCostHighCents: positive(h.projected_outcomes?.projected_cpa_range_cents?.high),
   };
 }
-
-/**
- * The standard this campaign is held to — the checks a read judges it against.
- *
- * ⚠️ THIS USED TO SAY "the conditions the daily monitor will actually fire on … the same
- * function `/api/cron/monitor-campaign-plans` evaluates". THAT CRON IS GONE (2026-09
- * cleanup) and nothing evaluates these deterministically today: `deriveWatchConditions`
- * is read for its PROSE — by this page, and by `seedLivingState` to give a fresh plan a
- * watch-list the first analysis can build on. The machine half (`evaluateWatchTriggers`)
- * has no caller; see the note on it before assuming a tripwire exists.
- *
- * So the original rule — THE PAGE MAY NOT PROMISE A WATCH THAT DOES NOT RUN — now lands
- * on the copy around the table rather than on this function: Monitoring.jsx says these are
- * the standard, not proof something is watching, because a campaign with no Scheduler agent
- * is one nobody is checking. Keep that true.
- *
- * It lives here rather than in the component because picking these fields off `plan_data`
- * is plan-shape knowledge, and every other reader on this page keeps that in one file.
- * A missing input costs the section, never the page.
- */
-export function readWatchConditions(planData) {
-  if (!planData) return [];
-  const h = planData.hypothesis || {};
-  const mid = h.projected_outcomes?.projected_cpa_range_cents?.mid ?? null;
-  try {
-    return deriveWatchConditions({
-      objective: planData.objective || planData.campaigns?.[0]?.objective || null,
-      breakEvenCpaCents: h.expected_unit_economics?.break_even_per_result_cents ?? null,
-      // The bar when nobody has priced a result — see conversionConditions.
-      goalCostPerResultCents:
-        readCommitment(planData)?.goal_cost_per_result_cents
-        ?? planData.strategy?.goal_cost_per_result_cents
-        ?? null,
-      expectedCostPerResultCents: mid,
-      projectedCpaCents: mid,
-      dailyBudgetCents: planData.daily_budget_cents ?? null,
-      durationDays: planData.schedule?.duration_days ?? null,
-    }) || [];
-  } catch {
-    return [];
-  }
-}
-
-/**
- * The monitoring plan as table rows: a short name, what trips it, and what Blot
- * recommends when it does, delivery problems first.
- *
- * "Trips when" is the condition's own `watch` string, never a rewrite, because it
- * carries the plan's real thresholds (the break-even, the projected cost) and is the
- * sentence the daily monitor fires on.
- */
-export function readMonitoringPlan(planData) {
-  const noun = readResultNoun(planData);
-  const rank = (c) => {
-    const i = WATCH_CATEGORY_ORDER.indexOf(c);
-    return i === -1 ? WATCH_CATEGORY_ORDER.length : i;
-  };
-  return readWatchConditions(planData)
-    .filter((c) => text(c?.watch) && text(c?.decision))
-    .map((c) => {
-      const copy = WATCH_COPY[c.key] || {};
-      return {
-        key: c.key || c.watch,
-        name: c.key === "no_conversions" ? `No ${noun}s` : copy.name || text(c.watch),
-        category: copy.category || "schedule",
-        trips: `${capFirst(c.watch)}.`,
-        recommends: copy.recommends || `${capFirst(c.decision)}.`,
-      };
-    })
-    .sort((a, b) => rank(a.category) - rank(b.category));
-}
-
-const capFirst = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 /** True when there is enough of a plan on this row to render a strategy at all. */
 export function hasStrategy(planData) {
