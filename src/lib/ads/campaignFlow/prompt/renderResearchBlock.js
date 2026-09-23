@@ -123,12 +123,39 @@ function capacitySection(research) {
   ].join("\n");
 }
 
-export const RESEARCH_SCOPES = Object.freeze({ FULL: "full", CREATIVE: "creative" });
+export const RESEARCH_SCOPES = Object.freeze({ FULL: "full", CREATIVE: "creative", OFFER: "offer" });
 
 export function renderResearchBlock(research, { productTitle = null, sharedImages = [], scope = RESEARCH_SCOPES.FULL } = {}) {
   if (!research?.sections) return "";
   const s = research.sections;
   const creativeOnly = scope === RESEARCH_SCOPES.CREATIVE;
+
+  /**
+   * The offer step got NO research block at all until 2026-09-23, and it showed.
+   *
+   * ⚠️ IT ASKED FOR THE PRICE IT WAS ALREADY HOLDING. Live, the owner typed "i want to
+   * offer 20% off" and Blot came back with a budget essay and "what does Blot charge per
+   * month, and do signups go into a free trial first or straight to paid?" — while the
+   * record said $59, 75% margin, $44.25 break-even, and Blot had used those very figures
+   * to price the campaign in the same reply. Asking an owner for a number they can see you
+   * already used is the clearest possible signal that nothing is being remembered.
+   *
+   * It is a one-question step, so it gets one question's worth: what the thing is and what
+   * it sells for, and what their page already advertises. The costs, the gaps and the
+   * account stay out — a step that cannot see a figure cannot volunteer it, which is the
+   * same rule the creative scope was cut on.
+   */
+  if (scope === RESEARCH_SCOPES.OFFER) {
+    return [
+      `[RESEARCH] Read for ${productTitle || s.product?.title || "this product"} at ${research.gathered_at}.`
+      + " This is only what the offer question needs: what the product is, what it sells for, and what their"
+      + " page already advertises. You already know these — do not ask for any of them. The costs, the open"
+      + " questions and the account are not here and are not this step's to raise.",
+      `What the owner told you: ${creativeIntakeLine(research.intake) || "nothing yet"}.`,
+      section("PRODUCT", s.product),
+      section("LANDING PAGE", creativePage(s.page)),
+    ].filter(Boolean).join("\n\n");
+  }
   const urls = new Map((sharedImages || []).map((i) => [i?.asset_id, i?.url]));
   const creatives = {
     ...s.creatives,

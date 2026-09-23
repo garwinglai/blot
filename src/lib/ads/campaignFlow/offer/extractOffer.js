@@ -84,8 +84,17 @@ export async function extractOffer({ transcript = [], meter } = {}) {
   if (!recent.trim()) return undefined;
 
   try {
-    const { object } = await generateObjectWithFallback({
-      tier: "fast",
+    /**
+     * ⚠️ THE TIER IS POSITIONAL. `generateObjectWithFallback(tier, options)` — passing one
+     * object put the object itself where the tier goes, `CHAINS[{...}]` came back
+     * undefined, and every call threw "[Router] Unknown tier: [object Object]" before it
+     * reached a model. The catch below turned that into `undefined`, which reads exactly
+     * like "they have not answered", so the step quietly stayed open on every typed offer
+     * from the day it shipped. Only the button ever worked, because the button is matched
+     * without a model call. Live 2026-09-23: the owner typed "i want to offer 20% off",
+     * Blot replied "Good, 20% off it is", and nothing was recorded.
+     */
+    const { object } = await generateObjectWithFallback("fast", {
       schema: offerSchema,
       system:
         "You are reading a campaign conversation to find whether the advertiser named a PROMOTION for this "

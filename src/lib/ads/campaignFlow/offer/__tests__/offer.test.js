@@ -8,11 +8,25 @@
  * changes what a sale earns, which moves break-even, which moves the cost per result the
  * whole plan is judged against.
  */
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+/**
+ * ⚠️ THE TRANSPORT IS TESTED, NOT JUST THE PURE HALF. Everything below `verifyOffer` was
+ * covered from the day this shipped and all of it passed, while `extractOffer` threw
+ * "[Router] Unknown tier: [object Object]" on every single call: the router's signature is
+ * `(tier, options)` and it was being handed one merged object. The catch turned that into
+ * `undefined`, which is indistinguishable from "they have not answered", so the step stayed
+ * open silently and only the button — matched, no model call — ever worked.
+ *
+ * Live 2026-09-23: the owner typed "i want to offer 20% off", Blot replied "Good, 20% off
+ * it is", and nothing was recorded. A pure-function test cannot see that. This can.
+ */
+const generateObjectWithFallback = vi.fn();
+vi.mock("@/lib/ai/core/router", () => ({ generateObjectWithFallback: (...args) => generateObjectWithFallback(...args) }));
 import {
   readOfferRecord, offerSettled, currentOffer, offerText, saidNoOffer, NO_OFFER_TEXT,
 } from "../offerRecord";
-import { verifyOffer } from "../extractOffer";
+import { verifyOffer, extractOffer } from "../extractOffer";
 import { renderOfferBlock } from "../../prompt/renderOfferBlock";
 import { resolveCampaignPhase, PHASES } from "../../phase";
 
@@ -76,6 +90,40 @@ describe("reading the answer out of what they said", () => {
   it("refuses a promotion nobody typed", () => {
     expect(verifyOffer({ answered: true, has_none: false, offer: "50% off everything", quote: "50% off everything" }, transcript)).toBeUndefined();
   });
+});
+
+describe("the call that reads it", () => {
+  beforeEach(() => generateObjectWithFallback.mockReset());
+
+  const transcript = [
+    { role: "user", content: "Create a campaign for Blot, $50/day, i want signups" },
+    { role: "assistant", content: "Is there an offer running with this campaign?" },
+    { role: "user", content: "i want to offer 20% off" },
+  ];
+
+  /**
+   * ⚠️ POSITIONAL, AND THAT IS THE WHOLE TEST. `generateObjectWithFallback(tier, options)`.
+   * An options object carrying `tier` inside it puts the object where the tier goes, and
+   * the router throws before it reaches a model.
+   */
+  it("passes the tier as the first argument, where the router reads it", async () => {
+    generateObjectWithFallback.mockResolvedValue({
+      object: { answered: true, has_none: false, offer: "20% off", quote: "i want to offer 20% off" },
+    });
+    await extractOffer({ transcript });
+    const [tier, options] = generateObjectWithFallback.mock.calls[0];
+    expect(tier).toBe("fast");
+    expect(options.schema).toBeTruthy();
+    expect(options.prompt).toContain("20% off");
+  });
+
+  it("carries the answer back out", async () => {
+    generateObjectWithFallback.mockResolvedValue({
+      object: { answered: true, has_none: false, offer: "20% off", quote: "i want to offer 20% off" },
+    });
+    expect(await extractOffer({ transcript })).toEqual({ text: "20% off", source: "owner_stated" });
+  });
+
 });
 
 describe("what the later steps are told", () => {

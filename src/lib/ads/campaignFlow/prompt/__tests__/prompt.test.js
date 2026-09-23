@@ -33,6 +33,43 @@ describe("factLines", () => {
   });
 });
 
+/**
+ * ⚠️ THE OFFER STEP GOT NO RESEARCH AT ALL, AND SO IT ASKED FOR WHAT IT HELD. Live
+ * 2026-09-23 the owner typed "i want to offer 20% off" and Blot answered with a budget
+ * read and "what does Blot charge per month?" — while the record said $59, 75% margin and
+ * $44.25 break-even, figures Blot had used to price the campaign in the very same reply.
+ *
+ * It is a one-question step, so it is shown one question's worth: what the thing is, what
+ * it sells for, what their page already advertises. Everything a step cannot see is
+ * something it cannot volunteer, which is the rule the creative scope was cut on too.
+ */
+describe("what the offer step is shown", () => {
+  const tail = () => renderCampaignTail({ phase: PHASES.OFFER, research, productTitle: "Blot" });
+
+  it("shows the price, so it cannot ask for it", () => {
+    expect(tail()).toContain("$59");
+  });
+
+  it("says out loud that these are not to be asked for", () => {
+    expect(tail()).toMatch(/do not ask for any of them/i);
+  });
+
+  /**
+   * The costs are the budget essay this step kept writing instead of asking its question,
+   * the gaps are the next step's to put, and the account has nothing to do with an offer.
+   */
+  it("withholds the costs, the open questions and the account", () => {
+    const out = tail();
+    expect(out).not.toContain("$40");
+    expect(out).not.toContain("Profit margin");
+    expect(out).not.toContain("Meta ad account");
+  });
+
+  it("still asks its one question", () => {
+    expect(tail()).toMatch(/Ask ONE question and nothing else/);
+  });
+});
+
 const AD = {
   angle: "Hands off", angle_strategy: "time_effort", buyer_reason: "no time to run it", awareness: "solution_aware",
   hook: "Your ads shouldn't need you", primary_text: "Blot runs them.", headline: "Ads that run themselves",

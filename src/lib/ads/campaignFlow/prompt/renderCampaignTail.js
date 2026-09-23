@@ -13,12 +13,18 @@ import { renderCreativesBlock } from "./renderCreativesBlock";
 import { renderOfferBlock } from "./renderOfferBlock";
 import { renderPhaseBrief } from "./phaseBrief";
 
-const RESEARCH_IN = new Set([PHASES.GAPS, PHASES.ASSETS, PHASES.ANGLES, PHASES.BUILD]);
+// ⚠️ OFFER IS IN HERE, AND IT WAS NOT UNTIL 2026-09-23. With no research block the step
+// could not see the product's own price, so it asked for it — see renderResearchBlock.
+const RESEARCH_IN = new Set([PHASES.OFFER, PHASES.GAPS, PHASES.ASSETS, PHASES.ANGLES, PHASES.BUILD]);
 /**
  * ⚠️ THE ADS STEP SEES THE CREATIVE HALF ONLY. Not a preference — it is what stops the
  * angles arriving wrapped in load times and budget maths. See renderResearchBlock.
  */
-const RESEARCH_SCOPE_BY_PHASE = { [PHASES.ASSETS]: RESEARCH_SCOPES.CREATIVE, [PHASES.ANGLES]: RESEARCH_SCOPES.CREATIVE };
+const RESEARCH_SCOPE_BY_PHASE = {
+  [PHASES.OFFER]: RESEARCH_SCOPES.OFFER,
+  [PHASES.ASSETS]: RESEARCH_SCOPES.CREATIVE,
+  [PHASES.ANGLES]: RESEARCH_SCOPES.CREATIVE,
+};
 // The answer travels to the step that uses it: the ads are written from it, and the build
 // passes those ads through, so both need to know what each picture was for.
 const CREATIVES_IN = new Set([PHASES.ANGLES, PHASES.BUILD]);

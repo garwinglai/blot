@@ -427,6 +427,7 @@ const offerBrief = ({ research }) => {
       : "You have read their page and found no offer on it, so ask plainly and briefly.",
     `⚠️ AN OFFER COSTS THEM MARGIN: money off, free shipping, a bundle, a gift with purchase, an extended or refunded guarantee. A free trial, free demo, free consultation or free quote is NOT one — that is how they already sell, it goes in the copy either way, and calling it an offer proposes them nothing. If what they name is one of those, take it as "no offer" and say the trial will be in the copy regardless. Use the word OFFER with them; "promotion" is the narrower word and reads as a discount only.`,
     "Say in one short line why you are asking: an offer changes what a sale earns them, so it changes the cost per signup the campaign can afford. Do not price it here.",
+    "This turn asks about the offer and nothing else. No budget read, no cost estimate, and no second question bolted onto the first — the steps that need those numbers come next and have their own turn.",
     `End with the tab, exactly: [${NO_OFFER_TEXT}](/action/say?text=${encodeURIComponent(NO_OFFER_TEXT)})`,
     "Most campaigns run no offer and that is a perfectly good answer. Nothing about this step should read as though one is expected.",
   ].join("\n\n");
