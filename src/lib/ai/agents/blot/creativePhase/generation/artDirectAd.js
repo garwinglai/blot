@@ -27,6 +27,7 @@
 import { z } from "zod";
 import { generateObjectWithFallback } from "@/lib/ai";
 import { buildArtDirectorPrompt } from "./buildArtDirectorPrompt";
+import { FRAME_DIVISIONS } from "./frameworks";
 // One definition of "whose mark is in this frame", shared with the template
 // fallback — which had none, and invented a logo when the art director failed.
 import { FRAME_EXCLUSIONS } from "@/lib/ads/creative/brandIdentityTail";
@@ -107,6 +108,16 @@ function clampSentence(value, limit) {
   return `${whole.replace(/[,;:]$/, "")}\u2026`;
 }
 
+/** The menu entry an answer means, however it was worded. Pure. */
+function matchDivision(said) {
+  const text = String(said || "").toLowerCase();
+  if (!text.trim()) return null;
+  const exact = FRAME_DIVISIONS.find((d) => d.toLowerCase() === text.trim());
+  if (exact) return exact;
+  // Every division opens with the words that distinguish it, so the first few carry it.
+  return FRAME_DIVISIONS.find((d) => text.includes(d.toLowerCase().split(" — ")[0].slice(0, 26))) || null;
+}
+
 function clamp(value, limit) {
   const s = typeof value === "string" ? value.trim() : "";
   if (!s) return null;
@@ -184,6 +195,31 @@ export const artDirectionSchema = z.object({
       + "E.g. \"the jacket worn on a freezing street outside a studio\", \"the repaired pipe "
       + "under the sink\", \"the run completed, route and time on screen\".",
     ),
+  /**
+   * ⚠️ DECIDED BEFORE THE PROMPT IS WRITTEN, which is the whole reason it sits above
+   * `image_prompt`: schema key order decides what the model commits to first, and a
+   * composition chosen after the scene is a caption on a decision already made.
+   *
+   * ⚠️ AND IT IS WHY A TEXT-ONLY AD IS NO LONGER POSSIBLE. Every division on the menu puts
+   * a picture somewhere, so "type on a flat field" is not among the things offered. Live
+   * 2026-09-23 one ad of two came back as a violet field carrying nothing but a headline.
+   *
+   * ⚠️ A STRING AND NOT AN ENUM, DELIBERATELY. A z.enum here fails the WHOLE object when
+   * the model paraphrases one of six long sentences by a word — and a failed object is a
+   * lost ad, which is the scar the image_prompt ceiling below already carries. The menu
+   * lives in the description and the answer is matched back to it in code, falling back to
+   * the division this ad was assigned. Structure without brittleness.
+   *
+   * ⚠️ AND OPTIONAL, FOR THE SAME REASON ONE STEP FURTHER. A required-but-nullable key still
+   * fails the whole object when a model simply does not emit it, and the only thing lost by
+   * an absent `frame` is a confirmation: the brief already ASSIGNS this ad a division, so the
+   * fallback below lands on the same answer the model was told to use. Trading a lost ad for
+   * a lost confirmation is not a trade.
+   */
+  frame: z.string().nullable().optional().describe(
+    `How this frame is divided between the picture and the type. One of: ${FRAME_DIVISIONS.join(" / ")}. `
+    + "The picture is the larger half of that bargain wherever the division allows it.",
+  ),
   // Generous on purpose. A tight cap here does not produce a shorter prompt, it
   // fails the WHOLE object and loses the ad — which is exactly what happened when
   // the brief grew to include the brand palette, the register menu and a CTA.
@@ -587,6 +623,7 @@ export async function artDirectAd({
   replacingDirection = null,
   replacingFaults = [],
   supportingLine = null,
+  assignedDivision = null,
   assignedRegister = null,
   peerRegisters = [],
   productImageUrls = [],
@@ -641,7 +678,7 @@ export async function artDirectAd({
     });
     const brief = buildArtDirectorPrompt({
       product, business, angle, offer, headline, callouts, reassurance, brand,
-      siblingDirections, userScene, cardScene, cardArgument, replacingDirection, replacingFaults, supportingLine, assignedRegister,
+      siblingDirections, userScene, cardScene, cardArgument, replacingDirection, replacingFaults, supportingLine, assignedDivision, assignedRegister,
       peerRegisters,
       hasProductPhoto: hasReference,
       hasScreenImage: Boolean(screenImageUrl),
@@ -1000,6 +1037,14 @@ export async function artDirectAd({
       looksLike: clampSentence(object?.looks_like, LIMITS.looks_like),
       // The shot, for a video ad. Null for a still, which has nothing to move.
       motion: clamp(object?.motion, LIMITS.motion),
+      /**
+       * ⚠️ MATCHED BACK TO THE MENU, never taken as written. The field is a string so a
+       * paraphrase cannot fail the whole object and lose the ad; this is where the
+       * paraphrase is turned back into one of the six. An answer nothing matches falls to
+       * the division this ad was assigned, which always names a picture — so there is no
+       * path here that ends in a frame with nothing in it.
+       */
+      frame: matchDivision(object?.frame) || assignedDivision || FRAME_DIVISIONS[0],
       // ⚠️ RETURNED SO THE DECISION IS INSPECTABLE. The whole point of naming the evidence is
       // that it is a decision rather than an accident, and a decision nobody can read is one
       // nobody can grade. Callers may ignore it; what matters is that it is not swallowed.

@@ -34,6 +34,7 @@ import { buildCreativePhaseContext } from "@/lib/ai/agents/blot/creativePhase/bu
 import { planCohortBriefs } from "@/lib/ai/agents/blot/creativePhase/generation/planCohortBriefs";
 import { artDirectAd } from "@/lib/ai/agents/blot/creativePhase/generation/artDirectAd";
 import { registerForAdIndex } from "@/lib/ai/agents/blot/creativePhase/generation/buildArtDirectorPrompt";
+import { divisionForAdIndex } from "@/lib/ai/agents/blot/creativePhase/generation/frameworks";
 import { resolveBusinessType } from "@/lib/ai/agents/blot/creativePhase/generation/businessTypeRegisters";
 import { resolvePeopleSource, canDepictPerson } from "@/lib/ads/creative/resolvePeopleSource";
 import { resolveReviewProof, canQuoteCustomer, reviewsFromAnchors } from "@/lib/ads/creative/resolveReviewProof";
@@ -193,6 +194,9 @@ export async function draftCreatives({ supabase, userId, product, ads = [], offe
         // The rotation has to come from the same menu the brief shows, or a set comes back
         // as the same two shots with the other registers live and unreachable.
         assignedRegister: registerForAdIndex(i, businessType, gates.personOpts),
+        // The register says WHAT is depicted; this says how the frame is arranged around
+        // it. Rotated for the same reason, and for the same reason it is only a start.
+        assignedDivision: divisionForAdIndex(i),
         peerRegisters: [...new Set(wanted.filter((j) => j !== i).map((j) => registerForAdIndex(j, businessType, gates.personOpts)))],
         productImageUrls,
         // The finish rotates on this: without it every ad in a set is lit the same way.

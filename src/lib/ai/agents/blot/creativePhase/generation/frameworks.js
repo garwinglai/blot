@@ -609,6 +609,39 @@ export const OVERLAY_TREATMENTS = [
  * Geometry is most of what made a set feel varied: partial vs full width,
  * staggered vs aligned, touching the edge vs floating free.
  */
+/**
+ * How the frame is divided between the picture and the type.
+ *
+ * ⚠️ THERE WAS NO VOCABULARY FOR THIS AT ALL. The art director had ~18 shot registers
+ * (WHAT is depicted) and the Reels safe-band rule, and nothing whatsoever about how the
+ * frame is laid out — so composition was improvised per ad. Live 2026-09-23, a two-ad set
+ * came back with one flat violet field carrying nothing but a headline, and one that had
+ * invented a left/right split on its own. Neither a top-and-bottom split nor a banner had
+ * ever appeared, because nothing had ever offered one.
+ *
+ * ⚠️ AND EVERY OPTION HAS A PICTURE IN IT. That is the point, not an accident: with no
+ * "type on a plain field" entry in the list, a text-only ad is not something the model can
+ * choose. Owner call 2026-09-23 — every ad carries a made thing, not just words on colour.
+ * The rule is enforced by the shape of the menu rather than by a sentence asking for it,
+ * which is the only version of this that has ever held.
+ */
+export const FRAME_DIVISIONS = [
+  "top half the picture, bottom half a flat band of brand colour holding the type",
+  "a band of brand colour across the top holds the type, the picture fills the rest of the frame",
+  "full bleed — one picture fills the whole frame, the type set over it where the shot leaves room",
+  "vertical split — one half the picture, the other half a flat field holding the type",
+  "the picture sits large and centred on a flat ground, with type above it and below it",
+  "the picture bleeds off three edges and the type sits in the margin it leaves",
+];
+
+/**
+ * Which division this ad starts from, rotated by position — the same device as the shot
+ * register, for the same reason: left free, a set converges on one arrangement.
+ * A STARTING POINT, not a lock.
+ */
+export const divisionForAdIndex = (adIndex) =>
+  FRAME_DIVISIONS[(Number.isInteger(adIndex) ? Math.abs(adIndex) : 0) % FRAME_DIVISIONS.length];
+
 export const OVERLAY_PLACEMENTS = [
   "anchored to the top edge, full width",
   "anchored to the bottom edge, full width",

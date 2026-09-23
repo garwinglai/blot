@@ -55,6 +55,20 @@ describe("the art direction schema accepts anything shaped right", () => {
     }).success).toBe(true);
   });
 
+  /**
+   * ⚠️ THE FRAME DIVISION IS SIX LONG SENTENCES, AND IT ARRIVED AS A REQUIRED KEY. Added
+   * 2026-09-23 so an ad stops coming back as a flat colour field carrying only a headline —
+   * and on the first run it failed six of the tests in this very file, because a key the
+   * model is not obliged to emit was one it could not omit. The brief already ASSIGNS the
+   * division, so an absent answer costs a confirmation; a rejected object costs the ad.
+   */
+  it("does not reject an absent, null, or paraphrased frame division", () => {
+    expect(valid().success).toBe(true); // absent: the assigned division stands
+    expect(valid({ frame: null }).success).toBe(true);
+    expect(valid({ frame: "top half picture, bottom half a colour band with the type on it" }).success).toBe(true);
+    expect(valid({ frame: "something nobody put on the menu" }).success).toBe(true);
+  });
+
   it("still requires the two fields the ad cannot be built without", () => {
     expect(artDirectionSchema.safeParse({ image_prompt: "A charcoal field." }).success).toBe(false);
     expect(artDirectionSchema.safeParse({ evidence: "the jacket" }).success).toBe(false);

@@ -35,6 +35,7 @@ import {
   AWARENESS_CHROME,
   OVERLAY_TREATMENTS,
   OVERLAY_PLACEMENTS,
+  FRAME_DIVISIONS,
 } from "./frameworks";
 import { resolveFinish, renderFinishMenu } from "@/lib/ads/creative/finish";
 import { renderTypeMenu } from "@/lib/ads/creative/typeMenu";
@@ -266,6 +267,7 @@ export function buildArtDirectorPrompt({
   replacingDirection = null,
   replacingFaults = [],
   supportingLine = null,
+  assignedDivision = null,
   assignedRegister = null,
   peerRegisters = [],
   /**
@@ -470,6 +472,48 @@ export function buildArtDirectorPrompt({
     "[THE AD]",
     facts.join("\n"),
   ];
+
+  /**
+   * ⚠️ THE FRAME HAD NO COMPOSITION VOCABULARY AT ALL, only shot registers (WHAT is depicted)
+   * and the Reels safe bands. So the layout was improvised per ad: live 2026-09-23 one ad
+   * invented a left/right split and the other divided nothing, arriving as a flat colour field
+   * with a headline on it. A top-and-bottom split and a banner had never once appeared, because
+   * nothing had ever offered one.
+   *
+   * ⚠️ AND IT IS NOT PART OF THE TEXT BLOCK, WHERE IT FIRST WENT. How the frame is divided is a
+   * fact about the PICTURE. Sat under `if (text.length)` it reached only the ads that carry a
+   * drawn headline, so the ad with nothing written on it — the one with the least to distract
+   * from a picture that fills the frame — was the one told nothing about filling it.
+   */
+  parts.push(
+    "",
+    "[HOW THE FRAME IS DIVIDED]",
+    `Pick one and build the shot into it:\n${FRAME_DIVISIONS.map((d) => `- ${d}`).join("\n")}`,
+  );
+  if (assignedDivision) {
+    /**
+     * ⚠️ ASSIGNED, NOT OFFERED, AND THE ROTATION IS THE WHOLE MECHANISM. `registerForAdIndex`
+     * exists because a free choice over a list converges: four ads for one product "converged
+     * on whichever register read most obvious and came back as four versions of the same
+     * shot". A menu a model picks from freely is a menu it picks the first entry from twice.
+     */
+    parts.push(
+      `Start from this one: ${assignedDivision}. It is a starting point, not a lock — take another if the `
+      + "shot argues for it, and say so in the prompt rather than drifting.",
+    );
+  }
+  /**
+   * ⚠️ THE PICTURE IS NOT A DETAIL. Owner call 2026-09-23, on a frame whose whole visual
+   * argument was "two small ad thumbnail rectangles" on half a frame: too small to read at feed
+   * size, which makes it decoration rather than the argument. A picture that has to be squinted
+   * at is one nobody sees at all.
+   */
+  parts.push(
+    "Whatever the division gives the picture, the picture FILLS it. Set the subject large enough to "
+    + "read at a glance on a phone — a thumbnail tucked into a corner is a detail, and a detail cannot "
+    + "carry an ad. Where the picture and the type compete for room, the picture takes it: words are "
+    + "the thing the reader has already decided to skip.",
+  );
 
   if (text.length) {
     // Length dictates treatment. A sticker carries "25% OFF"; it cannot carry a
