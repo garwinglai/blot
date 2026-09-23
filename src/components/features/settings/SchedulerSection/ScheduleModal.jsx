@@ -27,9 +27,18 @@ export default function ScheduleModal({
   // Seeds a NEW agent's fields (the campaign it belongs to, the hour Blot defaults to), so a
   // campaign-scoped create does not open on an empty picker the owner has to answer twice.
   defaults = null,
-  // Pause or restart this agent. Optional: the settings list has its own row switch, so it
-  // passes nothing and this footer stays a plain Cancel / Save.
-  onToggleActive = null,
+  /**
+   * Remove this agent altogether. Optional, and the CALLER opens the confirm step rather than
+   * this modal nesting one inside itself.
+   *
+   * ⚠️ THERE IS DELIBERATELY NO PAUSE HERE (owner call 2026-09-22). A pause control read
+   * "Turn back on" on every agent opened from a plan, because an agent waiting for its campaign
+   * to launch is switched off — so the one button offered to a brand-new agent invited the owner
+   * to turn on something that was never off, and that they cannot usefully start early anyway
+   * (nothing can read a campaign that has not launched). Delete is the honest "I don't want
+   * this". Pausing a genuinely RUNNING agent still lives on its row in Settings.
+   */
+  onDelete = null,
   // The heading. Defaults to the settings wording; the plan footer passes "Auto-agent" so the
   // modal is named the same thing as the control that opened it.
   title = null,
@@ -38,32 +47,12 @@ export default function ScheduleModal({
   const [form, setForm] = useState(() => (schedule ? fromSchedule(schedule) : { ...blank(), ...(defaults || {}) }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
-  const [toggling, setToggling] = useState(false);
-  const active = schedule ? schedule.is_active : true;
+
 
   const close = () => {
     if (saving) return;
     setError(null);
     onClose();
-  };
-
-  /**
-   * ⚠️ THE ERROR STAYS IN THE MODAL RATHER THAN CLOSING IT. Pausing an agent can be refused
-   * for reasons the owner can act on, and a modal that shuts on failure leaves them believing
-   * it worked. Same rule the save below follows.
-   */
-  const toggle = async () => {
-    if (!onToggleActive) return;
-    setToggling(true);
-    setError(null);
-    try {
-      await onToggleActive(!active);
-      onClose();
-    } catch (err) {
-      setError(err.message || "Couldn't change that agent");
-    } finally {
-      setToggling(false);
-    }
   };
 
   const submit = async () => {
@@ -90,16 +79,14 @@ export default function ScheduleModal({
       showCloseButton
       footer={(
         <div className="flex items-center justify-between gap-2">
-          {/* Pause sits apart from Save, on the far side of the bar: it is the one control here
-              that changes what Blot does without changing what the form says. */}
-          {onToggleActive && editing ? (
-            <Button variant="ghost" onClick={toggle} loading={toggling} disabled={saving}>
-              {active ? "Pause" : "Turn back on"}
-            </Button>
+          {/* Delete sits on the far side of the bar from Save, because it is the one control
+              here that is not an edit. It opens a confirm step of its own rather than acting. */}
+          {onDelete && editing ? (
+            <Button variant="danger-subtle" onClick={onDelete} disabled={saving}>Delete agent</Button>
           ) : <span />}
           <div className="flex items-center gap-2">
-            <Button variant="ghost" onClick={close} disabled={saving || toggling}>Cancel</Button>
-            <Button onClick={submit} loading={saving} disabled={toggling || !form.name?.trim() || !form.campaign_entity_id}>
+            <Button variant="ghost" onClick={close} disabled={saving}>Cancel</Button>
+            <Button onClick={submit} loading={saving} disabled={!form.name?.trim() || !form.campaign_entity_id}>
               {editing ? "Save" : "Create"}
             </Button>
           </div>

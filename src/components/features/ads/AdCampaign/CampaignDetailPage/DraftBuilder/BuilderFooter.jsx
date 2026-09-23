@@ -18,9 +18,8 @@ import { ArrowRightIcon } from "@heroicons/react/24/outline";
  *
  * `status` is the other half of that answer: while Blot is still generating the
  * ads, the thing holding Review up is not a blank the owner can fill — it is
- * work in progress. It rides in this bar, on the left, because this is the strip
- * of the screen that survives scrolling and the row the owner is already looking
- * at when they are waiting to move on.
+ * work in progress. It FLOATS above this bar rather than sitting in it, so the
+ * bar itself stays the campaign's controls and nothing competes for that row.
  */
 export default function BuilderFooter({
   onReview,
@@ -92,17 +91,33 @@ export default function BuilderFooter({
 // covered the field underneath it.
 function Bar({ status, autoAgent, children }) {
   return (
-    <div className="bg-paper border-t border-slate/15 shadow-[0_-2px_8px_-2px_rgba(15,23,42,0.06)]">
-      {/* ⚠️ THE AGENT GETS THE LEFT AND MAY SHRINK; THE ACTION KEEPS ITS WIDTH. The button on the
-          right is the one thing in this bar that must stay reachable on the narrowest panel, so
-          the flexible half is the status half — `min-w-0` on the left and `shrink-0` on the
-          right is what makes the agent's sentence truncate instead of pushing Launch off screen. */}
-      <div className="px-6 py-3 flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">{autoAgent}</div>
-        <div className="flex shrink-0 items-center gap-3">
-          {status}
-          {children}
+    <div className="relative bg-paper border-t border-slate/15 shadow-[0_-2px_8px_-2px_rgba(15,23,42,0.06)]">
+      {/**
+        * ⚠️ THE BUILD STATUS FLOATS, CENTRED, ABOVE THE BAR (owner call 2026-09-22). It used to
+        * sit INSIDE the bar beside Review, and once the campaign's Auto-agent arrived on the
+        * same row the two fought for a strip that is only ever one line tall. Out of the row,
+        * the bar holds only controls and the status stops shortening the agent's sentence.
+        *
+        * ⚠️ CENTRED IS WHAT MAKES FLOATING SAFE HERE, AND IT IS WHY THE EARLIER ATTEMPT FAILED.
+        * Floating it bottom-RIGHT put it flush against the panel edge, which clipped its rounded
+        * corners and its glow ring, because the builder sits inside a DrawerBoundary that is
+        * `overflow-hidden`. Centred, with a width cap that keeps it clear of both edges and a
+        * margin above the bar, nothing crops it and it covers no field it is reporting on.
+        */}
+      {status && (
+        <div className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 flex w-max max-w-[calc(100%-3rem)] -translate-x-1/2 justify-center">
+          {/* The card inside is interactive (View ads, Stop), so the clicks come back on. */}
+          <div className="pointer-events-auto min-w-0">{status}</div>
         </div>
+      )}
+      {/* ⚠️ THE AGENT SITS BESIDE THE ACTION, NOT ACROSS THE BAR FROM IT (owner call 2026-09-22).
+          Pinned to the far left it read as a separate feature with a lake of empty bar between
+          it and the thing it describes. It is the flexible half of this group, so `min-w-0` here
+          and `shrink-0` on the action is what truncates its sentence rather than pushing Launch
+          off a narrow panel. */}
+      <div className="px-6 py-3 flex items-center justify-end gap-3">
+        {autoAgent && <div className="flex min-w-0 items-center">{autoAgent}</div>}
+        <div className="flex shrink-0 items-center gap-3">{children}</div>
       </div>
     </div>
   );

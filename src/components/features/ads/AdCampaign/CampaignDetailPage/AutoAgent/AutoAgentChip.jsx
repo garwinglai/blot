@@ -3,6 +3,7 @@
 import { useState } from "react";
 import BlotMark from "@/components/ui/BlotMark/BlotMark";
 import ScheduleModal from "@/components/features/settings/SchedulerSection/ScheduleModal";
+import DeleteAgentModal from "@/components/features/settings/SchedulerSection/DeleteAgentModal";
 import { useSchedules } from "@/hooks/scheduler";
 import { getUserTimeZone } from "@/lib/utils/timezone";
 import { DEFAULT_AGENT_HOUR, DEFAULT_AGENT_MINUTE, DEFAULT_AGENT_NAME } from "@/lib/scheduler/agentDefaults";
@@ -32,8 +33,12 @@ const TONE_DOT = {
 };
 
 export default function AutoAgentChip({ campaignEntityId, campaignName, isLive = false }) {
-  const { schedules, createSchedule, updateSchedule, setActive } = useSchedules();
+  const { schedules, createSchedule, updateSchedule, deleteSchedule } = useSchedules();
   const [open, setOpen] = useState(false);
+  // ⚠️ TWO SEPARATE DIALOGS, NOT ONE INSIDE THE OTHER. Delete hands off by closing the edit
+  // modal and opening the confirm, the same shape the Settings list uses. A confirm rendered
+  // inside the edit modal would stack two backdrops and leave Escape ambiguous.
+  const [confirming, setConfirming] = useState(false);
 
   if (!campaignEntityId) return null;
 
@@ -82,7 +87,16 @@ export default function AutoAgentChip({ campaignEntityId, campaignName, isLive =
           timezone: getUserTimeZone() || "UTC",
         }}
         onSubmit={submit}
-        onToggleActive={schedule ? (next) => setActive(schedule.id, next) : null}
+        onDelete={schedule ? () => { setOpen(false); setConfirming(true); } : null}
+      />
+
+      <DeleteAgentModal
+        isOpen={confirming}
+        // The confirm names the campaign off the row, and a footer-opened agent's row carries
+        // the campaign it was joined to. Fall back to the name this chip was given.
+        schedule={schedule ? { ...schedule, campaigns: schedule.campaigns || { name: campaignName } } : null}
+        onClose={() => setConfirming(false)}
+        onConfirm={(s) => deleteSchedule(s.id)}
       />
     </>
   );

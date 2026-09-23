@@ -7,14 +7,19 @@ import { GLOW_COLORS } from "@/constants/glowColors";
 import StopGeneratingModal from "./StopGeneratingModal";
 
 /**
- * "Generating creatives…" — the left half of the wizard footer while the batch runs.
+ * "Generating creatives…" — the build's progress, floating centred above the wizard footer.
  *
- * ⚠️ IT LIVES IN THE FOOTER, NOT OVER THE PAGE. It used to float bottom-right above the
- * footer, which put it on top of whatever field the owner was reading and let the panel's
- * edge clip its rounded corners and its glow ring. In the footer it has the bar's own
- * padding on every side, so nothing crops it, and it sits in the one strip of this screen
- * that is always visible at any scroll position — beside Review, which is where someone
- * looks when they are waiting to move on.
+ * ⚠️ IT HAS BEEN IN THREE PLACES AND EACH MOVE FIXED THE LAST ONE'S BUG. It floated
+ * bottom-RIGHT first, where it covered whatever field the owner was reading and the panel's
+ * edge clipped its rounded corners and its glow ring (the builder sits inside a
+ * `overflow-hidden` DrawerBoundary). So it moved INTO the footer bar beside Review, which
+ * cropped nothing — until the campaign's Auto-agent landed on that same one-line row and the
+ * two fought for it. It now floats again, but CENTRED and width-capped (see BuilderFooter's
+ * Bar): clear of both panel edges, so nothing crops it, and over the middle of the pane
+ * rather than the fields along its edges.
+ *
+ * ⚠️ SO DO NOT PIN IT TO AN EDGE AGAIN. Centred is not a style choice here, it is the only
+ * position that is neither clipped nor in the way.
  *
  * Editing is locked during this window (a half-built plan shouldn't be edited under the
  * user), so it says why, counts what has landed, and hands off to the Ads page where the
@@ -48,11 +53,10 @@ export default function GeneratingStatus({ onViewAds, onCancel, done = 0, total 
   }
 
   /**
-   * ⚠️ RIGHT-ALIGNED, WITH THE REST OF THE FOOTER (owner call 2026-09-21). `mr-auto` shoved
-   * it to the far left of a `justify-end` bar, so the one strip of this screen that is
-   * always visible had a card marooned at one edge and the controls at the other, with a
-   * lake of empty bar between them. Nothing separates the progress from the button it is
-   * blocking, so they belong in the same group.
+   * ⚠️ NO ALIGNMENT OF ITS OWN, ON PURPOSE. Its position is BuilderFooter's to decide — the
+   * card is centred by the floating wrapper there — and an `mr-auto` or `ml-auto` here is how
+   * it previously ended up marooned at one edge of the bar while the controls sat at the other.
+   * This component owns the card; the bar owns where the card goes.
    */
   return (
     <div className="relative min-w-0">
