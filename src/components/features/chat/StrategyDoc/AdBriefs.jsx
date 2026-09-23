@@ -6,11 +6,18 @@ import { ArrowsPointingInIcon, ArrowsPointingOutIcon, ChevronDownIcon } from "@h
 import SectionLabel from "./SectionLabel";
 
 /**
- * Every ad, grouped by angle: the hook first because it is what stops the scroll, then
- * the copy as it will run, then the headline, offer and which picture it uses.
+ * Every ad, grouped by angle: four named lines each, in the order they matter.
  *
- * A left rule holds each ad together instead of a card, so four ads read as four
- * paragraphs of a brief rather than four boxes.
+ * ⚠️ IT IS A NUMBERED LIST AND NOTHING ELSE (owner call 2026-09-23). Three redesigns
+ * landed here in two days and each one was called bloated, because each one answered the
+ * crowding with a different container: a middot run-on, then labelled rows inside a left
+ * rule, then a filled picture panel on top of those. The ads were never the problem. The
+ * chrome around them was.
+ *
+ * So: an `ol`, which spends nothing to number the ads, and four aligned rows under each.
+ * The scene description and the picture's other words came out entirely — they were six
+ * lines of mock dashboard labels on a live set ("Cold Audience - Video", "spent",
+ * "Unclear") and meant nothing away from the frame. The prompt still holds every word.
  */
 
 /** Shut, and open: the picture's height, with its width always left to the image. */
@@ -113,6 +120,8 @@ function Field({ name, children }) {
   if (!children) return null;
   return (
     <div className="grid grid-cols-[72px_1fr] gap-x-3 gap-y-0.5 @md:grid-cols-[88px_1fr]">
+      {/* `name` may be null: the prompt bar sits in the value column under the rest,
+          and an empty term keeps it aligned with them rather than full-bleed. */}
       <dt className="pt-px text-[11px] uppercase tracking-[0.06em] text-slate">{name}</dt>
       <dd className="text-[13px] leading-relaxed text-ink/85">{children}</dd>
     </div>
@@ -120,76 +129,48 @@ function Field({ name, children }) {
 }
 
 /**
- * What this ad will LOOK like: the line drawn on it, and the picture that carries it.
+ * One ad: the line that gets drawn, then the three fields Meta renders, then the way in
+ * to the exact instruction that makes the picture.
  *
- * ⚠️ AN AD IS TWO HALVES AND THIS USED TO BE FIVE EQUAL ROWS. Primary, headline,
- * description, in-the-picture and image all sat as peers behind one label gutter, so
- * nothing was primary and the eye had nowhere to land. Worse, the picture's words came out
- * as one line each: a live set listed "Strategy:", "Creative:", "Management:", "Blot",
- * "Everything:", "Active" down the page — six lines of table cells that mean nothing apart
- * and crowded out the ad.
+ * ⚠️ THE HOOK ROW SHOWS THE LINE THE FRAME WILL ACTUALLY SET, not the `hook` field. They
+ * are usually the same string, and when they are not it is because the draft fell back to
+ * the brief's own overlay — in which case the record's hook is not what gets printed, and
+ * showing it would be the shown-is-not-shipped bug this document exists to prevent.
  *
- * So the drawn half is one block, led by the hook at the size its job deserves, and the
- * written half is three plain rows under it.
+ * ⚠️ "Caption" IS `primary_text`. That is what the field is called where people read it;
+ * "primary text" is Ads Manager's word for it and nobody else's.
  */
-function OnTheImage({ ad, label }) {
-  const words = ad.picture?.words_in_picture || [];
-  const [hook, ...rest] = words;
-  if (!hook && !ad.picture?.summary && !ad.picture?.image_url) return null;
-  return (
-    <div className="rounded border border-silver/40 bg-sand/40 p-2.5">
-      {/* Where the picture comes from is a caption on the block, not a line of its own:
-          "a new image" told the owner nothing worth a row to itself. */}
-      <p className="text-[11px] uppercase tracking-[0.06em] text-slate">
-        On the image
-        {ad.picture?.text && <span className="normal-case tracking-normal"> &middot; {ad.picture.text}</span>}
-      </p>
-      {ad.picture?.image_url && (
-        <div className="mt-1.5">
-          <Picture url={ad.picture.image_url} label={`the image for ${label}`} />
-        </div>
-      )}
-      {/* The hook, set as the thing it is: the line that stops the scroll, and the largest
-          type in the frame it is about to be drawn into. */}
-      {hook && <p className="mt-1 text-[14px] font-semibold leading-snug text-ink">&ldquo;{hook}&rdquo;</p>}
-      {/* What the picture will be, in words the owner can read. */}
-      {ad.picture?.summary && <p className="mt-1 text-[12px] leading-relaxed text-slate">{ad.picture.summary}</p>}
-      {/**
-       * ⚠️ STILL SHOWN, BECAUSE THEY ARE CLAIMS. What a comparison table says about a
-       * competitor is something the business would have to stand behind, and these were
-       * readable only by opening the prompt until 2026-09-22. One wrapped line rather than
-       * one line each: they are quoted fragments, so they read as a list of labels and not
-       * as the run-on sentence that labelled rows were introduced to fix.
-       */}
-      {rest.length > 0 && (
-        <p className="mt-1.5 text-[12px] leading-relaxed text-slate">
-          <span className="text-[11px] uppercase tracking-[0.06em]">Also in frame </span>
-          {rest.map((line) => `\u201c${line}\u201d`).join(" \u00b7 ")}
-        </p>
-      )}
-      <div className="mt-2"><Prompt text={ad.picture?.image_prompt} /></div>
-    </div>
-  );
-}
-
 function AdBrief({ ad }) {
+  const drawn = ad.picture?.words_in_picture?.[0] || ad.hook || null;
   return (
-    <div className="border-l-2 border-plum/25 pl-3.5">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-slate">{ad.label}</p>
-      <div className="mt-1.5"><OnTheImage ad={ad} label={ad.label} /></div>
-      {/* The written half: what Meta receives, in the order it renders it. Three rows now
-          rather than five, so the label gutter costs a third of what it did. */}
-      <dl className="mt-2 space-y-1.5">
-        <Field name="Primary">{ad.primary_text}</Field>
+    <li className="pl-1">
+      <dl className="space-y-0.5">
+        <Field name="Hook">{drawn}</Field>
+        <Field name="Caption">{ad.primary_text}</Field>
         <Field name="Headline">{ad.headline}</Field>
         <Field name="Description">{ad.description}</Field>
+        {/* Only an ad running the owner's OWN finished image has one at this step, and
+            that is exactly the ad where they need to see it before they approve it. */}
+        {ad.picture?.image_url && (
+          <Field name="Image">
+            <Picture url={ad.picture.image_url} label={`the image for ${ad.label}`} />
+          </Field>
+        )}
+        <Field name={null}><Prompt text={ad.picture?.image_prompt} /></Field>
       </dl>
-    </div>
+    </li>
   );
 }
 
 export default function AdBriefs({ title, angles = [] }) {
   if (!angles.length) return null;
+  // Where each angle's ads start in the set's own numbering. Derived, never stored: the
+  // grouping is the array order, so anything else could disagree with what is rendered.
+  const starts = [];
+  angles.reduce((seen, angle) => {
+    starts.push(seen);
+    return seen + (angle.ads || []).length;
+  }, 0);
   return (
     <section className="my-3">
       <SectionLabel text={title} />
@@ -208,9 +189,15 @@ export default function AdBriefs({ title, angles = [] }) {
               <span className="ml-2">{angle.name}</span>
             </p>
             {angle.why && <p className="mt-0.5 text-[12px] leading-relaxed text-slate">{angle.why}</p>}
-            <div className="mt-2.5 space-y-3">
+            {/**
+             * ⚠️ ONE RUN OF NUMBERS ACROSS THE WHOLE SET, which is why `start` is carried
+             * rather than left to reset. The owner says "change ad 3" and means the third
+             * ad in the brief, not the first ad of the second angle — and the build, the
+             * plan and every later message number them that way too.
+             */}
+            <ol start={starts[n] + 1} className="mt-2.5 list-decimal space-y-3 pl-[22px] marker:text-[12px] marker:text-slate">
               {(angle.ads || []).map((ad) => <AdBrief key={ad.label} ad={ad} />)}
-            </div>
+            </ol>
           </div>
         ))}
       </div>

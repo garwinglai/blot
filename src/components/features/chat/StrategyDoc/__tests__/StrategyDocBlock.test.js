@@ -64,16 +64,11 @@ describe("StrategyDocBlock", () => {
   });
 
   /**
-   * ⚠️ LABELLED ROWS, NOT A RUN-ON LINE (owner call 2026-09-21). The headline, description
-   * and picture used to share one wrapping line separated by middots, which read as a
-   * sentence rather than as fields and gave the eye nowhere to land. The owner is scanning
-   * for the one thing they want to change.
-   *
-   * ⚠️ AND TWO HALVES, NOT FIVE PEERS (owner call 2026-09-22). With the picture's words on
-   * a row of their own the rows were five deep and one of them exploded: a live set listed
-   * "Strategy:", "Creative:", "Management:", "Blot", "Everything:", "Active" one per line,
-   * six table cells that mean nothing apart. An ad is what is drawn and what is written, so
-   * the drawn half is one block led by the hook and the written half is three plain rows.
+   * ⚠️ FOUR NAMED LINES IN A NUMBERED LIST, AND NOTHING ELSE (owner call 2026-09-23).
+   * Three shapes were tried here in two days — a middot run-on, labelled rows inside a
+   * left rule, then a filled picture panel stacked on those — and every one came back
+   * "bloated". The ads were never the problem; the chrome was. An `ol` numbers them for
+   * free, and the four fields are the whole ad.
    */
   it("gives every part of an ad its own labelled row", () => {
     const out = html("ads", JSON.stringify({
@@ -82,36 +77,52 @@ describe("StrategyDocBlock", () => {
         { label: "Ad 1", hook: "H1", primary_text: "P1", headline: "HL1", description: "D1", picture: { text: "a new image", words_in_picture: ["On it", "From $29"], image_prompt: null } },
       ] }],
     }));
-    // ⚠️ NO "Hook" ROW: the hook is the line drawn on the picture now, so it leads the
-    // image block and a row of its own would show the owner the same line twice.
-    for (const name of ["Primary", "Headline", "Description"]) {
+    for (const name of ["Hook", "Caption", "Headline", "Description"]) {
       expect(out, name).toContain(`>${name}</dt>`);
     }
-    expect(out).not.toContain(">Hook</dt>");
-    // The drawn half is its own block, led by the hook at the size its job deserves.
-    expect(out).toContain("On the image");
-    expect(out).toMatch(/text-\[14px\] font-semibold[^>]*>\u201cOn it\u201d/);
     /**
-     * ⚠️ EVERY LINE THE FRAME WILL SET IS STILL ON SCREEN. Each one is a claim the owner is
-     * approving — what a comparison table says about a competitor is something the business
-     * has to stand behind — so moving them out of the row list must not mean hiding them.
-     * One wrapped line, not one line each.
+     * ⚠️ THE HOOK ROW IS THE LINE THE FRAME WILL SET, not the `hook` field. Here they
+     * disagree on purpose — the record says "H1" and the frame draws "On it" — and the
+     * owner must read what actually gets printed.
      */
-    expect(out).toContain("From $29");
-    expect(out).toContain("Also in frame");
+    expect(out).toContain(">On it</dd>");
+    expect(out).not.toContain(">H1</dd>");
+    /**
+     * ⚠️ THE SCENE AND THE FRAME'S OTHER WORDS ARE GONE FROM THE ROWS. A live set spent
+     * six lines on "Strategy:", "Creative:", "Management:", "Blot", "Everything:",
+     * "Active" — mock dashboard labels that mean nothing away from the picture. The
+     * prompt still holds every word of them.
+     */
+    expect(out).not.toContain("From $29");
+    expect(out).not.toContain("Also in frame");
+    expect(out).not.toContain("a new image");
+    // Numbered once across the whole set, because "change ad 3" means the third ad.
+    expect(out).toContain("<ol start=\"1\"");
     // The angle carries the argument and the reason it lands; the ad carries the words.
     expect(out).toContain("Angle 1");
     expect(out).toContain("They stand all day.");
   });
 
+  /** The numbering runs through the set, so the second angle's first ad is not "1" again. */
+  it("numbers the ads once across every angle", () => {
+    const out = html("ads", JSON.stringify({
+      title: "The 3 ads we'll test",
+      angles: [
+        { name: "Cost", ads: [{ label: "Ad 1", headline: "A" }, { label: "Ad 2", headline: "B" }] },
+        { name: "Speed", ads: [{ label: "Ad 3", headline: "C" }] },
+      ],
+    }));
+    expect(out).toContain("<ol start=\"1\"");
+    expect(out).toContain("<ol start=\"3\"");
+  });
+
   /**
-   * ⚠️ THE PROMPT IS THE CONTRACT, NOT THE EXPLANATION (owner call 2026-09-21). Several
-   * hundred words of hex codes and layout terms per ad, printed in full, buried the copy
-   * the owner is really judging — and its opening sentence, shown alone, still led with
-   * "#1A1A1A". What they approve from is a sentence they can picture; what they must be
-   * ABLE to read is the exact instruction, so it is a closed bar rather than gone.
+   * ⚠️ THE PROMPT IS THE CONTRACT (owner call 2026-09-21), and since 2026-09-23 it is the
+   * only way to the picture's detail: the plain-language scene line came out with the rest
+   * of the frame words. Several hundred words of hex codes per ad buried the copy when
+   * they were printed, so it stays a closed bar — reachable, never in the way.
    */
-  it("explains the picture in plain words and folds the prompt away", () => {
+  it("folds the prompt away and shows no scene line", () => {
     const prompt = "A deep charcoal (#1A1A1A) square field, even catalogue light, no shadows, type set flush left.";
     const out = html("ads", JSON.stringify({
       title: "The 1 ad we'll test",
@@ -119,7 +130,7 @@ describe("StrategyDocBlock", () => {
         { label: "Ad 1", hook: "H1", primary_text: "P1", headline: "HL1", picture: { text: "a new image", summary: "One big number low on a dark field.", image_prompt: prompt } },
       ] }],
     }));
-    expect(out).toContain("One big number low on a dark field.");
+    expect(out).not.toContain("One big number low on a dark field.");
     // Closed: the instruction is reachable, not in the owner's way.
     expect(out).toContain("Read the image prompt");
     expect(out).not.toContain("#1A1A1A");
