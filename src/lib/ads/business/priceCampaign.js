@@ -17,28 +17,18 @@ import { buildFunnelProjection } from "./funnelProjection";
 import { projectExpectedResultCost } from "@/lib/ai/agents/strategist/adaptiveStrategist/projectExpectedResultCost";
 import { toMetaObjective } from "./objectiveMapping";
 
-import { META_LEARNING_EVENTS_PER_WEEK as LEARNING_EVENTS_PER_WEEK } from "./resultFloors";
+import { LEARNING_EVENTS_PER_WEEK, budgetAtCost } from "./learningBudget";
 // Re-exported under this module's long-standing name, because callers import it from here.
-export { LEARNING_EVENTS_PER_WEEK };
+// Re-exported, not defined here: both are pure, and this module is not — it reaches the
+// LLM router, the billing meter and the grounded funnel estimator. See learningBudget.js
+// for the client build that separation exists to keep working.
+export { LEARNING_EVENTS_PER_WEEK, budgetAtCost } from "./learningBudget";
 
 /**
  * What a budget buys at a cost per result, and whether that is enough for Meta to finish
  * learning. One place, because the research prices it against the projection and the
  * strategy prices it against the goal Blot set, and the two must agree on the arithmetic.
  */
-export function budgetAtCost({ dailyBudgetCents, costCents }) {
-  const cost = costCents > 0 ? costCents : null;
-  const floor = cost ? recommendedLearningDailyCents(cost, LEARNING_EVENTS_PER_WEEK) : null;
-  const weekly = cost && dailyBudgetCents > 0 ? (dailyBudgetCents * 7) / cost : null;
-  const ratio = floor && dailyBudgetCents > 0 ? dailyBudgetCents / floor : null;
-  return {
-    learning_floor_daily_cents: floor,
-    weekly_results: weekly == null ? null : Math.round(weekly * 10) / 10,
-    clears_learning: weekly == null ? null : weekly >= LEARNING_EVENTS_PER_WEEK,
-    days_to_learning_events: weekly ? Math.ceil(LEARNING_EVENTS_PER_WEEK / (weekly / 7)) : null,
-    budget_verdict: ratio == null ? null : ratio >= 0.8 ? "adequate" : ratio >= 0.3 ? "borderline" : "inadequate",
-  };
-}
 
 async function projectCost({ objective, product, statedCpaCents, pin, priorKnowledge, breakEvenCents, funnelArgs, engines }) {
   if (statedCpaCents > 0) return { cents: statedCpaCents, range: null, source: "owner_reported", confidence: "moderate" };

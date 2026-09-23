@@ -15,7 +15,7 @@
  * Pure.
  */
 
-import { budgetAtCost, LEARNING_EVENTS_PER_WEEK } from "@/lib/ads/business/priceCampaign";
+import { budgetAtCost, LEARNING_EVENTS_PER_WEEK } from "@/lib/ads/business/learningBudget";
 import { planDailyCents } from "@/lib/utils/budget";
 import { readPlanGoal } from "./readPlanGoal";
 
