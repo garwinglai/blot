@@ -7,7 +7,14 @@
  *
  * Plain words, no jargon: "Every Tuesday at 7:00 AM" beats any cron expression, and
  * nobody should ever see one of those in this product.
+ *
+ * ⚠️ OWNER-FACING SURFACES WANT `describeWindow`, NOT `describeSchedule`. The stored `hour` is a
+ * DEADLINE and the work starts two hours before it, so a single time misdescribes one end of
+ * what actually happens. `describeSchedule` remains the cadence sentence the window is built
+ * from, and is the right one only where the raw picked time is the subject.
  */
+
+import { AGENT_LEAD_HOURS } from "./agentDefaults";
 
 export const WEEKDAYS = [
   { value: 0, label: "Sunday" },
@@ -85,6 +92,41 @@ export function zoneDiffersFromViewer(timeZone) {
  *   form (where the owner is confirming what they just set) and in an email (read
  *   anywhere, hours later); noise on a list row the owner is scanning at home.
  */
+/**
+ * "6:00 and 8:00 AM" — the window a report lands in, as one phrase.
+ *
+ * ⚠️ THE OWNER'S TIME IS THE END OF THE WINDOW, NOT THE START. `hour` is the deadline they
+ * picked; the run begins AGENT_LEAD_HOURS earlier because a report takes minutes and the sweep
+ * is a queue (see nextRunAt). So the honest promise is a range ending when they asked, and every
+ * surface says the range rather than a single time that would be wrong at one end or the other.
+ *
+ * ⚠️ ONE MERIDIEM WHEN BOTH HALVES SHARE IT. "6:00 AM and 8:00 AM" is how a form reads, not how
+ * a person speaks, and the doubled AM is the kind of small noise that makes a product feel
+ * automated. It is kept when the window crosses noon or midnight, where dropping it would be
+ * ambiguous rather than tidy.
+ */
+export function windowPhrase(hour = 7, minute = 0) {
+  const startHour = ((Number(hour) - AGENT_LEAD_HOURS) % 24 + 24) % 24;
+  const start = formatTime(startHour, minute);
+  const end = formatTime(Number(hour), minute);
+  const sameHalf = start.slice(-2) === end.slice(-2);
+  return `${sameHalf ? start.slice(0, -3) : start} and ${end}`;
+}
+
+/**
+ * "Every day between 6:00 and 8:00 AM" — the sentence the owner reads everywhere.
+ *
+ * Shares `describeSchedule`'s cadence wording so a schedule cannot be described two ways, and
+ * takes the same `withZone` option for the same reason.
+ */
+export function describeWindow(schedule, { withZone = false } = {}) {
+  if (!schedule?.cadence) return "";
+  const { hour = 7, minute = 0, timezone } = schedule;
+  const when = describeSchedule(schedule, { withZone: false })
+    .replace(` at ${formatTime(hour, minute)}`, ` between ${windowPhrase(hour, minute)}`);
+  return withZone && timezone ? `${when}, ${zoneLabel(timezone)} time` : when;
+}
+
 export function describeSchedule(schedule, { withZone = false } = {}) {
   if (!schedule?.cadence) return "";
   const { cadence, weekday, day_of_month: dayOfMonth, hour = 7, minute = 0, timezone } = schedule;

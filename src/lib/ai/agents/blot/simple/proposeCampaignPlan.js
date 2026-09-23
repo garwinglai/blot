@@ -42,6 +42,7 @@ import { pixelMappingGate } from "@/lib/ads/pixel/pixelEventMap";
 import { rowsForUser } from "@/lib/ads/pixel/pixelIntegrationRows";
 import { accountRowFor } from "@/lib/ads/meta/defaultAdAccount";
 import { createDefaultAgent } from "@/services/scheduler/createDefaultAgent";
+import { describeWindow } from "@/lib/scheduler/describeSchedule";
 
 /**
  * Fetch the user's Meta access token from any active meta integration row.
@@ -1070,10 +1071,16 @@ export async function runCampaignPlanEmit({ args, context }) {
         ...(agent.created && {
           auto_agent: {
             cadence: agent.schedule.cadence,
-            hour: agent.schedule.hour,
-            minute: agent.schedule.minute,
             timezone: agent.schedule.timezone,
             starts_when: "the campaign goes live",
+            /**
+             * ⚠️ THE WINDOW, PRE-WORDED, AND DELIBERATELY NOT THE RAW HOUR. `hour` is the
+             * deadline and the run starts two hours before it, so a model handed "8" would say
+             * "8:00am" while the plan footer and the agent modal both say "between 6:00 and
+             * 8:00 AM" — three surfaces, two stories. Handing over the same phrase every
+             * surface renders, from the same helper, is what keeps them in step.
+             */
+            arrives: describeWindow(agent.schedule),
           },
         }),
         // Surfaced an already-existing draft (duplicate build) — build_campaign

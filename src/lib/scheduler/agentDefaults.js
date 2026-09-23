@@ -12,10 +12,30 @@
  * `autoAgentCopy` describes it, all from these.
  */
 
-/** The morning report, as the owner asked for it: every day at 8:00 in their own zone. */
+/**
+ * The morning report, as the owner asked for it: every day BY 8:00 in their own zone.
+ *
+ * ⚠️ `hour` IS THE DEADLINE, NOT THE RUN TIME, AND THAT DISTINCTION IS THE POINT. One report
+ * takes ~277s and the sweep drains only two schedules per five-minute tick, so an agent that
+ * started at 8:00 would deliver somewhere after 8:00 — later the busier the morning is. The run
+ * therefore starts `AGENT_LEAD_HOURS` early and the owner is promised a WINDOW that ends when
+ * they asked: pick 8:00 and Blot begins at 6:00 so the read is waiting by 8:00.
+ *
+ * The lead is applied in exactly one place, `nextRunAt`, so all four callers (create, edit,
+ * resume-at-go-live, advance-after-run) get it and none can drift. Never subtract it again at a
+ * call site, and never store the shifted hour: the column holds what the owner picked.
+ */
 export const DEFAULT_AGENT_HOUR = 8;
 export const DEFAULT_AGENT_MINUTE = 0;
 export const DEFAULT_AGENT_CADENCE = "daily";
+
+/**
+ * How long before the owner's chosen time the run actually begins.
+ *
+ * Two hours is sized off the queue, not off taste: ~24 reports an hour is the drain ceiling, so
+ * this is the room for roughly fifty agents sharing one morning before anybody's report is late.
+ */
+export const AGENT_LEAD_HOURS = 2;
 
 /**
  * What the agent is called. Deliberately the same words as the create form's own placeholder,

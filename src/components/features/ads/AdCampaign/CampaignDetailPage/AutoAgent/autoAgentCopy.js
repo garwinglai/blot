@@ -1,20 +1,26 @@
 /**
  * What the Auto-agent control says, in one place.
  *
- * ⚠️ THE STATE IT DESCRIBES IS NOT "ON OR OFF" BUT THREE THINGS, and conflating any two of
- * them produces a line that is untrue. An agent on a draft is switched off and WILL start; an
- * agent the owner paused is switched off and will NOT; an agent on a live campaign is running.
- * The first two look identical in the row (`is_active: false`) and are told apart only by
- * `paused_reason` — which is why that column is load-bearing rather than decorative.
+ * ⚠️ IT DESCRIBES A WINDOW, NOT A TIME (owner call 2026-09-22). The stored hour is the DEADLINE
+ * the owner picked and the run starts two hours before it, because a report takes minutes and
+ * the sweep is a queue. "At 8:00" would be wrong at both ends; "between 6:00 and 8:00 AM" is the
+ * promise the scheduler actually keeps. The phrase comes from `describeWindow` so this cannot
+ * drift from the modal or the settings row.
  *
- * ⚠️ AND THE UNTRUE VERSION IS THE EXPENSIVE ONE. The plan page already promised "Checked every
- * morning once live" while nothing performed it, across 43 plans and zero schedules. A control
- * that says "watching" over a campaign nobody is reading repeats that mistake in a louder place.
+ * ⚠️ THE WAITING STATE NO LONGER SAYS "STARTS ONCE THIS CAMPAIGN IS LIVE" (owner call
+ * 2026-09-22). It reads as the agent's standing job instead, which is what the owner wanted on
+ * a one-line pill. The launch nuance did not vanish: the tone dot separates waiting from running,
+ * and the plan's Monitoring section still says the checks begin once the campaign is live.
+ *
+ * ⚠️ BUT AN OWNER-PAUSED AGENT IS STILL SAID DIFFERENTLY, and that must not be flattened into
+ * the sentence above. `is_active: false` means "waiting for launch" when `paused_reason` is
+ * `campaign_not_live` and "the owner stopped it" when the reason is NULL — go-live resumes only
+ * the first, so telling the second it monitors anything is a plain untruth.
  *
  * Pure, so the wording is testable without rendering.
  */
 
-import { describeSchedule } from "@/lib/scheduler/describeSchedule";
+import { describeWindow } from "@/lib/scheduler/describeSchedule";
 import { AUTO_PAUSED_REASON } from "@/lib/scheduler/agentDefaults";
 
 /**
@@ -31,27 +37,24 @@ export function describeAutoAgent(schedule, isLive = false) {
     };
   }
 
-  const when = describeSchedule(schedule);
+  const when = lower(describeWindow(schedule));
 
-  if (schedule.is_active) {
-    // Live and on: the only state in which a report is genuinely coming.
-    if (isLive) return { title: "Auto-agent", detail: `Checking this campaign ${lower(when)} and sending you a report.`, tone: "live" };
-    // On, but the campaign is not running yet. It would find nothing to read, so say what is
-    // actually true rather than borrowing the sentence above.
-    return { title: "Auto-agent", detail: `Set for ${lower(when)}. Starts once this campaign is live.`, tone: "waiting" };
+  // Off because the owner stopped it. Relaunching the campaign will not bring it back, so this
+  // must never claim to be monitoring anything.
+  if (!schedule.is_active && schedule.paused_reason !== AUTO_PAUSED_REASON) {
+    return { title: "Auto-agent", detail: `Paused. It was set for ${when}.`, tone: "paused" };
   }
 
-  // Off because Blot switched it off, which go-live undoes on its own.
-  if (schedule.paused_reason === AUTO_PAUSED_REASON) {
-    return { title: "Auto-agent", detail: `Ready for ${lower(when)}. Starts once this campaign is live.`, tone: "waiting" };
-  }
-
-  // Off because the owner stopped it. Relaunching the campaign will not bring it back, and
-  // saying "starts once live" here would be a promise nothing keeps.
-  return { title: "Auto-agent", detail: `Paused. It was set for ${lower(when)}.`, tone: "paused" };
+  // Running, or waiting on a campaign that has not launched. Same sentence, different dot: the
+  // job is the same and the owner asked for the job to be what the pill says.
+  return {
+    title: "Auto-agent",
+    detail: `Monitors your campaign ${when} and sends you a report.`,
+    tone: schedule.is_active && isLive ? "live" : "waiting",
+  };
 }
 
-/** "Every day at 8:00 AM" → "every day at 8:00 AM", so it can sit mid-sentence. */
+/** "Every day between 6:00 and 8:00 AM" → "every day ...", so it can sit mid-sentence. */
 function lower(text) {
   return text ? text.charAt(0).toLowerCase() + text.slice(1) : text;
 }

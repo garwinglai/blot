@@ -15,7 +15,12 @@ const schedule = {
   timezone: "America/Los_Angeles",
 };
 
-const at = new Date("2026-09-21T14:03:00Z"); // 07:03 in Los Angeles
+/**
+ * When the run FINISHED. 05:03 in Los Angeles, because a 7am agent starts at 5am: `hour` is the
+ * deadline the owner picked and the run begins AGENT_LEAD_HOURS before it, so the instant a run
+ * ends is just after 05:00 and not just after 07:00.
+ */
+const at = new Date("2026-09-21T12:03:00Z"); // 05:03 in Los Angeles
 
 describe("clearRun", () => {
   it("always releases the lease", () => {
@@ -43,9 +48,9 @@ describe("completeRun", () => {
     const patch = completeRun(schedule, { status: "ok", at });
     expect(patch.claimed_at).toBeNull();
     expect(patch.last_run_status).toBe("ok");
-    // 07:03 today is past 07:00, so the next one is tomorrow — NOT 07:00 today,
+    // 05:03 today is past today's 05:00 start, so the next one is tomorrow — NOT 05:00 today,
     // which is in the past and would be re-claimed by the next sweep five minutes later.
-    expect(patch.next_run_at).toBe("2026-09-22T14:00:00.000Z");
+    expect(patch.next_run_at).toBe("2026-09-22T12:00:00.000Z");
   });
 
   it("never returns a next run in the past", () => {

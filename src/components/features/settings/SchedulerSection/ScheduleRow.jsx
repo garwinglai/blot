@@ -2,12 +2,17 @@
 
 import { PauseIcon, PencilSquareIcon, PlayIcon, TrashIcon } from "@heroicons/react/24/outline";
 import { IconButton } from "@/components/ui/IconButton";
-import { describeSchedule, zoneLabel, zoneDiffersFromViewer } from "@/lib/scheduler/describeSchedule";
+import { describeWindow, zoneLabel, zoneDiffersFromViewer } from "@/lib/scheduler/describeSchedule";
 import { AUTO_PAUSED_REASON } from "@/lib/scheduler/agentDefaults";
 
 /**
- * "Mon, Sep 22 at 7:00 AM" — always rendered in the SCHEDULE's zone, not the
- * reader's, because that is the hour the owner chose.
+ * "Mon, Sep 22 at 5:00 AM" — always rendered in the SCHEDULE's zone, not the
+ * reader's, because that is the zone the owner chose.
+ *
+ * ⚠️ THIS IS WHEN THE RUN STARTS, WHICH IS NOT THE TIME THEY PICKED. `next_run_at` already has
+ * the two-hour lead in it, so the label beside it says "starts" and the line above gives the
+ * window it lands in. Calling this "Next report at 5:00 AM" next to a window ending at 8:00
+ * would read as two surfaces disagreeing.
  *
  * The city is named only when the reader is somewhere else. Someone reading this at
  * home already knows which 7am it means, and appending their own city to every row
@@ -72,8 +77,8 @@ export default function ScheduleRow({ schedule, onEdit, onToggle, onDelete, busy
         <p className="text-xs text-slate mt-0.5 truncate">
           {campaign?.name || "Campaign removed"}
         </p>
-        <p className="text-xs text-slate mt-1">{describeSchedule(schedule)}</p>
-        {nextRun && <p className="text-xs text-slate mt-0.5">Next report {nextRun}</p>}
+        <p className="text-xs text-slate mt-1">{describeWindow(schedule)}</p>
+        {nextRun && <p className="text-xs text-slate mt-0.5">Next one starts {nextRun}</p>}
         {/* Apricot means "something needs you". A draft waiting to launch does not, so the
             waiting line stays slate and only real stoppages carry the warning colour. */}
         {pausedNote && (

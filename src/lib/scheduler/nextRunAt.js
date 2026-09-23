@@ -9,9 +9,23 @@
  * ⚠️ STRICTLY AFTER `from`, ALWAYS. Returning an instant equal to `from` would let a
  * schedule that just ran be claimed again on the sweeper's next pass, five minutes
  * later, for a second paid analysis of the same data.
+ *
+ * ⚠️ AND IT FIRES `AGENT_LEAD_HOURS` BEFORE THE TIME THE OWNER PICKED. `hour`/`minute` are the
+ * DEADLINE — when they want the read waiting for them — not when the work starts. One report
+ * takes ~277s and the sweep drains two schedules per five-minute tick, so an agent that began at
+ * 08:00 would deliver after 08:00, and later on a busy morning. Starting early turns "8:00" into
+ * a window that ENDS at 8:00, which is the promise the UI makes.
+ *
+ * ⚠️ THE LEAD BELONGS HERE AND NOWHERE ELSE. Four places compute a next run (create, edit,
+ * resume-at-go-live, advance-after-run) and a lead applied per call site is one forgotten call
+ * away from an agent two hours out of step with its own description. The stored `hour` is never
+ * shifted, so the column keeps meaning what the owner chose.
  */
 
 import { localDateIn, instantForLocal, addDays } from "./zone";
+import { AGENT_LEAD_HOURS } from "./agentDefaults";
+
+const LEAD_MS = AGENT_LEAD_HOURS * 60 * 60 * 1000;
 
 export const CADENCES = ["daily", "weekly", "monthly"];
 
@@ -32,11 +46,12 @@ function dayMatches(date, { cadence, weekday, dayOfMonth }) {
  * @param {"daily"|"weekly"|"monthly"} schedule.cadence
  * @param {number} [schedule.weekday]     - 0-6, Sunday first. Weekly only.
  * @param {number} [schedule.dayOfMonth]  - 1-28. Monthly only.
- * @param {number} schedule.hour          - 0-23, local to `timezone`
+ * @param {number} schedule.hour          - 0-23, local to `timezone`. The DEADLINE: the run
+ *                                          returned is AGENT_LEAD_HOURS before it.
  * @param {number} schedule.minute        - 0 or 30
  * @param {string} schedule.timezone      - IANA zone
  * @param {Date} [from]                   - compute the first run strictly after this
- * @returns {Date|null} null when the schedule can't resolve (bad cadence or zone)
+ * @returns {Date|null} the instant the run STARTS, or null when the schedule can't resolve
  */
 export function nextRunAt(schedule, from = new Date()) {
   const { cadence, weekday = null, dayOfMonth = null, hour = 7, minute = 0, timezone } = schedule || {};
@@ -57,8 +72,21 @@ export function nextRunAt(schedule, from = new Date()) {
   for (let i = 0; i <= SEARCH_DAYS[cadence]; i++) {
     const candidate = i === 0 ? date : addDays(date, i);
     if (!dayMatches(candidate, { cadence, weekday, dayOfMonth })) continue;
-    const instant = instantForLocal({ ...candidate, hour, minute }, timezone);
-    if (instant.getTime() > from.getTime()) return instant;
+    const deadline = instantForLocal({ ...candidate, hour, minute }, timezone);
+    /**
+     * ⚠️ THE LEAD IS SUBTRACTED FROM THE INSTANT, NOT FROM THE WALL HOUR, and the comparison is
+     * against the RUN rather than the deadline. Two reasons, both bugs avoided:
+     *
+     * Real hours, because this is processing time. Taking two off the wall clock would need
+     * wrapping past midnight into the previous day and would silently become one hour or three
+     * across a DST weekend, which is exactly when a scheduler must not slip.
+     *
+     * And comparing the run to `from` is what stops a same-day miss firing instantly: at 07:00
+     * the 08:00 deadline is still ahead, but its 06:00 run is behind, and returning that would
+     * have the sweeper claim it on its very next pass. Checking the run walks on to tomorrow.
+     */
+    const run = new Date(deadline.getTime() - LEAD_MS);
+    if (run.getTime() > from.getTime()) return run;
   }
   return null;
 }

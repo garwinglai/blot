@@ -6,7 +6,8 @@ import {
   WEEKDAYS,
   TIME_OPTIONS,
   zoneLabel,
-  describeSchedule,
+  describeWindow,
+  windowPhrase,
   ordinal,
 } from "@/lib/scheduler/describeSchedule";
 import { MAX_DAY_OF_MONTH } from "@/lib/scheduler/scheduleInput";
@@ -39,7 +40,8 @@ const DAYS_OF_MONTH = Array.from({ length: MAX_DAY_OF_MONTH }, (_, i) => ({
  * ⚠️ THE SENTENCE AT THE BOTTOM IS THE POINT. Four controls can combine into
  * something the owner didn't mean, and the only reliable check is reading it back in
  * words. It is plum because it is Blot's half of the deal — what Blot will do,
- * stated before they commit to it.
+ * stated before they commit to it. It reads back the WINDOW, not the picked time,
+ * because the window is what Blot actually promises.
  */
 export default function ScheduleForm({ value, onChange, campaigns = [], lockedCampaignName = null }) {
   const set = (patch) => onChange({ ...value, ...patch });
@@ -120,9 +122,13 @@ export default function ScheduleForm({ value, onChange, campaigns = [], lockedCa
         </Field>
       )}
 
-      <Field label="What time">
+      {/* ⚠️ THE LABEL ASKS WHEN THEY WANT IT BY, BECAUSE THAT IS WHAT THE FIELD MEANS. The run
+          starts two hours earlier so the read is waiting at the time they name, and the hint
+          says so with the actual numbers rather than leaving them to notice a mismatch between
+          the time they chose and the time the report showed up. */}
+      <Field label="Have it ready by">
         <SelectPopover
-          ariaLabel="What time"
+          ariaLabel="Have it ready by"
           value={`${value.hour}:${value.minute}`}
           onChange={(v) => {
             const [hour, minute] = v.split(":").map(Number);
@@ -130,7 +136,10 @@ export default function ScheduleForm({ value, onChange, campaigns = [], lockedCa
           }}
           options={TIME_OPTIONS.map((t) => ({ key: `${t.hour}:${t.minute}`, label: t.label }))}
         />
-        <Hint>Your timezone: {zoneLabel(value.timezone)}</Hint>
+        <Hint>
+          Blot starts two hours early so it is done in time, so your analysis arrives between{" "}
+          {windowPhrase(value.hour, value.minute)}. Your timezone: {zoneLabel(value.timezone)}
+        </Hint>
       </Field>
 
       {/* ⚠️ NOT a Field. Field is a <label>, and a label belongs to exactly one
@@ -153,7 +162,7 @@ export default function ScheduleForm({ value, onChange, campaigns = [], lockedCa
       </fieldset>
 
       <p className="rounded-lg border border-plum/20 bg-plum/5 px-3.5 py-3 text-[13px] leading-relaxed text-ink">
-        {describeSchedule(value, { withZone: true })}
+        {describeWindow(value, { withZone: true })}
       </p>
     </div>
   );
