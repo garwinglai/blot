@@ -181,6 +181,8 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
         metaCampaignId,
         campaignDetail: fresh.campaignDetail,
         adSetSummaries: fresh.adSetSummaries,
+        adSummaries: fresh.adSummaries,
+        knownAdIds: await fetchKnownAdIds(adminClient, userId, business.planRow?.id),
       });
       if (drifts.length) await recordDrift(adminClient, business.planRow, drifts);
       // recordDrift has just pushed today's entries into the in-memory log, so this
@@ -805,6 +807,39 @@ async function fetchPriorResults(adminClient, userId, productId) {
  * Blot can reason about WHY a creative won, not just that it did. Runtime join, no
  * schema change. Returns { [metaAdId]: { angle_id, hypothesis, hooks, generated_image_url } }.
  */
+/**
+ * Every Meta ad Blot pushed for THIS plan. Drift reads it to notice ads running that are not on it.
+ *
+ * ⚠️ SCOPED BY PLAN, NOT BY THE LIVE AD IDS. Asking "which of these running ads do we have a row
+ * for" cannot tell an imported campaign (Blot built none) from one whose ads the owner deleted and
+ * replaced (Blot built all of them, and none survive) — both come back empty, and drift has to
+ * stay silent on an empty answer or it accuses every owner who connected an existing account. The
+ * plan is what makes the two distinguishable: rows here mean Blot pushed ads for this campaign,
+ * whatever is running now.
+ *
+ * Deliberately a separate, narrower read than `fetchCreativeAngles` below rather than a reuse of
+ * it: that one runs late, on the ads the model was given, and returns only rows it FOUND — so it
+ * can say what an ad tests but never that an ad is missing. Drift needs the opposite, and needs it
+ * before the analysis reasons.
+ */
+async function fetchKnownAdIds(adminClient, userId, planId) {
+  if (!planId || !userId) return null;
+  const { data, error } = await adminClient
+    .from("generated_ads")
+    // The plan link runs through the experiment: generated_ads.experiment_id →
+    // creative_experiments.plan_id. `!inner` is what makes the embedded filter a real filter
+    // rather than a row with a nulled embed.
+    .select("meta_ad_id, creative_experiments!inner(plan_id)")
+    .eq("user_id", userId)
+    .eq("creative_experiments.plan_id", planId)
+    .not("meta_ad_id", "is", null);
+  // ⚠️ NULL WHEN THE READ FAILS, not an empty set. Both keep drift silent today, but they mean
+  // opposite things — "Blot pushed nothing here" versus "we could not find out" — and a later
+  // reader that treats empty as fact would turn a broken query into an accusation.
+  if (error || !data?.length) return null;
+  return new Set(data.map((r) => r.meta_ad_id).filter(Boolean));
+}
+
 async function fetchCreativeAngles(adminClient, userId, metaAdIds) {
   const ids = [...new Set((metaAdIds || []).filter(Boolean))];
   if (!ids.length) return {};

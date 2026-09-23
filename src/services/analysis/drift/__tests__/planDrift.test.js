@@ -327,3 +327,143 @@ describe("detectDrift — age band", () => {
       .some((d) => d.field === "age_band")).toBe(false);
   });
 });
+
+/**
+ * Ad-set count is the one structural number safe to attribute to Ads Manager: Blot pauses and
+ * kills ADS as routine advice, but it never adds or removes an AD SET. The traps are all in what
+ * counts as "planned" and in a count of zero.
+ */
+describe("ad_set_count", () => {
+  const plan = (n) => ({
+    campaigns: [{
+      meta_campaign_id: "120c",
+      ad_sets: Array.from({ length: n }, (_, i) => ({ meta_adset_id: `as${i}`, name: `Set ${i}` })),
+    }],
+  });
+  const live = (n) => Array.from({ length: n }, (_, i) => ({ id: `as${i}`, name: `Set ${i}` }));
+  const count = (drifts) => drifts.find((d) => d.field === "ad_set_count") || null;
+
+  it("catches an ad set added in Ads Manager, and names the campaign not an ad set", () => {
+    const d = count(run(plan(2), [], { adSets: live(3) }));
+    expect(d).toMatchObject({ entityType: "campaign", entityId: "120c", from: "2", to: "3" });
+    expect(d.reason).toContain("added in Ads Manager");
+  });
+
+  it("catches one deleted", () => {
+    expect(count(run(plan(3), [], { adSets: live(2) })).reason).toContain("removed in Ads Manager");
+  });
+
+  it("says nothing when the count matches", () => {
+    expect(count(run(plan(2), [], { adSets: live(2) }))).toBeNull();
+  });
+
+  /**
+   * The whole reason the planned side reads `meta_adset_id` rather than the plan's list. An owner
+   * who revises a plan after launch leaves drafts in it; counting those reports drift every
+   * morning on ad sets that never existed outside Blot.
+   */
+  it("counts ad sets Blot pushed, not ad sets the plan merely lists", () => {
+    const withDrafts = {
+      campaigns: [{
+        meta_campaign_id: "120c",
+        ad_sets: [{ meta_adset_id: "as0" }, { meta_adset_id: "as1" }, { name: "Draft angle" }, { name: "Another draft" }],
+      }],
+    };
+    expect(count(run(withDrafts, [], { adSets: live(2) }))).toBeNull();
+  });
+
+  it("says nothing on an imported campaign Blot never pushed", () => {
+    // Nothing was promised, so nothing has been broken.
+    expect(count(run({ campaigns: [{ meta_campaign_id: "120c", ad_sets: [] }] }, [], { adSets: live(4) }))).toBeNull();
+  });
+
+  /**
+   * `summarizeAdSets` keeps the first 10. Comparing a capped number against a real count would
+   * report the same phantom drift forever on any campaign above the cap.
+   */
+  it("does not count a campaign at the summary cap", () => {
+    expect(count(run(plan(12), [], { adSets: live(10) }))).toBeNull();
+    expect(count(run(plan(12), [], { adSets: live(11) }))).toBeNull();
+  });
+
+  it("reports the second run against what it last saw, not against the plan", () => {
+    const log = [drift("ad_set_count", "120c", "3")];
+    expect(count(run(plan(2), log, { adSets: live(3) }))).toBeNull();
+    expect(count(run(plan(2), log, { adSets: live(4) }))).toMatchObject({ from: "3", to: "4" });
+  });
+
+  it("reads one ad set as singular", () => {
+    expect(count(run(plan(2), [], { adSets: live(1) })).reason).toContain("1 ad set rather than 2");
+  });
+});
+
+/**
+ * The creative half. Pausing is the trap: Blot pauses ads itself, so a count of ACTIVE ads would
+ * report Blot's own advice back as the owner's edit. Identity is what makes this safe — an ad
+ * Blot has no record of building.
+ */
+describe("unrecognized_ads", () => {
+  const plan = { campaigns: [{ meta_campaign_id: "120c", ad_sets: [{ meta_adset_id: "as0" }] }] };
+  const live = (...ids) => ids.map((id) => ({ id, name: `Ad ${id}` }));
+  const found = (drifts) => drifts.find((d) => d.field === "unrecognized_ads") || null;
+  const go = (adSummaries, knownAdIds, auditLog = []) =>
+    found(detectDrift({
+      planData: plan, auditLog, metaCampaignId: "120c",
+      campaignDetail: null, adSetSummaries: [{ id: "as0" }], adSummaries, knownAdIds,
+    }));
+
+  it("catches an ad created in Ads Manager", () => {
+    const d = go(live("a1", "a2", "mine"), new Set(["a1", "a2"]));
+    expect(d).toMatchObject({ entityType: "campaign", entityId: "120c", from: "0", to: "1" });
+    expect(d.reason).toContain("1 ad is running that Blot did not build");
+  });
+
+  it("says nothing when every live ad is one Blot built", () => {
+    expect(go(live("a1", "a2"), new Set(["a1", "a2"]))).toBeNull();
+  });
+
+  /**
+   * Blot's own `kill_ad` pauses rather than deletes, and the ad fetch admits every paused status,
+   * so a paused ad is still in this list and still recognised. Nothing to report.
+   */
+  it("is unmoved by Blot pausing its own ad", () => {
+    expect(go([{ id: "a1" }, { id: "a2", effectiveStatus: "PAUSED" }], new Set(["a1", "a2"]))).toBeNull();
+  });
+
+  it("says nothing on an imported campaign Blot pushed no ads to", () => {
+    // An empty set is "we built none of these", which is every connected account's own campaigns.
+    expect(go(live("x1", "x2"), new Set())).toBeNull();
+    expect(go(live("x1", "x2"), null)).toBeNull();
+  });
+
+  /**
+   * The case plan-scoping buys, and the most complete drift there is: the plan's ads are gone and
+   * someone else's are running in their place. A set scoped to the LIVE ads would have come back
+   * empty here and read as an import.
+   */
+  it("catches the plan's ads being replaced wholesale", () => {
+    expect(go(live("mine1", "mine2"), new Set(["a1", "a2", "a3"]))).toMatchObject({ from: "0", to: "2" });
+  });
+
+  it("reports only what is new on a later run", () => {
+    const log = [drift("unrecognized_ads", "120c", "1")];
+    expect(go(live("a1", "mine"), new Set(["a1"]), log)).toBeNull();
+    expect(go(live("a1", "mine", "mine2"), new Set(["a1"]), log)).toMatchObject({ from: "1", to: "2" });
+  });
+
+  it("notices when the owner's ads go away again", () => {
+    const d = go(live("a1"), new Set(["a1"]), [drift("unrecognized_ads", "120c", "2")]);
+    expect(d).toMatchObject({ from: "2", to: "0" });
+    expect(d.reason).toContain("gone");
+  });
+
+  it("does not count a campaign at the summary cap", () => {
+    const many = Array.from({ length: 15 }, (_, i) => ({ id: `x${i}` }));
+    expect(go(many, new Set(["x0"]))).toBeNull();
+  });
+
+  it("stays silent when an ad came back without an id", () => {
+    // Half a list cannot be judged either way, and guessing would blame the owner.
+    expect(go([{ id: "a1" }, { name: "no id" }], new Set(["a1"]))).toBeNull();
+  });
+});

@@ -34,6 +34,7 @@
  */
 
 import { planCampaignBidStrategy, planAdSetBidStrategy, labelBidStrategy } from "@/lib/ads/plan/planBidStrategy";
+import { getAdSetsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
 import {
   planPlacementMode, planAudienceMode, livePlacementMode, liveAudienceMode,
   planAgeBand, liveAgeBand, labelPlacementMode, ADVANTAGE,
@@ -47,6 +48,9 @@ const FIELD_LABELS = {
   bid_strategy: "Bid strategy",
   placement_mode: "Placements",
   audience_mode: "Advantage+ audience",
+  age_band: "Age range",
+  ad_set_count: "Number of ad sets",
+  unrecognized_ads: "Ads Blot did not create",
 };
 
 /**
@@ -112,6 +116,67 @@ export function lastObservedValue(auditLog, field, entityId = null) {
 }
 
 /**
+ * Mirrors the slice in fetchFreshData's `summarizeAdSets`. A campaign at the cap is not counted
+ * at all, because the number Meta reported would be the cap rather than a count.
+ */
+const AD_SET_SUMMARY_CAP = 10;
+
+/** Counts travel through the ledger as strings, so a real count of 0 is still a value. */
+const countLabel = (n) => (Number.isFinite(n) && n > 0 ? String(n) : null);
+
+/** How many ad sets Meta reports, or null when the summary was capped. */
+const liveAdSetCount = (adSetSummaries) =>
+  (Array.isArray(adSetSummaries) && adSetSummaries.length < AD_SET_SUMMARY_CAP
+    ? countLabel(adSetSummaries.length)
+    : null);
+
+/**
+ * How many ad sets Blot actually created.
+ *
+ * ⚠️ PUSHED, NOT PLANNED. `getAdSetsFromPlan` returns everything the plan lists, and a plan can
+ * list ad sets that were never pushed — an edited plan keeps its drafts alongside the live ones.
+ * Counting those would report drift on every campaign whose plan was revised after launch and
+ * blame the owner for ad sets that only ever existed in Blot. `meta_adset_id` is how the rest of
+ * the plan layer already tells the two apart, and 0 pushed means no promise to have broken.
+ */
+const pushedAdSetCount = (planData) =>
+  countLabel(getAdSetsFromPlan(planData).filter((a) => a?.meta_adset_id).length);
+
+/** Mirrors the slice in fetchFreshData's `summarizeAds`. */
+const AD_SUMMARY_CAP = 15;
+
+/**
+ * How many ads are running that Blot has no record of building.
+ *
+ * ⚠️ THE ONE CREATIVE SIGNAL THAT IS SAFE TO ATTRIBUTE. A count of ACTIVE ads is not: Blot pauses
+ * ads itself as routine advice (`kill_ad`), so a drop would be Blot's own work reported back as
+ * the owner's. This counts every ad Meta returns regardless of status, and `AD_READ_STATUSES`
+ * admits every paused variant while excluding archived and deleted — so pausing moves nothing
+ * here, and no Blot action can, because pause, resume, budget and ad-set edits are the only four
+ * things Blot executes. An ad appearing that Blot never built really did come from Ads Manager.
+ *
+ * ⚠️ `knownAdIds` IS EVERY AD BLOT PUSHED FOR THIS PLAN, not every live ad it recognises, and the
+ * difference is the whole reason this works. Empty means Blot pushed nothing here — an imported
+ * campaign, which has no record to be missing from and must stay silent. A NON-empty set none of
+ * whose ids are live means Blot's ads were deleted and replaced, which is the most complete drift
+ * there is, and a live-scoped lookup could not tell it apart from the imported case.
+ *
+ * Null at the summary cap for the same reason as the ad-set count.
+ *
+ * Rendered as a string INCLUDING "0", so that "none, as planned" is a value the ledger can hold
+ * and compare — `countLabel` drops a zero, and here zero is the whole baseline.
+ */
+function unrecognizedAdCount(adSummaries, knownAdIds) {
+  if (!Array.isArray(adSummaries) || !adSummaries.length) return null;
+  if (adSummaries.length >= AD_SUMMARY_CAP) return null;
+  const known = knownAdIds instanceof Set ? knownAdIds : new Set(knownAdIds || []);
+  if (!known.size) return null;
+  const ids = adSummaries.map((a) => a?.id).filter(Boolean);
+  if (ids.length !== adSummaries.length) return null; // an unidentified ad cannot be judged either way
+  return String(ids.filter((id) => !known.has(id)).length);
+}
+
+/**
  * @param {object} args
  * @param {object} args.planData
  * @param {Array} args.auditLog
@@ -120,7 +185,7 @@ export function lastObservedValue(auditLog, field, entityId = null) {
  * @param {Array|null} args.adSetSummaries - fresh.adSetSummaries
  * @returns {Array<{field, entityType, entityId, entityName, from, to, reason}>}
  */
-export function detectDrift({ planData, auditLog, metaCampaignId, campaignDetail, adSetSummaries }) {
+export function detectDrift({ planData, auditLog, metaCampaignId, campaignDetail, adSetSummaries, adSummaries = null, knownAdIds = null }) {
   if (!planData || !metaCampaignId) return [];
   const drifts = [];
 
@@ -132,6 +197,39 @@ export function detectDrift({ planData, auditLog, metaCampaignId, campaignDetail
     entityName: null,
     live: campaignDetail?.bidStrategy || null,
     planned: planCampaignBidStrategy(planData),
+    auditLog,
+  });
+
+  /**
+   * ⚠️ HOW MANY AD SETS ARE RUNNING, BECAUSE THE PLAN'S PROMISE IS A COMPARISON. A plan says
+   * "two angles side by side on the same budget, we keep whichever is cheaper". Add a third ad
+   * set in Ads Manager, or delete one, and that is no longer the test — but Blot would go on
+   * reading the results as the head-to-head it planned and naming a winner of a race that did
+   * not happen.
+   *
+   * ⚠️ SAFE TO ATTRIBUTE TO ADS MANAGER, unlike an ad count. Blot pauses and kills ADS as
+   * routine advice, so a change in the number of live ads is as likely to be Blot's own work as
+   * the owner's. It does not add or remove AD SETS — `test_new_audience` is advice, not an
+   * executable move — so a change here really did come from outside.
+   */
+  consider(drifts, {
+    field: "ad_set_count",
+    entityType: "campaign",
+    entityId: metaCampaignId,
+    entityName: null,
+    live: liveAdSetCount(adSetSummaries),
+    planned: pushedAdSetCount(planData),
+    auditLog,
+  });
+
+  consider(drifts, {
+    field: "unrecognized_ads",
+    entityType: "campaign",
+    entityId: metaCampaignId,
+    entityName: null,
+    live: unrecognizedAdCount(adSummaries, knownAdIds),
+    // The plan's promise is that every ad running is one Blot built and can reason about.
+    planned: "0",
     auditLog,
   });
 
@@ -216,6 +314,19 @@ function reasonFor({ field, entityType, entityName, from, to }) {
   if (field === "audience_mode") {
     const verb = to === ADVANTAGE ? "turned on" : "turned off";
     return `Advantage+ audience${where} was ${verb} in Ads Manager. ${RESTARTS_LEARNING}`;
+  }
+  if (field === "ad_set_count") {
+    const more = Number(to) > Number(from);
+    return `The campaign now has ${to} ad ${Number(to) === 1 ? "set" : "sets"} rather than ${from}, `
+      + `${more ? "added" : "removed"} in Ads Manager. `
+      + "Blot judges the plan as a comparison between them, so read any head-to-head with that in mind.";
+  }
+  if (field === "unrecognized_ads") {
+    const n = Number(to);
+    if (!n) return `The ${from === "1" ? "ad" : "ads"} running that Blot had no record of ${from === "1" ? "is" : "are"} gone.`;
+    return `${n} ${n === 1 ? "ad is" : "ads are"} running that Blot did not build, so ${n === 1 ? "it was" : "they were"} `
+      + "created in Ads Manager. Blot has no angle or hypothesis for them, so it cannot say what "
+      + `${n === 1 ? "that ad is" : "those ads are"} testing — only how ${n === 1 ? "it" : "they"} performed.`;
   }
   if (field === "age_band") {
     // Said in terms of reach rather than settings, because that is what actually moved: a
