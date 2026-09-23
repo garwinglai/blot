@@ -9,9 +9,9 @@
  * no LLM call and no credit spent — which is the only honest way to decide what a report
  * should look like before redesigning one.
  *
- * It also re-runs the REAL `splitRead` over each body, because the verdict the owner sees
- * is not the paragraph the model wrote — it is whatever that function agreed to lift, and
- * the gap between the two is invisible from either side alone.
+ * It also reports, per read, whether a verdict was stored at all — the line every notification,
+ * the campaigns overview and the next run's snapshot quote. A read whose verdict never landed is
+ * invisible from the report itself, which simply shows one fewer line.
  *
  * Read-only. Writes one markdown file per read plus an index.
  *
@@ -24,7 +24,6 @@ import { config as loadEnv } from "dotenv";
 import { createClient } from "@supabase/supabase-js";
 import { writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
-import { splitRead } from "@/services/analysis/onDemand/reason";
 import { splitHeadline } from "@/lib/scheduler/reportCopy";
 
 loadEnv({ path: ".env.local" });
@@ -46,23 +45,31 @@ const money = (c) => (c == null ? "—" : `$${(c / 100).toFixed(2)}`);
 const pct = (v) => (v == null ? "—" : `${(v * 100).toFixed(2)}%`);
 
 /**
- * What the REAL splitRead did with this body, and why.
+ * Did this read end up with a verdict the owner could see, and if not, why.
  *
- * ⚠️ IT ASKS THE FUNCTION, IT DOES NOT RE-IMPLEMENT IT. The first version of this script copied
- * splitRead's checks so it could name the reason — and then reported a stale 420-char cap after
- * the real one moved, claiming a bug that had just been fixed. A harness that measures a copy of
- * the thing measures nothing. Everything below is derived from the returned headline.
+ * ⚠️ THE STORED HEADLINE IS THE ONLY HONEST ANSWER, AND RE-SPLITTING THE BODY IS NOT. This used
+ * to call splitRead on the stored body and report what it lifted — but a SUCCESSFUL lift REMOVES
+ * the verdict from the body before it is persisted, so re-splitting a stored body asks the
+ * question of a paragraph that was never the verdict. It read exactly backwards on real data:
+ * the three reads it called "lifted whole" were the only three with no stored headline at all,
+ * while four reads carrying perfectly good verdicts were flagged "NOT LIFTED" because the
+ * remaining body now opens on a `## Can you trust this` heading.
+ *
+ * So: a stored headline IS the verdict, no diagnosis needed. Only when there is none is the body
+ * worth inspecting — and then it is the untouched original, because a refused lift removes
+ * nothing, which is exactly when naming the shape that was refused is useful.
+ *
+ * Second time this function has invented a bug that was not there. It measures the OUTCOME now.
  */
-function liftDiagnosis(body, lifted) {
+function liftDiagnosis(body, storedHeadline) {
   if (typeof body !== "string" || !body.trim()) return "no body";
+  if (typeof storedHeadline === "string" && storedHeadline.trim()) return "verdict stored";
   const text = body.trim();
   const brk = text.search(/\n[ \t]*\n/);
   const lead = brk === -1 ? text : text.slice(0, brk).trim();
-  if (lifted && lifted === lead) return "lifted whole";
-  if (lifted) return `first sentence only (lead ran ${lead.length} chars)`;
-  if (brk === -1) return "NOT LIFTED: single block — no blank line to split on";
-  if (/^\s*([#>|`]|[-*+]\s|\d+[.)]\s)/m.test(lead)) return "NOT LIFTED: lead carries markdown structure";
-  return `NOT LIFTED: lead ran ${lead.length} chars`;
+  if (brk === -1) return "NO VERDICT: single block — no blank line to split on";
+  if (/^\s*([#>|`]|[-*+]\s|\d+[.)]\s)/m.test(lead)) return "NO VERDICT: lead carries markdown structure";
+  return `NO VERDICT: lead ran ${lead.length} chars`;
 }
 
 /** The funnel stages the model was shown, and whether each carried a benchmark to grade against. */
@@ -133,8 +140,7 @@ async function main() {
     const be = r.break_even_signal || {};
     const facts = be.fact_sheet || {};
     const body = be.body || "";
-    const { headline: lifted } = splitRead(body);
-    const lift = liftDiagnosis(body, lifted);
+    const lift = liftDiagnosis(body, be.headline);
     // What the scheduler's notification would actually say for this read.
     const { headline: notification } = splitHeadline(be.headline || "");
 
@@ -150,7 +156,7 @@ async function main() {
       `## The verdict the owner sees`,
       ``,
       `- **stored \`headline\`:** ${be.headline ? `"${be.headline}"` : "**NULL — no verdict line rendered**"}`,
-      `- **splitRead re-run now:** ${lift}`,
+      `- **verdict outcome:** ${lift}`,
       `- **scheduler notification would read:** ${notification ? `"${notification}"` : '**“Your campaign report is ready” — the fallback, no verdict**'}`,
       ``,
       `## State the read was in`,
@@ -212,12 +218,12 @@ async function main() {
     ``,
     `| # | when | campaign | grade | body | verdict lift | results | benchmark bands | bottleneck | cards |`,
     `|---|---|---|---|---|---|---|---|---|---|`,
-    ...index.map((r) => `| [${r.n}](${r.file}) | ${r.when} | ${r.campaign} | ${r.grade} | ${r.chars} | ${r.lift.startsWith("NOT LIFTED") ? `**${r.lift}**` : r.lift} | ${r.results ?? "—"} | ${r.bands} | ${r.bottleneck ? "yes" : "**no**"} | ${r.cards} |`),
+    ...index.map((r) => `| [${r.n}](${r.file}) | ${r.when} | ${r.campaign} | ${r.grade} | ${r.chars} | ${r.lift.startsWith("NO VERDICT") ? `**${r.lift}**` : r.lift} | ${r.results ?? "—"} | ${r.bands} | ${r.bottleneck ? "yes" : "**no**"} | ${r.cards} |`),
     ``,
     `## Roll-up`,
     ``,
-    `- verdict lifted: **${index.filter((r) => !r.lift.startsWith("NOT LIFTED") && r.lift !== "no body").length}/${index.length}**`,
-    `- lifted whole: **${index.filter((r) => r.lift === "lifted whole").length}**  ·  degraded to first sentence: **${index.filter((r) => r.lift.startsWith("first sentence")).length}**  ·  lost to length: **${index.filter((r) => /^NOT LIFTED: lead ran/.test(r.lift)).length}**`,
+    `- reads with a verdict the owner saw: **${index.filter((r) => r.lift === "verdict stored").length}/${index.length}**`,
+    `- no verdict — lost to length: **${index.filter((r) => /^NO VERDICT: lead ran/.test(r.lift)).length}**  ·  to markdown in the lead: **${index.filter((r) => /markdown structure/.test(r.lift)).length}**  ·  to a single block: **${index.filter((r) => /single block/.test(r.lift)).length}**`,
     `- reads with any benchmark band: **${index.filter((r) => r.bands > 0).length}/${index.length}**`,
     `- reads where a bottleneck was localized: **${index.filter((r) => r.bottleneck).length}/${index.length}**`,
     `- reads with enough results to price one (>=10): **${index.filter((r) => (r.results ?? 0) >= 10).length}/${index.length}**`,
