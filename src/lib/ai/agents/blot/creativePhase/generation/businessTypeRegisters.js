@@ -731,6 +731,66 @@ export function registersForBusinessType(
  * The packshot is dropped for the same reason it sits last in the ecommerce menu:
  * it is the deliberate exception, never something to assign or suggest.
  */
+/**
+ * What KIND of picture a register makes, so a rotation can spread across kinds rather
+ * than across names.
+ *
+ * ⚠️ THREE DIFFERENT DASHBOARDS ARE THE SAME SHOT. The rotation exists because "four ads
+ * for one product converged on whichever register read most obvious and came back as four
+ * versions of the same shot" — and then it only ever prevented the literal repeat. The
+ * SaaS lists are ordered screens-first, so a set of two to four ads drew positions 0-3 and
+ * got interfaces for all of them: measured 2026-09-23, saas/solution_aware yields `one
+ * card, close up | comparison table | layered mockup | the workflow` — four screens — while
+ * `conversation`, `the odd one out` and `diagram / vector` sat at positions 10-12 and were
+ * never reached.
+ *
+ * It also manufactures the jargon the frame checks keep catching. A mock screen for an ads
+ * product is filled with realistic ad-product content, and realistic means "DTC Growth —
+ * Retargeting" and "Summer Launch — Founders 30-45" — both drawn live, both flagged, and a
+ * redraw sent to a different register landed on another screen and wrote it again.
+ *
+ * Unknown names get a family of their own, so a register added later can never be held
+ * back by a map nobody remembered to update.
+ */
+const REGISTER_FAMILY = new Map(Object.entries({
+  screen: [
+    "one card, close up", "comparison table", "layered mockup", "the workflow",
+    "the fix in progress", "interface hero", "the desktop window", "the output",
+    "before / after workflow", "annotated screen", "the metric card pair",
+    "phone in frame", "screen sequence", "the result",
+  ],
+  type: ["big type on brand colour", "big type"],
+  people: [
+    "conversation", "founder / talking head", "the person", "the customer's own words",
+    "UGC", "payoff in use", "problem moment", "the customer's moment", "in-the-moment",
+  ],
+  object: ["the odd one out", "the stand-in object", "in-situ", "the place", "proof on the wall"],
+  drawn: ["diagram / vector", "benefit stack", "before / after", "demo / proof", "the work being done"],
+}).flatMap(([family, names]) => names.map((n) => [n, family])));
+
+const familyOf = (name) => REGISTER_FAMILY.get(String(name)) || `own:${name}`;
+
+/**
+ * The pool reordered so no two ads in a row make the same KIND of picture.
+ *
+ * Deliberately weak: it only breaks up runs, and otherwise keeps the list's own order. A
+ * round-robin across families would have given ten screen registers the same weight as one
+ * `conversation`, which for a software product is the opposite over-correction — an
+ * interface shot is often the right ad, just not three times running. Pure.
+ */
+export function spreadByFamily(names) {
+  const left = [...(names || [])];
+  const out = [];
+  let previous = null;
+  while (left.length) {
+    const i = left.findIndex((n) => familyOf(n) !== previous);
+    const [taken] = left.splice(i >= 0 ? i : 0, 1);
+    previous = familyOf(taken);
+    out.push(taken);
+  }
+  return out;
+}
+
 export function registerNamesForBusinessType(type, opts) {
   return registersForBusinessType(type, opts)
     .map((r) => r.split(" - ")[0].trim())

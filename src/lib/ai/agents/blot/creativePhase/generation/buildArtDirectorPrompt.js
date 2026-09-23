@@ -26,6 +26,7 @@ import {
   resolveBusinessType,
   registersForBusinessType,
   registerNamesForBusinessType,
+  spreadByFamily,
   CRAFT_BY_TYPE,
   ECOMMERCE_REGISTERS,
 } from "./businessTypeRegisters";
@@ -180,7 +181,9 @@ export function registerForAdIndex(adIndex, businessType = "ecommerce", opts) {
   const names = registerNamesForBusinessType(businessType, opts);
   // Falls back to the full menu when nothing fits, so this can only ever reorder
   // the rotation, never empty it.
-  const pool = rotatableShotsForAwareness(names, opts?.awareness);
+  // ⚠️ SPREAD ACROSS KINDS, NOT JUST NAMES. Three different dashboards are the same shot,
+  // and the SaaS lists are ordered screens-first — see spreadByFamily.
+  const pool = spreadByFamily(rotatableShotsForAwareness(names, opts?.awareness));
   const i = Number.isInteger(adIndex) ? Math.abs(adIndex) : 0;
   return pool[i % pool.length];
 }
