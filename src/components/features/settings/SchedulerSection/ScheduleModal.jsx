@@ -93,6 +93,20 @@ export default function ScheduleModal({
         </div>
       )}
     >
+      {/**
+        * ⚠️ WHAT IT DOES, BEFORE WHEN IT DOES IT. Everything below this line is timing, and the
+        * pill that opens this modal has room for a cadence and nothing else, so without a line
+        * here the owner can set an agent up having never been told what one produces.
+        *
+        * The third clause is not filler. Approval before anything reaches Meta is the promise
+        * this whole product rests on, and "an agent that watches my campaign" is exactly the
+        * phrase that makes someone wonder whether it also acts on its own.
+        */}
+      <p className="mb-5 text-sm leading-relaxed text-slate">
+        Blot reads your campaign, tells you what changed and what to do next, and never changes
+        anything on Meta without your approval.
+      </p>
+
       <ScheduleForm value={form} onChange={setForm} campaigns={campaigns} lockedCampaignName={lockedCampaignName} />
       {error && <p className="mt-3 text-sm text-apricot-deep">{error}</p>}
     </Modal>
