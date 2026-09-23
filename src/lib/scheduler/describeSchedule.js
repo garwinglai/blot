@@ -114,7 +114,7 @@ export function windowPhrase(hour = 7, minute = 0) {
 }
 
 /**
- * "Every day, 6:00 to 8:00 AM" — the same fact with the words taken out.
+ * "daily, 6:00 to 8:00 AM" — the same fact with the words taken out.
  *
  * For places with one line and no room to spend on grammar: the plan footer's pill sits beside
  * the button that launches the campaign, and a full sentence there pushed the button around and
@@ -123,14 +123,26 @@ export function windowPhrase(hour = 7, minute = 0) {
  */
 export function describeWindowShort(schedule) {
   if (!schedule?.cadence) return "";
-  const { cadence, weekday, day_of_month: dayOfMonth, hour = 7, minute = 0 } = schedule;
-  const day = cadence === "daily"
-    ? "Every day"
-    : cadence === "weekly"
-      ? `Every ${WEEKDAYS.find((d) => d.value === weekday)?.label || "week"}`
-      : dayOfMonth ? `The ${ordinal(dayOfMonth)}` : "Monthly";
+  const { hour = 7, minute = 0 } = schedule;
   // "and" becomes "to": a range reads shorter and less formal without the conjunction.
-  return `${day}, ${windowPhrase(hour, minute).replace(" and ", " to ")}`;
+  return `${shortCadence(schedule)}, ${windowPhrase(hour, minute).replace(" and ", " to ")}`;
+}
+
+/**
+ * "daily", "Tuesdays", "the 1st" — how often, as a phrase that follows a verb.
+ *
+ * ⚠️ IT READS AS AN ADVERB, NOT A SENTENCE OPENER, so a caller can put its own verb in front
+ * ("Monitor daily") without the words fighting. That is why "daily" is lower case while
+ * "Tuesdays" keeps its capital: one is a plain adverb and the other is a name.
+ */
+export function shortCadence(schedule) {
+  const { cadence, weekday, day_of_month: dayOfMonth } = schedule || {};
+  if (cadence === "weekly") {
+    const day = WEEKDAYS.find((d) => d.value === weekday)?.label;
+    return day ? `${day}s` : "weekly";
+  }
+  if (cadence === "monthly") return dayOfMonth ? `the ${ordinal(dayOfMonth)}` : "monthly";
+  return "daily";
 }
 
 /**

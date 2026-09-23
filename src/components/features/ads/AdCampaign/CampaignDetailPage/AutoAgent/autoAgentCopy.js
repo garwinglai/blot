@@ -58,7 +58,9 @@ export function describeAutoAgent(schedule, isLive = false) {
   // is the same and the owner asked for the job to be what the pill says.
   return {
     title,
-    detail: short,
+    // ⚠️ THE VERB LIVES HERE, NOT IN THE HELPER. "Monitor daily" says what the agent DOES in the
+    // two words before the time, which "Every day" left to the reader to infer from a logo.
+    detail: `Monitor ${short}`,
     full: `Monitors your campaign ${long} and sends you a report.`,
     tone: schedule.is_active && isLive ? "live" : "waiting",
   };

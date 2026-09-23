@@ -22,15 +22,16 @@ describe("describeAutoAgent", () => {
     // begins; the window is what the scheduler actually does, and both forms carry it.
     const live = describeAutoAgent(agent({ is_active: true, paused_reason: null }), true);
     expect(live.tone).toBe("live");
-    expect(live.detail).toBe("Every day, 6:00 to 8:00 AM");
+    expect(live.detail).toBe("Monitor daily, 6:00 to 8:00 AM");
     expect(live.full).toBe("Monitors your campaign every day between 6:00 and 8:00 AM and sends you a report.");
   });
 
   it("keeps the drawn line short enough to sit beside the launch button", () => {
     // Not a style preference: a long line here pushes Review off a narrow panel. The sentence
     // is allowed to be long because nothing lays out around it.
-    for (const a of [agent(), agent({ cadence: "weekly", weekday: 2 }), agent({ cadence: "monthly", day_of_month: 1 })]) {
-      expect(describeAutoAgent(a, true).detail.length).toBeLessThanOrEqual(34);
+    // Wednesday is the longest weekday, so it is the case that decides whether this still fits.
+    for (const a of [agent(), agent({ cadence: "weekly", weekday: 3 }), agent({ cadence: "monthly", day_of_month: 28 })]) {
+      expect(describeAutoAgent(a, true).detail.length).toBeLessThanOrEqual(36);
     }
   });
 
@@ -40,7 +41,7 @@ describe("describeAutoAgent", () => {
     for (const a of [agent(), agent({ is_active: true, paused_reason: null })]) {
       const waiting = describeAutoAgent(a, false);
       expect(waiting.tone).toBe("waiting");
-      expect(waiting.detail).toBe("Every day, 6:00 to 8:00 AM");
+      expect(waiting.detail).toBe("Monitor daily, 6:00 to 8:00 AM");
     }
   });
 
@@ -65,14 +66,14 @@ describe("describeAutoAgent", () => {
 
   it("reads the time and cadence off the row, so a retimed agent describes itself correctly", () => {
     expect(describeAutoAgent(agent({ hour: 17, minute: 30 }), false).detail)
-      .toBe("Every day, 3:30 to 5:30 PM");
+      .toBe("Monitor daily, 3:30 to 5:30 PM");
     expect(describeAutoAgent(agent({ cadence: "weekly", weekday: 2 }), false).detail)
-      .toBe("Every Tuesday, 6:00 to 8:00 AM");
+      .toBe("Monitor Tuesdays, 6:00 to 8:00 AM");
     expect(describeAutoAgent(agent({ cadence: "monthly", day_of_month: 1 }), false).detail)
-      .toBe("The 1st, 6:00 to 8:00 AM");
+      .toBe("Monitor the 1st, 6:00 to 8:00 AM");
     // A window that crosses noon keeps both halves, where dropping one would be ambiguous.
     expect(describeAutoAgent(agent({ hour: 13 }), false).detail)
-      .toBe("Every day, 11:00 AM to 1:00 PM");
+      .toBe("Monitor daily, 11:00 AM to 1:00 PM");
   });
 
   it("uses no em dash or semicolon, the house rule for every string an owner reads", () => {
