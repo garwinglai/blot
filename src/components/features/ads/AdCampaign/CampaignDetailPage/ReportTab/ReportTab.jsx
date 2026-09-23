@@ -6,6 +6,8 @@ import Tooltip from "@/components/ui/Tooltip";
 import ReportBody from "./ReportBody";
 import ReportFunnel from "./ReportFunnel";
 import ReportMoney from "./ReportMoney";
+import ReportTrend from "./ReportTrend";
+import ReportSignals from "./ReportSignals";
 import PriorKnowledge from "../PriorKnowledge";
 import ReportMoves from "./ReportMoves";
 import ReportAlerts from "./ReportAlerts";
@@ -189,7 +191,9 @@ export default function ReportTab({ campaignId, health, analyzedAt = null, readL
                   {/* Drawn from the facts, above the written read: the numbers first, then what
                       Blot makes of them. */}
                   <ReportMoney facts={view.facts} />
+                  <ReportTrend facts={view.facts} />
                   <ReportFunnel facts={view.facts} />
+                  <ReportSignals facts={view.facts} />
                   <ReportBody body={view.body} visuals={view.visuals} />
                   {/* Under the text, so it travels down with it and always marks the frontier.
                       The auto-scroll keeps it in view unless the owner has scrolled up to read
