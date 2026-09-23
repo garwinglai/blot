@@ -251,6 +251,42 @@ describe("the Campaign Plan page", () => {
     expect(text).toContain("No leads");
   });
 
+  /**
+   * ⚠️ THESE WERE WRITTEN ON EVERY PLAN AND DRAWN ON NONE. `fix_before_launch` and `still_open`
+   * are recorded at the strategy step, the prompt calls them "what they act on", and the
+   * analyzer reads them back later to see what the campaign launched without. The owner could
+   * not see a single one. This is the test that keeps them on the page.
+   */
+  it("shows what has to be fixed before launch, problem and fix together", () => {
+    const withBlockers = {
+      ...PLAN,
+      plan_data: {
+        ...PLAN.plan_data,
+        commitment: {
+          ...(PLAN.plan_data.commitment || {}),
+          fix_before_launch: [
+            { problem: "Your page loads in 4.4s on a phone.", fix: "Get it under 2.5s by cutting unused scripts." },
+          ],
+          still_open: [
+            { missing: "How long a subscriber stays", changes: "It decides how much a signup can cost." },
+          ],
+        },
+      },
+    };
+    const text = prose(render({ plan: withBlockers, creatives: CREATIVES }));
+    expect(text).toContain("Fix before this can launch");
+    expect(text).toContain("Your page loads in 4.4s on a phone.");
+    expect(text).toContain("Get it under 2.5s by cutting unused scripts.");
+    // The open question is a different ask and keeps its own heading.
+    expect(text).toContain("What I still do not know");
+    expect(text).toContain("How long a subscriber stays");
+  });
+
+  it("says nothing about blockers on a plan that has none", () => {
+    // The good case, and it must not leave an empty heading behind.
+    expect(prose(render({ plan: PLAN, creatives: CREATIVES }))).not.toContain("Fix before this can launch");
+  });
+
   it("drops a section rather than inventing content for it", () => {
     const html = render({ plan: PLAN, creatives: [] });
     expect(html).not.toContain("Ad angles");

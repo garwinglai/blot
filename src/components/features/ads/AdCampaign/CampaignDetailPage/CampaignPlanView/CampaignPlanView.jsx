@@ -12,6 +12,7 @@ import Milestones from "./Milestones";
 import AnglesTested, { audienceNote } from "./AnglesTested";
 import Benchmarks from "./Benchmarks";
 import Monitoring from "./Monitoring";
+import Blockers from "./Blockers";
 import PlanGoal from "./PlanGoal";
 import PlanEmpty, { PlanLoading } from "./PlanStates";
 import PriorKnowledge from "../PriorKnowledge";
@@ -95,6 +96,11 @@ export default function CampaignPlanView({ plan, creatives = [], product = null,
           <Benchmarks planData={planData} />
         </ReportSection>
       )}
+
+      {/* What to fix before it spends, and what it was built without. Placed after the
+          benchmarks and before the monitoring plan: everything above is what the campaign IS,
+          and this is the short list of what the owner has to do about it. */}
+      <Blockers planData={planData} />
 
       {/* ⚠️ THE NOTE BELOW USED TO PROMISE A CHECK NOTHING PERFORMED. It read "Checked every
           morning once live", while monitoring was opt-in and lived in Settings: across 43 plans
