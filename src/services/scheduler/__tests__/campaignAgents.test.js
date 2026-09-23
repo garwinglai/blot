@@ -57,7 +57,13 @@ const DAILY = {
 beforeEach(() => pauseSchedule.mockClear());
 
 describe("syncAgentsToCampaignStatus", () => {
-  it("stops the agents still running on a campaign that just paused", async () => {
+  it("arms one last read on a campaign that actually ran, instead of stopping it dead", async () => {
+    /**
+     * ⚠️ THE LESSON IS LOST IF THE AGENT STOPS FIRST. A campaign's final economics are written
+     * into product_learnings from a READ, and that read needs live Meta data, so an agent
+     * switched off the instant the campaign stops means a finished campaign teaches the next
+     * plan nothing. It is armed due-now instead, and runSchedule pauses it once the read is in.
+     */
     const db = client([
       { id: "s1", user_id: "u1", campaign_entity_id: "c1", is_active: true, name: "Morning" },
     ]);
@@ -67,13 +73,32 @@ describe("syncAgentsToCampaignStatus", () => {
     });
 
     expect(out.paused).toBe(1);
+    // Nothing has been switched off yet, so nothing is announced yet.
+    expect(pauseSchedule).not.toHaveBeenCalled();
+    expect(db.updates).toHaveLength(1);
+    const { patch } = db.updates[0];
+    // Due NOW, not at tomorrow's hour: the sweep runs every five minutes and the owner is
+    // looking at a campaign they just stopped.
+    expect(new Date(patch.next_run_at).getTime()).toBeLessThanOrEqual(Date.now());
+    // Still active, because the sweep only ever claims active rows.
+    expect(patch.is_active).toBeUndefined();
+  });
+
+  it("stops an agent dead when its campaign never reached Meta", async () => {
+    // Nothing was ever delivered, so there is no final read to take and nothing to learn.
+    const db = client([
+      { id: "s1", user_id: "u1", campaign_entity_id: "c1", is_active: true, name: "Morning" },
+    ]);
+    const out = await syncAgentsToCampaignStatus(db, {
+      userId: "u1", campaignEntityId: "c1", status: "paused",
+      campaignName: "Draft campaign", metaCampaignId: null,
+    });
+
+    expect(out.paused).toBe(1);
     expect(pauseSchedule).toHaveBeenCalledTimes(1);
-    const [, schedule, reason, name] = pauseSchedule.mock.calls[0];
+    const [, , reason, name] = pauseSchedule.mock.calls[0];
     expect(reason).toBe("campaign_not_live");
-    expect(name).toBe("Glow Serum");
-    // pauseSchedule points its notification at the Meta campaign, and the select that
-    // found this row does not carry that id — so it has to be handed over.
-    expect(schedule.meta_campaign_id).toBe("120c");
+    expect(name).toBe("Draft campaign");
   });
 
   it("does not pause an agent twice", async () => {

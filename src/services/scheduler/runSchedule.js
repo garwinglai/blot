@@ -71,11 +71,40 @@ export async function runSchedule(admin, schedule) {
     ({ data: campaign } = await readCampaign());
   }
 
-  if (!campaign || campaign.status !== "live" || !campaign.meta_campaign_id) {
+  /**
+   * ⚠️ A CAMPAIGN THAT HAS STOPPED GETS ONE LAST READ, AND THEN THE AGENT GOES QUIET.
+   *
+   * Pausing immediately is what this used to do, and it lost the lesson at the exact moment it
+   * became available: `crystallizeLearnings` writes a campaign's final economics into
+   * product_learnings from a READ, and the read needs live Meta data, so nothing cheaper can
+   * stand in for it. Stop the agent the instant the campaign stops and the finished campaign
+   * teaches the next plan nothing. That is why one completed campaign in the account has a
+   * learning and the other does not.
+   *
+   * ⚠️ ONE ATTEMPT, AND THE PAUSE HAPPENS WHATEVER THE OUTCOME. `finalRead` routes every exit
+   * below through `endFinalRead`, success, skip or failure alike. Retrying tomorrow would mean
+   * an agent spending on a dead campaign every morning until something happened to work.
+   *
+   * It cannot loop: the pause leaves `campaign_not_live` on the row, `pauseActive` only touches
+   * rows that are still active, and the sweep only claims active ones. A campaign taken live
+   * again is resumed by `resumeAutoPaused` and earns a fresh final read when it next stops,
+   * which is right — each run is its own campaign to learn from.
+   *
+   * A campaign that never reached Meta has nothing to read, so it just pauses.
+   */
+  const stopped = !campaign || campaign.status !== "live" || !campaign.meta_campaign_id;
+  const finalRead = stopped && !!campaign?.meta_campaign_id;
+  if (stopped && !finalRead) {
     await pauseSchedule(admin, schedule, "campaign_not_live", campaign?.name || null);
     return { status: "paused", error: "campaign_not_live" };
   }
   schedule.meta_campaign_id = campaign.meta_campaign_id;
+
+  /** Close out the one final read: whatever happened, the agent stops here. */
+  const endFinalRead = async (outcome) => {
+    await pauseSchedule(admin, schedule, "campaign_not_live", campaign.name || null);
+    return { ...outcome, final_read: true };
+  };
 
   // 2. Who is this, and are they still entitled to it. One auth read serves both the
   //    trial clock (which needs the email and signup date) and the report email.
@@ -123,6 +152,8 @@ export async function runSchedule(admin, schedule) {
     client: admin, userId, metaCampaignId: campaign.meta_campaign_id,
   });
   if (cooldown.blocked) {
+    // A read taken moments ago IS the final read, so the agent still stops here.
+    if (finalRead) return endFinalRead({ status: "skipped", error: "a fresh read already exists" });
     return finish(admin, schedule, { status: "skipped", error: "a fresh read already exists" });
   }
 
@@ -142,12 +173,14 @@ export async function runSchedule(admin, schedule) {
     });
   } catch (err) {
     console.error(`[scheduler] analysis failed for schedule ${schedule.id}:`, err?.message);
+    if (finalRead) return endFinalRead({ status: "failed", error: err?.message || "analysis failed" });
     return finish(admin, schedule, { status: "failed", error: err?.message || "analysis failed" });
   }
 
   // A campaign with nothing to say yet (launched yesterday, no delivery) is not a
   // failure and must not send an alarming email. It skips quietly and tries tomorrow.
   if (!result?.ok) {
+    if (finalRead) return endFinalRead({ status: "skipped", error: result?.error || "no data yet" });
     return finish(admin, schedule, { status: "skipped", error: result?.error || "no data yet" });
   }
 
@@ -159,5 +192,8 @@ export async function runSchedule(admin, schedule) {
 
   await deliverReport(admin, { schedule, campaign, result, email: user?.email || null });
 
+  // The last report still gets delivered: a finished campaign's wrap-up is the one the owner
+  // most wants, and it is the read that records what the campaign taught.
+  if (finalRead) return endFinalRead({ status: "ok" });
   return finish(admin, schedule, { status: "ok" });
 }
