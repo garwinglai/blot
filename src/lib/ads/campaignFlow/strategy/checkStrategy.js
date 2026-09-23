@@ -9,6 +9,7 @@
  * call it promises is checkTestPlan's, and the ads' words are checkCopy's. Pure.
  */
 import { checkTestPlan } from "./checkTestPlan";
+import { discountIsDerivable } from "@/lib/ads/business/discountImpact";
 import { wrongPrices, repeatedLines } from "./checkCopy";
 import { needsPageLink } from "@/lib/ads/plan/pageLinkRule";
 
@@ -127,7 +128,15 @@ export function checkStrategy({ strategy, sections, math, priced, pageUrl = null
   flag("budget_below_learning_floor", math.budget_verdict_at_goal && math.budget_verdict_at_goal !== "adequate");
   flag("projected_cost_above_break_even", math.projected_cost_cents > 0 && math.break_even_per_result_cents > 0 && math.projected_cost_cents > math.break_even_per_result_cents);
   flag("lead_value_unknown", strategy.objective === "LEADS" && !(strategy.close_rate_pct > 0) && !(strategy.lead_value_cents > 0));
-  flag("offer_cost_unconfirmed", strategy.offer && strategy.offer.margin_impact_pct_points == null && strategy.offer.type !== "lead_magnet");
+  /**
+   * ⚠️ NOT FOR MONEY OFF. "Break-even after the offer rests on a margin cost nobody has
+   * confirmed" is true of a bundle or a guarantee and false of "20% off", whose cost is
+   * worked out from the price and the margin. Warning about it there taught the owner to
+   * ignore the one warning that matters on the offers where it IS a judgment.
+   */
+  flag("offer_cost_unconfirmed",
+    strategy.offer && strategy.offer.margin_impact_pct_points == null
+    && strategy.offer.type !== "lead_magnet" && !discountIsDerivable(strategy.offer));
   flag("page_link_required", !pageUrl && needsPageLink(strategy.objective, strategy.lead_destination));
   flag("instant_form_without_page", !pageUrl && strategy.objective === "LEADS" && strategy.lead_destination === "INSTANT_FORM" && ownerDestination !== "INSTANT_FORM");
 

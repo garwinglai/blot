@@ -1,3 +1,5 @@
+import { discountImpact } from "./discountImpact";
+
 /**
  * applyOfferToEconomics — fold a promotional offer's economic impact into the
  * campaign's AOV + margin BEFORE break-even math runs.
@@ -17,7 +19,9 @@
  *
  * The offer carries its own impact (margin_impact_pct_points, aov_impact_pct)
  * rather than a per-type derivation. That impact is a business judgment the LLM
- * reasons and the user confirms, so this only applies it deterministically.
+ * reasons and the user confirms, so this only applies it deterministically —
+ * EXCEPT for money off, whose cost is arithmetic and is worked out here rather
+ * than waited for. See discountImpact.
  *
  * @param {{ aovCents: number|null, marginPct: number|null, offer: Object|null }} args
  * @returns {{
@@ -46,8 +50,27 @@ export function applyOfferToEconomics({ aovCents = null, marginPct = null, offer
   // no margin/AOV impact and lands here.
   if (!offer || aovCents == null || marginPct == null) return passthrough;
 
-  const aovDelta = Number(offer.aov_impact_pct);
-  const marginDelta = Number(offer.margin_impact_pct_points);
+  /**
+   * ⚠️ MONEY OFF IS WORKED OUT, NOT WAITED FOR. The two fields above are a business
+   * judgment for a bundle or a guarantee, and the model is right to leave them null until
+   * the owner confirms one. For a discount they are arithmetic, and waiting for a
+   * confirmation that never comes is how a live 20%-off campaign got priced at full
+   * price — see discountImpact. An impact the model or the owner DID supply always wins;
+   * this only fills a hole.
+   */
+  /**
+   * ⚠️ ONLY WHEN NEITHER WAS SUPPLIED, because the two nulls do not mean the same thing.
+   * `aov_impact_pct: null` means NO CHANGE — a discount the owner absorbs without the
+   * order value moving. `margin_impact_pct_points: null` means UNKNOWN. Filling the first
+   * from a derivation applies the discount twice: caught by offerImpact.test.js, where an
+   * offer carrying a confirmed 20 margin points and a deliberate null AOV came out at
+   * $19.29 break-even instead of $24.12. If either field was set, the impact has already
+   * been described and this stays out of it.
+   */
+  const described = offer.margin_impact_pct_points != null || offer.aov_impact_pct != null;
+  const derived = described ? null : discountImpact({ offer, aovCents, marginPct });
+  const aovDelta = Number(derived ? derived.aov_impact_pct : offer.aov_impact_pct);
+  const marginDelta = Number(derived ? derived.margin_impact_pct_points : offer.margin_impact_pct_points);
   const hasAov = Number.isFinite(aovDelta) && aovDelta !== 0;
   const hasMargin = Number.isFinite(marginDelta) && marginDelta !== 0;
   if (!hasAov && !hasMargin) return passthrough;
@@ -67,5 +90,8 @@ export function applyOfferToEconomics({ aovCents = null, marginPct = null, offer
     aov_delta_pct: hasAov ? aovDelta : null,
     margin_delta_pts: hasMargin ? marginDelta : null,
     applied: true,
+    // Whether the figures came off the offer or were worked out from it, so a caller that
+    // wants to say "priced on 20% off" can tell that apart from a confirmed number.
+    derived_from_discount: Boolean(derived),
   };
 }
