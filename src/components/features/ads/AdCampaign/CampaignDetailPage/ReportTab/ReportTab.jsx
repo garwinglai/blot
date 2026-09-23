@@ -4,6 +4,8 @@ import { useRef } from "react";
 import { InformationCircleIcon } from "@heroicons/react/24/outline";
 import Tooltip from "@/components/ui/Tooltip";
 import ReportBody from "./ReportBody";
+import ReportFunnel from "./ReportFunnel";
+import ReportMoney from "./ReportMoney";
 import PriorKnowledge from "../PriorKnowledge";
 import ReportMoves from "./ReportMoves";
 import ReportAlerts from "./ReportAlerts";
@@ -37,7 +39,10 @@ function deriveView({ health, stream }) {
   if (stream) {
     // No landing pages while streaming: they are stamped on the health row when the run finishes,
     // and a button that opens a read the analysis has not stored yet opens nothing.
-    return { compositeHealth: stream.composite_health, headline: stream.headline, body: stream.body, visuals: stream.visuals || null, priorLearnings: stream.prior_learnings || null, landingPages: [] };
+    // ⚠️ NO FACTS WHILE STREAMING, SO THE DRAWN BLOCKS HOLD BACK. The fact sheet is stamped on
+    // the health row when the run finishes, and the tab reloads the persisted view straight
+    // after, so they appear a moment later rather than half-drawn from a partial stream.
+    return { compositeHealth: stream.composite_health, headline: stream.headline, body: stream.body, visuals: stream.visuals || null, priorLearnings: stream.prior_learnings || null, landingPages: [], facts: null };
   }
   const s = health?.signals || {};
   const econ = s.break_even || {};
@@ -51,6 +56,10 @@ function deriveView({ health, stream }) {
     // The pages this run read, each carrying the stored audit its button opens. Stored on
     // break_even alongside the written read.
     landingPages: econ.landing_pages || [],
+    // The exact fact sheet the analysis reasoned from, persisted beside its written read. The
+    // drawn blocks render from THIS rather than from anything recomputed, so a table and the
+    // paragraph beside it can never disagree about a number.
+    facts: econ.fact_sheet || null,
   };
 }
 
@@ -177,6 +186,10 @@ export default function ReportTab({ campaignId, health, analyzedAt = null, readL
                       <PriorKnowledge priors={view.priorLearnings} />
                     </div>
                   )}
+                  {/* Drawn from the facts, above the written read: the numbers first, then what
+                      Blot makes of them. */}
+                  <ReportMoney facts={view.facts} />
+                  <ReportFunnel facts={view.facts} />
                   <ReportBody body={view.body} visuals={view.visuals} />
                   {/* Under the text, so it travels down with it and always marks the frontier.
                       The auto-scroll keeps it in view unless the owner has scrolled up to read

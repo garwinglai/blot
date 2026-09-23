@@ -1,0 +1,108 @@
+/**
+ * The drop-off table: each step of the funnel, how often it happened, and what normal looks like.
+ *
+ * ⚠️ THIS EXISTS BECAUSE THE MODEL WAS BEING ASKED TO DRAW IT AND WOULD NOT. The report has had a
+ * chart fence and a prompt asking for one for a while; across the last eight real reads it
+ * produced ONE chart and almost no tables, while 35 groups of structured facts sat persisted
+ * beside every one of them. So the arrangement was wrong rather than the instruction: the house
+ * rule is that deterministic systems do arithmetic and layout, and the model reasons. This draws
+ * the numbers. The model keeps the judgment.
+ *
+ * ⚠️ IT INVENTS NOTHING AND COMPUTES ALMOST NOTHING. Every figure here is already on the fact
+ * sheet the analysis reasoned from, which is the point: the table and the written read cannot
+ * disagree, because they are the same numbers rendered twice.
+ *
+ * Pure, so the whole table is testable without rendering.
+ */
+
+/** A stage's rate is stored as a ratio (0.0284); the table shows a percentage. */
+const asPct = (ratio) => (typeof ratio === "number" && Number.isFinite(ratio) ? ratio * 100 : null);
+const num = (n) => (typeof n === "number" && Number.isFinite(n) ? n : null);
+
+/**
+ * Which published band judges which step.
+ *
+ * ⚠️ THE LAST STEP IS MEASURED AGAINST CLICKS, NOT AGAINST THE STEP ABOVE IT. `result_rate` in the
+ * benchmark block is results per click, while the funnel's own last stage carries results per
+ * landing-page view. Pairing them by position would put a band next to a rate it does not
+ * describe, which is worse than showing no band at all.
+ */
+const BAND_FOR_RATE = { ctr: "ctr" };
+
+/**
+ * @param {Object} facts - the persisted fact sheet (health.signals.break_even.fact_sheet)
+ * @returns {{rows: Array, takeaway: string|null, basisLabel: string|null}|null} null when there is
+ *   no funnel worth drawing (an imported campaign with no stages, a run with no impressions)
+ */
+export function readReportFunnel(facts) {
+  const stages = Array.isArray(facts?.funnel?.stages) ? facts.funnel.stages : [];
+  if (stages.length < 2) return null;
+
+  const metrics = Array.isArray(facts?.benchmarks?.metrics) ? facts.benchmarks.metrics : [];
+  const band = (key) => metrics.find((m) => m?.key === key) || null;
+  const arrival = facts?.funnel?.page_arrival || null;
+
+  const rows = stages.map((s, i) => {
+    const pct = asPct(s?.rate);
+    return {
+      key: s?.key || `stage_${i}`,
+      label: s?.label || "",
+      count: num(s?.count),
+      // The first step has no rate: everyone who saw the ad is where the funnel starts.
+      ratePct: i === 0 ? null : pct,
+      normal: normalFor(s, band, arrival),
+      // Only stated when a band exists to state it against, so a step with no comparison
+      // reads as "no view" rather than as "fine".
+      standing: standingFor(s, pct, band, arrival),
+    };
+  });
+
+  return {
+    rows,
+    takeaway: takeawayFor(facts, arrival),
+    basisLabel: facts?.benchmarks?.basis_label || null,
+  };
+}
+
+/** What normal looks like for this step, as a phrase, or null when nothing describes it. */
+function normalFor(stage, band, arrival) {
+  if (stage?.key === "landing_page_views") {
+    const expectedLoss = num(arrival?.expected_pct);
+    return expectedLoss == null ? null : `${Math.round(100 - expectedLoss)}% of clicks arrive`;
+  }
+  const b = band(BAND_FOR_RATE[stage?.rateKey]);
+  if (!b || b.unit !== "pct") return null;
+  return `${b.low}% to ${b.high}%`;
+}
+
+/** "above" / "below" / "within", for the pill. Never guessed when there is no band. */
+function standingFor(stage, pct, band, arrival) {
+  if (stage?.key === "landing_page_views") {
+    if (pct == null || num(arrival?.expected_pct) == null) return null;
+    return arrival.worse_than_expected ? "below" : "within";
+  }
+  const b = band(BAND_FOR_RATE[stage?.rateKey]);
+  if (!b || pct == null) return null;
+  if (pct < b.low) return b.lower_is_better ? "above" : "below";
+  if (pct > b.high) return b.lower_is_better ? "below" : "above";
+  return "within";
+}
+
+/**
+ * The one sentence under the table.
+ *
+ * ⚠️ ONLY WHEN THE LOSS IS WORSE THAN EXPECTED, AND SAID IN PEOPLE AND DOLLARS. Some share of
+ * clicks never reaching the page is normal on every campaign, so reporting the raw gap would
+ * flag a leak on a healthy funnel. `excess_lost` is the part that is genuinely wrong, and
+ * `excess_wasted_cents` is what it cost, which is the half an owner acts on.
+ */
+function takeawayFor(facts, arrival) {
+  if (!arrival?.worse_than_expected) return null;
+  const excess = num(arrival.excess_lost);
+  const clicks = num(arrival.link_clicks);
+  const views = num(arrival.page_views);
+  if (!excess || !clicks || views == null) return null;
+  const wasted = num(arrival.excess_wasted_cents);
+  const money = wasted ? ` That is about $${(wasted / 100).toFixed(2)} of clicks you paid for and lost.` : "";
+  return `${clicks} people clicked and ${views} arrived.${money}`;
+}
