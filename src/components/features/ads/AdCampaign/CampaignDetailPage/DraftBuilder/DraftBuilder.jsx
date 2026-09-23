@@ -81,6 +81,9 @@ export default function DraftBuilder({
   // creatives" status reads the same on every node instead of each pane carrying
   // its own copy.
   status = null,
+  // The campaign's monitoring agent, for the far left of the footer. Built by the caller, which
+  // is the half that knows the campaign's live status — this file stays a shell.
+  autoAgent = null,
 }) {
   const { node, select } = useBuilderNode({ viewedStep, setViewedStep });
   const generatingAds = generatingAdIndexes(creatives, generating);
@@ -221,6 +224,7 @@ export default function DraftBuilder({
           missingCount={missingCount}
           busy={busy}
           loading={loading}
+          autoAgent={autoAgent}
         />
       </div>
 

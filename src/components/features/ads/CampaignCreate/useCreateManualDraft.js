@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import { useBrandKit } from "@/hooks/brand";
 import { refreshCampaignsList } from "@/hooks/campaign/campaignsListKey";
+import { getUserTimeZone } from "@/lib/utils/timezone";
 
 /**
  * Start a hand-built campaign: one POST, one draft, one place to land.
@@ -32,6 +33,9 @@ export function useCreateManualDraft() {
         body: JSON.stringify({
           product_id: product?.dbId || null,
           brand_name: brandKit?.business?.name || brandKit?.business_name || null,
+          // The zone the draft's morning agent keeps time by. Only the browser knows it, and
+          // this POST is the one moment on the manual path where it can be captured.
+          timeZone: getUserTimeZone(),
         }),
       });
       const data = await res.json().catch(() => ({}));

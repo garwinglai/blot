@@ -10,7 +10,7 @@
  * when a draft already exists in the conversation, so pre-creating an empty row
  * would produce two campaigns or make Blot hand back the empty one.
  *
- * Body: { product_id?, brand_name?, objective? }
+ * Body: { product_id?, brand_name?, objective?, timeZone? }
  * Returns: { campaign_id, plan_id }
  *
  * The objective is normally ABSENT and that is deliberate: it is chosen on the
@@ -23,6 +23,7 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import { createCampaignDraft } from "@/lib/ads/plan/createCampaignDraft";
 import { seedManualPlan } from "@/lib/ads/plan/seedManualPlan";
 import { OBJECTIVE_OPTIONS } from "@/lib/ads/plan/objectiveOptions";
+import { createDefaultAgent } from "@/services/scheduler/createDefaultAgent";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VALID_OBJECTIVES = new Set(OBJECTIVE_OPTIONS.map((o) => o.key));
@@ -78,6 +79,17 @@ export async function POST(request) {
       console.error("[campaigns/draft]", result.error);
       return NextResponse.json({ error: result.error }, { status: 500 });
     }
+
+    // A hand-built draft gets the same morning agent a Blot-built one does. Without this the
+    // plan footer would carry an Auto-agent on some drafts and not others, which reads as a
+    // bug rather than a difference — and the owner who built it themselves is no less owed
+    // the daily read. Paused until the campaign is live; it swallows its own failures.
+    await createDefaultAgent({
+      supabase,
+      userId: user.id,
+      campaignEntityId: result.campaignId,
+      timezone: typeof body?.timeZone === "string" ? body.timeZone : null,
+    });
 
     return NextResponse.json({ campaign_id: result.campaignId, plan_id: result.planId });
   } catch (err) {

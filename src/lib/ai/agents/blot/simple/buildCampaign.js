@@ -227,6 +227,9 @@ export function createBuildCampaignTool(context) {
         plan_data: planData,
         campaign_entity_id: emitted.campaign_entity_id,
         campaign_name: emitted.campaign_name,
+        // Forwarded from the emit, which is where the agent is actually created. Dropping it
+        // here is how the owner would end up with a monitoring agent nobody told them about.
+        ...(emitted.auto_agent && { auto_agent: emitted.auto_agent }),
       };
       const leadFormNote = leadFormNoteFor(planData);
       // A landing page research read is already in the strategy's findings, and saying it

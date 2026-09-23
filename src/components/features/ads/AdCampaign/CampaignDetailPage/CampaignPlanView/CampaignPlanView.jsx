@@ -96,8 +96,14 @@ export default function CampaignPlanView({ plan, creatives = [], product = null,
         </ReportSection>
       )}
 
+      {/* ⚠️ THE NOTE BELOW USED TO PROMISE A CHECK NOTHING PERFORMED. It read "Checked every
+          morning once live", while monitoring was opt-in and lived in Settings: across 43 plans
+          not one schedule had ever been created, so on every plan ever built the sentence was
+          false. Blot now makes the agent with the plan, which is what earns the claim back. It
+          still names WHO does it and points at the control that changes or stops it, because the
+          owner can do both, and a promise with no visible owner is the same promise as before. */}
       {hasChecks && (
-        <ReportSection heading="Monitoring plan" note="Checked every morning once live. Nothing changes without your approval.">
+        <ReportSection heading="Monitoring plan" note="Your Auto-agent checks these every morning once this campaign is live, and sends you a report. It never changes anything without your approval. Change the time or stop it under Auto-agent at the bottom of this page.">
           <Monitoring planData={planData} />
         </ReportSection>
       )}

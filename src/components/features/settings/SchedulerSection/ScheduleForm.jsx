@@ -41,7 +41,7 @@ const DAYS_OF_MONTH = Array.from({ length: MAX_DAY_OF_MONTH }, (_, i) => ({
  * words. It is plum because it is Blot's half of the deal — what Blot will do,
  * stated before they commit to it.
  */
-export default function ScheduleForm({ value, onChange, campaigns }) {
+export default function ScheduleForm({ value, onChange, campaigns = [], lockedCampaignName = null }) {
   const set = (patch) => onChange({ ...value, ...patch });
   const hasCampaigns = campaigns.length > 0;
 
@@ -55,6 +55,16 @@ export default function ScheduleForm({ value, onChange, campaigns }) {
         maxLength={60}
       />
 
+      {/* ⚠️ A PICKER WITH ONE ANSWER IS NOT A CHOICE. Opened from a campaign's own plan the
+          subject is already settled, and offering a list there invites the owner to point this
+          agent at a different campaign than the page they are standing on. It also could not
+          answer honestly: the list only holds LIVE campaigns, so a draft's own agent would show
+          "No live campaigns yet" above a working form. Named, not chosen. */}
+      {lockedCampaignName ? (
+        <Field label="Campaign to watch">
+          <p className="rounded-lg border border-silver bg-sand/40 px-3 py-2 text-sm text-ink">{lockedCampaignName}</p>
+        </Field>
+      ) : (
       <Field label="Campaign to watch">
         <SelectPopover
           ariaLabel="Campaign to watch"
@@ -73,6 +83,7 @@ export default function ScheduleForm({ value, onChange, campaigns }) {
           <Hint>Blot can only watch a campaign that&rsquo;s live on Meta.</Hint>
         )}
       </Field>
+      )}
 
       <Field label="How often">
         <SelectPopover

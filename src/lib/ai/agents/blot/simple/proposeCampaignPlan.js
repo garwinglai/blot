@@ -41,6 +41,7 @@ import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { pixelMappingGate } from "@/lib/ads/pixel/pixelEventMap";
 import { rowsForUser } from "@/lib/ads/pixel/pixelIntegrationRows";
 import { accountRowFor } from "@/lib/ads/meta/defaultAdAccount";
+import { createDefaultAgent } from "@/services/scheduler/createDefaultAgent";
 
 /**
  * Fetch the user's Meta access token from any active meta integration row.
@@ -519,7 +520,10 @@ export const campaignPlanInputSchema = z.object({
  * both propose_plan_document and build_campaign drive the identical pipeline.
  */
 export async function runCampaignPlanEmit({ args, context }) {
-  const { supabase, userId, conversationId, conversation, brandKit, businessProfile, mentionScope, emitSSE } = context;
+  // `timeZone` is the browser's IANA zone, threaded from the chat stream. It is the ONLY
+  // moment we can know where the owner is — nothing on the account stores it — and the
+  // morning agent created below keeps time by it.
+  const { supabase, userId, conversationId, conversation, brandKit, businessProfile, mentionScope, emitSSE, timeZone = null } = context;
       if (!supabase || !userId) return JSON.stringify({ error: "Authentication required" });
       if (!conversationId) return JSON.stringify({ error: "No conversation context to attach the plan to." });
 
@@ -1033,12 +1037,45 @@ export async function runCampaignPlanEmit({ args, context }) {
       // notice and the owner never learned their page had been opened.
       const landingPageNote = buildDestinationCheckNote(fused.planDocument.plan_data);
 
+      /**
+       * The morning agent, made with the plan rather than left for the owner to discover.
+       *
+       * ⚠️ AFTER THE PLAN IS SAVED AND AWAITED, NOT BEFORE AND NOT DETACHED. Before, and a
+       * scheduler failure would cost the plan; detached, and Vercel freezes the function on
+       * return and the insert dies (the same class of bug as the scheduler's own sweep, which
+       * is documented as drain-not-fan-out for exactly this reason). `createDefaultAgent`
+       * swallows its own failures, so awaiting it cannot throw past this point.
+       *
+       * It lands PAUSED — the campaign is still `planning` — and go-live resumes it. Blot tells
+       * the owner it exists, so `auto_agent` rides in the tool result below.
+       */
+      const agent = await createDefaultAgent({
+        supabase,
+        userId,
+        campaignEntityId: fused.planDocument.campaign_entity_id,
+        timezone: timeZone,
+      });
+      if (!agent.created && agent.reason !== "already_exists") {
+        dogfoodLog(`[scheduler] default agent not created: ${agent.reason}`);
+      }
+
       const result = JSON.stringify({
         plan_id: fused.planDocument.plan_id,
         plan_data: fused.planDocument.plan_data,
         campaign_entity_id: fused.planDocument.campaign_entity_id,
         campaign_name: fused.planDocument.campaign_name,
         ...(landingPageNote && { landing_page_note: landingPageNote }),
+        // ⚠️ ONLY WHEN ONE WAS ACTUALLY MADE. The reply instruction is keyed off this field, so
+        // sending it on a failed insert would have Blot promise a daily report nobody scheduled.
+        ...(agent.created && {
+          auto_agent: {
+            cadence: agent.schedule.cadence,
+            hour: agent.schedule.hour,
+            minute: agent.schedule.minute,
+            timezone: agent.schedule.timezone,
+            starts_when: "the campaign goes live",
+          },
+        }),
         // Surfaced an already-existing draft (duplicate build) — build_campaign
         // uses this to skip re-seeding/re-kicking a build over the live cohort.
         ...(fused.planDocument.already_existed && { already_existed: true }),

@@ -34,12 +34,15 @@ export default function BuilderFooter({
   busy = false,
   loading = false,
   status = null,
+  // The campaign's monitoring agent, rendered at the far left of this bar. A node, not a set of
+  // ids, because this bar knows about buttons and nothing about schedules.
+  autoAgent = null,
 }) {
   // Launched: the draft stays as a record, and the action goes to the live
   // campaign — a different screen, not a dead grey "Launched".
   if (isLaunched) {
     return (
-      <Bar status={status}>
+      <Bar status={status} autoAgent={autoAgent}>
         <button
           type="button"
           onClick={onViewCampaign}
@@ -70,7 +73,7 @@ export default function BuilderFooter({
         : null;
 
   return (
-    <Bar status={status}>
+    <Bar status={status} autoAgent={autoAgent}>
       {hint && <span className="text-[12px] text-slate whitespace-nowrap">{hint}</span>}
       <button
         type="button"
@@ -87,12 +90,19 @@ export default function BuilderFooter({
 // ⚠️ `status` sits inside the bar's own padding, not over it. A floating card
 // anchored above this bar was clipped at its corners by the panel edge and
 // covered the field underneath it.
-function Bar({ status, children }) {
+function Bar({ status, autoAgent, children }) {
   return (
     <div className="bg-paper border-t border-slate/15 shadow-[0_-2px_8px_-2px_rgba(15,23,42,0.06)]">
-      <div className="px-6 py-3 flex items-center justify-end gap-3">
-        {status}
-        {children}
+      {/* ⚠️ THE AGENT GETS THE LEFT AND MAY SHRINK; THE ACTION KEEPS ITS WIDTH. The button on the
+          right is the one thing in this bar that must stay reachable on the narrowest panel, so
+          the flexible half is the status half — `min-w-0` on the left and `shrink-0` on the
+          right is what makes the agent's sentence truncate instead of pushing Launch off screen. */}
+      <div className="px-6 py-3 flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">{autoAgent}</div>
+        <div className="flex shrink-0 items-center gap-3">
+          {status}
+          {children}
+        </div>
       </div>
     </div>
   );

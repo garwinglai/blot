@@ -18,9 +18,7 @@
 
 import { nextRunAt } from "@/lib/scheduler/nextRunAt";
 import { pauseSchedule } from "./pauseSchedule";
-
-/** The reason Blot writes when it stops an agent because its campaign stopped. */
-const AUTO_REASON = "campaign_not_live";
+import { AUTO_PAUSED_REASON } from "@/lib/scheduler/agentDefaults";
 
 /**
  * @param {object} client - supabase client already scoped to this user (RLS or admin)
@@ -63,7 +61,7 @@ async function pauseActive(client, userId, campaignEntityId, campaignName, metaC
   for (const row of rows) {
     // pauseSchedule reads meta_campaign_id off the row to point the notification at
     // the campaign; the select above does not carry it, so hand it over.
-    await pauseSchedule(client, { ...row, meta_campaign_id: metaCampaignId }, AUTO_REASON, campaignName);
+    await pauseSchedule(client, { ...row, meta_campaign_id: metaCampaignId }, AUTO_PAUSED_REASON, campaignName);
   }
   return rows.length;
 }
@@ -82,7 +80,7 @@ async function resumeAutoPaused(client, userId, campaignEntityId) {
     .eq("user_id", userId)
     .eq("campaign_entity_id", campaignEntityId)
     .eq("is_active", false)
-    .eq("paused_reason", AUTO_REASON);
+    .eq("paused_reason", AUTO_PAUSED_REASON);
   if (!rows?.length) return 0;
 
   let resumed = 0;

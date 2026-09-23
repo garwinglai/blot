@@ -3,6 +3,7 @@
 import { PauseIcon, PencilSquareIcon, PlayIcon, TrashIcon } from "@heroicons/react/24/outline";
 import { IconButton } from "@/components/ui/IconButton";
 import { describeSchedule, zoneLabel, zoneDiffersFromViewer } from "@/lib/scheduler/describeSchedule";
+import { AUTO_PAUSED_REASON } from "@/lib/scheduler/agentDefaults";
 
 /**
  * "Mon, Sep 22 at 7:00 AM" — always rendered in the SCHEDULE's zone, not the
@@ -35,6 +36,22 @@ const PAUSED_BECAUSE = {
 };
 
 /**
+ * ⚠️ "PAUSED" AND "NOT STARTED YET" ARE THE SAME ROW AND THE OPPOSITE SENTENCE. Blot now makes
+ * an agent when it builds a plan, so an agent can be switched off having never run once: the
+ * campaign is still a draft. Calling that "Paused: the campaign isn't live on Meta" reads as
+ * something that broke, on a campaign nobody has launched yet and where nothing is wrong.
+ *
+ * `last_run_at` is what tells them apart, and it is the honest test rather than a proxy: an
+ * agent that has reported before was genuinely stopped, and one that never has is waiting.
+ */
+function pausedLine(schedule) {
+  if (schedule.paused_reason === AUTO_PAUSED_REASON && !schedule.last_run_at) {
+    return "Starts when this campaign goes live";
+  }
+  return PAUSED_BECAUSE[schedule.paused_reason] || "Paused";
+}
+
+/**
  * One agent in the list.
  *
  * ⚠️ `busy` IS PER ACTION, not per row. Pausing and deleting are different waits with
@@ -46,7 +63,7 @@ export default function ScheduleRow({ schedule, onEdit, onToggle, onDelete, busy
   const campaign = schedule.campaigns;
   const active = schedule.is_active;
   const nextRun = active ? formatNextRun(schedule.next_run_at, schedule.timezone) : null;
-  const pausedNote = !active ? PAUSED_BECAUSE[schedule.paused_reason] || "Paused" : null;
+  const pausedNote = !active ? pausedLine(schedule) : null;
 
   return (
     <div className={`flex items-start justify-between gap-4 py-3.5 border-b border-silver/30 last:border-b-0 ${active ? "" : "opacity-70"}`}>
@@ -57,7 +74,11 @@ export default function ScheduleRow({ schedule, onEdit, onToggle, onDelete, busy
         </p>
         <p className="text-xs text-slate mt-1">{describeSchedule(schedule)}</p>
         {nextRun && <p className="text-xs text-slate mt-0.5">Next report {nextRun}</p>}
-        {pausedNote && <p className="text-xs text-apricot-deep mt-0.5">{pausedNote}</p>}
+        {/* Apricot means "something needs you". A draft waiting to launch does not, so the
+            waiting line stays slate and only real stoppages carry the warning colour. */}
+        {pausedNote && (
+          <p className={`text-xs mt-0.5 ${pausedNote.startsWith("Starts when") ? "text-slate" : "text-apricot-deep"}`}>{pausedNote}</p>
+        )}
         {/* The last outcome, so an agent that has been quietly failing is visible
             here rather than only in a log nobody on this screen can read. */}
         {active && schedule.last_run_status === "failed" && (

@@ -9,6 +9,8 @@ const pauseSchedule = vi.fn().mockResolvedValue({ paused: true });
 vi.mock("../pauseSchedule", () => ({ pauseSchedule }));
 
 const { syncAgentsToCampaignStatus } = await import("../campaignAgents");
+const { AUTO_PAUSED_REASON, DEFAULT_AGENT_CADENCE, DEFAULT_AGENT_HOUR, DEFAULT_AGENT_MINUTE } =
+  await import("@/lib/scheduler/agentDefaults");
 
 /**
  * A supabase stub that honours every filter, because the filters ARE the logic here:
@@ -101,6 +103,37 @@ describe("syncAgentsToCampaignStatus", () => {
     expect(patch).toMatchObject({ is_active: true, paused_reason: null });
     // ⚠️ Recomputed from now. Restoring the cleared instant would fire a report for a
     // morning that has already gone, the moment the campaign comes back.
+    expect(new Date(patch.next_run_at).getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it("turns on the agent Blot created at plan build, the first time the campaign goes live", async () => {
+    /**
+     * ⚠️ THE SEAM THE AUTO-AGENT FEATURE RESTS ON, AND THE REASON IT NEEDED NO NEW CODE.
+     * `createDefaultAgent` writes a row for a campaign that is still `planning`: switched off,
+     * no next run, stamped with this reason. Nothing else activates it. If this stopped
+     * matching, every plan would ship with an agent that never turned on, on the one morning
+     * it was meant to start, and no test elsewhere would notice.
+     *
+     * So the row here is built from the same constants the service writes, not from literals.
+     */
+    const asCreatedAtPlanBuild = {
+      id: "s1", user_id: "u1", campaign_entity_id: "c1",
+      cadence: DEFAULT_AGENT_CADENCE, weekday: null, day_of_month: null,
+      hour: DEFAULT_AGENT_HOUR, minute: DEFAULT_AGENT_MINUTE,
+      timezone: "America/Los_Angeles",
+      is_active: false,
+      paused_reason: AUTO_PAUSED_REASON,
+      next_run_at: null,
+    };
+    const db = client([asCreatedAtPlanBuild]);
+    const out = await syncAgentsToCampaignStatus(db, {
+      userId: "u1", campaignEntityId: "c1", status: "live",
+    });
+
+    expect(out.resumed).toBe(1);
+    const { patch } = db.updates[0];
+    expect(patch).toMatchObject({ is_active: true, paused_reason: null });
+    // It gets a real next run only now, computed from launch rather than from plan build.
     expect(new Date(patch.next_run_at).getTime()).toBeGreaterThan(Date.now());
   });
 

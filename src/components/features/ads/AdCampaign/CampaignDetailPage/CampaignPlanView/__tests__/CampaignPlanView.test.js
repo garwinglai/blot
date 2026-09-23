@@ -230,10 +230,21 @@ describe("the Campaign Plan page", () => {
     expect(html).toContain("got quoted a retainer they can&#x27;t stomach");
   });
 
-  /** The daily cron really runs these; the page may not promise a watch that does not. */
+  /**
+   * The page may not promise a watch nothing performs.
+   *
+   * ⚠️ IT DID, FOR THE LIFE OF THIS SECTION. The note read "Checked every morning once live"
+   * while monitoring was opt-in behind Settings, and not one schedule had ever been created
+   * across 43 plans, so the sentence was false on every plan that ever rendered it. Blot now
+   * creates the agent with the plan, which is what earns the claim. So the assertion is on the
+   * note that NAMES the agent and its control: an unattributed promise is the old bug.
+   */
   it("lists the checks the daily monitor actually evaluates, delivery first", () => {
     const text = prose(render({ plan: PLAN, creatives: CREATIVES }));
-    expect(text).toContain("Checked every morning once live. Nothing changes without your approval.");
+    expect(text).toContain("Your Auto-agent checks these every morning once this campaign is live");
+    expect(text).toContain("never changes anything without your approval");
+    // The way to change or stop it, said here because this is where the promise is made.
+    expect(text).toContain("under Auto-agent at the bottom of this page");
     // "Trips when" is the monitor's own sentence, threshold included.
     expect(text).toContain("above the $11.06 break-even");
     expect(text.indexOf("Stopped delivering")).toBeLessThan(text.indexOf("Above break-even"));

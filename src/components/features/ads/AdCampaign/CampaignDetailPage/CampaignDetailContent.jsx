@@ -29,6 +29,7 @@ import CreativesTab, { useCreativesReadiness } from "./CreativesTab";
 import PlanAdSetsTab from "./PlanAdSetsTab";
 import DraftBuilder from "./DraftBuilder";
 import CampaignPlanView from "./CampaignPlanView";
+import { AutoAgentChip } from "./AutoAgent";
 import GeneratingStatus from "./GeneratingStatus";
 import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
 import { getAdSetCoverage } from "@/lib/ads/plan/adSetReadiness";
@@ -1128,6 +1129,16 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
             onLaunch={handlePush}
             onViewCampaign={handleViewCampaign}
             isLaunched={plan?.status === "pushed" || !!pushSuccess}
+            /* The monitoring agent Blot made with this plan. Built here rather than inside the
+               builder because the live status lives on the campaign row, and "live" is the one
+               fact that decides whether a report is actually coming. */
+            autoAgent={(
+              <AutoAgentChip
+                campaignEntityId={dbRecord?.id || campaignId}
+                campaignName={dbRecord?.name || plan?.plan_data?.campaign_name || null}
+                isLive={dbRecord?.status === "live"}
+              />
+            )}
             launchBlocked={!creativesReady || !adSetsReady || !adSetsCovered || hardGateBlocked || complianceBlocksPush}
             busy={busy || startingCreatives || applyingPlanEdit}
             renderCampaign={() => (
