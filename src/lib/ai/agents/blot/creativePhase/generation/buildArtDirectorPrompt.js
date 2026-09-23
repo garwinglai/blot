@@ -1550,10 +1550,11 @@ export function buildArtDirectorPrompt({
      * shape as every other lesson in this file: a rule that competes inside a menu loses
      * to a rule stated in the medium block, and the fix is to move it, not to reword it.
      *
-     * ⚠️ FOUR ANSWERS, NOT ONE, or every software ad becomes the same split. Research on
-     * what actually runs (Meta Ad Library teardowns, Sept 2026) names the band, the
-     * left/right split and the inset panel as the three shapes B2B software ads take, and
-     * the undivided field as the one that reads best when the shot is framed for it.
+     * ⚠️ THE SHAPES THEMSELVES MOVED TO [HOW THE FRAME IS DIVIDED], which is not gated on
+     * business type and rotates one per ad. Research on what actually runs (Meta Ad Library
+     * teardowns, Sept 2026) names the band, the left/right split and the inset panel as the
+     * three shapes B2B software ads take; all three are on that menu, alongside the
+     * horizontal split and the banner that no ad had ever been offered.
      *
      * ⚠️ NAMED AS COLOUR AND CONTENT, NEVER AS GEOMETRY. This file has drawn its own
      * instructions before — "fills the frame with deliberate weight and margin" came back
@@ -1561,24 +1562,34 @@ export function buildArtDirectorPrompt({
      * is ON each side, and the closing line says where the type goes rather than where it
      * must not.
      */
+    /**
+     * ⚠️⚠️ THIS WAS A SECOND MENU DECIDING THE SAME THING, AND IT RECOMMENDED THE FAILURE.
+     *
+     * It listed four divisions of its own — a side field, a band, an inset panel, and "one
+     * undivided field", of which it said "the last is the hardest and the best when the shot
+     * is framed for it". Live 2026-09-23, on a software record, ad 0 came back as an
+     * undivided violet field carrying nothing but a headline and ad 1 as a side split: the
+     * owner rejected both, and both were this list's top two entries.
+     *
+     * [HOW THE FRAME IS DIVIDED] above now covers all four shapes, assigns one per ad so a
+     * set cannot converge, and says the picture fills whatever room it gets. Two blocks
+     * deciding one thing is two layers deciding, and the older one was arguing for the
+     * outcome the owner threw out.
+     *
+     * ⚠️ WHAT IS KEPT IS THE PART THAT IS ABOUT SOFTWARE RATHER THAN ABOUT LAYOUT. A
+     * photograph carries no lettering, so a headline over it competes with nothing. An
+     * interface is ALREADY FULL OF TYPE — labels, buttons, column headers, its own headline —
+     * so a headline set on the same field is one typographic system laid over another, and
+     * the ad reads as a caption pasted onto a screenshot. Dogfooded 2026-09-09 on two live
+     * SaaS renders built from real product screenshots: both pictures were good, both LAYOUTS
+     * were the same failure, and the owner's read was "the text on top of the two images
+     * doesn't seem like it fits". That fact belongs wherever the division is chosen; the menu
+     * that used to carry it does not.
+     */
     ...(businessType === "saas" || businessType === "app"
-      // ⚠️ "the square" WAS LITERAL AND THE FRAME IS NO LONGER ONE. Campaign stills now
-      // render 4:5, and a divide rule naming a shape the render does not produce is the
-      // exact drift frameShape exists to stop — a scene written for "the square frame"
-      // that came back tall with the subject floating in dead space.
-      ? [`An interface is already full of its own type, so the headline needs a ground of its `
-        + `own. Decide how the ${frameShape === "square" ? "square" : "frame"} DIVIDES before `
-        + "you place anything in it, and name the colour on each side:\n"
-        + "- a flat field of one colour holding the type down one side, the interface filling "
-        + "the other\n"
-        + "- a band of flat colour holding the type along the top or the bottom, the interface "
-        + "filling the rest\n"
-        + "- the interface inset as a panel with a wide margin of flat colour around it, the "
-        + "type sitting in that margin\n"
-        + "- one undivided field, the interface placed low or to one side so a real area stays "
-        + "open, and the type set into that open area\n"
-        + "The last is the hardest and the best when the shot is framed for it. Whichever you "
-        + "take, the type sits on its own colour and the interface keeps its own words."]
+      ? ["An interface is already full of its own type, so the headline needs a ground of its own: "
+        + "whichever division this ad takes, the type sits on a flat colour that carries no "
+        + "interface, and the interface keeps its own words."]
       : []),
     // ⚠️⚠️ TWO FAILURES, ONE CAUSE: INVENTED INTERFACE CONTENT.
     //
