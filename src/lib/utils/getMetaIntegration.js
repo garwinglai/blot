@@ -9,25 +9,10 @@ import { touchLastSynced } from "@/lib/utils/touchLastSynced";
 import { rowsForUser } from "@/lib/ads/pixel/pixelIntegrationRows";
 import { defaultAdAccountRow } from "@/lib/ads/meta/defaultAdAccount";
 
-/**
- * The ad account's billing currency — the unit of EVERY Meta number (spend,
- * budgets, CPA, CPM, spend caps). Captured at connect time by the embedded
- * signup / OAuth callback / account-select routes.
- *
- * Defaults to USD, which is what every formatter assumed before there was a
- * choice, so an integration row predating this reads exactly as it used to.
- *
- * ⚠️ NOT the store currency. A German shop can bill Meta in EUR while its
- * Shopify catalog is priced in USD; product money resolves separately, via
- * getStoreCurrency in @/lib/db/businessEconomics.
- *
- * @param {object|null} integration - A user_integrations row (getMetaIntegration
- *   returns the whole row, so this is always available at its call sites).
- * @returns {string} ISO 4217 code.
- */
-export function getAdCurrency(integration) {
-  return integration?.metadata?.ad_account_currency || "USD";
-}
+// Re-exported, not defined here: it is pure, and this module is not — everything else in
+// it needs getAuthUser() and therefore next/headers. See adCurrency.js for the client
+// build this separation exists to keep working.
+export { getAdCurrency } from "./adCurrency";
 
 /**
  * Get the user's Meta integration with validation

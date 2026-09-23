@@ -21,7 +21,7 @@
  */
 
 import { pickCurrentCountry } from "@/lib/ads/plan/planEditTransforms";
-import { getAdCurrency } from "@/lib/utils/getMetaIntegration";
+import { getAdCurrency } from "@/lib/utils/adCurrency";
 
 /**
  * Primary advertising language per country, for the countries the region picker
