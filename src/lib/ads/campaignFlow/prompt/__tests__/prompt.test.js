@@ -1114,6 +1114,25 @@ describe("the review step", () => {
     expect(brief).not.toContain("WHAT THEY GAVE YOU");
   });
 
+  /**
+   * ⚠️ THE WIRING IS THE LOAD-BEARING PART. The review step reads the owner's words in
+   * advanceCampaignFlow and the brief is what turns that into instruction — a tail that dropped
+   * `moved` on the floor would leave Blot told to review something it was never handed.
+   */
+  it("carries what the flow step read all the way into the tail", () => {
+    const tail = renderCampaignTail({
+      phase: PHASES.REVIEW,
+      moved: [{ field: "close_rate_pct", from: 10, to: 33, moves: "what a result can cost and still pay for itself" }],
+      claimedAFix: true,
+    });
+    expect(tail).toContain("[THIS STEP: review]");
+    expect(tail).toContain("close rate pct 10 → 33");
+    expect(tail).toMatch(/read it rather than taking the claim/);
+    // Nothing else belongs on a review turn: the research and ads blocks are earlier steps'.
+    expect(tail).not.toContain("[RESEARCH]");
+    expect(tail).not.toContain("[ADS]");
+  });
+
   it("makes Blot check a fix rather than take the claim, and carries no number to move", () => {
     const brief = review({ claimedAFix: true });
     expect(brief).toMatch(/read it rather than taking the claim/);
