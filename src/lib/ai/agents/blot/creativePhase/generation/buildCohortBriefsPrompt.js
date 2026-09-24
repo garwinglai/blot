@@ -35,7 +35,11 @@ function renderAd(ad) {
     stage && AWARENESS_CHROME[stage]
       ? `    On-image text for this ad: ${AWARENESS_CHROME[stage]}`
       : null,
-    a.hook ? `    Approved hook (lead this ad's copy with it, or a close variant): "${a.hook}"` : null,
+    // ⚠️ LOCKED, NOT "OR A CLOSE VARIANT". It said the latter, and a close variant is what
+    // came back: an approved "$2,000 a month" shipped as "a monthly retainer" while the
+    // picture still said $2,000. planCohortBriefs now copies this string back verbatim after
+    // the call, so this line tells the model the truth about what happens to its answer.
+    a.hook ? `    LOCKED hook (the owner approved this exact line — repeat it back character for character): "${a.hook}"` : null,
   ]
     .filter(Boolean)
     .join("\n");
@@ -69,7 +73,7 @@ export function buildCohortBriefsPrompt({
     "",
     "## The HOOK each ad leads with",
     "For every ad, write the one-line hook the copy opens with — the first thing the viewer reads (~5-12 words). This is the single source of truth the copy will DELIVER, so make it land.",
-    "- Where an ad shows an Approved hook, lead with THAT line (tighten only for rhythm/length — keep its idea and specificity). It's what the owner signed off on.",
+    "- Where an ad shows a LOCKED hook, copy it into `hook` EXACTLY as written — every word, every number, every punctuation mark. Do not tighten it, modernise it, soften a price, or swap a specific figure for a general phrase. It is what the owner signed off on, it is already on that ad's picture, and it is restored verbatim after you answer, so changing it only makes your other fields disagree with it. Write `overlay_text`, `callouts` and `reassurance` to sit WITH that line.",
     "- Where two ads share the same angle, their hooks MUST be DISTINCT — different entry point, different specific, different move — never the same line twice. This is why you're writing the set together.",
     "- Ground every hook in the angle's real buyer_reason and the brand's actual proof (reviews, specs). No hype words, no invented stats, no 'unlock/transform/elevate'.",
     "",

@@ -48,8 +48,24 @@ export const cohortBriefsSchema = z.object({
           .string()
           .min(3)
           .max(160)
+          /**
+           * ⚠️ AN APPROVED HOOK IS NOT REWRITTEN HERE — IT IS OVERWRITTEN BELOW.
+           *
+           * This used to read "a close variant is fine", and a close variant is exactly what
+           * it got. Live 2026-09-23 the owner approved "An agency wants $2,000 a month to run
+           * the ads you're already running" and the build shipped "An agency wants a monthly
+           * retainer to run the ads you're already running" — the one concrete number gone,
+           * while the picture (rendered from the frozen approved scene) still said $2,000. The
+           * ad contradicted its own record, and nothing errored.
+           *
+           * A model cannot be asked to preserve a line; it can only be asked to like it. So
+           * the ask is gone and the code decides: where a box carries an approved hook, that
+           * string is copied back verbatim after this call. What the model writes here still
+           * matters for an ad with NO approved hook, and the field stays required so the set
+           * is written as a set.
+           */
           .describe(
-            "The one-line hook this ad's copy leads with — the first thing the viewer reads (~5-12 words). Lead with the angle's Approved hook when shown (a close variant is fine); DISTINCT from any other ad in the set. Grounded in the real buyer_reason + brand proof; no hype words, no invented stats.",
+            "The one-line hook this ad's copy leads with — the first thing the viewer reads (~5-12 words). When the ad shows a LOCKED hook, repeat that line back here EXACTLY, character for character, and write the other fields around it. Otherwise write one: DISTINCT from every other ad in the set, grounded in the real buyer_reason + brand proof, no hype words, no invented stats.",
           ),
         replaces: z
           .string()
@@ -157,6 +173,14 @@ export async function planCohortBriefs({
     );
     const { object } = await Promise.race([callPromise, timeoutPromise]);
 
+    // The line the owner signed off, per ad. An approved hook is a decision, not a
+    // suggestion, so it is restored verbatim below whatever the model wrote.
+    const approvedHook = {};
+    for (const a of ads) {
+      const h = typeof a.angle?.hook === "string" ? a.angle.hook.trim() : "";
+      if (h) approvedHook[a.ad_index] = h;
+    }
+
     const byIndex = {};
     for (const b of object?.briefs || []) {
       const hook = typeof b?.hook === "string" ? b.hook.trim() : "";
@@ -172,7 +196,10 @@ export async function planCohortBriefs({
       const reassurance = typeof b?.reassurance === "string" ? b.reassurance.trim() : "";
       if (Number.isInteger(b?.ad_index) && hook) {
         byIndex[b.ad_index] = {
-          hook,
+          // ⚠️ THE APPROVAL WINS. See the note on `hook` in the schema above: the model is
+          // asked to repeat a locked hook back, and this is what makes that a guarantee
+          // rather than a hope. Only an ad with no approved hook keeps the written one.
+          hook: approvedHook[b.ad_index] || hook,
           overlay_text: overlayText || null,
           replaces: replaces || null,
           // Both ride along with on-image text. A button or a benefit label on an

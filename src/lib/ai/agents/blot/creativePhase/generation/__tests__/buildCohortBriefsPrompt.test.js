@@ -25,9 +25,18 @@ describe("buildCohortBriefsPrompt — set-level COPY brief", () => {
     expect(prompt).toContain("One pad beats a year of disposables");
   });
 
-  it("carries the approved hook through so copy leads with what the owner signed off on", () => {
+  /**
+   * ⚠️ IT USED TO SAY "or a close variant", AND A CLOSE VARIANT IS WHAT CAME BACK. Live
+   * 2026-09-23 an approved "An agency wants $2,000 a month..." shipped as "...a monthly
+   * retainer...", with the picture still reading $2,000. planCohortBriefs now restores the
+   * approved string verbatim, so this prompt must tell the model the truth about that rather
+   * than invite an edit it cannot keep.
+   */
+  it("shows the approved hook as LOCKED, never as a line to vary", () => {
     expect(prompt).toContain("Why does every pee pad look like a hospital supply?");
-    expect(prompt).toMatch(/lead with THAT line/i);
+    expect(prompt).toMatch(/LOCKED hook/);
+    expect(prompt).toMatch(/character for character/i);
+    expect(prompt).not.toMatch(/close variant/i);
   });
 
   it("requires distinct hooks for ads sharing an angle", () => {
