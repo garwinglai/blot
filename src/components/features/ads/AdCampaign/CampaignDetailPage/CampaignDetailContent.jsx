@@ -28,7 +28,6 @@ import PlanTab from "./PlanTab";
 import CreativesTab, { useCreativesReadiness } from "./CreativesTab";
 import PlanAdSetsTab from "./PlanAdSetsTab";
 import DraftBuilder from "./DraftBuilder";
-import CampaignPlanView from "./CampaignPlanView";
 import { AutoAgentChip } from "./AutoAgent";
 import GeneratingStatus from "./GeneratingStatus";
 import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
@@ -48,8 +47,9 @@ import { getUserTimeZone } from "@/lib/utils/timezone";
 
 const VALID_TABS = ["campaign", "report", "setup"];
 const VALID_VIEWS = ["campaign", "adsets", "ads", "assets"];
-// "strategy" is the Campaign Plan, Blot's reasoning about the campaign, which
-// sits above the Meta tree rather than in it. See CampaignPlanView.
+// `strategy` is kept in VALID_STEPS so a bookmarked or chat-linked ?step=strategy still
+// resolves to a real draft view (useBuilderNode lands it on the campaign) rather than
+// falling through. The pane it named is gone — see BuilderNavTree.
 const VALID_STEPS = ["strategy", "plan", "adsets", "creative", "launch"];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -1166,17 +1166,6 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
                 // shows the reason a rename failed; the swallowing wrapper is for
                 // callers with nowhere to put it.
                 onRenameCampaign={renameCampaign}
-              />
-            )}
-            renderStrategy={() => (
-              <CampaignPlanView
-                plan={plan}
-                loading={isPlanLoading || readinessCohortLoading}
-                // The angles the strategy is actually testing live on the cohort, not
-                // on the plan — plan_data records the structure, the cohort records
-                // the argument each ad makes.
-                creatives={readinessCohort?.creatives || []}
-                product={linkedProduct}
               />
             )}
             renderAdSet={(index, api) => (

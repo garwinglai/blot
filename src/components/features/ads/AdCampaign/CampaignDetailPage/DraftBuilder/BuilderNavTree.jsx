@@ -1,6 +1,6 @@
 "use client";
 
-import { PlusIcon, DocumentTextIcon, PencilIcon } from "@heroicons/react/24/outline";
+import { PlusIcon, PencilIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/Button";
 import { adSetNavLabel } from "@/lib/ads/plan/naming";
 import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
@@ -51,9 +51,15 @@ export default function BuilderNavTree({
 
   return (
     <nav className="self-start sticky top-0 py-1 w-full min-w-0" aria-label="Campaign structure">
-      {/* Above the tree, not in it. Campaign / Ad set / Ad are Meta objects with
+      {/* ⚠️ THE PLAN BUTTON THAT SAT HERE IS GONE. It opened a page restating what the
+          campaign, ad sets and ads already show, one level of abstraction above them.
+          Owner's call, 2026-09-23: the draft is the Meta tree, and the tree is enough.
+          What follows is the note it used to carry, kept because the markers below still
+          work the way it describes.
+
+          Campaign / Ad set / Ad are Meta objects with
           fields that can be missing, so each has a completeness marker. The
-          strategy is Blot's reasoning with nothing to fill in, so it gets no
+          strategy was Blot's reasoning with nothing to fill in, so it got no
           marker.
 
           It is also the first thing to read, and as a flat row one shade quieter
@@ -70,19 +76,6 @@ export default function BuilderNavTree({
           during the light repaint. `sand` is the frame's own warm tone, one step
           the other way: a distinct material with no brightness. Dark keeps
           `card`, where a lifted surface is what separates it from the panel. */}
-      <button
-        type="button"
-        onClick={() => onSelect({ kind: "strategy" })}
-        aria-current={node.kind === "strategy" ? "page" : undefined}
-        className={`w-full min-w-0 mb-2.5 flex items-center gap-2 px-2.5 py-2 rounded-lg border text-left text-[13px] font-medium transition-colors dark:shadow-sm ${
-          node.kind === "strategy"
-            ? "border-plum/40 bg-plum/10 text-plum"
-            : "border-silver bg-sand dark:bg-card text-ink hover:border-plum/40 hover:text-plum"
-        }`}
-      >
-        <DocumentTextIcon className="w-4 h-4 shrink-0 text-plum" />
-        <span className="min-w-0 flex-1 truncate">Plan</span>
-      </button>
 
       <ul className="space-y-0.5">
         <li>

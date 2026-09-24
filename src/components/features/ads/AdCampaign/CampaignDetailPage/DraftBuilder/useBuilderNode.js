@@ -36,11 +36,9 @@ export function useBuilderNode({ viewedStep, setViewedStep }) {
         ? { kind: "ad", adIndex: readParam("ad") ?? 0 }
         : viewedStep === "launch"
           ? { kind: "review" }
-          // `strategy` is the Campaign Plan — Blot's reasoning, not a node of the
-          // Meta tree. It sits above the tree and carries no completeness of its own.
-          : viewedStep === "strategy"
-            ? { kind: "strategy" }
-            : { kind: "campaign" };
+          // Anything else, including a bookmarked `?step=strategy` from when the plan had
+          // its own pane, lands on the campaign.
+          : { kind: "campaign" };
 
   const select = useCallback((next) => {
     // Write the sub-selection BEFORE the step changes, so the pane that mounts
@@ -56,8 +54,7 @@ export function useBuilderNode({ viewedStep, setViewedStep }) {
       next.kind === "adset" ? "adsets"
         : next.kind === "ad" ? "creative"
           : next.kind === "review" ? "launch"
-            : next.kind === "strategy" ? "strategy"
-              : "plan",
+            : "plan",
     );
   }, [setViewedStep]);
 
