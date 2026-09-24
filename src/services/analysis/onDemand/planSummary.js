@@ -9,7 +9,9 @@
  *
  *   - break_even_cpa_cents  — the profit line, deterministic from price × margin. This is TRUTH,
  *                             not an estimate. It is the bar the read judges profit against.
- *   - target_cpa_cents      — the goal Blot set (a fraction of gross margin).
+ *   - target_cpa_cents      — a CEILING, not the goal: gross margin with a buffer taken off, so
+ *                             the most a result can cost and still leave the planned profit. The goal
+ *                             is commitment.goal_cost_per_result_cents. They are often far apart.
  *   - expected_cpa_cents    — the ONE projection, carried WITH its confidence + source. Not a
  *                             compounded fantasy; a single point tagged with how much to trust it
  *                             and where it came from (the owner's own number, past campaigns, or
