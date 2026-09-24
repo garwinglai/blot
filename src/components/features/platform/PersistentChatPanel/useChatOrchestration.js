@@ -964,7 +964,7 @@ export function useChatOrchestration() {
     if (landingPanelOpen && panelData?.auditId === pageAuditId) {
       closePanel();
     } else {
-      openPanel("landing", { auditId: pageAuditId });
+      openPanel("landing", { auditId: pageAuditId, auditOnly: true });
       setPageAuditViewed(true);
     }
   }, [pageAuditId, landingPanelOpen, panelData?.auditId, openPanel, closePanel, setPageAuditViewed]);

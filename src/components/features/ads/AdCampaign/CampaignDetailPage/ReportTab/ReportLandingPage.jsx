@@ -39,7 +39,7 @@ export default function ReportLandingPage({ pages = [] }) {
       <h3 className="text-[14px] font-semibold text-ink">{pages.length > 1 ? "The pages the ads land on" : "The page the ads land on"}</h3>
       <div className="mt-4 space-y-7">
         {pages.map((page) => (
-          <Page key={page.audit_id} page={page} onOpen={() => openPanel("landing", { auditId: page.audit_id })} />
+          <Page key={page.audit_id} page={page} onOpen={() => openPanel("landing", { auditId: page.audit_id, auditOnly: true })} />
         ))}
       </div>
     </div>

@@ -139,7 +139,7 @@ export default function ReportLedgerItem({ item, campaignId, onStatusChange, ord
             {pageAuditId && (
               <button
                 type="button"
-                onClick={() => openPanel("landing", { auditId: pageAuditId })}
+                onClick={() => openPanel("landing", { auditId: pageAuditId, auditOnly: true })}
                 className="mt-1.5 inline-flex items-center gap-1 text-[12px] font-medium text-plum transition-colors hover:text-plum/80"
               >
                 View page analysis

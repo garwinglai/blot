@@ -28,6 +28,12 @@ export default function LandingPanel({ panelData }) {
   const [error, setError] = useState(null);
 
   const activeId = panelData?.auditId || null;
+  /**
+   * Opened to read ONE page, from the campaign that page belongs to — so it is that page's
+   * report and not the page tool. No way out to another read, and no auto-select behind it:
+   * the audit it was given is the only one it is about.
+   */
+  const only = !!panelData?.auditOnly;
   const { audit, previous, isLoading } = useLandingAudit(activeId);
 
   // The full-page view. Opened from the header beside the page's name, rendered by AuditReport.
@@ -125,9 +131,14 @@ export default function LandingPanel({ panelData }) {
            * scrolling to the bottom of a long list of findings.
            */
           <>
-            <Button variant="subtle" size="xs" icon={ArrowLeftIcon} onClick={() => select(null)} className="-ml-2.5">
-              Analyze another page
-            </Button>
+            {/* ⚠️ NOT SHOWN ON A FOCUSED READ. Arriving from a campaign's report to see why
+                that page is losing visitors, the only route onward was "Analyze another page",
+                which turns a finding about this campaign into a tool for a different one. */}
+            {!only && (
+              <Button variant="subtle" size="xs" icon={ArrowLeftIcon} onClick={() => select(null)} className="-ml-2.5">
+                Analyze another page
+              </Button>
+            )}
             {/* The constant label paints before the fetch, reserving the address line so the
                 report does not jump when it loads. */}
             {isLoading && !audit?.url && (

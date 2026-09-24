@@ -171,6 +171,13 @@ export function WorkspaceProvider({ children }) {
       // to a page read has to reopen THAT read, and the campaign params carry campaign meaning.
       const aid = searchParams.get("aid");
       if (aid) restored.auditId = aid;
+      /**
+       * Opened to read ONE page's analysis, from the campaign that page belongs to, rather
+       * than as the page tool. It carries a URL param instead of riding panelData alone
+       * because a transient key does not survive a refresh, and a refresh that quietly turns
+       * a focused read back into a browser is the panel changing what it is underneath them.
+       */
+      if (searchParams.get("only") === "1") restored.auditOnly = true;
       // An old ?panel=plan link resolves to the Campaigns panel's draft view,
       // exactly as a click would — see resolvePanel.
       const { panel, data: next } = resolvePanel(rawPanel, restored);
@@ -242,6 +249,8 @@ export function WorkspaceProvider({ children }) {
       else url.searchParams.delete("draft");
       if (data?.auditId) url.searchParams.set("aid", data.auditId);
       else url.searchParams.delete("aid");
+      if (data?.auditOnly) url.searchParams.set("only", "1");
+      else url.searchParams.delete("only");
     } else {
       url.searchParams.delete("panel");
       url.searchParams.delete("cid");
