@@ -48,8 +48,29 @@ export const angleAdSchema = z.object({
     `The ad's primary text as it will run. Meta cuts it off at ${META_LIMITS.primary_text.display_max} characters behind a "See more" `
     + "almost nobody taps, so every word past that is written for no one. Keep the whole argument inside it.",
   ),
+  /**
+   * ⚠️ THE HEADLINE IS WHERE AN INVENTED FEATURE GETS SOLD, and length was the only rule on
+   * it. Live 2026-09-23, Blot advertising Blot shipped "Blot grades every Meta ad you run" and
+   * a picture showing a product card stamped with a big "D". Blot does not grade ads. It
+   * returns verdicts — On track / Watching / Needs attention / Action needed — and the word
+   * "grade" appears nowhere in the product record, the value props or the scraped site. The
+   * headline is the one line a buyer holds the owner to, and this one promised a screen that
+   * does not exist, on an ad pointing at a free trial.
+   *
+   * The picture had its own protection and it worked: pictureWords pulls every printed string
+   * out of the image prompt and puts it in front of the owner, so the "D" card WAS approved.
+   * Nothing did the same job for the copy's verbs. The rule here is the sourcing one this repo
+   * already uses for `reassurance` in planCohortBriefs — name where the fact came from or do
+   * not write it — because a describe() cannot check a claim, only demand a source for it.
+   */
   headline: z.string().describe(
-    `The headline under the image. Meta truncates it around ${META_LIMITS.headline.display_max} characters on a phone, so keep it inside that.`,
+    `The headline under the image. Meta truncates it around ${META_LIMITS.headline.display_max} characters on a phone, so keep it inside that. `
+    + "⚠️ IT NAMES WHAT THE PRODUCT DOES, so every verb in it has to be something the product "
+    + "actually does, said the way the product record, the brand kit's value props or the landing "
+    + "page read says it. If you cannot point at where a capability came from, it is not a "
+    + "capability — build the headline on one you can. A plausible-sounding feature is the worst "
+    + "thing an ad can carry: it is the line the buyer holds the owner to, and the product has to "
+    + "do it on the day they arrive.",
   ),
   description: z.string().describe(
     `The support line under the headline, on the placements that render one: a short, concrete reinforcement — the offer, the guarantee, a specific proof — never a restatement of the headline. Meta truncates it hard at about ${META_LIMITS.description.display_max} characters, so keep it inside that. Always write one.`,
