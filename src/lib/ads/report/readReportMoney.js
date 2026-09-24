@@ -1,7 +1,7 @@
 /**
  * Where the money went and what came back, as bars rather than a paragraph.
  *
- * ⚠️ THE SHAPE FOLLOWS THE OBJECTIVE, THE SAME SPLIT `readPlanGoal` MAKES ON THE PLAN PAGE. A
+ * ⚠️ THE SHAPE FOLLOWS THE OBJECTIVE. A
  * sales campaign can be answered in money at both ends, so it gets the flow: spent, brought
  * back, what is left. A leads campaign has no sale to price, so asking the same question of it
  * produces either a blank row or a guess, and the honest block is spend, count, and cost against
