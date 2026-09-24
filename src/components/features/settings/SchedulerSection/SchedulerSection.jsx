@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { useSchedules } from "@/hooks/scheduler";
 import { useCampaigns } from "@/hooks/campaign";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { TERMINAL_CAMPAIGN_STATUSES } from "@/lib/scheduler/watchableCampaign";
 import SchedulerEmpty from "./SchedulerEmpty";
 import ScheduleRow from "./ScheduleRow";
@@ -34,6 +35,9 @@ import DeleteAgentModal from "./DeleteAgentModal";
 export default function SchedulerSection() {
   const { schedules, loading, createSchedule, updateSchedule, setActive, deleteSchedule } = useSchedules();
   const { campaigns } = useCampaigns();
+  // The only way from an agent to the campaign it watches. `navigateToCampaign` is the same
+  // producer the notification bell and the chat cards use, so all three land on one panel.
+  const { navigateToCampaign } = useWorkspace();
   // null, or { mode: "create" } / { mode: "edit", schedule } / { mode: "delete", schedule }
   const [dialog, setDialog] = useState(null);
   // { id, action } — per action, so only the button pressed spins. See ScheduleRow.
@@ -103,6 +107,7 @@ export default function SchedulerSection() {
               busy={busyFor(s.id)}
               onEdit={(sch) => setDialog({ mode: "edit", schedule: sch })}
               onToggle={toggle}
+              onOpenCampaign={(c) => navigateToCampaign(c.id, c.name)}
               onDelete={(sch) => setDialog({ mode: "delete", schedule: sch })}
             />
           ))}

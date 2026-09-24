@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { getUserTimeZone } from "@/lib/utils/timezone";
+import { agentStartNotice } from "@/lib/scheduler/startNotice";
 import ScheduleForm from "./ScheduleForm";
 
 /**
@@ -30,15 +31,27 @@ export default function ScheduleModal({
   /**
    * Remove this agent altogether. Optional, and the CALLER opens the confirm step rather than
    * this modal nesting one inside itself.
-   *
-   * ⚠️ THERE IS DELIBERATELY NO PAUSE HERE (owner call 2026-09-22). A pause control read
-   * "Turn back on" on every agent opened from a plan, because an agent waiting for its campaign
-   * to launch is switched off — so the one button offered to a brand-new agent invited the owner
-   * to turn on something that was never off, and that they cannot usefully start early anyway
-   * (nothing can read a campaign that has not launched). Delete is the honest "I don't want
-   * this". Pausing a genuinely RUNNING agent still lives on its row in Settings.
    */
   onDelete = null,
+  /**
+   * Pause or restart the agent. `toggle` is "pause", "resume", or null for no control at all.
+   *
+   * ⚠️ NULL UNLESS THE CAMPAIGN IS LIVE, AND THAT KEEPS THE 2026-09-22 OWNER CALL RATHER THAN
+   * REVERSING IT. A pause control used to read "Turn back on" on every agent opened from a
+   * plan, because an agent waiting for its campaign to launch is switched off: the one button
+   * offered to a brand-new agent invited the owner to turn on something that was never off.
+   * Worse, it could not have worked — PATCH re-parks an agent on a campaign that is not live
+   * yet, beating an `is_active: true` in the same request, so the button would have appeared to
+   * do nothing. On a LIVE campaign both directions are real, and that is the only place the
+   * caller passes one. See `agentToggle`.
+   */
+  toggle = null,
+  onToggle = null,
+  // When the agent will actually start. A live campaign gets the date of its first report; a
+  // paused or unlaunched one gets the reason nothing will run yet and the one thing that fixes
+  // it. `wentLiveAt` is the tiebreaker between "never launched" and "paused".
+  isLive = false,
+  wentLiveAt = null,
   // The heading. Defaults to the settings wording; the plan footer passes "Auto-agent" so the
   // modal is named the same thing as the control that opened it.
   title = null,
@@ -46,6 +59,7 @@ export default function ScheduleModal({
   const editing = !!schedule;
   const [form, setForm] = useState(() => (schedule ? fromSchedule(schedule) : { ...blank(), ...(defaults || {}) }));
   const [saving, setSaving] = useState(false);
+  const [toggling, setToggling] = useState(false);
   const [error, setError] = useState(null);
 
 
@@ -70,6 +84,40 @@ export default function ScheduleModal({
     }
   };
 
+  const runToggle = async () => {
+    setToggling(true);
+    setError(null);
+    try {
+      await onToggle();
+      onClose();
+    } catch (err) {
+      setError(err.message || "Couldn't change that agent");
+    } finally {
+      setToggling(false);
+    }
+  };
+
+  const busy = saving || toggling;
+
+  /**
+   * ⚠️ TWO CALLERS, TWO WAYS OF KNOWING WHICH CAMPAIGN THIS IS. The footer chip fixes the
+   * campaign and hands over its state; Settings hands over a PICKER, so the answer moves with
+   * whatever the owner just chose. Reading the props in picker mode would tell someone who just
+   * picked a live campaign that it is not live.
+   *
+   * Nothing is said until something is picked: before that there is no campaign to describe.
+   */
+  const picking = campaigns.length > 0;
+  const picked = picking ? campaigns.find((c) => c.id === form.campaign_entity_id) || null : null;
+  const campaignLive = picking ? picked?.status === "live" : isLive;
+  const notice = picking && !picked
+    ? null
+    : agentStartNotice(form, {
+      isLive: campaignLive,
+      wentLiveAt: picking ? picked?.went_live_at || null : wentLiveAt,
+      editing,
+    });
+
   return (
     <Modal
       isOpen={isOpen}
@@ -79,14 +127,23 @@ export default function ScheduleModal({
       showCloseButton
       footer={(
         <div className="flex items-center justify-between gap-2">
-          {/* Delete sits on the far side of the bar from Save, because it is the one control
-              here that is not an edit. It opens a confirm step of its own rather than acting. */}
-          {onDelete && editing ? (
-            <Button variant="danger-subtle" onClick={onDelete} disabled={saving}>Delete agent</Button>
-          ) : <span />}
+          {/* ⚠️ TWO GROUPS, SPLIT BY WHAT THEY ACT ON. The left acts on the AGENT and leaves the
+              dialog (delete it, stop it, start it); the right finishes with the dialog itself.
+              Putting Pause beside Save made two buttons that both looked like "commit my edits"
+              while only one of them was. */}
           <div className="flex items-center gap-2">
-            <Button variant="ghost" onClick={close} disabled={saving}>Cancel</Button>
-            <Button onClick={submit} loading={saving} disabled={!form.name?.trim() || !form.campaign_entity_id}>
+            {onDelete && editing ? (
+              <Button variant="danger-subtle" onClick={onDelete} disabled={busy}>Delete agent</Button>
+            ) : null}
+            {toggle && onToggle && editing ? (
+              <Button variant="secondary" onClick={runToggle} loading={toggling} disabled={saving}>
+                {toggle === "pause" ? "Pause" : "Turn on"}
+              </Button>
+            ) : null}
+          </div>
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" onClick={close} disabled={busy}>Cancel</Button>
+            <Button onClick={submit} loading={saving} disabled={toggling || !form.name?.trim() || !form.campaign_entity_id}>
               {editing ? "Save" : "Create"}
             </Button>
           </div>
@@ -106,6 +163,24 @@ export default function ScheduleModal({
         Blot monitors your campaign, tells you what changed and what to do next, and never
         changes anything on Meta without your approval.
       </p>
+
+      {/**
+        * ⚠️ THIS SLOT IS NEVER EMPTY WHEN IT HAS SOMETHING TO SAY, and the empty case was the
+        * bug. A new agent on a LIVE campaign starts spending at the next window while the button
+        * looks identical to the one on a draft, so it names the moment. On a campaign that is
+        * NOT live it says so, and says what would start it — otherwise the owner sets up a
+        * morning report and finds out by its absence.
+        *
+        * ⚠️ NO PRICE IN THIS LINE. Credits are metered on actual usage rather than a fixed
+        * per-analysis charge, so any number here would be invented.
+        */}
+      {notice && (
+        <p className={`mb-5 rounded-lg border px-3 py-2 text-[13px] leading-relaxed ${
+          campaignLive ? "border-plum/20 bg-plum/[0.05] text-ink" : "border-apricot/30 bg-apricot/[0.08] text-ink"
+        }`}>
+          {notice}
+        </p>
+      )}
 
       <ScheduleForm value={form} onChange={setForm} campaigns={campaigns} lockedCampaignName={lockedCampaignName} />
       {error && <p className="mt-3 text-sm text-apricot-deep">{error}</p>}

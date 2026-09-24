@@ -1149,9 +1149,9 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
                fact that decides whether a report is actually coming. */
             autoAgent={(
               <AutoAgentChip
+                campaign={dbRecord}
                 campaignEntityId={dbRecord?.id || campaignId}
-                campaignName={dbRecord?.name || plan?.plan_data?.campaign_name || null}
-                isLive={dbRecord?.status === "live"}
+                fallbackName={plan?.plan_data?.campaign_name || null}
               />
             )}
             launchBlocked={!creativesReady || !adSetsReady || !adSetsCovered || hardGateBlocked || complianceBlocksPush}
@@ -1256,11 +1256,23 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
           />
         )}
       </div>
-      {/* The way back to the plan this campaign was built from. */}
+      {/* The way back to the plan this campaign was built from, and the agent watching it.
+          ⚠️ THE AGENT BELONGS ON THIS SIDE TOO, not only in the draft builder. A campaign
+          imported from Meta has no plan and so never passed through the builder at all, which
+          made Settings the only door to monitoring for exactly the campaigns that are already
+          spending money. The footer renders for either half now, so an imported campaign gets
+          the bar it never had.
+          ⚠️ `dbRecord?.id` WITH NO FALLBACK TO `campaignId`. An agent is addressed by the
+          campaigns row UUID, and this page can be opened with a Meta numeric id; falling back
+          would hand the scheduler an id it cannot resolve. No row means no chip, which is the
+          honest answer for a campaign Blot has not synced yet. */}
       {!showBrief && (
         <PlanLinkFooter
           statusLabel={campaign?.name}
           onViewPlan={plan?.id ? handleViewPlan : null}
+          autoAgent={dbRecord?.id ? (
+            <AutoAgentChip campaign={dbRecord} fallbackName={campaign?.name || null} />
+          ) : null}
         />
       )}
       <Toast
