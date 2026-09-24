@@ -55,3 +55,24 @@ export const DEFAULT_AGENT_NAME = "Morning check";
  * and the agent silently never comes back.
  */
 export const AUTO_PAUSED_REASON = "campaign_not_live";
+
+/**
+ * The reason Blot writes when an agent gave up waiting for a campaign that never launched.
+ *
+ * ⚠️ DELIBERATELY NOT `campaign_not_live`, AND THAT IS THE WHOLE POINT. `resumeAutoPaused`
+ * restores only agents carrying the waiting marker, so an agent stamped with this one stays off
+ * until the owner turns it back on by hand. That is the contract the expiry notification makes,
+ * and sharing a marker with the waiting state would quietly break it: the campaign going live a
+ * month later would revive an agent the owner was told was disabled.
+ */
+export const NEVER_LAUNCHED_REASON = "never_launched";
+
+/**
+ * How long a parked agent keeps asking Meta whether its campaign went live.
+ *
+ * A pushed campaign that is never launched otherwise waits forever, and every waiting agent
+ * costs a Graph call for as long as it waits. Fourteen days is long enough that a normal
+ * "push it now, launch it Monday" gap never trips it, and short enough that abandoned pushes
+ * stop accumulating. The clock restarts if the owner switches the agent back on.
+ */
+export const MAX_WAIT_DAYS = 14;

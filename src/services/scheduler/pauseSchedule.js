@@ -11,6 +11,7 @@
  */
 
 import { clearRun } from "./scheduleState";
+import { MAX_WAIT_DAYS } from "@/lib/scheduler/agentDefaults";
 
 // What each reason means to the person reading it at 7am. No jargon, no blame, and
 // each one names the single thing that would start it again.
@@ -18,6 +19,14 @@ const REASONS = {
   campaign_not_live: {
     title: "Your agent is paused",
     body: (name) => `${name} isn't live on Meta any more, so there's nothing to report on. Turn the agent back on whenever the campaign is running again.`,
+  },
+  // ⚠️ THE ONE PAUSE THE OWNER HAS TO UNDO BY HAND. Every other reason here is stamped
+  // `campaign_not_live` or clears on its own, and `resumeAutoPaused` brings those back when the
+  // campaign starts. This one is the end of a wait, so the copy has to name the switch: an agent
+  // that came back on its own a month later would make this message a lie.
+  never_launched: {
+    title: "Your agent is off",
+    body: (name) => `${name} hasn't gone live in ${MAX_WAIT_DAYS} days, so Blot stopped checking on it. Turn the agent back on once the campaign is running.`,
   },
   trial_ended: {
     title: "Your agent has stopped",

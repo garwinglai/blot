@@ -25,6 +25,7 @@ import { createAdminClient } from "@/services/database/admin";
 import { recordCronRun } from "@/services/cron/heartbeat";
 import { isAuthorizedCron } from "@/lib/utils/cronAuth";
 import { claimDueSchedules } from "@/services/scheduler/claimDueSchedules";
+import { armWaitingAgents } from "@/services/scheduler/armWaitingAgents";
 import { runSchedule } from "@/services/scheduler/runSchedule";
 import { alertOps, isDegradedRun } from "@/services/analysis/monitor/monitorReliability";
 
@@ -71,6 +72,24 @@ export async function GET(request) {
   const errors = [];
   const outcomes = { ok: 0, skipped: 0, paused: 0, failed: 0 };
   let processed = 0;
+  let waiting = { checked: 0, armed: 0, expired: 0 };
+
+  /**
+   * ⚠️ BEFORE THE CLAIM, DELIBERATELY. An owner who took their campaign live in Ads Manager at
+   * 05:50 should still get their 06:00 report, and arming them after the claim would make them
+   * wait for tomorrow. It is cheap enough to sit in front of the queue: one Graph call per owner
+   * whose window is minutes away, no credits, no model.
+   *
+   * ⚠️ AND IT NEVER PAGES. A failure to arm is a missed morning for somebody, not the whole
+   * feature silently dead, so it is logged and the reports carry on. The catch below is for the
+   * queue itself and must keep that meaning.
+   */
+  try {
+    waiting = await armWaitingAgents(admin);
+  } catch (err) {
+    console.error("[scheduler] arming waiting agents failed:", err?.message);
+    errors.push({ stage: "arm-waiting", error: err?.message });
+  }
 
   try {
     const due = await claimDueSchedules(admin, { limit: MAX_PER_RUN });
@@ -115,10 +134,12 @@ export async function GET(request) {
     name: "run-campaign-schedules",
     startedAt,
     processed,
-    idle: processed === 0,
+    // Arming is work even when no report ran, so a tick that only woke somebody's agent is
+    // not an idle one. Without this the heartbeat would call a productive sweep quiet.
+    idle: processed === 0 && waiting.armed === 0 && waiting.expired === 0,
     errors,
-    details: outcomes,
+    details: { ...outcomes, waiting },
   });
 
-  return NextResponse.json({ ok: true, processed, ...outcomes, errors });
+  return NextResponse.json({ ok: true, processed, ...outcomes, waiting, errors });
 }
