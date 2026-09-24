@@ -60,8 +60,15 @@ export function renderPlanPromise(planData, { isLive = false, currency = "USD" }
     "",
     `GOAL: ${money(c.goal_cost_per_result_cents)} per ${noun}${c.goal_cost_basis ? `, resting on ${c.goal_cost_basis.replace(/_/g, " ")}` : ""}.`,
     c.goal_cost_why ? `  Why: ${c.goal_cost_why}` : null,
+    /**
+     * ⚠️ IT IS THE FIGURE AT BUILD AND IT IS LABELLED THAT WAY, BECAUSE IT GOES STALE FIRST. The
+     * commitment stores break-even as the STRATEGY computed it, on the margin, price and close rate
+     * it had at the time — and those are exactly the numbers an owner comes back to correct. A block
+     * that printed it as the current bar would have Blot doing the pay-for-itself arithmetic against
+     * the very number the owner had just replaced, and sounding certain about it.
+     */
     c.break_even_per_result_cents
-      ? `BREAK-EVEN: ${money(c.break_even_per_result_cents)} per ${noun}. ⚠️ A MARGIN, PRICE, CLOSE RATE OR ${noun.toUpperCase()} VALUE THE OWNER CORRECTS MOVES THIS, and with it whether this campaign can pay for itself at the goal above. That is the one change that can turn a sound plan into one not worth running, so it is never just noted.`
+      ? `BREAK-EVEN AT BUILD: ${money(c.break_even_per_result_cents)} per ${noun}, on the margin, price and conversion the strategy had then. ⚠️ A MARGIN, PRICE, CLOSE RATE OR ${noun.toUpperCase()} VALUE THE OWNER CORRECTS SUPERSEDES THIS FIGURE — it is then history, and quoting it as the bar is stating a number you know is out of date. Re-derive it (see the step below) and say which inputs you used.`
       : `BREAK-EVEN: not computed — nobody has said what share convert or what one is worth. A number for either is the most valuable thing the owner can still give you.`,
     c.test?.question ? `THE TEST ASKS: ${c.test.question}${c.test.compares ? ` (comparing ${c.test.compares})` : ""}` : null,
     c.test?.results_per_side_expected

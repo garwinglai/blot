@@ -28,7 +28,7 @@ describe("renderPlanPromise", () => {
     const out = renderPlanPromise(built());
     expect(out).toContain("$41 per lead");
     expect(out).toContain("account delivery");
-    expect(out).toContain("$58 per lead");
+    expect(out).toContain("BREAK-EVEN AT BUILD: $58 per lead");
     expect(out).toContain("Which reason to buy pulls harder?");
     expect(out).toContain("30 days");
     expect(out).toContain("The landing page loads in 6.4s on mobile.");
@@ -42,7 +42,7 @@ describe("renderPlanPromise", () => {
    */
   it("says which change moves the goal's case and which only moves volume", () => {
     const out = renderPlanPromise(built());
-    expect(out).toMatch(/BREAK-EVEN[\s\S]*whether this campaign can pay for itself/);
+    expect(out).toMatch(/BREAK-EVEN AT BUILD[\s\S]*SUPERSEDES THIS FIGURE/);
     expect(out).toMatch(/THE WINDOW[\s\S]*does not fall because someone spent less/);
   });
 

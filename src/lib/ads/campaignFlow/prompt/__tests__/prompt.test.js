@@ -1108,6 +1108,19 @@ describe("the review step", () => {
     expect(brief).toMatch(/ask whether they want you to re-plan/);
   });
 
+  /**
+   * ⚠️ THE STALE-NUMBER TRAP. The commitment's break-even was computed at build on the very inputs
+   * an owner comes back to correct, so a brief that said "use the figures from that block" had Blot
+   * doing the pay-for-itself arithmetic against the number they had just replaced.
+   */
+  it("forbids quoting the build-time break-even once an input behind it moved", () => {
+    const brief = review({ moved: [{ field: "close_rate_pct", from: 10, to: 33, moves: "what a result can cost and still pay for itself" }] });
+    expect(brief).toMatch(/BREAK-EVEN IN THAT BLOCK IS NOW HISTORY AND YOU MAY NOT QUOTE IT/);
+    expect(brief).toMatch(/consult_budget_assessment gives break-even per SALE/);
+    // Both halves shown, so the owner can check the multiplication rather than trust it.
+    expect(brief).toMatch(/show both halves/);
+  });
+
   it("keeps out of the way on a turn that told it nothing", () => {
     const brief = review({});
     expect(brief).toContain("Answer what they actually asked");

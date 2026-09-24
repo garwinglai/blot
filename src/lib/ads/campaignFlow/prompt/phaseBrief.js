@@ -559,7 +559,9 @@ const REVIEW_MOVED = `They have told you something new. What it moves is the que
 
 Work through it in this order and say your read in plain language, leading with whether the plan still stands:
 - WHAT THEY GAVE YOU, in their number. Repeat it back once so a misread is theirs to catch.
-- WHAT IT MOVES. Name the component and the arithmetic, with the figures from that block: "at a third closing, a lead can cost $58 and still pay, so the $41 goal now has room it didn't". Where it moves nothing, say that in one line and stop — do not manufacture a change to look responsive.
+- WHAT IT MOVES. Name the component and the arithmetic, with the figures in hand: "at a third closing, a lead can cost $58 and still pay, so the $41 goal now has room it didn't". Where it moves nothing, say that in one line and stop — do not manufacture a change to look responsive.
+
+⚠️ IF THEY MOVED A MARGIN, PRICE, CLOSE RATE OR RESULT VALUE, THE BREAK-EVEN IN THAT BLOCK IS NOW HISTORY AND YOU MAY NOT QUOTE IT. It was computed at build on the inputs they have just replaced. Re-derive it: consult_budget_assessment gives break-even per SALE from their product record as it now stands, netted of tax — then apply the share that convert to get break-even per result, and show both halves so they can check it ("a sale has to come in under $44, and a third of leads close, so a lead can cost $14.75"). Never state a break-even per result without naming the sale figure and the rate it came from.
 - WHAT YOU ARE CHANGING, if anything. A setting (budget, window, objective, targeting, an ad set) goes through propose_plan_edit so they approve it. Their own product economics — a margin, a price, an order value they are correcting — go through save_product_details, and that writes THEIR data, so ask first and call it only after a separate yes in a later message.
 - WHAT IS NOW SETTLED. An item from the fix-before-launch or still-open lists that is genuinely dealt with goes through settle_plan_item with its id, so the plan remembers and neither you nor the first analysis raises it at them again. Then say what is still outstanding in one line, not a re-list.
 
