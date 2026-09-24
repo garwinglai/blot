@@ -169,7 +169,10 @@ export default function DraftBuilder({
     // popover rather than a panel.
     <DrawerBoundary className="h-full min-h-0 flex flex-col">
       <div className="flex-1 min-h-0 flex overflow-hidden">
-        <div ref={railRef} className="shrink-0 min-w-0 overflow-y-auto" style={{ width: railWidth }}>
+        {/* ⚠️ `data-page-scroll` ON BOTH SCROLLERS — the same contract SetupTab keeps. The
+            sticky header above deepens its shadow when content slides under it, and it hears
+            these through one capture listener rather than a ref per view. */}
+        <div ref={railRef} data-page-scroll="" className="shrink-0 min-w-0 overflow-y-auto" style={{ width: railWidth }}>
           <BuilderNavTree
             planData={planData}
             creatives={creatives}
@@ -186,7 +189,7 @@ export default function DraftBuilder({
         {/* Draggable divider. touch-none so a touch drag resizes instead of scrolling the pane. */}
         <RailResizeHandle onPointerDown={startRailDrag} />
 
-        <div className="relative flex-1 min-w-0 min-h-0 overflow-y-auto">
+        <div data-page-scroll="" className="relative flex-1 min-w-0 min-h-0 overflow-y-auto">
           {filling && (
             // Blot is writing. Dim rather than replace — the owner should see
             // their own fields being filled in, not a screen that went away.

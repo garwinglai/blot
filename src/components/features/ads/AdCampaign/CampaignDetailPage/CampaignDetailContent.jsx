@@ -100,6 +100,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
   });
   const [datePreset, setDatePreset] = useState("maximum");
   const [scrolled, setScrolled] = useState(false);
+  const rootRef = useRef(null);
   const scrollRef = useRef(null);
 
   // Resolve UUID → meta_campaign_id for live Meta fetches. See
@@ -913,19 +914,33 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
   // it. The same ack also appears in the Review section's pre-launch gates.
   const showComplianceAck = complianceBlocksPush && isDraft;
 
-  // Header has a subtle resting shadow; scrolling deepens it so the user
-  // gets a clear "there's more above" cue without the resting state feeling
-  // borderless.
+  // Header has a subtle resting shadow; scrolling deepens it so the user gets a clear
+  // "there's more above" cue without the resting state feeling borderless.
+  //
+  // ⚠️ ONE CAPTURE LISTENER, NOT A REF PER TAB. The tabs do not agree on who scrolls: the
+  // panel's own container carries Meta's Data and Blot's Analysis, while Setup has to keep two
+  // of its own, because its structure rail must stay put while the pane beside it moves. A
+  // listener bound to a single ref goes deaf the moment the scrolling happens somewhere else,
+  // which is exactly how Setup and the Analysis tab ended up with a header that never cast a
+  // shadow. Scroll events do not bubble, but they DO capture, so one listener on the root hears
+  // every scroller under it and no tab has to report its own position upward.
+  //
+  // ⚠️ `data-page-scroll` IS WHAT MAKES A SCROLLER COUNT. Mark the containers whose content
+  // disappears under the header, and nothing else: a wide table or a chart panning sideways sits
+  // at scrollTop 0 forever and would clear the shadow on every horizontal drag.
   useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    function onScroll() {
-      setScrolled(el.scrollTop > 4);
+    const root = rootRef.current;
+    if (!root) return;
+    function recompute() {
+      const panes = root.querySelectorAll("[data-page-scroll]");
+      setScrolled(Array.from(panes).some((el) => el.scrollTop > 4));
     }
-    onScroll();
-    el.addEventListener("scroll", onScroll, { passive: true });
-    return () => el.removeEventListener("scroll", onScroll);
-  }, [campaign]);
+    recompute();
+    root.addEventListener("scroll", recompute, { capture: true, passive: true });
+    return () => root.removeEventListener("scroll", recompute, { capture: true });
+    // ⚠️ `activeTab` IS A DEP. Each tab brings its own scrollers and its own scroll position,
+    // so a shadow earned on one would otherwise sit there over the top of the next.
+  }, [campaign, activeTab, showBrief]);
 
   // Sync tab + view + step to URL so refresh / share-link survives. Mirrors
   // WorkspaceContext's pattern: replaceState (no router push) so the panel
@@ -1055,12 +1070,12 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
     // is in flight, which inherits rather than resetting to USD.
     <CurrencyProvider currency={accountStatus?.currency}>
     <HeaderActionSlotProvider value={headerActionEl}>
-    <div className="@container flex flex-col h-full min-h-0">
+    <div ref={rootRef} className="@container flex flex-col h-full min-h-0">
       <div
-        className={`sticky top-0 bg-paper/70 z-10 px-3 transition-shadow duration-200 ${
+        className={`sticky top-0 bg-paper z-10 px-3 transition-shadow duration-200 ${
           scrolled
-            ? "shadow-[0_2px_8px_-2px_rgba(15,23,42,0.06)]"
-            : "shadow-[0_1px_2px_-1px_rgba(15,23,42,0.03)]"
+            ? "shadow-[0_4px_10px_-4px_rgba(38,34,29,0.13)]"
+            : "shadow-[0_1px_2px_-1px_rgba(38,34,29,0.04)]"
         }`}
       >
         <CampaignHeader
@@ -1205,18 +1220,16 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
           beside it scrolls, which cannot happen if the whole tab scrolls as one block. */}
       <div
         ref={scrollRef}
+        data-page-scroll=""
         hidden={showBrief}
-        className={`flex-1 px-3 ${
-          activeTab === "report" ? "overflow-y-auto @min-[760px]:overflow-hidden"
-            : activeTab === "setup" ? "min-h-0 overflow-hidden"
-              : "overflow-y-auto"
-        }`}
+        className={`flex-1 px-3 ${activeTab === "setup" ? "min-h-0 overflow-hidden" : "overflow-y-auto"}`}
       >
         {/* Report tab — live campaigns only. The on-demand analysis as a memo:
             the read, the recommended moves, then the numbers as collapsed evidence. */}
         {activeTab === "report" && !isDraft && (
           <ReportTab
             campaignId={metaIdForFetch}
+            scrollRef={scrollRef}
             health={readHealth}
             analyzedAt={health?.computed_at}
             readLoading={viewingHistory && historicalLoading}

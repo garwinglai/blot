@@ -123,7 +123,11 @@ export default function SetupTab({ campaignId, campaign, onChanged }) {
   return (
     <div className="h-full min-h-0 flex flex-col">
       <div className="flex-1 min-h-0 flex overflow-hidden">
-        <div ref={railRef} className="shrink-0 min-w-0 overflow-y-auto" style={{ width: railWidth }}>
+        {/* ⚠️ `data-page-scroll` ON BOTH SCROLLERS. This tab is the reason the header's shadow
+            is not wired to a single ref: the rail has to stay put while the pane beside it
+            moves, so the page scrolls in two places and neither is the panel's own container.
+            The attribute is how CampaignDetailContent hears them. */}
+        <div ref={railRef} data-page-scroll="" className="shrink-0 min-w-0 overflow-y-auto" style={{ width: railWidth }}>
           <SetupNavTree
             campaign={campaign}
             adSets={sets}
@@ -137,7 +141,7 @@ export default function SetupTab({ campaignId, campaign, onChanged }) {
         {/* Same draggable divider as the builder. */}
         <RailResizeHandle onPointerDown={startRailDrag} />
 
-        <div className="relative flex-1 min-w-0 min-h-0 overflow-y-auto">
+        <div data-page-scroll="" className="relative flex-1 min-w-0 min-h-0 overflow-y-auto">
           {/* ⚠️ THE SAME INSET AND MEASURE THE BUILDER'S paneBox GIVES ITS PANES, so clicking
               between a draft and a live campaign does not move the page under the reader.
               The ad pane opts out of the measure for the same reason it does there: it is a

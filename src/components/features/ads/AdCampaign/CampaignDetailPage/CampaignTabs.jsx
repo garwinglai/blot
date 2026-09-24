@@ -51,7 +51,12 @@ export default function CampaignTabs({
   }, [activeTab]);
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
+    // ⚠️ NO BOTTOM PADDING. The tab strip's own border-b is the header's bottom edge, so the
+    // content below starts flush against it and slides under it cleanly on scroll. A gap here
+    // reads as a broken layout, not as breathing room: the scroll container clips at its own
+    // top edge, so any padding outside it shows as a band of bare paper with a half-cut
+    // heading under it. The first heading's breathing room lives inside the scroller instead.
+    <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="relative inline-flex items-center gap-5 border-b border-slate/15">
         <span
           aria-hidden="true"
