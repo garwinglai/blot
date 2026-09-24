@@ -18,6 +18,7 @@
 
 import { formatMoney } from "@/lib/utils/money";
 import { readCommitment } from "@/lib/ads/plan/planCommitment";
+import { readOpenItems } from "@/lib/ads/plan/planOpenItems";
 
 const OBJECTIVE_RESULT = { SALES: "sale", LEADS: "lead", TRAFFIC: "visit", AWARENESS: "impression", ENGAGEMENT: "engagement" };
 
@@ -72,15 +73,31 @@ export function renderPlanPromise(planData, { isLive = false, currency = "USD" }
     sizedOn(c.settings, noun, money),
   ];
 
-  const fix = (c.fix_before_launch || []).filter((f) => f?.problem);
-  const open = (c.still_open || []).filter((s) => s?.missing);
-  if (fix.length) {
-    lines.push("", `TO FIX BEFORE LAUNCH — what you told them was wrong, in the words they read${isLive ? " (this campaign is already live, so these launched unresolved)" : ""}:`);
-    lines.push(...fix.map((f) => `- ${f.problem}${f.fix ? ` → ${f.fix}` : ""}`));
-  }
-  if (open.length) {
-    lines.push("", "STILL OPEN — what nobody has answered, and what each would change:");
-    lines.push(...open.map((s) => `- ${s.missing}${s.changes ? ` → ${s.changes}` : ""}`));
-  }
+  /**
+   * ⚠️ THE ID IS PRINTED BECAUSE IT IS HOW AN ITEM GETS CLOSED. settle_plan_item takes it, and a
+   * model matching on the problem SENTENCE instead would mean repeating 80 characters back
+   * verbatim to mark one handled. See planOpenItems.
+   */
+  const items = readOpenItems(planData);
+  const row = (r) => `- [${r.id}] ${r.what}${r.next ? ` → ${r.next}` : ""}`;
+  const section = (kind, heading, empty) => {
+    const of = items.filter((r) => r.kind === kind);
+    const left = of.filter((r) => !r.settled);
+    const done = of.filter((r) => r.settled);
+    if (!of.length) return;
+    lines.push("", left.length ? heading : empty);
+    lines.push(...left.map(row));
+    if (done.length) {
+      // ⚠️ SHOWN AS HANDLED, NOT DROPPED. Removing a settled item would leave Blot unable to say
+      // "the page you rebuilt is why this is clear now", and the owner rightly expects credit for
+      // work they did. It is also what stops the same item being settled twice.
+      lines.push(`HANDLED SINCE — do not raise these again, and do not settle them again:`);
+      lines.push(...done.map((r) => `- [${r.id}] ${r.what} — ${r.settled.how}`));
+    }
+  };
+  section("fix", `TO FIX BEFORE LAUNCH — what you told them was wrong, in the words they read${isLive ? " (this campaign is already live, so these launched unresolved)" : ""}. Each one that is genuinely dealt with goes through settle_plan_item:`,
+    "TO FIX BEFORE LAUNCH: nothing outstanding.");
+  section("open", "STILL OPEN — what nobody has answered, and what each would change. An answer from the owner closes one through settle_plan_item:",
+    "STILL OPEN: nothing outstanding.");
   return lines.filter((l) => l !== null).join("\n");
 }

@@ -29,6 +29,7 @@ import { formatGeoSummary } from "@/lib/ads/plan/helpers/geoSummary";
 import { isUpperFunnelObjective } from "@/lib/ads/business/objectiveMapping";
 import { readLivingState } from "@/lib/ads/plan/livingState";
 import { readCommitment, repriceCommitment, currentSettings } from "@/lib/ads/plan/planCommitment";
+import { readOpenItems } from "@/lib/ads/plan/planOpenItems";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 import { resultValueLevers } from "@/lib/ads/business/resultValueLevers";
 import { resultBasisFor } from "@/lib/ads/business/valuePerResult";
@@ -100,7 +101,21 @@ function withReprice(pd) {
   if (!c) return null;
   const { adCount, angleCount } = getAdAndAngleCounts(pd) || {};
   const reprice = repriceCommitment(c, currentSettings(pd, { adCount, angleCount }));
-  return reprice?.changed?.length ? { ...c, since_launch: reprice } : c;
+  /**
+   * ⚠️ WHAT THE OWNER FIXED BEFORE LAUNCH, OR THE READ INDICTS THEM FOR IT. `fix_before_launch` is
+   * immutable — it is what Blot said at the time — so an item the owner has since dealt with is
+   * still sitting in that list, and a read told to "check whether each has been resolved" has
+   * nothing to check it against. It would report a slow landing page the owner rebuilt three weeks
+   * ago as something this campaign launched without. Present only when something was settled, so
+   * its existence is the finding. See planOpenItems.
+   */
+  const handled = readOpenItems(pd).filter((r) => r.settled)
+    .map((r) => ({ what: r.what, how: r.settled.how, at: r.settled.at }));
+  return {
+    ...c,
+    ...(handled.length ? { handled_before_launch: handled } : {}),
+    ...(reprice?.changed?.length ? { since_launch: reprice } : {}),
+  };
 }
 
 export function buildPlanSummary(pd, ownerFacts = null) {

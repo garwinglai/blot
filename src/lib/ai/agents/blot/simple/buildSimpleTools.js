@@ -21,6 +21,7 @@ import { holdStudioToolsDuringBuild } from "@/lib/ai/agents/blot/imageTools/hold
 import { buildAnalystTools } from "@/lib/ai/agents/analyst/buildTools";
 import { createProposePlanEditTool } from "@/lib/ai/shared/proposePlanEdit";
 import { createReevaluatePlanTool } from "./reevaluatePlan";
+import { createSettlePlanItemTool } from "./settlePlanItem";
 import { createFillCampaignDraftTool } from "./fillCampaignDraft";
 import { createSearchInterestsTool } from "@/lib/ai/shared/searchInterestsTool";
 import { createCreateLeadFormTool } from "@/lib/ai/shared/createLeadForm";
@@ -174,6 +175,11 @@ export function buildSimpleTools(ctx = {}) {
       ? { fill_campaign_draft: createFillCampaignDraftTool(ctx) }
       : {};
 
+  // Mark one of the plan's own open items handled, once the owner has fixed it and Blot has
+  // checked. A note, not a change — see settlePlanItem for why it carries no approval card.
+  const settleItem =
+    ctx.plan && ctx.planId ? { settle_plan_item: createSettlePlanItemTool(ctx) } : {};
+
   // "Add one more ad" asked for in chat. Same server path as the Ads page's
   // "Add ad" button, so the plan's ad count moves with the box and the change
   // lands in the edit ledger. Consent-gated by the prompt, not by the tool —
@@ -215,6 +221,7 @@ export function buildSimpleTools(ctx = {}) {
     ...analyst,
     ...planEdit,
     ...reevaluate,
+    ...settleItem,
     ...fillDraft,
     ...addAd,
     ...interestSearch,

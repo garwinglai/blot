@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { renderPlanPromise } from "../renderPlanPromise";
 import { buildCommitment, withCommitment, currentSettings } from "../planCommitment";
+import { withSettledItem } from "../planOpenItems";
 
 const strategy = {
   goal_cost_per_result_cents: 4100,
@@ -56,6 +57,25 @@ describe("renderPlanPromise", () => {
     const out = renderPlanPromise(thin);
     expect(out).toContain("not computed");
     expect(out).not.toMatch(/BREAK-EVEN: \$0/);
+  });
+
+  /**
+   * ⚠️ THE ID IS WHAT settle_plan_item TAKES, so it has to be on screen beside the item. Without it
+   * a model would have to repeat the problem sentence back verbatim to close one.
+   */
+  it("prints each item with the id that closes it", () => {
+    expect(renderPlanPromise(built())).toContain("- [fix:0] The landing page loads in 6.4s on mobile.");
+    expect(renderPlanPromise(built())).toContain("- [open:0] What share of leads become customers");
+  });
+
+  it("shows a settled item as handled rather than dropping it, and says not to raise it again", () => {
+    const fixed = withSettledItem(built(), { id: "fix:0", how: "Re-read their page: 1.9s on mobile now.", at: "2026-09-23T00:00:00Z" });
+    const out = renderPlanPromise(fixed);
+    expect(out).toContain("TO FIX BEFORE LAUNCH: nothing outstanding.");
+    expect(out).toMatch(/HANDLED SINCE[\s\S]*do not raise these again/);
+    expect(out).toContain("Re-read their page: 1.9s on mobile now.");
+    // Still outstanding, so the still-open heading keeps asking.
+    expect(out).toContain("- [open:0] What share of leads become customers");
   });
 
   // Every plan built before commitments existed has none, and a review turn on one must simply
