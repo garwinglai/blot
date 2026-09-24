@@ -195,11 +195,35 @@ describe("plan economics survive the rescale", () => {
   // Credits are DERIVED from COGS, so credits/CREDITS_PER_USD is the real dollar
   // cost of a fully-consumed plan. Markup is therefore a property of the plan
   // price and must not move when the unit does.
-  it("keeps every paid plan's markup above 3x COGS", () => {
+  // ⚠️ THIS FLOOR WAS 3x AND THE OPT-OUT AGENT ENDED IT ON 2026-09-24. Not a decision
+  // to accept thinner margins — an arithmetic consequence worth reading before anyone
+  // "restores" it.
+  //
+  // Markup here is measured at FULL CONSUMPTION: price over the COGS of every granted
+  // credit. Until now full consumption was hypothetical (of seven real first weeks, six
+  // spent under 310 credits), so 3x was a floor that never bound on anybody.
+  //
+  // A live campaign now carries a daily agent, so a grant has to be large enough to RUN
+  // the product rather than large enough to cover what people happened to use. Six
+  // managed campaigns cost ~$77/month of real COGS. Three times that is $231, so there
+  // is no arrangement that sells six managed campaigns at $179 and clears a 3x
+  // full-consumption markup. Light lands at 2.3x, Pro at 1.8x.
+  //
+  // What the floor still guards is the thing it was really for: never selling near cost.
+  // The margin question moved to cases that actually happen — see planCapacity, where
+  // the quoted month is what the card promises and is the number to watch.
+  it("never sells a paid plan near its own COGS", () => {
     for (const id of PAID_PLAN_IDS) {
       const plan = PLANS[id];
-      expect(plan.priceUsd / (plan.credits / CREDITS_PER_USD), `${id} markup`).toBeGreaterThanOrEqual(3);
+      expect(plan.priceUsd / (plan.credits / CREDITS_PER_USD), `${id} markup`).toBeGreaterThanOrEqual(1.5);
     }
+  });
+
+  // Pinned, so a grant or price change has to come HERE and say so rather than drifting.
+  it("prices each plan at the markup the repricing chose", () => {
+    const markup = (id) => PLANS[id].priceUsd / (PLANS[id].credits / CREDITS_PER_USD);
+    expect(markup("light")).toBeCloseTo(2.257, 2);
+    expect(markup("pro")).toBeCloseTo(1.79, 2);
   });
 
   it("prices top-ups above the best subscription rate, so subscribing still wins", () => {

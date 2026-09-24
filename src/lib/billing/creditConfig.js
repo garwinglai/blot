@@ -120,24 +120,24 @@ export const PLANS = {
   // actual grant is read from TRIAL_GRANT — but it feeds the plan-comparison UI,
   // so the two must move together. monthlyGrant stays 0: the signup gift is
   // one-time and lands in the rollover pool, it is not a recurring allotment.
-  free: { id: "free", label: "Free", credits: 1300, monthlyGrant: 0, priceUsd: 0 },
+  free: { id: "free", label: "Free", credits: 1500, monthlyGrant: 0, priceUsd: 0 },
   light: {
     id: "light",
     label: "Light",
-    credits: 1300,
-    monthlyGrant: 1300, // re-granted each CREDIT CYCLE (always monthly, see below)
-    priceUsd: 59,
+    credits: 3500,
+    monthlyGrant: 3500, // re-granted each CREDIT CYCLE (always monthly, see below)
+    priceUsd: 79,
     stripePriceId: process.env.STRIPE_PRICE_LIGHT,
-    semiAnnual: { totalUsd: 299, stripePriceId: process.env.STRIPE_PRICE_LIGHT_6MO },
+    semiAnnual: { totalUsd: 399, stripePriceId: process.env.STRIPE_PRICE_LIGHT_6MO },
   },
   pro: {
     id: "pro",
     label: "Pro",
-    credits: 3600,
-    monthlyGrant: 3600,
-    priceUsd: 119,
+    credits: 10000,
+    monthlyGrant: 10000,
+    priceUsd: 179,
     stripePriceId: process.env.STRIPE_PRICE_PRO,
-    semiAnnual: { totalUsd: 599, stripePriceId: process.env.STRIPE_PRICE_PRO_6MO },
+    semiAnnual: { totalUsd: 899, stripePriceId: process.env.STRIPE_PRICE_PRO_6MO },
   },
 };
 
@@ -380,11 +380,27 @@ export function nextCreditCycleEnd(start) {
  * it, not the promise itself. Two limits now apply and the first one to trip
  * wins — `trial.js` owns the clock, this owns the ceiling.
  *
- * ⚠️ DERIVED FROM THE ENTRY PLAN ON PURPOSE. "A trial is worth one month of
- * Light" explains itself, follows a repricing automatically, and states our
- * exposure in one line: at the peg that is $13 of COGS per trial. Every literal
- * in this file's history drifted the moment something upstream moved — UNIT_COST,
- * the admin grant presets, the video margin test. This one cannot.
+ * ⚠️ IT WAS DERIVED FROM THE ENTRY PLAN AND THAT STOPPED BEING SAFE ON 2026-09-24.
+ * "A trial is worth one month of Light" explained itself and followed a repricing
+ * automatically, which was the whole argument for it. But it also meant the trial
+ * grant moved whenever the PLAN grant moved, for reasons that have nothing to do
+ * with trials: Light went 1,300 -> 3,500 because a live campaign now carries an
+ * always-on agent, and that would have tripled what one throwaway signup can spend
+ * — from $13 to $35 of COGS — as a silent side effect of a pricing decision.
+ *
+ * ⚠️ THE TWO NUMBERS ANSWER DIFFERENT QUESTIONS. A plan grant asks "what does a
+ * month of real use cost?" A trial grant asks "what is the most we will spend on
+ * someone who may never come back, with no card on file?" Those move independently,
+ * so they are now two numbers. Keeping them welded made the second one a hostage to
+ * the first.
+ *
+ * 1,500 is sized off measured first weeks, not off a plan. Of seven real accounts,
+ * six spent under 310 credits in week one; only the dogfood account (4,989, building
+ * the product rather than evaluating it) would reach any sane ceiling. And it clears
+ * the thing a trial has to do: at post-fix costs a campaign build is ~280 credits and
+ * a week of the agent is 117 (triaged) or 336 (today's daily read), so building one
+ * campaign and watching it for the full seven days lands at 400-620 — comfortably
+ * inside, with room for the chat around it.
  *
  * ⚠️ WITH NO CARD AT SIGNUP, THIS IS THE ONLY THING BOUNDING A TRIAL. Anyone can
  * start a fresh one with a throwaway address, so "what does one abused trial cost
@@ -398,7 +414,7 @@ export function nextCreditCycleEnd(start) {
  * evaluation week fits inside it, and at ~12 credits a chat turn, ~10 an image and
  * ~200 a campaign build, it does.
  */
-export const TRIAL_GRANT = PLANS.light.monthlyGrant;
+export const TRIAL_GRANT = 1500;
 
 /**
  * Referral rewards — DOUBLE-SIDED, but the two halves are paid on DIFFERENT

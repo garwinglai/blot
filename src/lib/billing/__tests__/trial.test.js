@@ -88,10 +88,16 @@ describe("an unknown start date", () => {
 });
 
 describe("the trial ceiling", () => {
-  // Derived, not typed — the same drift that made UNIT_COST and the admin grant
-  // presets wrong when the peg moved.
-  it("is one month of the entry plan", () => {
-    expect(TRIAL_GRANT).toBe(PLANS.light.monthlyGrant);
+  // ⚠️ IT WAS `PLANS.light.monthlyGrant` AND IT IS NOW PINNED, ON PURPOSE (2026-09-24).
+  // Deriving it kept the two in step through a repricing, which was the point — but it
+  // also meant the trial moved for reasons that have nothing to do with trials. Light's
+  // grant went 1,300 -> 3,500 because a live campaign now carries an always-on agent,
+  // and that would have tripled what one no-card throwaway can spend as a silent side
+  // effect. The ceiling below is the invariant that actually matters, and it is what
+  // 1,500 is sized against.
+  it("is pinned, not derived from the entry plan", () => {
+    expect(TRIAL_GRANT).toBe(1500);
+    expect(TRIAL_GRANT).not.toBe(PLANS.light.monthlyGrant);
   });
 
   // At CREDITS_PER_USD = 100 this is the dollar ceiling on one abused trial, and

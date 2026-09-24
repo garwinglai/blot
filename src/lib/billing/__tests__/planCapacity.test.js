@@ -32,12 +32,22 @@ describe("planCapacity fits the grant it is quoting", () => {
     });
   }
 
-  // The campaign count is the number a buyer actually reads and the offer claims
-  // "2-3 campaigns" on the cheapest paid plan. If a unit cost or share ever moves
-  // that below 2, the marketing claim is broken and this must fail loudly.
-  it("the cheapest paid plan still backs the '2-3 campaigns' claim", () => {
-    const cap = planCapacity(PAID_PLAN_IDS[0]);
-    expect(cap.campaigns).toBeGreaterThanOrEqual(3);
+  // The campaign count is the number a buyer actually reads. The offer is 2 campaigns
+  // on Light and 6 on Pro, and `campaign` is now a campaign-MONTH (build + agent + the
+  // chat around it), so these counts are what the plan can genuinely run rather than
+  // how many builds it can pay for. If a unit cost or share moves either one, the
+  // pricing page starts making a claim nobody decided on, so fail loudly.
+  it("backs the campaign counts the pricing decision was made on", () => {
+    expect(planCapacity("light").campaigns).toBe(2);
+    expect(planCapacity("pro").campaigns).toBe(6);
+  });
+
+  // Pro has to be better VALUE, not just bigger — a buyer who works out that two Light
+  // subscriptions beat one Pro has found a real hole, and that is exactly what an
+  // earlier draft of this repricing shipped (Light 4,000 / Pro 8,000 put Pro at 0.88x).
+  it("gives Pro more credits per dollar than Light, not just more credits", () => {
+    const perDollar = (id) => PLANS[id].monthlyGrant / PLANS[id].priceUsd;
+    expect(perDollar("pro")).toBeGreaterThan(perDollar("light"));
   });
 
   it("free grants no monthly capacity", () => {

@@ -7,118 +7,94 @@
  * them by hand when credits changed — which is exactly how a card ends up
  * promising a number the plan no longer buys.
  *
- * UNIT COSTS are measured from real usage in credit_ledger, then rounded UP, so
- * the counts below understate what a month really covers:
+ * ⚠️ A CAMPAIGN IS NOW A MONTHLY COST, NOT A ONE-OFF BUILD. That is the change that
+ * broke every number in this file on 2026-09-24. Blot auto-creates a daily agent for
+ * every campaign (opt-OUT), so a live campaign keeps spending after the build
+ * conversation ends, whether or not the owner opens the app. `campaign` therefore
+ * costs a CAMPAIGN-MONTH now — build, agent, and the chat around it — and the bullet
+ * "{n} campaigns a month" finally means what it says.
  *
- *   campaign — 2,200. A whole build conversation (intake, strategy, creative
- *              briefs, titler).
+ * UNIT COSTS are measured from real usage in credit_ledger, then rounded UP, so the
+ * counts below understate what a month really covers:
  *
- *              ⚠️ RAISED FROM 1,200 TO MATCH OBSERVED CAPACITY, NOT A NEW
- *              MEASUREMENT. 1,200 was this file's own admitted projection — the
- *              post-cache-fix median "plus headroom", flagged in the note below
- *              as the first thing to re-measure. It quoted 5 campaigns a month
- *              on Light and 16 on Pro; the real figures are nearer 3 and 9,
- *              which is what 2,200 produces. That lands inside the 1,138-7,385
- *              range real builds measured and just above the ~1,900 raw median,
- *              which is the shape you would expect once the cheap turns of a
- *              build are counted alongside the expensive ones.
+ *   campaign — 1,300. One campaign, run for one month. Measured at 1,283:
+ *                280 build (a median build conversation at post-cache-fix prices,
+ *                plus its images) + 509 agent + ~20 managing turns at 19 + a
+ *                six-image creative refresh.
  *
- *              ⚠️ IT IS STILL THE LEAST-EVIDENCED NUMBER HERE. Confirm it the
- *              way the note below says: group credit_ledger by conversation,
- *              join campaign_plans, take the median.
+ *                ⚠️ THE AGENT IS 40% OF IT AND THAT FRACTION IS THE THING TO WATCH.
+ *                509 assumes a TRIAGED agent: a cheap notice pass daily, a full Opus
+ *                read about twice a week. On the cadence that is live TODAY — a full
+ *                read every morning — the agent alone is 1,459 and a campaign-month is
+ *                2,233, so a 3,500 grant buys ONE campaign, not two. These counts are
+ *                a promise the cadence work has to land before they are true.
  *
- *              ⚠️ THIS WAS 450, AND 450 WAS WRONG BY ROUGHLY 4x. It was measured
- *              before the tool surface and planning prompt grew to their current
- *              size, and nothing ever re-measured it. Joining credit_ledger to
- *              campaign_plans over 14 real builds puts the true range at
- *              1,138–7,385 credits, median ~1,900. So this card quoted a month
- *              that did not exist — and TRIAL_GRANT was sized off the same
- *              fiction, which is why a tester's 3,000 free credits ran out in 12
- *              chat turns without ever reaching a campaign.
+ *   analysis — 50. Measured p50 of ten real Opus runs: 62 before the cache fix, 48
+ *                after. ⚠️ THIS WAS 20, AND 20 WAS WRONG BY 2.4x — carried over from a
+ *                single early sample and never re-measured.
  *
- *              1,200 is that median AFTER the prompt-cache fix (which stopped
- *              re-writing the ~50k-token tools+system prefix on nearly every
- *              turn), plus headroom. It is the one unit here that is part
- *              projection rather than pure measurement, so it is the FIRST thing
- *              to re-measure once post-fix builds have landed: group
- *              credit_ledger by conversation, join campaign_plans, take the
- *              median.
- *   analysis — 200. Measured runs landed at 33, but on a single run. Budgeted 6x
- *              above it rather than quoting a number we have one sample of.
- *   adImage  — 150. Nano Banana Pro at $0.15, its list price in GEN_COSTS_USD.
- *              The dearest image model we route to, so no cheaper route can make
- *              this count fall short.
- *   landingPage — 100. The one unit DERIVED rather than measured, because a page
- *              read is not billed under its own action: the Firecrawl fetch is
- *              (2 pages, 2 credits) but the expensive half lands inside whatever
- *              `chat` or `analysis` turn looked at it. From the parts: 8 phone
- *              tiles + 6 desktop tiles ≈ 14,400 image tokens, plus ~2,000 for the
- *              page text, ≈ 49 credits of Sonnet input, plus the reply that reads
- *              them, plus the 2 scrape credits. Budgeted at ~2x that, the same
- *              posture as `analysis`. Re-measure once scrape rows have built up.
+ *   adImage  — 15. Nano Banana Pro at $0.15, its list price in GEN_COSTS_USD. The
+ *                dearest image model we route to, so no cheaper route falls short.
  *
- * WHAT THE CARD NOW QUOTES, and what it costs against the grant:
+ *   landingPage — 10. Derived, not measured, because a page read is not billed under
+ *                its own action. Measured `page_audit` rows land at 8, so 10 holds.
  *
- *              Light (13,000)        Pro (36,000)
- *   campaigns     3                     9
- *   analyses      4                    12
- *   page reviews  4                    11
- *   ad images    13                    30
+ * WHAT THE CARD QUOTES, and what it costs against the grant:
+ *
+ *              Light (3,500)        Pro (10,000)
+ *   campaigns     2                     6
+ *   analyses      2                     8
+ *   page reviews  7                    20
+ *   ad images    20                    60
  *   ----------------------------------------------
- *   spends     9,750 of 13,000     27,800 of 36,000
- *                 (75%)                (77%)
+ *   spends     3,070 of 3,500     9,300 of 10,000
+ *                 (88%)               (93%)
  *
- * The four are spent from ONE pool, so they are shares of a realistic month —
- * not four independent maximums. A user who does nothing but generate images
- * gets far more than `adImages` says. That is the safe direction to be wrong.
+ * The four are spent from ONE pool, so they are shares of a realistic month — not
+ * four independent maximums. A user who does nothing but generate images gets far
+ * more than `adImages` says. That is the safe direction to be wrong.
+ *
+ * ⚠️ THE `analyses` LINE NOW UNDERSTATES BADLY, AND IT IS A COPY PROBLEM, NOT A
+ * NUMBER ONE. It counts analyses the owner runs BY HAND, on top of their campaigns.
+ * But the agent already reads every live campaign for them, ~8.7 times a month, paid
+ * for inside `campaign` — so Light really performs about 17 analyses while the card
+ * says 2. Fixing that means changing what the bullet SAYS (PRICING_V2.volume), not
+ * what this file computes, which is why it is flagged here rather than fudged.
  */
 
 import { PLANS } from "./creditConfig";
 
-// ⚠️ DIVIDED BY 10 ON 2026-08-31 WITH THE PEG, NOT RE-DERIVED. CREDITS_PER_USD went
-// 1000 -> 100, so every figure here means the same dollars it always did:
-// campaign $2.20, analysis $0.20, landingPage $0.10, adImage $0.15. The four
-// counts the pricing card quotes are unchanged, which is the check that this
-// migration was arithmetic and not a repricing.
-const UNIT_COST = { campaign: 220, analysis: 20, landingPage: 10, adImage: 15 };
+// Credits, at the peg of 1 credit = $0.01 COGS. So: campaign $13.00, analysis $0.50,
+// landingPage $0.10, adImage $0.15. See the header for how each was measured.
+const UNIT_COST = { campaign: 1300, analysis: 50, landingPage: 10, adImage: 15 };
 
 /**
  * Share of a month's credits each activity gets.
  *
- * ⚠️ THESE FOLLOW WHERE THE MONEY ACTUALLY GOES, and it is not where this file
- * used to assume. The old split gave images 70% and campaigns 12% on the belief
- * that "images are the expensive part and the reason people run out". Fourteen
- * days of real ledger says the opposite, decisively:
+ * ⚠️ THE CAMPAIGN SHARE IS NOW THE WHOLE STORY, AND THAT IS NOT A PREFERENCE — IT IS
+ * WHAT AN ALWAYS-ON AGENT DOES TO THE ARITHMETIC. The previous split gave campaigns
+ * 55% of a month because a campaign was a build conversation and then silence. A live
+ * campaign now carries a daily agent, so it keeps spending all month, and the campaign
+ * line has to be able to buy that. At 0.55 a 3,500-credit grant would claim EIGHT
+ * campaigns against a unit cost that no longer described one.
  *
- *     chat 80%   ·   images 9.7%   ·   video 6.6%   ·   everything else 3.7%
+ * ⚠️ 0.79 IS SOLVED FOR, NOT PICKED. It is the band where both plans land on the
+ * counts the pricing decision was made against — Light 2 campaigns, Pro 6:
  *
- * The conversation IS the product and the conversation is what costs. Leaving the
- * shares pointed at images meant the campaign count — the number a buyer actually
- * reads — was computed from 12% of a month, so honest unit costs would have made
- * the card claim ONE campaign on Light. The claim was only ever survivable because
- * the unit cost underneath it was four times too low. Two errors cancelling is not
- * a number you can ship.
+ *     2 on 3,500  needs  S >= 0.743      3 on 3,500 starts at S >= 1.114
+ *     6 on 10,000 needs  S >= 0.780      7 on 10,000 starts at S >= 0.910
  *
- * ⚠️ SUMS TO 0.80, DOWN FROM 0.98, AND THAT IS THE LEVER THAT LOWERED THE OTHER
- * THREE COUNTS. Raising the campaign unit cost only moves the campaign line;
- * analyses, page reviews and images are computed from their own shares, so they
- * would have stayed at 7/7/20 and 20/20/60 beside a campaign count that had
- * nearly halved — a card claiming 3 campaigns and 60 images describes nobody's
- * month.
+ * so any S in [0.78, 0.91) gives 2 and 6, and 0.79 sits just inside the floor rather
+ * than near the ceiling. Move a grant and this has to be re-solved, not nudged.
  *
- * The honest way down was the shares, not the unit costs. adImage is pinned to a
- * real list price (Nano Banana Pro at $0.15) and analysis and landingPage are
- * already budgeted 6x and 2x above measurement, so inflating any of them would
- * have been inventing a cost to hit a number. Lowering the shares instead says
- * something true and checkable: a realistic month spends less of the pool on
- * these than the old split assumed, and the 20% that is now unallocated is
- * headroom the quoted month never touches.
- *
- * The previous 0.98 was itself a correction — it used to sum to exactly 1 and
- * rely on the floor rounding below for any headroom at all, which is luck, not
- * design.
+ * ⚠️ SUMS TO 0.95, UP FROM 0.80. The old 20% of unallocated headroom was affordable
+ * when the campaign line was a build; it is not now that the same line has to carry
+ * the agent too. The headroom that matters is still there and it comes from the FLOOR
+ * in `readable` rather than from the shares: the quoted month spends 88% of Light and
+ * 93% of Pro, and the test below pins that the four upper bounds are simultaneously
+ * affordable — which is the property that makes a range safe to print.
  */
-const SHARE = { campaign: 0.55, analysis: 0.067, landingPage: 0.033, adImage: 0.15 };
+const SHARE = { campaign: 0.79, analysis: 0.04, landingPage: 0.02, adImage: 0.1 };
 
 /** Round down to a readable step, so the card reads "60" and not "67". Floor,
  *  never round: the count has to stay under what the credits actually buy.

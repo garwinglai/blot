@@ -79,10 +79,18 @@ describe("semi-annual pricing", () => {
 
   // Even at the discounted rate, a user who burns EVERY credit must still cost
   // less than they pay. This is the floor the plan can never drop through.
-  it("stays above cost at the discounted rate", () => {
+  // ⚠️ THE MULTIPLE HERE WAS 2x AND CAME DOWN WITH THE 3x MONTHLY FLOOR — same cause,
+  // see creditPeg.test.js. Semi-annual is the THINNEST point in the whole system,
+  // because the term discount compounds on top of a grant that now has to cover an
+  // always-on agent: Light 1.9x and Pro 1.5x at full consumption.
+  //
+  // ⚠️ SO THIS IS THE FIRST LEVER TO PULL IF MARGIN NEEDS ROOM. Trimming the 15-16%
+  // term discount costs less than raising a headline price, and it only touches the
+  // buyers already committing for six months.
+  it("stays clear of cost at the discounted rate", () => {
     for (const id of PAID_PLAN_IDS) {
       const cogsPerMonth = PLANS[id].monthlyGrant / CREDITS_PER_USD;
-      expect(priceOptionFor(id, "semiannual").perMonthUsd, id).toBeGreaterThan(cogsPerMonth * 2);
+      expect(priceOptionFor(id, "semiannual").perMonthUsd, id).toBeGreaterThan(cogsPerMonth * 1.4);
     }
   });
 
