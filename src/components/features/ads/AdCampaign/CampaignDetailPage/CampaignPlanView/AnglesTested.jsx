@@ -1,28 +1,32 @@
-import PlanTable, { CELL, MUTED } from "./PlanTable";
+import { T_ROW, T_LABEL, T_SUB } from "./planType";
 
 /**
- * The angles being tested: the name, the line the ad leads with, and the reason
- * someone buys.
+ * The angles being tested, and nothing else.
  *
- * ⚠️ The buyer reason matters more than the hook. It's the actual hypothesis under
- * each ad, and the thing the owner is best placed to tell us we have wrong, so it
- * keeps its own column rather than a footnote under the hook.
+ * ⚠️ THE HOOK AND THE BUYER REASON LEFT THIS TABLE ON PURPOSE. Three columns of sentences turned
+ * the one scannable list on the page into the densest block on it, and the owner reading a plan
+ * is checking WHICH arguments are being tried, not re-reading the copy of each. The reasoning
+ * still exists on the creative itself, where it is being judged.
  */
 export default function AnglesTested({ angles }) {
   if (!angles?.length) return null;
   return (
-    <PlanTable
-      head={[{ label: "Angle", className: "w-[24%]" }, { label: "Hook", className: "w-[38%]" }, { label: "Why they buy" }]}
-      minWidth="36rem"
-    >
-      {angles.map((a) => (
-        <tr key={a.label}>
-          <td className={`${CELL} font-medium`}>{a.label}</td>
-          <td className={CELL}>{a.hook ? `“${a.hook}”` : ""}</td>
-          <td className={`${CELL} ${MUTED}`}>{a.buyerReason || ""}</td>
-        </tr>
+    <ul className="overflow-hidden rounded-lg bg-card">
+      {angles.map((a, i) => (
+        <li
+          key={a.label}
+          className="flex items-center gap-4 border-b border-silver/30 px-5 py-3.5 last:border-b-0"
+        >
+          <span className={`w-[4.5rem] shrink-0 ${T_LABEL}`}>Angle {i + 1}</span>
+          <span className={`min-w-0 flex-1 ${T_ROW}`}>{a.label}</span>
+          {a.adCount > 0 && (
+            <span className={`shrink-0 tabular-nums ${T_SUB}`}>
+              {a.adCount} ad{a.adCount === 1 ? "" : "s"}
+            </span>
+          )}
+        </li>
       ))}
-    </PlanTable>
+    </ul>
   );
 }
 

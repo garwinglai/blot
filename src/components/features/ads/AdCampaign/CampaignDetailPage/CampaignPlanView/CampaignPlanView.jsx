@@ -1,41 +1,31 @@
 "use client";
 
 import { useMoney } from "@/contexts/CurrencyContext";
-import {
-  hasStrategy, readAngles, readAudience, readBenchmarks, readRoadmap, readStrategyFacts,
-} from "@/lib/ads/plan/readCampaignStrategy";
+import { hasStrategy, readAngles, readAudience, readStrategyFacts } from "@/lib/ads/plan/readCampaignStrategy";
+import { formatDate } from "@/lib/utils/dateFormat";
 import ReportSection from "./ReportSection";
-import OfferNote from "./OfferNote";
-import Roadmap from "./Roadmap";
-import PlanChecks from "./PlanChecks";
-import AnglesTested, { audienceNote } from "./AnglesTested";
-import TestReach from "./TestReach";
-import Benchmarks from "./Benchmarks";
-import Blockers from "./Blockers";
-import LearningNote from "./LearningNote";
+import PlanBudgetNote from "./PlanBudgetNote";
 import PlanGoal from "./PlanGoal";
+import AnglesTested, { audienceNote } from "./AnglesTested";
+import ProjectedResults from "./ProjectedResults";
+import Gameplan from "./Gameplan";
+import Recommendations from "./Recommendations";
 import PlanEmpty, { PlanLoading } from "./PlanStates";
-import PriorKnowledge from "../PriorKnowledge";
-import { usePriorKnowledge } from "@/hooks/usePriorKnowledge";
+import { T_TITLE, T_META } from "./planType";
 
 /**
- * The Campaign Plan: what it is aiming for, what it is testing, what normal looks like, and
- * when each thing becomes knowable. Read, not sold, so every section is a plain name and a
- * table.
+ * The Campaign Plan: what Blot is going to do with this money.
  *
- * ⚠️ FOUR QUESTIONS IN THE ORDER AN OWNER ASKS THEM, and the headings are the questions.
- * "Benchmarks" and "Summary" were section names for people who already knew what was in
- * them.
+ * ⚠️ SIX SECTIONS, AND NOTHING ELSE MAY BE ADDED WITHOUT REMOVING ONE. Owner's scope, 2026-09-23:
+ * what Blot plans to do, the goal, what it is testing, what it projects, the gameplan, and what
+ * to fix. The page had grown a Summary, a benchmark table, a profit-and-loss flow, a phase
+ * timeline, a reach bar, a learning note and a prior-knowledge block — nine blocks, each
+ * defensible alone, none of which an owner asked a question that needed. Every one of them is
+ * gone. This is a plan, not a dossier.
  *
- * ⚠️ THE SUMMARY SECTION IS GONE AND MUST NOT COME BACK. It was a grid of daily budget,
- * planned spend, length and angle count — every one of which is already in the header line
- * one inch above it. Two layers stating the same four facts is how they end up disagreeing,
- * and it pushed the decision (can this campaign make money) below the fold. The goal in
- * plain words leads the header line now; what Meta optimises for moved to the Setup tab,
- * where the settings written to Meta live.
- *
- * ⚠️ Nothing here is aspirational. Angles come from the cohort actually being built,
- * benchmarks from cited bands, and the days from the budget rather than a calendar.
+ * ⚠️ THE TYPE SCALE IS IN planType.js AND SECTIONS DO NOT PICK SIZES. Nine blocks written at nine
+ * different times had run to five body sizes and four heading sizes, which is what made the page
+ * read as noise no matter how good each block was on its own.
  */
 export default function CampaignPlanView({ plan, creatives = [], product = null, loading = false }) {
   const { money } = useMoney();
@@ -46,32 +36,14 @@ export default function CampaignPlanView({ plan, creatives = [], product = null,
 
   const angles = readAngles(creatives);
   const facts = readStrategyFacts(planData, product);
-  const b = readBenchmarks(planData);
-  const hasBenchmarks = b.rows.length > 0;
-  // ⚠️ Gated like every other section. Both the phase bar and the checks strip are sized
-  // from the flight length, so a hand-built draft with no schedule would otherwise get a
-  // heading with nothing under it, which reads as a section that failed to load.
-  const hasTimeline = !!readRoadmap(planData);
-
-  // The facts a buyer checks before reading anything else, in one line. The goal leads it
-  // because it is the only one that says what this campaign is for.
-  const meta = [
-    facts.goal && cap(facts.productName ? `${facts.goal} for ${facts.productName}` : facts.goal),
-    facts.dailyBudgetCents && facts.durationDays
-      ? `${money(facts.dailyBudgetCents)} a day for ${facts.durationDays} days`
-      : facts.dailyBudgetCents && `${money(facts.dailyBudgetCents)} a day`,
-    facts.totalSpendCents && `${money(facts.totalSpendCents)} total`,
-    angles.length > 0 && `${angles.length} ad angle${angles.length === 1 ? "" : "s"}`,
-  ].filter(Boolean);
+  const meta = headerFacts(planData, facts, money);
 
   return (
     <article>
       <header>
-        <h1 className="text-[24px] font-semibold leading-tight tracking-[-0.015em] text-ink">
-          {facts.productName || "Campaign Plan"}
-        </h1>
+        <h1 className={T_TITLE}>{facts.productName || "Campaign Plan"}</h1>
         {meta.length > 0 && (
-          <p className="mt-1.5 text-[13.5px] tabular-nums text-slate">
+          <p className={`mt-2 tabular-nums ${T_META}`}>
             {meta.map((m, i) => (
               <span key={m}>{i > 0 && <span className="px-1.5 text-silver" aria-hidden="true">·</span>}{m}</span>
             ))}
@@ -79,59 +51,55 @@ export default function CampaignPlanView({ plan, creatives = [], product = null,
         )}
       </header>
 
-      {/* The decision the rest of the page supports, so it comes first. Renders nothing
-          without a plan to price, which keeps a hand-built draft clean. */}
-      <PlanGoal planData={planData} />
+      <PlanBudgetNote planData={planData} />
+
+      <PlanGoal planData={planData} angleCount={angles.length} />
 
       {angles.length > 0 && (
-        <ReportSection heading="What we are testing" count={angles.length} note={audienceNote(readAudience(planData, angles))}>
+        <ReportSection heading="Angles to test" count={angles.length} note={audienceNote(readAudience(planData, angles))}>
           <AnglesTested angles={angles} />
-          <OfferNote offer={planData.offer} />
-          <TestReach planData={planData} />
         </ReportSection>
       )}
 
-      {hasBenchmarks && (
-        <ReportSection heading="What we are watching, and what is normal" note="Published ranges for this category, not your account. A number outside its range needs a look.">
-          <Benchmarks planData={planData} />
-        </ReportSection>
-      )}
+      <ReportSection
+        heading="Projected results"
+        note="What the budget should buy at each step, if it performs the way this category normally does."
+      >
+        <ProjectedResults planData={planData} />
+      </ReportSection>
 
-      {hasTimeline && (
-        <ReportSection heading="What we check, and when">
-          <Roadmap planData={planData} />
-          <PlanChecks planData={planData} />
-        </ReportSection>
-      )}
+      <ReportSection heading="Gameplan" note="What Blot is watching for as the numbers come in, and roughly when.">
+        <Gameplan planData={planData} />
+      </ReportSection>
 
-      {/* What to fix before it spends, then the one caution that is not a blocker. Both
-          belong at the end: everything above is what the campaign IS, and these are what
-          the owner has to do about it. */}
-      <Blockers planData={planData} />
-      <LearningNote planData={planData} />
-
-      <PriorKnowledgeSection planData={planData} />
+      <ReportSection heading="Recommendations">
+        <Recommendations planData={planData} />
+      </ReportSection>
     </article>
   );
 }
 
-const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
-
 /**
- * What this product's past campaigns already settled.
+ * The line under the title: what it brings, what it costs, and how long it runs.
  *
- * It reads here, next to the plan it shaped, rather than beside the settings form: a buyer
- * weighing whether to trust these numbers wants to know what the last run proved. Renders
- * nothing for a product with no completed campaigns, so a first plan stays clean.
+ * ⚠️ DATES ARE USUALLY ABSENT BEFORE LAUNCH AND MUST NOT BE INVENTED. `schedule.start_date` and
+ * `end_date` exist in the schema and are set on some plans, but a plan built and not yet pushed
+ * carries only `duration_days` — so the line says "starts when you launch" rather than stamping
+ * today's date on a campaign nobody has launched. A run with no end date says "ongoing", which
+ * is the truth for a campaign whose ad sets carry no end time.
  */
-function PriorKnowledgeSection({ planData }) {
-  const productId = planData?.product_focus?.product_id || planData?.product_id || null;
-  const objective = planData?.campaigns?.[0]?.objective || planData?.objective || null;
-  const priors = usePriorKnowledge(productId, objective);
-  if (!priors) return null;
-  return (
-    <ReportSection heading="What this product has done before">
-      <PriorKnowledge priors={priors} />
-    </ReportSection>
-  );
+function headerFacts(planData, facts, money) {
+  const start = planData?.schedule?.start_date;
+  const end = planData?.schedule?.end_date;
+  const days = facts.durationDays;
+
+  return [
+    facts.goal && cap(facts.goal),
+    facts.dailyBudgetCents && `${money(facts.dailyBudgetCents)} a day`,
+    start ? `starts ${formatDate(start)}` : "starts when you launch",
+    end ? `ends ${formatDate(end)}` : days ? `${days} days` : "ongoing",
+    facts.totalSpendCents && `${money(facts.totalSpendCents)} total`,
+  ].filter(Boolean);
 }
+
+const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);

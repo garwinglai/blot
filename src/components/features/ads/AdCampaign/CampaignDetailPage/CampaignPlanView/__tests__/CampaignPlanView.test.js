@@ -1,311 +1,195 @@
+/**
+ * The Campaign Plan page.
+ *
+ * Six sections and nothing else: what Blot plans to do, the goal, what it is testing, what it
+ * projects, the gameplan, and what to fix. The fixture is taken from live plan 5e859abc, not
+ * written to suit the renderer.
+ *
+ * Renders with `react-dom/server` (no jsdom here). JSX is `createElement` because the runner
+ * only transforms `.test.js` as plain JS.
+ */
 import { describe, it, expect } from "vitest";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import CampaignPlanView from "../CampaignPlanView";
 
-/**
- * The Campaign Plan page.
- *
- * The fixture is taken from a real plan and its cohort, not written to suit the
- * renderer.
- *
- * Renders with `react-dom/server` (no jsdom here). JSX is `createElement` because
- * the runner only transforms `.test.js` as plain JS.
- */
 const PLAN = {
   plan_data: {
-    objective: "OUTCOME_LEADS",
+    objective: "LEADS",
     optimization_event: "LEAD",
     daily_budget_cents: 5000,
     schedule: { duration_days: 30 },
+    commitment: {
+      goal_cost_per_result_cents: 9412,
+      goal_cost_basis: "category_estimate",
+      goal_cost_why: "No past campaign on this account produced enough results to average, so the goal rests on the category benchmark for a SaaS signup.",
+      duration_why: "At $50/day the budget brings in roughly 3.7 signups a week, so 30 days gathers around 15 signups.",
+      duration_days: 30,
+      expected_results_over_window: 15,
+      test: { compares: "angles", sides_compared: 2, results_to_call: 25, results_per_side_expected: 7 },
+      watch_plan: [
+        { stretch: "First 48 hours", watch: "That all three ads got approved, are spending, and the trial signups are firing to the pixel" },
+        { stretch: "First week", watch: "Cost per signup against the $94 goal, and click rate by angle" },
+        { stretch: "Week two to four", watch: "Which angle is producing signups at the lowest cost as results accumulate" },
+      ],
+      fix_before_launch: [
+        { problem: "Your landing page takes 7.2s to load on a phone.", fix: "Cut the unused JavaScript loading on arrival." },
+      ],
+      still_open: [
+        { missing: "How long a subscriber stays", changes: "It sets what a signup is really worth." },
+      ],
+    },
     hypothesis: {
+      // Real bands: impressions are a COUNT, everything under them a RATE.
       expected_bands: [
-        { metric: "cpm", unit: "cost_usd", low: 12, high: 28, display_name: "Cost per 1,000 impressions", source: { cited_sources: [{}, {}, {}] } },
-        { metric: "click", unit: "rate_pct", low: 0.8, high: 2, display_name: "Click-through rate", source: { cited_sources: [{}, {}] } },
-        // ⚠️ A LEADS PLAN REALLY DOES CARRY THESE. `expected_bands` is a PRODUCT-level
-        // catalog, so signup, ROAS and cost-per-visit all sit on one row together and
-        // readBenchmarks picks the ones this objective can produce.
-        { metric: "roas", unit: "ratio", low: 1.5, high: 4, display_name: "Return on ad spend", source: { cited_sources: [{}, {}] } },
-        // ⚠️ `requires` IS REAL AND LOAD-BEARING. resolveExpectedBands records what each band
-        // depends on, and every conversion band on a live leads plan carries `pixel_installed`.
-        // The page flags those rows, because they stay blank forever on an account whose pixel
-        // never fired. Verified against plan 5e859abc.
-        { metric: "signup", unit: "rate_pct", low: 2, high: 8, display_name: "Signup rate", requires: ["pixel_installed", "pixel_emq_lead_>=5"], source: { cited_sources: [{}, {}] } },
-        { metric: "cpc", unit: "cost_usd", low: 1.2, high: 4, display_name: "Cost per link click", source: { cited_sources: [{}, {}, {}] } },
+        { metric: "impression", kind: "stage", unit: "count", low: 53571, point: 83333, high: 125000, display_name: "Impressions" },
+        { metric: "click", kind: "stage", unit: "rate_pct", low: 0.8, point: 1.2, high: 2, display_name: "Click-through rate" },
+        { metric: "lpv", kind: "stage", unit: "rate_pct", low: 60, point: 70, high: 80, display_name: "Landing page view rate" },
+        { metric: "signup", kind: "stage", unit: "rate_pct", low: 2, point: 4, high: 8, display_name: "Signup rate" },
       ],
       projected_outcomes: {
         result_basis: "lead",
-        confidence: "low",
-        projected_cpa_range_cents: { low: 6481, mid: 10340, high: 14198 },
-        // ⚠️ `sales_low`/`sales_high` are result counts, not sales. On this leads
-        // plan they are leads, which is why the reader keys off `result_basis`.
-        plan_level: { total_spend_cents: 150000, sales_low: 10, sales_high: 23 },
+        projected_cpa_range_cents: { low: 6050, mid: 9412, high: 15126 },
+        plan_level: { total_spend_cents: 150000, sales_low: 9, sales_high: 24 },
       },
-      expected_unit_economics: { result_basis: "lead", break_even_per_result_cents: 1106 },
-    },
-    game_plan: {
-      checkpoints: [
-        { day: 1, type: "launch_health" },
-        { day: 7, type: "learning_review" },
-        { day: 14, type: "strategy_decision" },
-      ],
+      expected_unit_economics: { result_basis: "lead" },
     },
   },
 };
 
-const CREATIVES = [{
-  angle: {
-    label: "Agency price, without the agency",
-    hook: "$3k/month for someone to run your Meta ads. Or $59.",
-    awareness: "solution_aware",
-    buyer_reason: "They looked at agencies, got quoted a retainer they can't stomach, and want a credible alternative.",
-  },
-}];
+const CREATIVES = [
+  { angle: { label: "The ad budget they have already wasted", hook: "$3k a month for someone to run your ads.", buyer_reason: "They looked at agencies.", awareness: "solution_aware" } },
+  { angle: { label: "The ad budget they have already wasted", hook: "A second ad on the same argument.", buyer_reason: "Same reason.", awareness: "solution_aware" } },
+  { angle: { label: "Scale-and-kill calls made for them", hook: "No agency bill.", buyer_reason: "Time poor.", awareness: "solution_aware" } },
+];
 
 const render = (props) => renderToStaticMarkup(h(CampaignPlanView, props));
 const prose = (html) => html.replace(/&[#\w]+;/g, "'").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+const full = { plan: PLAN, creatives: CREATIVES, product: { title: "Blot" } };
 
 describe("the Campaign Plan page", () => {
-  it("names every section for what it is", () => {
-    const html = render({ plan: PLAN, creatives: CREATIVES });
-    // Headings are matched on the decoded text: an apostrophe reaches the markup as
-    // `&#x27;`, so a raw match on "When you'll know" fails on a heading that is correct.
-    const text = prose(html);
-    for (const heading of [
-      "What we are aiming for",
-      "What we are testing",
-      "What we are watching, and what is normal",
-      "What we check, and when",
-    ]) {
+  it("carries the six sections and nothing else", () => {
+    const text = prose(render(full));
+    for (const heading of ["Goal", "Angles to test", "Projected results", "Gameplan", "Recommendations"]) {
       expect(text, heading).toContain(heading);
     }
     /**
-     * ⚠️ THE SUMMARY SECTION MUST STAY GONE. It restated the four facts in the header line
-     * one inch above it, which is how two layers end up disagreeing, and it pushed the
-     * decision below the fold. Its one unique cell, what Meta optimises for, is a setting
-     * and lives on the Setup tab.
+     * ⚠️ NINE BLOCKS WERE REMOVED AND NONE MAY COME BACK WITHOUT REPLACING ONE. Each was
+     * defensible alone; together they made a dossier out of a plan. Owner's scope, 2026-09-23.
      */
-    expect(text).not.toContain("Summary");
-    expect(text).not.toContain("Planned spend");
-    expect(text).not.toContain("Meta optimizes for");
-    expect(html).not.toMatch(/What good looks like|How it gets watched|The plan</);
-    // None of the diagnostic register belongs on a plan page.
-    expect(html).not.toMatch(/loses money on every result/i);
-    expect(html).not.toMatch(/break-even cost per lead/i);
-    expect(html).not.toMatch(/learning phase/i);
-  });
-
-  it("says the goal, the money and the shape of the test in one header line", () => {
-    const text = prose(render({ plan: PLAN, creatives: CREATIVES, product: { title: "Blot" } }));
-    // The goal leads, because it is the only one of the four that says what this is for.
-    expect(text).toContain("Bring in leads for Blot · $50 a day for 30 days · $1,500 total · 1 ad angle");
-    // And the product names the page, rather than the words "Campaign Plan".
-    expect(text).toContain("Blot");
-  });
-
-  it("works out the planned spend from the budget when the projection has no total", () => {
-    const bare = { plan_data: { ...PLAN.plan_data, hypothesis: {} } };
-    expect(prose(render({ plan: bare, creatives: [] }))).toContain("$1,500 total");
-  });
-
-  /**
-   * ⚠️ THE COUNT MOVED OUT OF THE SUMMARY, AND SO DID THE RIVAL NUMBER. This used to read
-   * "10 to 23 leads" off `plan_level.sales_low/high` while the commitment beside it named
-   * one figure. One question may have one answer on one page, so PlanGoal now derives it
-   * from the spend and the goal, and the noun still comes from `result_basis` rather than
-   * from the `sales_*` key it is stored under.
-   */
-  it("says what the budget should buy as ONE number, in the right noun", () => {
-    const text = prose(render({ plan: PLAN, creatives: CREATIVES }));
-    expect(text).toMatch(/That buys \d+ leads/);
-    expect(text).not.toContain("10 to 23");
-    expect(text).not.toMatch(/\d+ sales/);
-    // And it is hedged, on every plan, not only the ones marked low confidence.
-    expect(text).toContain("This is an estimate of how it plays out if everything goes to plan");
-  });
-
-  it("drops the expected results cell rather than guessing when the plan carries no count", () => {
-    const bare = { plan_data: { ...PLAN.plan_data, hypothesis: {
-      ...PLAN.plan_data.hypothesis,
-      projected_outcomes: { ...PLAN.plan_data.hypothesis.projected_outcomes, plan_level: { total_spend_cents: 150000 } },
-    } } };
-    const html = render({ plan: bare, creatives: CREATIVES });
-    expect(html).not.toContain("Expected results");
-    expect(html).toContain("$50 a day");
-  });
-
-  // Phases come from the plan's real checkpoints, not a fixed 90-day arc.
-  it("lays out phases against the real flight, not a house roadmap", () => {
-    const html = render({ plan: PLAN, creatives: CREATIVES });
-    expect(html).toContain("Test the angles");
-    expect(html).toContain("Read results and cut");
-    expect(html).toContain("Back the winners");
-    expect(prose(html)).toContain("Days 1 to 7");
-    expect(prose(html)).toContain("Days 7 to 14");
-    expect(prose(html)).toContain("Days 14 to 30");
-    expect(html).not.toContain("90");
-  });
-
-  // The bar is drawn to scale (6 / 7 / 16 days here), not in equal thirds.
-  it("draws the flight to scale, so the phases are not equal thirds", () => {
-    const html = render({ plan: PLAN, creatives: CREATIVES });
-    const grows = [...html.matchAll(/flex-grow:(\d+);flex-basis:0/g)].map((m) => Number(m[1]));
-    expect(grows).toEqual([6, 7, 16]);
-    expect(html).toContain("Day 1");
-    expect(html).toContain(">30<");
-  });
-
-  it("lists every checkpoint the plan committed to, by name, in day order", () => {
-    const text = prose(render({ plan: PLAN, creatives: CREATIVES }));
-    /**
-     * ⚠️ THE CHECKPOINT TABLE IS GONE, DELIBERATELY. It listed "Day 1 Launch check, Day 7
-     * First read, Day 14 Decision" as a schedule, on days buildGamePlan sets from LENGTH
-     * ALONE — every 30-day plan in the database carries byte-identical checkpoints. And
-     * nothing performs them: monitoring is opt-in on the owner's own cadence. What it was
-     * reaching for is the Milestones table, whose days come off the budget.
-     */
-    expect(text).not.toContain("Launch check");
-    expect(text).toMatch(/About day \d+ What a lead really costs you takes 10 leads/);
-    /**
-     * ⚠️ NO DAY IS PROMISED. Blot checks every morning, so the page may say the checking
-     * happens; what it cannot say is what any one check will find. Owner's rule, 2026-09-23:
-     * "we do check every day but we can't promise what is happening."
-     */
-    expect(text).toContain("Blot monitors this campaign every morning once it is live");
-    expect(text).toContain("What gets decided depends on what the numbers show, not on the date");
-  });
-
-  /**
-   * ⚠️ BLOT'S PROJECTION LEFT THIS TABLE ENTIRELY. It used to lead as "Cost per lead, Blot
-   * projects this at your budget" under a heading saying these were published ranges, which
-   * made one modelled number look like several sources agreed with it. What we plan to pay
-   * is stated once, by PlanGoal, above.
-   */
-  it("keeps its own projection out of the published ranges", () => {
-    const text = prose(render({ plan: PLAN, creatives: CREATIVES }));
-    expect(text).not.toContain("Blot projects this");
-    expect(text).toContain("2 sources");
-    // A measure Meta cannot report without a working pixel says so on its own row.
-    expect(text).toContain("needs your pixel");
-  });
-
-  /**
-   * ⚠️ THE BREAK-EVEN IS NOT A FOOTNOTE HERE ANY MORE. It used to ride as grey type under
-   * this row ("has to stay under $11.06") — the number deciding whether the campaign can
-   * work at all, below the fold, under a table. PlanGoal states it at the top of the page,
-   * and this table keeps only what the INDUSTRY pays.
-   */
-  it("walks the funnel and lands on the measure that decides it, marked", () => {
-    const text = prose(render({ plan: PLAN, creatives: CREATIVES }));
-    expect(text).not.toContain("has to stay under");
-    expect(text).toContain("A lead earns you $11.06");
-    expect(text).toMatch(/Share of viewers who click through .*0\.8% to 2\.0% Higher/);
-    expect(text).toMatch(/Cost to show your ad 1,000 times .*Lower/);
-    /**
-     * readBenchmarks returns the deciding measure FIRST, because naming what the campaign is
-     * judged on is a data question. Read top to bottom, a table lands on its verdict, so the
-     * presentation moves that row to the bottom and marks it. Same rows, better reading order.
-     */
-    expect(text).toContain("this is the one that decides it");
-    expect(text.indexOf("Share of visitors who sign up"))
-      .toBeGreaterThan(text.indexOf("Share of viewers who click through"));
-  });
-
-  /**
-   * ⚠️ THE TABLE IS OBJECTIVE-AWARE NOW, AND IT HAS TO BE. `expected_bands` is a
-   * PRODUCT-level catalog, so a leads plan for a SaaS carries return-on-ad-spend and
-   * lifetime-value bands — measures a campaign optimising for signups cannot produce.
-   * Live traffic plan 3d6b92ef showed exactly that. The catalog is right; choosing from
-   * it belongs to readBenchmarks.
-   */
-  it("shows only the measures the objective can actually produce", () => {
-    const leads = prose(render({ plan: PLAN, creatives: CREATIVES }));
-    expect(leads).toContain("Share of visitors who sign up");
-    expect(leads).not.toContain("Return on ad spend");
-
-    const traffic = { plan_data: { ...PLAN.plan_data, objective: "TRAFFIC" } };
-    const text = prose(render({ plan: traffic, creatives: CREATIVES }));
-    expect(text).toContain("Cost for one visit to your site");
-    expect(text).not.toContain("Share of visitors who sign up");
-    expect(text).not.toContain("Return on ad spend");
-    // Cost per visit is what a traffic campaign is judged on, so it lands last and marked.
-    expect(text.indexOf("Cost for one visit")).toBeGreaterThan(text.indexOf("Cost to show your ad"));
-  });
-
-  /** The industry's name for a measure is right for its citation and wrong for the page. */
-  it("names every measure in words the owner already owns", () => {
-    const text = prose(render({ plan: PLAN, creatives: CREATIVES }));
-    for (const jargon of ["Click-through rate", "Cost per 1,000 impressions", "CTR", "CPM", "CPC"]) {
-      expect(text, jargon).not.toContain(jargon);
+    for (const gone of [
+      "Summary", "What we are watching", "When you'll know", "Benchmarks",
+      "What this product has done before", "Worth knowing before you launch",
+      "Fix before this can launch", "What I still do not know",
+    ]) {
+      expect(text, gone).not.toContain(gone);
     }
   });
 
-  /** CLAUDE.md bars em dashes and semicolons in UI copy, including strings the page inherits. */
+  it("says what it brings, what it costs and how long, in one line", () => {
+    const text = prose(render(full));
+    // The product already names the page, so the goal line does not repeat it.
+    expect(text).toContain("Bring in leads · $50 a day · starts when you launch · 30 days · $1,500 total");
+    expect(text).toContain("Blot");
+  });
+
+  /**
+   * ⚠️ DATES ARE NOT INVENTED. The schema has `schedule.start_date`/`end_date` and some plans
+   * set them, but a plan that has not been pushed carries only a duration — so the line says
+   * when it starts rather than stamping today's date on a campaign nobody launched.
+   */
+  it("uses real dates when the plan has them, and says ongoing with no end", () => {
+    const dated = { plan_data: { ...PLAN.plan_data, schedule: { start_date: "2026-10-01", duration_days: null } } };
+    const text = prose(render({ ...full, plan: dated }));
+    expect(text).toContain("starts");
+    expect(text).not.toContain("starts when you launch");
+    expect(text).toContain("ongoing");
+  });
+
+  it("shows the budget math so the conclusion can be checked", () => {
+    const text = prose(render(full));
+    expect(text).toContain("$50 a day for 30 days is $1,500");
+    expect(text).toContain("At about $94.12 a lead, that is roughly 15 leads");
+    // Blot's own sentence on why this window, not one reassembled here.
+    expect(text).toContain("roughly 3.7 signups a week");
+  });
+
+  /**
+   * ⚠️ THE GOAL IS THE OBJECTIVE, NOT A COST PER RESULT. It used to open on break-even and
+   * profit per sale, which is the funding question rather than the what-will-Blot-do question.
+   */
+  it("states the objective, leads with the industry number, and says what Blot will do", () => {
+    const text = prose(render(full));
+    expect(text).toContain("Bring in as many leads as $50 a day can buy");
+    expect(text).toContain("The industry generally sees about $94.12 for one lead");
+    expect(text).toMatch(/aiming for about [\d.]+ leads a week/);
+    expect(text).toContain("test 2 angles against each other");
+    // The profit flow is gone with it.
+    expect(text).not.toContain("break-even");
+    expect(text).not.toContain("Your profit, after ads");
+  });
+
+  it("lists the angles and their ad counts, and nothing else about them", () => {
+    const text = prose(render(full));
+    expect(text).toContain("Angle 1");
+    expect(text).toContain("The ad budget they have already wasted");
+    expect(text).toContain("2 ads");
+    expect(text).toContain("1 ad");
+    // The hook and the buyer reason left the table.
+    expect(text).not.toContain("$3k a month for someone to run your ads");
+    expect(text).not.toContain("They looked at agencies");
+  });
+
+  /**
+   * ⚠️ THE COLUMN HAS TO ADD UP ON SCREEN. 83,333 views at 1.2% is 1,000 clicks; 70% of those
+   * is 700 arrivals; and 15 of 700 is 2.1%. The last rate is DERIVED from the commitment's own
+   * result count rather than quoted from the 4% band, because the band's product is 28 and the
+   * plan promises 15 — see readPlanFunnel.
+   */
+  it("draws the funnel so every step produces the one under it", () => {
+    const text = prose(render(full));
+    expect(text).toContain("83,333");
+    expect(text).toContain("1,000");
+    expect(text).toContain("700");
+    expect(text).toMatch(/1\.2% of views/);
+    expect(text).toMatch(/70% of clicks/);
+    expect(text).toMatch(/2\.1% of visitors/);
+    expect(text).not.toContain("4% of visitors");
+  });
+
+  it("gives the gameplan as Blot's own stretches, promising no day", () => {
+    const text = prose(render(full));
+    expect(text).toContain("First 48 hours");
+    expect(text).toContain("First week");
+    expect(text).toContain("Week two to four");
+    expect(text).toContain("Cost per signup against the $94 goal");
+    expect(text).not.toMatch(/\bDay 7\b/);
+    expect(text).not.toMatch(/\bDay 14\b/);
+  });
+
+  it("puts the fixes and the open questions in one list, labelled", () => {
+    const text = prose(render(full));
+    expect(text).toContain("Fix");
+    expect(text).toContain("Cut the unused JavaScript loading on arrival");
+    expect(text).toContain("Tell Blot");
+    expect(text).toContain("How long a subscriber stays");
+  });
+
   it("carries no em dash or semicolon in its prose", () => {
-    // Entities go before tags: renderToStaticMarkup escapes an apostrophe to
-    // `&#x27;`, whose trailing semicolon is markup, not prose.
-    const text = prose(render({ plan: PLAN, creatives: CREATIVES, product: { title: "Blot" } }));
-    expect(text).not.toContain("—");
-    expect(text).not.toContain(";");
-  });
-
-  it("says who the ads are for without naming the awareness ladder", () => {
-    const html = render({ plan: PLAN, creatives: CREATIVES });
-    expect(html).toContain("Written for people already looking for a solution like this and comparing the options");
-    expect(html).not.toContain("solution_aware");
-    expect(html).not.toMatch(/solution-aware/i);
-  });
-
-  it("shows each angle with the reason someone buys, not just the hook", () => {
-    const html = render({ plan: PLAN, creatives: CREATIVES });
-    expect(html).toContain("Agency price, without the agency");
-    expect(html).toContain("$3k/month for someone to run your Meta ads. Or $59.");
-    expect(html).toContain("Why they buy");
-    expect(html).toContain("got quoted a retainer they can&#x27;t stomach");
-  });
-
-  /**
-   * ⚠️ THE MONITORING SECTION IS GONE, AND THIS TEST IS WHY IT SHOULD STAY GONE (owner call,
-   * asked twice, and the agreed plan canvas carries no such section).
-   *
-   * It listed the checks Blot would run and promised "Checked every morning once live" while
-   * monitoring was opt-in behind Settings and not one schedule existed across 43 plans. Blot
-   * now creates the agent with the plan, and the agent explains itself where it lives: the
-   * pill in the footer and its own modal. Saying it twice, once in a section frozen at build,
-   * is how the two drift apart.
-   */
-  it("no longer carries a monitoring section, because the agent speaks for itself", () => {
-    const text = prose(render({ plan: PLAN, creatives: CREATIVES }));
-    expect(text).not.toContain("Monitoring plan");
-    expect(text).not.toContain("Checked every morning");
-    // The checks themselves went with it: they were derived at build and never updated.
-    expect(text).not.toContain("Trips when");
-  });
-
-  it("drops a section rather than inventing content for it", () => {
-    const html = render({ plan: PLAN, creatives: [] });
-    expect(html).not.toContain("What we are testing");
-    expect(html).toContain("Test the angles");
-  });
-
-  /**
-   * ⚠️ A hand-built draft reaches this page the moment it has a budget, and a
-   * hand-built draft is filled in one field at a time — so every section has to
-   * survive a plan that has some of its parts and not others. Timeline was the
-   * one ungated heading: with no flight length Roadmap drew nothing and the page
-   * carried a heading with a gap under it, which reads as a section that failed
-   * to load rather than one with nothing to say.
-   */
-  it("drops the Timeline too, rather than heading an empty gap", () => {
-    const html = render({ plan: { plan_data: { daily_budget_cents: 10000, objective: "SALES" } } });
-    expect(html).toContain("$100 a day");
-    expect(html).not.toContain("What we check, and when");
+    const text = prose(render(full));
+    expect(text).not.toMatch(/—|;/);
   });
 
   it("has an honest empty state and survives a null plan", () => {
     expect(() => render({ plan: null })).not.toThrow();
-    expect(render({ plan: { plan_data: { campaign_name: "Untitled" } } }))
-      .toContain("has not worked out the plan");
+    expect(render({ plan: { plan_data: { campaign_name: "Untitled" } } })).toContain("has not worked out the plan");
     expect(render({ plan: null, loading: true })).toContain("Loading the campaign plan");
+  });
+
+  it("drops a section rather than inventing content for it", () => {
+    const bare = { plan_data: { daily_budget_cents: 10000, objective: "LEADS", schedule: { duration_days: 14 } } };
+    const text = prose(render({ plan: bare, creatives: [] }));
+    expect(text).not.toContain("Angles to test");
+    expect(text).toContain("$100 a day");
   });
 });

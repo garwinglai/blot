@@ -42,7 +42,14 @@ const UPPER_NOUN = {
   ENGAGEMENT: { one: "interaction", many: "interactions" },
 };
 
-const PLURAL = { sale: "sales", lead: "signups", install: "installs" };
+/**
+ * ⚠️ A PLURAL HAS TO BE THE PLURAL OF ITS OWN SINGULAR. `lead` mapped to "signups" here, which
+ * never showed while a surface used one form at a time and read as an error the moment one
+ * sentence used both: "about $94.12 a lead, that is roughly 15 signups." If "signup" is the
+ * word we want for leads campaigns, the SINGULAR has to move too, in `readResultNoun`, so every
+ * surface changes together.
+ */
+const PLURAL = { sale: "sales", lead: "leads", install: "installs" };
 
 /**
  * A basis an owner can weigh. `category_estimate` is the common one and the reason the

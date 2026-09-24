@@ -177,20 +177,25 @@ export function readRoadmap(planData) {
 /** The angles actually being tested, off the cohort draft. */
 export function readAngles(creatives) {
   const rows = Array.isArray(creatives) ? creatives : [];
-  const seen = new Set();
-  const out = [];
+  const byLabel = new Map();
   for (const c of rows) {
     const label = text(c?.angle?.label);
-    if (!label || seen.has(label)) continue;
-    seen.add(label);
-    out.push({
+    if (!label) continue;
+    // ⚠️ AN ANGLE CARRIES 1..N ADS, and the count is the point of showing them as a list: two
+    // ads behind one argument and one behind another is a different test from one each. The
+    // first creative wins the descriptive fields; every creative sharing the label adds to the
+    // count. See project_angle_is_an_argument.
+    const seen = byLabel.get(label);
+    if (seen) { seen.adCount += 1; continue; }
+    byLabel.set(label, {
       label,
+      adCount: 1,
       hook: text(c?.angle?.hook),
       buyerReason: text(c?.angle?.buyer_reason),
       awareness: text(c?.angle?.awareness),
     });
   }
-  return out;
+  return [...byLabel.values()];
 }
 
 /** Who the ads are written for, in plain words. Falls back to the angles' own stage. */
