@@ -1096,6 +1096,18 @@ describe("the review step", () => {
    * ⚠️ THE FAILURE MODE OF A RULE LIKE THIS IS A PLAN THAT CHURNS ON EVERY MESSAGE. A question
    * about the draft must not open a review nobody asked for.
    */
+  /**
+   * ⚠️ PRE-LAUNCH THE GOAL IS STILL NEGOTIABLE AND POST-LAUNCH IT IS NOT. Nothing has spent, so a
+   * goal set on worse evidence than the owner has just supplied should be re-set — but by them,
+   * not quietly by Blot, because re-sizing everything under it is a re-plan.
+   */
+  it("says when the owner's evidence beats the goal's own basis, and asks rather than re-setting it", () => {
+    const brief = review({ moved: [{ field: "stated_cost_per_result_cents", from: null, to: 8000, moves: "the evidence the goal cost rests on" }] });
+    expect(brief).toMatch(/BETTER evidence about what a result actually costs/);
+    expect(brief).toMatch(/do NOT re-set it on your own/);
+    expect(brief).toMatch(/ask whether they want you to re-plan/);
+  });
+
   it("keeps out of the way on a turn that told it nothing", () => {
     const brief = review({});
     expect(brief).toContain("Answer what they actually asked");
