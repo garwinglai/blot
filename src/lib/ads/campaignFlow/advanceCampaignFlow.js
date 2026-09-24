@@ -28,6 +28,8 @@ import { extractOffer } from "./offer/extractOffer";
 import { readCreativesRecord, creativesSettled, persistCreatives, saidNoCreatives, NO_CREATIVES_TEXT, SKIP_CREATIVES_TEXT } from "./creatives/creativesRecord";
 import { extractCreativeUses } from "./creatives/extractCreativeUses";
 import { readCampaignRecords, CAMPAIGN_RECORD_KEYS } from "./campaignRecords";
+import { ownerToldUsSomething, ownerClaimsAFix, factsThatMoved } from "./research/ownerUpdate";
+import { PHASES } from "./phase";
 import { saveProductFacts } from "./research/saveProductFacts";
 
 const GO_AHEAD = /\b(continue|carry on|keep going|go ahead|proceed|move on|skip (it|that|this|them)|just build|build it|you can generate|generate (it|them)|lets (go|do it|test))\b/;
@@ -164,17 +166,61 @@ async function readAgain({ io, saved, productId, productTitle, intake, gatherArg
 }
 
 /**
- * A question they went ahead without, answered once the strategy is in front of them
- * ("my LTV is about 3 months"). Saved and read again, so the revision prices it.
+ * A fact the owner states after the questions are behind them, saved and read again so what
+ * happens next is priced on it.
+ *
+ * Two moments use this and they are the same work. Before the build: a question they went ahead
+ * without, answered while Blot is still writing ("my LTV is about 3 months"). After it: a number
+ * they are correcting on a campaign that already exists ("a third of them close, not a tenth").
+ *
+ * ⚠️ THE PRODUCT'S OWN ECONOMICS ARE NOT WRITTEN HERE AND MUST NOT BE. `saveFacts` writes only
+ * for a gap that was actually ASKED, which is what stops a margin nobody questioned being
+ * overwritten by a loose read of a sentence that happened to contain a percentage. A margin or a
+ * price the owner is correcting goes through `save_product_details`, which asks for their yes
+ * first — their data, their say. What this records is the campaign's own half: the close rate,
+ * what a result is worth, what one costs them today.
  */
-async function readLateAnswer({ io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, saveFacts, nowIso }) {
+async function readOwnerFacts({ io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, saveFacts, nowIso }) {
   const verified = await extract({ transcript, productTitle, meter });
   const { saved: wrote = [] } = (await saveFacts({ supabase: io.supabase, userId: io.userId, productId, gaps: saved.gaps, verified })) || {};
   const intake = mergeIntake(saved.intake, verified, { currency });
-  const rateChanged = ["close_rate_pct", "lead_value_cents"].some((k) => (intake[k] ?? null) !== (saved.intake?.[k] ?? null));
-  if (!wrote.length && !rateChanged) return { gathered: false };
+  const moved = factsThatMoved(saved.intake, intake);
+  if (!wrote.length && !moved.length) return { gathered: false };
   const { closedGaps } = await readAgain({ io, saved, productId, productTitle, intake, gatherArgs, emitSSE, gather, nowIso });
-  return { gathered: true, intake, closedGaps };
+  return { gathered: true, intake, closedGaps, moved };
+}
+
+/**
+ * The review step: the draft is built and sitting beside them, and they have come back with
+ * something. Owner call 2026-09-23 — when they tell Blot what they changed or a number they have
+ * since worked out, Blot reviews what the plan rests on and updates it where the new information
+ * moves the settings, the strategy or the goal.
+ *
+ * ⚠️ IT IS ITS OWN BRANCH AND TAKES NOTHING ELSE. The steps above it all closed before the build;
+ * reaching this turn through them would have worked only by their guards happening to hold, which
+ * is a bandage waiting for one of those guards to change for its own reasons.
+ *
+ * ⚠️ AND IT IS GATED TWICE, BOTH CHEAPLY, BECAUSE EVERY REVIEW TURN COMES THROUGH HERE. First on
+ * their words carrying a fact or a claim at all (no model call), then on a fact having actually
+ * moved before the research read runs (no paid read). A question about the plan costs nothing.
+ */
+async function reviewOwnerUpdate(args) {
+  const { saved, transcript } = args;
+  /**
+   * ⚠️ IT DOES NOT DEFER TO THE GAPS STEP, AND AN EARLIER VERSION DID. A plan cannot be built
+   * with a blocking gap open, so "hand this back to the gaps step" hands it to a step that can
+   * never run again — `resolveCampaignPhase` reads the plan id first and lands on review for
+   * ever. What that guard actually did was go silent on every later turn the moment a re-read
+   * surfaced a new gap, which is the state where the owner most needs to be heard.
+   */
+  if (!saved) return { gathered: false };
+  const told = ownerToldUsSomething(lastUserText(transcript));
+  const claim = ownerClaimsAFix(lastUserText(transcript));
+  if (!told) return { gathered: false };
+  const step = await readOwnerFacts(args);
+  // A claim with no number in it moves nothing here — it is the brief's to act on, and saying so
+  // is what stops Blot answering "I fixed the page" as though nothing had been said.
+  return { ...step, ...(claim && { claimedAFix: true }) };
 }
 
 const skippedAQuestion = (research) => Boolean(research?.continued_without_at) && (research.gaps || []).some((g) => g.fix?.kind === "ask");
@@ -267,7 +313,7 @@ const NO_RECORDS = Object.freeze(Object.fromEntries(CAMPAIGN_RECORD_KEYS.map((k)
 
 export async function advanceCampaignFlow({
   supabase, userId, conversationId, conversation, productId, productTitle = null, transcript,
-  currency = "USD", gatherArgs = {}, emitSSE = null, meter,
+  currency = "USD", gatherArgs = {}, emitSSE = null, meter, phase = null,
   extract = extractIntake, gather = gatherResearch, loadProduct = defaultReaders.loadProduct, saveFacts = saveProductFacts,
   extractUses = extractCreativeUses, extractTheOffer = extractOffer, nowIso,
 }) {
@@ -282,6 +328,10 @@ export async function advanceCampaignFlow({
   }
   const saved = readResearch(conversation, { productId });
   const args = { io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, loadProduct, saveFacts, extractUses, extractTheOffer, nowIso };
+  // Past the build, the only step left is reading what the owner has come back with.
+  if (phase === PHASES.REVIEW) {
+    return { ...(await reviewOwnerUpdate(args)), ...readCampaignRecords(conversation, { productId }) };
+  }
   let step = { gathered: false };
 
   const angles = readAnglesRecord(conversation, { productId });
@@ -296,7 +346,7 @@ export async function advanceCampaignFlow({
   } else if (skippedAQuestion(saved) && !readStrategyRecord(conversation, { productId })?.current) {
     // A number they went ahead without, typed before the build runs ("my margin is 40%").
     // Saved and read again, so the strategy this turn writes is priced on it.
-    step = await readLateAnswer(args);
+    step = await readOwnerFacts(args);
   }
 
   /**

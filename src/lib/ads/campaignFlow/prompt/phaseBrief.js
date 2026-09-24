@@ -540,6 +540,53 @@ const offerBrief = ({ research }) => {
   ].join("\n\n");
 };
 
+/**
+ * The review step: the draft is built, and the owner has come back.
+ *
+ * ⚠️ IT HAD NO BRIEF AT ALL, AND THAT WAS THE WHOLE GAP. `renderPhaseBrief` returned "" for this
+ * step, so the turn an owner says "I rebuilt the page, and it turns out a third of them close"
+ * carried no instruction about the plan they were talking about. Blot would agree, thank them, and
+ * change nothing — and the close rate they had just given is the number the plan's break-even is
+ * computed from. Owner call 2026-09-23: when they tell Blot updated information or something they
+ * changed, Blot reviews the components that affect the plan and updates the plan where the new
+ * information moves the settings, the strategy or the goal.
+ *
+ * ⚠️ AND THE HONEST ANSWER IS OFTEN "IT MOVES NOTHING". A halved budget does not make a lead
+ * cheaper. A new logo changes no number. Saying so in one line is the review working, not the
+ * review failing — the failure mode of a rule like this is a plan that churns on every message.
+ */
+const REVIEW_MOVED = `They have told you something new. What it moves is the question, and [WHAT THIS PLAN PROMISED] lists what there is to move: the goal and what it rests on, break-even, what the test asks, the window, the settings it was sized on, and what you said to fix.
+
+Work through it in this order and say your read in plain language, leading with whether the plan still stands:
+- WHAT THEY GAVE YOU, in their number. Repeat it back once so a misread is theirs to catch.
+- WHAT IT MOVES. Name the component and the arithmetic, with the figures from that block: "at a third closing, a lead can cost $58 and still pay, so the $41 goal now has room it didn't". Where it moves nothing, say that in one line and stop — do not manufacture a change to look responsive.
+- WHAT YOU ARE CHANGING, if anything. A setting (budget, window, objective, targeting, an ad set) goes through propose_plan_edit so they approve it. Their own product economics — a margin, a price, an order value they are correcting — go through save_product_details, and that writes THEIR data, so ask first and call it only after a separate yes in a later message.
+- WHAT IS STILL OUTSTANDING from the fix-before-launch and still-open lists, if anything is. One line, not a re-list.
+
+⚠️ A NUMBER THAT BREAKS BREAK-EVEN IS THE ONE THING YOU NEVER SOFTEN. If what they just told you means a result at the goal cost cannot pay for itself, that is the lead of your reply, before anything else you were going to say: the arithmetic, then the levers (get the cost per result down, improve the share that convert, raise the price, or don't run it), then let them choose. They are about to spend money on this.`;
+
+const REVIEW_FIXED = `⚠️ THEY SAY THEY HAVE FIXED SOMETHING, AND THEIR WORD IS NOT THE SAME AS IT BEING FIXED. Check it where you can before you agree it is done: their landing page is a page you can read, so read it rather than taking the claim. Agreeing that a page is fixed without looking is how the next read finds the same problem you already told them about twice.
+
+Then say where that leaves the launch: what is now clear, and what is still on the fix-before-launch list. If nothing is left, say plainly that nothing is holding it up.`;
+
+const REVIEW_QUIET = `The draft is built and sitting beside them. Answer what they actually asked, from [WHAT THIS PLAN PROMISED] and CURRENT PLAN STRUCTURE rather than from your memory of the chat.
+
+Nothing about this turn asks you to revisit the plan. Do not re-summarise it, do not re-list the ads, and do not open a review nobody asked for. A question gets an answer.`;
+
+/**
+ * @param {{ moved?: Array, claimedAFix?: boolean }} ctx - from advanceCampaignFlow's review step
+ */
+function reviewBrief({ moved = [], claimedAFix = false }) {
+  const changed = (moved || []).filter((m) => m?.field);
+  return [
+    changed.length
+      ? `What moved in what the plan is priced on, read from their own words this turn: ${changed.map((m) => `${m.field.replace(/_cents$/, "").replace(/_/g, " ")} ${m.from ?? "unstated"} → ${m.to} (moves ${m.moves})`).join("; ")}. It is already saved, so the numbers you read below are the new ones.`
+      : null,
+    changed.length || claimedAFix ? REVIEW_MOVED : REVIEW_QUIET,
+    claimedAFix ? REVIEW_FIXED : null,
+  ].filter(Boolean).join("\n\n");
+}
+
 function buildBrief({ strategy, research }) {
   const resumed = Boolean(currentStrategy(strategy));
   return [
@@ -568,6 +615,8 @@ export function renderPhaseBrief(phase, ctx = {}) {
         : phase === PHASES.ASSETS ? assetsBrief(ctx)
         : phase === PHASES.ANGLES ? anglesBrief(ctx)
             : phase === PHASES.BUILD ? buildBrief(ctx)
+            // ⚠️ THE ONLY STEP AFTER THE BUILD, and it used to fall through to null. See reviewBrief.
+            : phase === PHASES.REVIEW ? reviewBrief(ctx)
             : null;
   if (!body) return "";
   // The opening first, so the step's own job is still the last thing read.

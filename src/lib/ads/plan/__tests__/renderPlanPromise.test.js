@@ -1,0 +1,67 @@
+import { describe, it, expect } from "vitest";
+import { renderPlanPromise } from "../renderPlanPromise";
+import { buildCommitment, withCommitment, currentSettings } from "../planCommitment";
+
+const strategy = {
+  goal_cost_per_result_cents: 4100,
+  goal_cost_basis: "account_delivery",
+  goal_cost_why: "Their own leads have cost $41 across 1,400 clicks.",
+  duration_days: 30,
+  objective: "LEADS",
+  daily_budget_cents: 5000,
+  test_plan: { question: "Which reason to buy pulls harder?", compares: "angles" },
+  fix_before_launch: [{ problem: "The landing page loads in 6.4s on mobile.", fix: "Compress the hero image." }],
+  still_open: [{ missing: "What share of leads become customers", changes: "What a lead can cost and still pay." }],
+};
+const math = { break_even_per_result_cents: 5800, results_over_window: 36, results_per_side: 18, min_results_per_ad: 25, sides_compared: 2, ad_count: 4, angle_count: 2 };
+const planData = {
+  objective: "OUTCOME_LEADS", daily_budget_cents: 5000, schedule: { duration_days: 30 },
+};
+const built = () => withCommitment(planData, buildCommitment({
+  strategy, math, nowIso: "2026-09-23T00:00:00Z", versionN: 1,
+  builtSettings: currentSettings(planData, { adCount: 4, angleCount: 2 }),
+}));
+
+describe("renderPlanPromise", () => {
+  it("renders the components the owner's new information can move", () => {
+    const out = renderPlanPromise(built());
+    expect(out).toContain("$41 per lead");
+    expect(out).toContain("account delivery");
+    expect(out).toContain("$58 per lead");
+    expect(out).toContain("Which reason to buy pulls harder?");
+    expect(out).toContain("30 days");
+    expect(out).toContain("The landing page loads in 6.4s on mobile.");
+    expect(out).toContain("What share of leads become customers");
+  });
+
+  /**
+   * ⚠️ THE SPLIT IS THE WHOLE POINT. A margin moves whether the campaign can pay for itself; a
+   * budget moves only how much data the window buys. A block that blurred them would have Blot
+   * either crying wolf on a budget change or saying nothing about a broken break-even.
+   */
+  it("says which change moves the goal's case and which only moves volume", () => {
+    const out = renderPlanPromise(built());
+    expect(out).toMatch(/BREAK-EVEN[\s\S]*whether this campaign can pay for itself/);
+    expect(out).toMatch(/THE WINDOW[\s\S]*does not fall because someone spent less/);
+  });
+
+  it("prints the ad account's own currency, never dollars by default", () => {
+    expect(renderPlanPromise(built(), { currency: "EUR" })).toContain("€41");
+  });
+
+  it("says break-even is uncomputed rather than inventing one", () => {
+    const thin = withCommitment(planData, buildCommitment({
+      strategy: { ...strategy, test_plan: {} }, math: {}, nowIso: "2026-09-23T00:00:00Z", versionN: 1,
+    }));
+    const out = renderPlanPromise(thin);
+    expect(out).toContain("not computed");
+    expect(out).not.toMatch(/BREAK-EVEN: \$0/);
+  });
+
+  // Every plan built before commitments existed has none, and a review turn on one must simply
+  // carry no promise block rather than an empty heading that reads as "it promised nothing".
+  it("renders nothing at all when the plan has no commitment", () => {
+    expect(renderPlanPromise({ objective: "OUTCOME_SALES" })).toBe("");
+    expect(renderPlanPromise(null)).toBe("");
+  });
+});

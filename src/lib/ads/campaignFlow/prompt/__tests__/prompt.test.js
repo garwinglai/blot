@@ -1069,3 +1069,42 @@ describe("renderPhaseBrief", () => {
     expect(renderPhaseBrief("creatives", {})).toBe("");
   });
 });
+
+/**
+ * The review step, which had no brief at all until 2026-09-23 — so the turn an owner came back
+ * with the number the plan is priced on carried no instruction about the plan at all.
+ */
+describe("the review step", () => {
+  const review = (ctx) => renderPhaseBrief(PHASES.REVIEW, ctx);
+
+  it("names what moved, in the owner's own figures, and requires the arithmetic", () => {
+    const brief = review({ moved: [{ field: "close_rate_pct", from: 10, to: 33, moves: "what a result can cost and still pay for itself" }] });
+    expect(brief).toContain("[THIS STEP: review]");
+    expect(brief).toContain("close rate pct 10 → 33");
+    expect(brief).toContain("what a result can cost and still pay for itself");
+    expect(brief).toMatch(/propose_plan_edit/);
+    // Their own product economics are theirs to agree to before anything writes them.
+    expect(brief).toMatch(/save_product_details[\s\S]*separate yes/);
+  });
+
+  it("says a value nobody had stated before is new rather than a change from nothing", () => {
+    expect(review({ moved: [{ field: "close_rate_pct", from: null, to: 25, moves: "x" }] }))
+      .toContain("close rate pct unstated → 25");
+  });
+
+  /**
+   * ⚠️ THE FAILURE MODE OF A RULE LIKE THIS IS A PLAN THAT CHURNS ON EVERY MESSAGE. A question
+   * about the draft must not open a review nobody asked for.
+   */
+  it("keeps out of the way on a turn that told it nothing", () => {
+    const brief = review({});
+    expect(brief).toContain("Answer what they actually asked");
+    expect(brief).not.toContain("WHAT THEY GAVE YOU");
+  });
+
+  it("makes Blot check a fix rather than take the claim, and carries no number to move", () => {
+    const brief = review({ claimedAFix: true });
+    expect(brief).toMatch(/read it rather than taking the claim/);
+    expect(brief).toContain("WHAT THEY GAVE YOU");
+  });
+});

@@ -496,3 +496,86 @@ describe("an answer that could not be read", () => {
     expect(out.gathered).toBe(true);
   });
 });
+
+/**
+ * The review step: the draft is built, and the owner comes back with something.
+ *
+ * ⚠️ THE TWO GATES ARE THE TESTS THAT MATTER, because every review turn comes through here. A
+ * question must cost nothing, and a fact must be saved and re-priced.
+ */
+describe("the owner comes back after the draft is built", () => {
+  const built = (gaps = []) => fakeSupabase({
+    campaign_research: { product_id: "p1", intake: { daily_budget_cents: 5000, goal: "trial signups", close_rate_pct: 10 }, gaps },
+    campaign_strategy: { version: 2, product_id: "p1", current: 1, versions: [{ n: 1 }] },
+  });
+  const review = (supabase, over) => advanceCampaignFlow(args(supabase, { phase: "review", ...over }));
+  const after = (text) => [{ role: "assistant", content: "The draft is built." }, { role: "user", content: text }];
+
+  it("reads a number the plan is priced on, saves it, and reads again", async () => {
+    const supabase = built();
+    const gather = gathered([]);
+    const out = await review(supabase, {
+      transcript: after("turns out about a third of my leads close, not a tenth"),
+      extract: async () => ({ close_rate_pct: 33 }),
+      gather,
+      saveFacts: async () => ({ saved: [] }),
+    });
+    expect(gather).toHaveBeenCalled();
+    expect(out.intake.close_rate_pct).toBe(33);
+    expect(out.moved).toEqual([
+      expect.objectContaining({ field: "close_rate_pct", from: 10, to: 33 }),
+    ]);
+    // Saved, not just reported: the next turn's strategy prices on it.
+    expect(supabase.row.metadata.campaign_research.intake.close_rate_pct).toBe(33);
+  });
+
+  it("costs nothing on a question about the plan", async () => {
+    const extract = vi.fn();
+    const gather = gathered([]);
+    const out = await review(built(), { transcript: after("why did you pick 3 ad sets?"), extract, gather });
+    expect(extract).not.toHaveBeenCalled();
+    expect(gather).not.toHaveBeenCalled();
+    expect(out.gathered).toBe(false);
+  });
+
+  /**
+   * ⚠️ A DIGIT IS NOT A FACT. "change ad 2's hook" carries a number on a turn that is asking for
+   * creative work, and running the intake read on it would spend a model call per message.
+   */
+  it("does not read a digit that is only pointing at an ad", async () => {
+    const extract = vi.fn();
+    await review(built(), { transcript: after("rewrite ad 2's hook"), extract, gather: gathered([]) });
+    expect(extract).not.toHaveBeenCalled();
+  });
+
+  it("flags a fix they claim even when it carries no number", async () => {
+    const gather = gathered([]);
+    const out = await review(built(), {
+      transcript: after("I rebuilt the landing page"),
+      extract: async () => ({}),
+      gather,
+      saveFacts: async () => ({ saved: [] }),
+    });
+    expect(out.claimedAFix).toBe(true);
+    // Nothing numeric moved, so the paid read never runs.
+    expect(gather).not.toHaveBeenCalled();
+  });
+
+  /**
+   * A gap they went ahead without is still open on the record after the build, and answering it
+   * now is the same work — that is the case this step grew out of.
+   */
+  it("still reads an answer to a question they went ahead without", async () => {
+    const supabase = built([{ id: "customer_lifetime", label: "How long a subscriber stays", fix: { kind: "ask" } }]);
+    supabase.row.metadata.campaign_research.continued_without_at = "t";
+    const gather = gathered([]);
+    const out = await review(supabase, {
+      transcript: after("my customers stay about 8 months"),
+      extract: async () => ({ subscriber_months: 8 }),
+      gather,
+      saveFacts: async () => ({ saved: ["ltv_cents"] }),
+    });
+    expect(gather).toHaveBeenCalled();
+    expect(out.closedGaps).toEqual(["How long a subscriber stays"]);
+  });
+});

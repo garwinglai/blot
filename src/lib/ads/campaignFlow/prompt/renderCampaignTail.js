@@ -37,8 +37,11 @@ const STRATEGY_IN = new Set([PHASES.BUILD]);
 export function renderCampaignTail({
   phase, productCheck = null, research = null, strategy = null, angles = null, creatives = null, offer = null, intake = null, closedGaps = [], intakeUnread = false,
   productTitle = null, productType = null, sharedImages = [], currency = "USD", firstFlowTurn = false,
+  // What the review step read out of the owner's own words this turn: the priced facts that
+  // moved, and whether they claimed to have fixed something. See reviewBrief.
+  moved = [], claimedAFix = false,
 } = {}) {
-  const brief = renderPhaseBrief(phase, { productTitle, productType, intake, productCheck, research, closedGaps, strategy, angles, creatives, offer, sharedImages, intakeUnread, firstFlowTurn });
+  const brief = renderPhaseBrief(phase, { productTitle, productType, intake, productCheck, research, closedGaps, strategy, angles, creatives, offer, sharedImages, intakeUnread, firstFlowTurn, moved, claimedAFix });
   if (!brief) return "";
   return [
     RESEARCH_IN.has(phase)

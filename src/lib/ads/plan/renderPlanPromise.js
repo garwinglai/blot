@@ -1,0 +1,86 @@
+/**
+ * What this plan promised, for the chat prompt — the components the owner's new information can
+ * move.
+ *
+ * ⚠️ IT EXISTS BECAUSE THE REVIEW TURN COULD NOT SEE THE PLAN'S OWN CASE. Once a draft is built,
+ * the only plan block in the prompt is CURRENT PLAN STRUCTURE: ad sets, budget, objective, and the
+ * fields the draft cannot launch without. None of that is what an owner comes back about. They
+ * come back with "a third of them close, not a tenth" and "I rebuilt the page" — and the goal cost,
+ * what it rests on, break-even, what the test asks and what Blot said to fix were all in the
+ * handoff message and nowhere a later turn reads. So Blot could agree warmly with a number that
+ * had just broken the plan's whole case, because the case was not in front of it.
+ *
+ * The commitment is immutable by design (see planCommitment.js), which is exactly what makes it
+ * the right thing to check new information against: it is what the owner was told.
+ *
+ * Pure. No IO.
+ */
+
+import { formatMoney } from "@/lib/utils/money";
+import { readCommitment } from "@/lib/ads/plan/planCommitment";
+
+const OBJECTIVE_RESULT = { SALES: "sale", LEADS: "lead", TRAFFIC: "visit", AWARENESS: "impression", ENGAGEMENT: "engagement" };
+
+/** What one result is called here, so every figure below reads as the same thing. */
+function resultNoun(commitment, planData) {
+  const o = String(commitment.settings?.objective || planData?.objective || "").replace("OUTCOME_", "").toUpperCase();
+  return OBJECTIVE_RESULT[o] || "result";
+}
+
+function sizedOn(settings, noun, money) {
+  if (!settings) return null;
+  const bits = [
+    settings.daily_budget_cents ? `${money(settings.daily_budget_cents)}/day` : null,
+    settings.duration_days ? `${settings.duration_days} days` : null,
+    settings.ad_count ? `${settings.ad_count} ads across ${settings.angle_count || 1} ${settings.angle_count === 1 ? "angle" : "angles"}` : null,
+    settings.objective || null,
+    settings.geo_scope || null,
+    settings.offer_type ? `offer: ${settings.offer_type}` : null,
+    settings.audience_mode || null,
+  ].filter(Boolean);
+  return bits.length ? `SIZED ON: ${bits.join(" · ")} — the settings the ${noun} count was worked out from.` : null;
+}
+
+/**
+ * ⚠️ THE CURRENCY IS PASSED IN, NEVER DEFAULTED. `formatMoney` falls back to USD, and a prompt
+ * that prints a EUR account's goal as dollars has Blot quoting a figure that is wrong by the
+ * exchange rate in the one block the whole review is checked against. Same failure as a money
+ * component rendered outside its provider.
+ */
+export function renderPlanPromise(planData, { isLive = false, currency = "USD" } = {}) {
+  const c = readCommitment(planData);
+  if (!c) return "";
+  const noun = resultNoun(c, planData);
+  const money = (cents) => formatMoney(cents, currency);
+
+  const lines = [
+    "[WHAT THIS PLAN PROMISED — the components new information moves]",
+    `Written when the draft was built and never edited since: it is what you told the owner, so it is what a read months from now grades you against. When they tell you a number they have worked out, or something they have changed or fixed, check it against THESE components and say plainly which of them it moves — and which it does not.`,
+    "",
+    `GOAL: ${money(c.goal_cost_per_result_cents)} per ${noun}${c.goal_cost_basis ? `, resting on ${c.goal_cost_basis.replace(/_/g, " ")}` : ""}.`,
+    c.goal_cost_why ? `  Why: ${c.goal_cost_why}` : null,
+    c.break_even_per_result_cents
+      ? `BREAK-EVEN: ${money(c.break_even_per_result_cents)} per ${noun}. ⚠️ A MARGIN, PRICE, CLOSE RATE OR ${noun.toUpperCase()} VALUE THE OWNER CORRECTS MOVES THIS, and with it whether this campaign can pay for itself at the goal above. That is the one change that can turn a sound plan into one not worth running, so it is never just noted.`
+      : `BREAK-EVEN: not computed — nobody has said what share convert or what one is worth. A number for either is the most valuable thing the owner can still give you.`,
+    c.test?.question ? `THE TEST ASKS: ${c.test.question}${c.test.compares ? ` (comparing ${c.test.compares})` : ""}` : null,
+    c.test?.results_per_side_expected
+      ? `  ${c.test.results_per_side_expected} per side over the window, against the ${c.test.results_to_call || "n"} a side needs before it can be called.`
+      : null,
+    c.duration_days
+      ? `THE WINDOW: ${c.duration_days} days${c.expected_results_over_window ? `, about ${c.expected_results_over_window} ${noun}s over it` : ""}. ⚠️ A BUDGET OR WINDOW CHANGE MOVES THIS AND NOTHING ELSE — cost per ${noun} is a market price and does not fall because someone spent less. Re-derive the volume; leave the goal where it is.`
+      : null,
+    sizedOn(c.settings, noun, money),
+  ];
+
+  const fix = (c.fix_before_launch || []).filter((f) => f?.problem);
+  const open = (c.still_open || []).filter((s) => s?.missing);
+  if (fix.length) {
+    lines.push("", `TO FIX BEFORE LAUNCH — what you told them was wrong, in the words they read${isLive ? " (this campaign is already live, so these launched unresolved)" : ""}:`);
+    lines.push(...fix.map((f) => `- ${f.problem}${f.fix ? ` → ${f.fix}` : ""}`));
+  }
+  if (open.length) {
+    lines.push("", "STILL OPEN — what nobody has answered, and what each would change:");
+    lines.push(...open.map((s) => `- ${s.missing}${s.changes ? ` → ${s.changes}` : ""}`));
+  }
+  return lines.filter((l) => l !== null).join("\n");
+}

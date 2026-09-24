@@ -22,6 +22,7 @@ import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { buildSimplePromptParts } from "./simple/buildSimplePrompt";
 import { resolveMarket } from "@/lib/ads/business/marketProfile";
 import { renderPlanStructure } from "@/lib/ads/plan/renderPlanStructure";
+import { renderPlanPromise } from "@/lib/ads/plan/renderPlanPromise";
 import { collectPriorResearch } from "@/lib/ads/research/priorResearch";
 import { readApprovedScenes } from "@/lib/ads/creative/approvedScenes";
 import { readFormatCoverage } from "@/lib/ads/creative/formatCoverage";
@@ -552,6 +553,17 @@ async function runBlotImpl(args) {
     isLive: activePlanIsLive,
     creatives: planCreatives,
   });
+  /**
+   * ...and what that plan PROMISED, which the structure block does not carry and a review turn
+   * cannot work without. The goal, what it rests on, break-even, what the test asks and what Blot
+   * said to fix all lived in the handoff message and nowhere a later turn reads — so an owner
+   * correcting the number the whole plan is priced on got agreement and no arithmetic. Renders
+   * nothing for a plan built before commitments existed. See renderPlanPromise.
+   */
+  const planPromiseBlock = renderPlanPromise(activePlan, {
+    isLive: activePlanIsLive,
+    currency: adCurrency,
+  });
 
   // Competitor searches this conversation has already paid for, read back off the
   // messages that carry them. A tool result never survives into the next turn's
@@ -594,9 +606,17 @@ async function runBlotImpl(args) {
   }));
 
   let flowStep = {};
-  if (inCampaignFlow(phaseOf())) {
+  /**
+   * ⚠️ THE REVIEW STEP IS IN HERE TOO, AND IS NOT PART OF `inCampaignFlow`. That set is what gates
+   * the campaign TOOLS and the consult tools that research has already answered; adding review to
+   * it would take `consult_budget_assessment` away from the one step that needs it most. So the
+   * step runs here by name: the draft exists, and the owner coming back with a number they have
+   * worked out or a thing they have fixed is the last piece of work a campaign turn can do.
+   */
+  const flowPhase = phaseOf();
+  if (inCampaignFlow(flowPhase) || flowPhase === PHASES.REVIEW) {
     flowStep = await advanceCampaignFlow({
-      supabase, userId, conversationId, conversation, emitSSE, transcript,
+      supabase, userId, conversationId, conversation, emitSSE, transcript, phase: flowPhase,
       productId: activeProductId, productTitle: activeProduct?.title || null, currency: adCurrency,
       gatherArgs: {
         brandKit, businessProfile, sharedImages, selectedAdAccountId,
@@ -614,6 +634,7 @@ async function runBlotImpl(args) {
   const campaignTail = renderCampaignTail({
     phase, ...records,
     intake: flowStep.intake, closedGaps: flowStep.closedGaps, intakeUnread: flowStep.intakeUnread,
+    moved: flowStep.moved, claimedAFix: flowStep.claimedAFix,
     productTitle: activeProduct?.title || null, productType: activeProduct?.product_type || null,
     sharedImages, currency: adCurrency, firstFlowTurn,
   });
@@ -1050,7 +1071,7 @@ async function runBlotImpl(args) {
       systemPrompt,
       // Live plan state and the campaign's step at the tail, the most recent context the
       // model reads, so they outrank anything older in the chat.
-      groundingBlock: [planStateBlock, campaignTail, imageManifestBlock].filter(Boolean).join("\n\n"),
+      groundingBlock: [planStateBlock, planPromiseBlock, campaignTail, imageManifestBlock].filter(Boolean).join("\n\n"),
       tools,
       model: resolvedModel,
       mode: effectiveMode,
