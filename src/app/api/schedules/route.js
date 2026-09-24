@@ -48,6 +48,27 @@ export async function POST(request) {
   if (!watchable.ok) return NextResponse.json({ error: watchable.error }, { status: watchable.status });
 
   /**
+   * ⚠️ ONE AGENT PER CAMPAIGN, AND THIS ROUTE IS WHERE IT HAS TO BE SAID. `createDefaultAgent`
+   * has always checked, but this one never did, so the only thing preventing a second agent was
+   * a UI that happens to find the first and edit it instead — and Settings' campaign picker
+   * walks straight past that. Two agents on one campaign means two reports and two charges
+   * every morning, and nothing downstream would ever notice: the sweep claims both, each takes
+   * its own read, and each sends its own email.
+   */
+  const { data: existing } = await supabase
+    .from("campaign_schedules")
+    .select("id")
+    .eq("user_id", user.id)
+    .eq("campaign_entity_id", check.value.campaign_entity_id)
+    .limit(1);
+  if (existing?.length) {
+    return NextResponse.json(
+      { error: "This campaign already has an agent. Open that one to change it." },
+      { status: 409 },
+    );
+  }
+
+  /**
    * ⚠️ A CAMPAIGN THAT IS NOT LIVE YET GETS A PAUSED AGENT, NOT A REFUSAL. This route used to
    * reject anything but a live campaign, which made it useless for the case the product now
    * creates most often: an agent for a campaign still being built. The row it writes here is

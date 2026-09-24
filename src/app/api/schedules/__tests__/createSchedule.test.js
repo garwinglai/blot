@@ -13,7 +13,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const state = { campaign: null, inserted: null };
+const state = { campaign: null, inserted: null, existing: [] };
 
 vi.mock("@/lib/utils/withAuth", () => ({
   getAuthUser: async () => ({
@@ -30,8 +30,13 @@ vi.mock("@/lib/utils/withAuth", () => ({
             }),
           };
         }
-        // campaign_schedules
+        // campaign_schedules: the one-per-campaign read, then the insert.
         return {
+          select: () => ({
+            eq: () => ({
+              eq: () => ({ limit: async () => ({ data: state.existing }) }),
+            }),
+          }),
           insert: (row) => {
             state.inserted = row;
             return { select: () => ({ single: async () => ({ data: { id: "s1", ...row }, error: null }) }) };
@@ -57,9 +62,23 @@ const body = {
 const post = (over = {}) =>
   POST({ json: async () => ({ ...body, ...over }) });
 
-beforeEach(() => { state.inserted = null; });
+beforeEach(() => { state.inserted = null; state.existing = []; });
 
 describe("POST /api/schedules", () => {
+  /**
+   * ⚠️ TWO AGENTS ON ONE CAMPAIGN IS TWO CHARGES EVERY MORNING. The footer chip finds the
+   * existing agent and edits it, so the duplicate never came from there — it came from
+   * Settings' campaign picker, which has no idea what is already watched. Nothing downstream
+   * would notice: the sweep claims both rows and each one buys its own read.
+   */
+  it("refuses a second agent on a campaign that already has one", async () => {
+    state.campaign = { id: "c1", name: "Glow", status: "live", meta_campaign_id: "120xyz" };
+    state.existing = [{ id: "already-there" }];
+    const res = await post();
+    expect(res.status).toBe(409);
+    expect(state.inserted).toBeNull();
+  });
+
   it("arms an agent on a live campaign, with a real next run", async () => {
     state.campaign = { id: "c1", name: "Glow", status: "live", meta_campaign_id: "120xyz" };
     const res = await post();
