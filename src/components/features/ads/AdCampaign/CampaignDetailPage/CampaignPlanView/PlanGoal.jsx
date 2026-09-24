@@ -54,23 +54,59 @@ export default function PlanGoal({ planData, angleCount = 0 }) {
         <strong className="font-semibold tabular-nums">{budget.expected} {totalNoun}</strong> over the {budget.days} days.
       </p>
 
+      {/*
+        ⚠️ NO CLAIM ABOUT MOVING BUDGET. This said "and put the money behind whichever brings
+        leads cheaper", which under campaign budget optimisation is Meta's job, not Blot's —
+        Meta shifts spend between ad sets on its own. Blot chooses what to test; claiming credit
+        for the allocation would be describing work it does not do.
+      */}
       {sides > 1 && (
         <p className={`mt-2.5 max-w-[62ch] ${T_ROW}`}>
-          To get there I will test {sides} {sideNoun}s against each other on the same budget, and put the
-          money behind whichever brings {goal.resultNounPlural} cheaper.
+          To get there I will test {sides} {sideNoun}s against each other on the same budget.
         </p>
       )}
 
-      {/* The grade and where the number came from, on one line at one size. */}
+      {/*
+        ⚠️ THE BUDGET TRUTH, NOT A COMPLIMENT. This line said "Enough to learn from" on a plan
+        that will spend thirty days learning-limited. An owner deciding whether to fund this
+        needs the consequence: what it costs them to be under the bar, and what they still get
+        for it. Which band applies is arithmetic (readPlanBudget); the sentence is here because
+        it is copy.
+      */}
       <p className={`mt-4 max-w-[74ch] ${T_META}`}>
         <span className={`mr-2 rounded-full px-2 py-0.5 text-[11.5px] font-semibold ${TONE[budget.tone]}`}>
           {budget.label}
         </span>
-        {goalBasis(planData)}
+        {budgetTruth(budget, money)}
       </p>
     </ReportSection>
   );
 }
 
-const goalBasis = (planData) =>
-  (typeof planData?.commitment?.goal_cost_why === "string" ? planData.commitment.goal_cost_why : null);
+/**
+ * What this budget means for delivery, per band.
+ *
+ * ⚠️ THE MIDDLE ONE IS THE COMMON CASE AND IT HAS TO CARRY BOTH HALVES. Under the bar costs run
+ * higher and swing more, AND the run still prices a result and trains the pixel for the next
+ * campaign. Saying only the first reads as "do not bother"; saying only the second is the
+ * flattery this replaced.
+ */
+function budgetTruth(b, money) {
+  const per = b.adSets > 1 ? ` (${b.perAdSetPerWeek} per ad set)` : "";
+  if (b.band === "clears") {
+    return `About ${b.perWeek} ${plural(b)} a week${per} clears the ${b.barPerWeek} an ad set needs to leave `
+      + "learning, so delivery settles and your costs stop swinging.";
+  }
+  if (b.band === "limited") {
+    return `About ${b.perWeek} ${plural(b)} a week${per} is under the ${b.barPerWeek} an ad set needs to leave `
+      + "learning, so costs will run higher and move around more than they would at scale"
+      + `${b.clearingDailyCents ? ` (clearing it would take about ${money(b.clearingDailyCents)} a day)` : ""}. `
+      + `It is still enough to learn what a ${b.resultNoun} really costs you, and it trains your pixel, `
+      + "which makes the next campaign cheaper.";
+  }
+  return `About ${b.expected} ${plural(b)} over ${b.days} days is under the ${b.resultsToPriceOne} it takes to `
+    + `know what a ${b.resultNoun} costs, so expect no verdict from this run. It still trains your pixel, `
+    + "which makes the next campaign cheaper.";
+}
+
+const plural = (b) => (b.perWeek === 1 ? b.resultNoun : b.resultNounPlural);

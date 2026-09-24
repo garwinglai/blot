@@ -131,9 +131,13 @@ describe("the Campaign Plan page", () => {
     const text = prose(render(full));
     expect(text).toContain("Bring in as many leads as $50 a day can buy");
     expect(text).toContain("The industry sees about $94.12 for one lead");
-    expect(text).toContain("test 2 angles against each other");
-    // The budget grade rides the basis line now rather than a card of its own.
-    expect(text).toContain("Enough to learn from");
+    expect(text).toContain("test 2 angles against each other on the same budget");
+    /**
+     * ⚠️ NO CLAIM ABOUT MOVING BUDGET. Under campaign budget optimisation Meta shifts spend
+     * between ad sets on its own, so "put the money behind whichever brings leads cheaper" was
+     * Blot taking credit for work it does not do.
+     */
+    expect(text).not.toContain("put the money behind");
     // The profit flow is gone with it.
     expect(text).not.toContain("break-even");
     expect(text).not.toContain("Your profit, after ads");
@@ -193,6 +197,62 @@ describe("the Campaign Plan page", () => {
     expect(text).toContain("Cut the unused JavaScript loading on arrival");
     expect(text).toContain("Tell Blot");
     expect(text).toContain("How long a subscriber stays");
+  });
+
+  /**
+   * ⚠️ THE BUDGET LINE IS A CONSEQUENCE, NOT A COMPLIMENT. It read "Enough to learn from" on a
+   * plan that will spend its whole window learning-limited. Owner's instruction, 2026-09-23:
+   * say the truth for a low budget, a medium one and a big one.
+   */
+  describe("the budget truth", () => {
+    const at = (daily, adSets = 1) => prose(render({ ...full, plan: { plan_data: {
+      ...PLAN.plan_data,
+      daily_budget_cents: daily,
+      campaigns: [{ ad_sets: Array.from({ length: adSets }, (_, i) => ({ meta_adset_id: `as${i}` })) }],
+    } } }));
+
+    it("names the cost of being under the bar, and what the run still buys", () => {
+      const text = at(5000);
+      expect(text).toContain("Learning limited");
+      expect(text).toContain("is under the 50 an ad set needs to leave learning");
+      expect(text).toContain("costs will run higher");
+      // Both halves: the cost of it, and what it is still worth.
+      expect(text).toContain("still enough to learn what a lead really costs you");
+      expect(text).toContain("trains your pixel");
+    });
+
+    /** The bar is per AD SET, so splitting the same results across two halves the pace. */
+    it("divides the pace by the ad sets, because learning is an ad set state", () => {
+      expect(at(5000, 2)).toContain("per ad set");
+      expect(at(5000, 1)).not.toContain("per ad set");
+    });
+
+    it("says so plainly when the budget clears the bar", () => {
+      const text = at(700000);
+      expect(text).toContain("Clears learning");
+      expect(text).toContain("delivery settles");
+      expect(text).not.toContain("costs will run higher");
+    });
+
+    /**
+     * ⚠️ `expected_results_over_window` IS THE PLAN'S PROMISE AND IT WINS over anything derived
+     * from the budget, which is right everywhere else on this page — so a fixture testing a
+     * budget too thin to read has to drop the promise rather than contradict it.
+     */
+    it("refuses to promise a verdict the run cannot produce", () => {
+      const thin = { plan_data: {
+        ...PLAN.plan_data,
+        daily_budget_cents: 200,
+        commitment: { ...PLAN.plan_data.commitment, expected_results_over_window: null },
+        hypothesis: {
+          ...PLAN.plan_data.hypothesis,
+          projected_outcomes: { ...PLAN.plan_data.hypothesis.projected_outcomes, plan_level: { total_spend_cents: 6000 } },
+        },
+      } };
+      const text = prose(render({ ...full, plan: thin }));
+      expect(text).toContain("Too thin to read");
+      expect(text).toContain("expect no verdict from this run");
+    });
   });
 
   it("carries no em dash or semicolon in its prose", () => {
