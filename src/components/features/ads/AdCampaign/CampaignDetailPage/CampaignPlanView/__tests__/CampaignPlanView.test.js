@@ -151,10 +151,20 @@ describe("the Campaign Plan page", () => {
     expect(text).toContain("83,333");
     expect(text).toContain("1,000");
     expect(text).toContain("700");
-    expect(text).toMatch(/1\.2% of views/);
+    expect(text).toMatch(/1\.2% of impressions/);
     expect(text).toMatch(/70% of clicks/);
-    expect(text).toMatch(/2\.1% of visitors/);
-    expect(text).not.toContain("4% of visitors");
+    expect(text).toMatch(/2\.1% of landing page views/);
+    expect(text).not.toContain("4% of landing page views");
+    /**
+     * ⚠️ META'S OWN ROW NAMES, FROM THE SAME `OBJECTIVE_PROFILES` THE ANALYSIS USES. The plan's
+     * projection and the report's actuals are the same four questions before and after the
+     * spend, so they have to be comparable by eye rather than renamed between the two.
+     */
+    for (const label of ["Impressions", "Clicks", "Landing page views", "Leads"]) {
+      expect(text, label).toContain(label);
+    }
+    expect(text).not.toContain("See your ad");
+    expect(text).not.toContain("Reach your page");
   });
 
   it("gives the gameplan as Blot's own stretches, promising no day", () => {
