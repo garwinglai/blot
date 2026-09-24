@@ -542,8 +542,34 @@ const DEFAULT_LLM_PRICE = LLM_PRICES["claude-sonnet"];
  * actually pay on the single largest line of the bill, silently and forever. One
  * constant, imported by the code that sends it, is the only shape where the price
  * cannot drift from the request.
+ *
+ * ⚠️ THIS WAS "1h" AND MOVED TO "5m" ON 2026-09-24, ON THE DISTRIBUTION THE 1h
+ * CHOICE NEVER HAD. The 1h note argued that at 5m "a user who paused to look at their
+ * site came back to a full-price rewrite of the entire prefix". That pause is real but
+ * it is rare, and nobody had counted it. Measured over 734 consecutive turn gaps in
+ * September:
+ *
+ *   under 5m      95.5% overall  ·  98.2% for real users (median 35s, p90 152s)
+ *   5m to 1h       4.1%
+ *   over 1h        0.4%
+ *
+ * So 1h paid a 60% write premium on EVERY turn to protect about one turn in fifty.
+ * In prefix-equivalent tokens, using the real September mix (17.3M written, 64.8M
+ * read):
+ *
+ *   hit at 1h      0.1·P + 2.00·D
+ *   hit at 5m      0.1·P + 1.25·D
+ *   miss at 5m     1.25·(P+D)          — bounded, and it happens 1.8% of the time
+ *
+ * Expected cost at 5m is ~35% below 1h on chat input. The miss case is the one worth
+ * noticing: it is not a catastrophe, it is one cheap rewrite.
+ *
+ * ⚠️ RE-MEASURE BEFORE MOVING IT BACK. The query is the gap between consecutive
+ * credit_ledger chat rows grouped by metadata->>'conversationId'. If real owners turn out
+ * to think for longer than the people measured here, the 5m/1h line is exactly where
+ * that shows up.
  */
-export const PROMPT_CACHE_TTL = "1h";
+export const PROMPT_CACHE_TTL = "5m";
 
 const CACHE_WRITE_MULTIPLIER_BY_TTL = { "5m": 1.25, "1h": 2 };
 

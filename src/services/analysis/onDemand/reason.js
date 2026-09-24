@@ -22,42 +22,40 @@ import { META_BEST_PRACTICES } from "./metaBestPractices";
 // longer reads the page — auditLandingPage does, through the same brief — so embedding the reading
 // standard here would be a second copy of it competing with the one that ran.
 import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
-import { isPromptCacheEnabled } from "@/lib/ai/shared/promptCacheFlag";
 
 /**
- * Anthropic prompt-caching for the analyzer's static ~6-8k-token system prompt.
+ * ⚠️ THE ANALYZER DELIBERATELY DOES NOT CACHE ITS PROMPT. It used to, and the cache
+ * NEVER ONCE PAID BACK — removed 2026-09-24 on ten runs of real ledger evidence.
  *
- * The analyzer is the highest-cost LLM call in the app (Opus 4.8 + deep thinking),
- * and its system prompt is byte-identical every run. The chat path already caches
- * its system prefix (chatStreamUnified) but this call sent `system` as a plain
- * string with no cache marker, so it paid full price every time.
+ * Every run wrote ~30,000 cache tokens and read back exactly ZERO:
  *
- * With caching on (default), the system prompt rides as a leading `system`-role
- * MESSAGE carrying an ephemeral cacheControl breakpoint instead of the top-level
- * `system` field. There are no tools on this native output_format path, so
- * Anthropic's tools→system→messages cache order means one breakpoint on the system
- * message caches the whole static prefix; analyses within the 5-min window (a
- * reanalyze, or a cron/batch sweeping several campaigns) read it at 0.1x.
+ *   in_tok   cache_write   cache_read
+ *    61,451      30,965         0
+ *    59,294      29,897         0
+ *    55,342      29,631         0        ... all ten, cache_read = 0
  *
- * Behavior-neutral: the model sees identical input either way. Non-Anthropic
- * fallbacks (Sonnet is also Anthropic here) ignore the namespace harmlessly. The
- * per-message cacheControl is separate from the call-level providerOptions that
- * carry thinking + structuredOutputMode, so the two never collide.
+ * Including FIVE runs three minutes apart on 2026-09-22, which is well inside any
+ * TTL. So this was not a TTL problem and lengthening the TTL would not have fixed
+ * it — the written prefix is not stable run to run (the cache_write counts differ
+ * between consecutive runs, which is the tell). A write costs a premium over plain
+ * input and a read that never comes can never earn it back, so every analysis was
+ * paying ~7% extra for nothing.
+ *
+ * WHY NOT FIX THE PREFIX INSTEAD: there is very little to win even if it worked.
+ * checkAnalysisCooldown blocks a repeat read of the same campaign for 15 minutes,
+ * and the daily agent runs 24 hours apart — both far outside the 5m window. The only
+ * beneficiary would be a cron sweeping several DIFFERENT campaigns inside one window,
+ * which is worth a measurement, not a standing premium. Re-open this with numbers, not
+ * with a hunch.
+ *
+ * ⚠️ IT ALSO MIS-PRICED ITSELF, AND THAT IS THE REAL LESSON. The breakpoint here was
+ * written as a bare `{ type: "ephemeral" }` with no `ttl`, so Anthropic applied its 5m
+ * default and billed the 1.25x write premium — while costUsdForLLM, which reads the one
+ * shared PROMPT_CACHE_TTL constant, charged 2x. Every analysis over-billed the user by
+ * ~21%. cacheControlCoverage.test.js now fails the build on any cacheControl that does
+ * not carry the shared constant, so a call site cannot quietly request a TTL the bill
+ * does not price.
  */
-function systemPayload(system, msgs) {
-  return isPromptCacheEnabled()
-    ? {
-        messages: [
-          {
-            role: "system",
-            content: system,
-            providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
-          },
-          ...msgs,
-        ],
-      }
-    : { system, messages: msgs };
-}
 
 // The curated prior-knowledge block for the analyzer: judge this campaign against
 // the product's OWN history, but the live data wins (analysis framing). Empty
@@ -1538,8 +1536,8 @@ export async function reason(factSheet, context = {}) {
   const runOnce = (msgs, temperature) =>
     generateObjectWithFallback("analysis", {
       schema: AnalysisSchema,
-      // Caches the static system prefix at an ephemeral breakpoint (see systemPayload).
-      ...systemPayload(system, msgs),
+      system,
+      messages: msgs,
       maxOutputTokens: ANALYZER_MAX_OUTPUT_TOKENS,
       meter: context.meter, // COGS metering (undefined for background/unauthed runs)
       ...(ANALYZER_THINKING ? { providerOptionsFor: analyzerProviderOptions } : { temperature }),
@@ -1600,8 +1598,8 @@ export async function streamReason(factSheet, context = {}, onPartial) {
     const result = streamObject({
       model: config.model,
       schema: AnalysisSchema,
-      // Caches the static system prefix at an ephemeral breakpoint (see systemPayload).
-      ...systemPayload(system, messages),
+      system,
+      messages,
       maxOutputTokens: ANALYZER_MAX_OUTPUT_TOKENS,
       onError: ({ error }) => onStreamError(error),
       ...(po ? { providerOptions: po } : { temperature: 0.3 }),
