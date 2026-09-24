@@ -1,35 +1,30 @@
 "use client";
 
-import { T_ROW, T_SUB } from "./planType";
+import PlanRow from "./PlanRow";
 
 /**
  * What Blot is watching for, and roughly when.
  *
  * ⚠️ IT IS BLOT'S OWN WATCH PLAN, WRITTEN AT BUILD, NOT A HOUSE SCHEDULE. Each stretch and the
  * sentence under it come off `commitment.watch_plan`, so the page says what THIS campaign is
- * being watched for rather than a fixed Day 1 / Day 7 / Day 14 arc that every plan would carry
- * identically.
+ * watched for rather than a fixed arc every plan would carry identically.
  *
  * ⚠️ NO DAY IS PROMISED. Blot checks every morning; what it cannot promise is what any one check
- * will find, so the stretches read "first week" rather than "day 7" and nothing here commits to
- * an action on a date. Owner's rule, 2026-09-23.
+ * will find, so the stretches read "first week" rather than "day 7". Owner's rule, 2026-09-23.
+ *
+ * ⚠️ The coloured bullet dots are gone. The stretch IS the label, so it belongs in the label
+ * column every other list on this page uses, not beside a decoration.
  */
 export default function Gameplan({ planData }) {
   const stretches = readWatchPlan(planData);
   if (!stretches.length) return null;
 
   return (
-    <ol className="flex flex-col gap-4">
-      {stretches.map((s, i) => (
-        <li key={s.stretch || i} className="flex gap-3.5">
-          <span aria-hidden="true" className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-plum" />
-          <div className="min-w-0">
-            <p className={`font-semibold ${T_ROW}`}>{s.stretch}</p>
-            <p className={`mt-0.5 max-w-[70ch] ${T_SUB}`}>{s.watch}</p>
-          </div>
-        </li>
+    <div>
+      {stretches.map((s) => (
+        <PlanRow key={s.stretch} label={s.stretch}>{s.watch}</PlanRow>
       ))}
-    </ol>
+    </div>
   );
 }
 

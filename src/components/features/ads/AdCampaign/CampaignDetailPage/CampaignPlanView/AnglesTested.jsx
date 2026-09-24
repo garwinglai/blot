@@ -1,32 +1,29 @@
-import { T_ROW, T_LABEL, T_SUB } from "./planType";
+import PlanRow from "./PlanRow";
 
 /**
  * The angles being tested, and nothing else.
  *
- * ⚠️ THE HOOK AND THE BUYER REASON LEFT THIS TABLE ON PURPOSE. Three columns of sentences turned
- * the one scannable list on the page into the densest block on it, and the owner reading a plan
- * is checking WHICH arguments are being tried, not re-reading the copy of each. The reasoning
- * still exists on the creative itself, where it is being judged.
+ * ⚠️ THE HOOK AND THE BUYER REASON LEFT THIS LIST ON PURPOSE. Three columns of sentences turned
+ * the one scannable block on the page into the densest one, and an owner reading a plan is
+ * checking WHICH arguments are being tried, not re-reading the copy of each.
+ *
+ * ⚠️ NO CARD. It was the only filled box on the page, which made a list of two lines read as an
+ * object. Rules, like every other list here.
  */
 export default function AnglesTested({ angles }) {
   if (!angles?.length) return null;
   return (
-    <ul className="overflow-hidden rounded-lg bg-card">
+    <div>
       {angles.map((a, i) => (
-        <li
+        <PlanRow
           key={a.label}
-          className="flex items-center gap-4 border-b border-silver/30 px-5 py-3.5 last:border-b-0"
+          label={`Angle ${i + 1}`}
+          trailing={a.adCount > 0 ? `${a.adCount} ad${a.adCount === 1 ? "" : "s"}` : null}
         >
-          <span className={`w-[4.5rem] shrink-0 ${T_LABEL}`}>Angle {i + 1}</span>
-          <span className={`min-w-0 flex-1 ${T_ROW}`}>{a.label}</span>
-          {a.adCount > 0 && (
-            <span className={`shrink-0 tabular-nums ${T_SUB}`}>
-              {a.adCount} ad{a.adCount === 1 ? "" : "s"}
-            </span>
-          )}
-        </li>
+          {a.label}
+        </PlanRow>
       ))}
-    </ul>
+    </div>
   );
 }
 

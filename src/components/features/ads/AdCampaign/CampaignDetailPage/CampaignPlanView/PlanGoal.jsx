@@ -5,29 +5,24 @@ import { readPlanGoal } from "@/lib/ads/plan/readPlanGoal";
 import { readPlanBudget } from "@/lib/ads/plan/readPlanBudget";
 import { readTestReach } from "@/lib/ads/plan/readTestReach";
 import ReportSection from "./ReportSection";
-import { T_STATEMENT, T_ROW, T_META } from "./planType";
-
-const TONE = {
-  sage: "bg-sage/12 text-sage-deep",
-  amber: "bg-amber/15 text-amber-deep",
-};
+import PlanRow from "./PlanRow";
+import { T_STATEMENT, T_ROW } from "./planType";
 
 /**
  * What Blot is trying to do with this money, what it is aiming at, and how it will get there.
  *
- * ⚠️ THE BUDGET NOTE USED TO BE A SEPARATE CARD AND IT SAID THE SAME THINGS. Above this section
- * sat a filled, rounded box carrying "$50 a day for 30 days is $1,500", "at about $94.12 a lead
- * that is roughly 15 leads", and a grey paragraph beginning "at about 3.7 leads a week, 30 days
- * brings in roughly 15 leads". Under it, this section then said $94.12 again, and a per-week
- * figure again. Three statements of one fact, in three type sizes, and the two per-week numbers
- * did not even agree. It is one section now: the goal, the arithmetic behind it, and the move.
+ * ⚠️ NOTHING IS BOLDED INSIDE A SENTENCE. Three bolded figures in one paragraph ($94.12, the
+ * weekly pace, the total) told the eye that everything mattered, which reads the same as
+ * nothing mattering, and left the block looking like torn newsprint. The numbers are the only
+ * numbers in the sentence; they do not need marking to be found.
  *
- * ⚠️ ONE STATEMENT, THEN SUPPORT. The section had three sentences all set at the same size, so
- * nothing led and the block read as a wall. The goal takes T_STATEMENT; the arithmetic and the
- * method sit under it at row size. No 12px text here at all.
+ * ⚠️ THE BUDGET WARNING IS A LABEL, NOT A PILL. It was the only filled chip on the page. It now
+ * sits in the same label column as every other list's label, coloured only when the budget will
+ * not clear learning, which is the single use of a signal colour on this page.
  *
- * ⚠️ IT LEADS WITH THE INDUSTRY NUMBER because that is where the target came from on an account
- * with no history. Saying so makes the target checkable instead of arbitrary.
+ * ⚠️ NO CLAIM ABOUT MOVING BUDGET. This once said "and put the money behind whichever brings
+ * leads cheaper", which under campaign budget optimisation is Meta's job, not Blot's. Blot
+ * chooses what to test; claiming the allocation would describe work it does not do.
  */
 export default function PlanGoal({ planData, angleCount = 0 }) {
   const { money } = useMoney();
@@ -47,38 +42,23 @@ export default function PlanGoal({ planData, angleCount = 0 }) {
         Bring in as many {goal.resultNounPlural} as {money(budget.dailyCents)} a day can buy.
       </p>
 
-      <p className={`mt-3.5 max-w-[62ch] ${T_ROW}`}>
-        The industry sees about <strong className="font-semibold">{money(goal.goalCostCents)}</strong> for one{" "}
-        {goal.resultNoun}. At this budget that is about{" "}
-        <strong className="font-semibold tabular-nums">{budget.perWeek} {weekNoun} a week</strong>, and{" "}
-        <strong className="font-semibold tabular-nums">{budget.expected} {totalNoun}</strong> over the {budget.days} days.
+      <p className={`mt-3 max-w-[64ch] tabular-nums ${T_ROW}`}>
+        The industry sees about {money(goal.goalCostCents)} for one {goal.resultNoun}. At this budget
+        that is about {budget.perWeek} {weekNoun} a week, and {budget.expected} {totalNoun} over the{" "}
+        {budget.days} days.
       </p>
 
-      {/*
-        ⚠️ NO CLAIM ABOUT MOVING BUDGET. This said "and put the money behind whichever brings
-        leads cheaper", which under campaign budget optimisation is Meta's job, not Blot's —
-        Meta shifts spend between ad sets on its own. Blot chooses what to test; claiming credit
-        for the allocation would be describing work it does not do.
-      */}
       {sides > 1 && (
-        <p className={`mt-2.5 max-w-[62ch] ${T_ROW}`}>
+        <p className={`mt-2 max-w-[64ch] ${T_ROW}`}>
           To get there I will test {sides} {sideNoun}s against each other on the same budget.
         </p>
       )}
 
-      {/*
-        ⚠️ THE BUDGET TRUTH, NOT A COMPLIMENT. This line said "Enough to learn from" on a plan
-        that will spend thirty days learning-limited. An owner deciding whether to fund this
-        needs the consequence: what it costs them to be under the bar, and what they still get
-        for it. Which band applies is arithmetic (readPlanBudget); the sentence is here because
-        it is copy.
-      */}
-      <p className={`mt-4 max-w-[74ch] ${T_META}`}>
-        <span className={`mr-2 rounded-full px-2 py-0.5 text-[11.5px] font-semibold ${TONE[budget.tone]}`}>
-          {budget.label}
-        </span>
-        {budgetTruth(budget, money)}
-      </p>
+      <div className="mt-5">
+        <PlanRow label={budget.label} labelClass={budget.band === "clears" ? "" : "text-amber-deep"}>
+          {budgetTruth(budget, money)}
+        </PlanRow>
+      </div>
     </ReportSection>
   );
 }

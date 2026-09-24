@@ -10,7 +10,7 @@ import ProjectedResults from "./ProjectedResults";
 import Gameplan from "./Gameplan";
 import Recommendations from "./Recommendations";
 import PlanEmpty, { PlanLoading } from "./PlanStates";
-import { T_TITLE, T_META } from "./planType";
+import { T_TITLE, T_SUB } from "./planType";
 
 /**
  * The Campaign Plan: what Blot is going to do with this money.
@@ -42,7 +42,7 @@ export default function CampaignPlanView({ plan, creatives = [], product = null,
       <header>
         <h1 className={T_TITLE}>{facts.productName || "Campaign Plan"}</h1>
         {meta.length > 0 && (
-          <p className={`mt-2 tabular-nums ${T_META}`}>
+          <p className={`mt-2 tabular-nums ${T_SUB}`}>
             {meta.map((m, i) => (
               <span key={m}>{i > 0 && <span className="px-1.5 text-silver" aria-hidden="true">·</span>}{m}</span>
             ))}

@@ -1,4 +1,4 @@
-import { T_HEADING, T_NOTE, S_SECTION, S_BLOCK } from "./planType";
+import { T_HEADING, T_SUB, S_SECTION, S_BLOCK } from "./planType";
 
 /**
  * One section of the plan: a plain name, at most one line saying how to read it, then the rows.
@@ -18,7 +18,7 @@ export default function ReportSection({ heading, count = null, note = null, chil
         {heading}
         {count != null && <span className="text-[12px] font-medium tabular-nums text-slate">{count}</span>}
       </h2>
-      {note && <p className={`mt-1.5 max-w-[64ch] ${T_NOTE}`}>{note}</p>}
+      {note && <p className={`mt-1.5 max-w-[64ch] ${T_SUB}`}>{note}</p>}
       <div className={S_BLOCK}>{children}</div>
     </section>
   );
