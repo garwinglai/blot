@@ -6,12 +6,50 @@ const SCROLL_THRESHOLD_PX = 48;
 // How close to the top (px) before we page in the next batch of older
 // messages. Generous so the fetch starts before the user hits the very top.
 const LOAD_OLDER_THRESHOLD_PX = 200;
+// Sub-pixel scroll positions jitter on zoomed and fractional-DPI displays, so a
+// move has to be worth more than a rounding error before it counts as the reader's.
+const MOVED_UP_SLACK_PX = 1;
 // How long a scrollback anchor stays valid. It's armed before the fetch and
 // consumed by the height growth the prepend causes — but that growth never
 // happens if the page comes back empty or the request fails. Without an expiry
 // the anchor sits armed and hijacks the next unrelated height change (a new
 // message, a streamed reply), yanking the viewport back up.
 const PREPEND_ANCHOR_TTL_MS = 5000;
+
+/**
+ * Should the list still follow the bottom, given one scroll event?
+ *
+ * ⚠️ "FAR FROM THE BOTTOM" IS NOT "THE READER LEFT", AND READING IT AS SUCH IS WHAT KILLED
+ * THE FOLLOW MID-REPLY. Every write this hook makes goes DOWN, to scrollHeight; only the
+ * reader can move the viewport UP. Distance alone cannot tell those apart. A scroll event is
+ * dispatched at the next rendering opportunity rather than at the moment of the write, so
+ * when a reply lands in one big piece — a tab click that mounts cards, an approval block, a
+ * whole plan — the content has already grown again by the time our own write is reported.
+ * The event then shows hundreds of pixels of distance that no human created, following
+ * switched itself off, and everything after that point streamed in below the fold.
+ *
+ * Direction is the honest signal. Shrinking content clamps scrollTop downward and so looks
+ * like moving up, but it lands AT the bottom, where the first branch catches it first.
+ */
+export function shouldFollow({ distance, movedUp, following }) {
+  if (distance <= SCROLL_THRESHOLD_PX) return true; // at the bottom: follow, or re-arm
+  if (movedUp) return false; // the reader pulled away
+  return following; // content grew under us — not a decision the reader made
+}
+
+/**
+ * Does a pending scrollback restore win this height change?
+ *
+ * ⚠️ FOLLOWING OUTRANKS IT, ALWAYS. The restore pins the viewport a fixed distance from the
+ * bottom, which is right for a reader sitting in scrollback and wrong for everything else:
+ * applied to a reply's growth it parks the view where the reply STARTED and never moves
+ * again. A reader in scrollback is a reader who moved up, so following is already off — and
+ * if it is on, this is not their prepend.
+ */
+export function anchorWins(anchor, following, now = Date.now()) {
+  if (!anchor || following) return false;
+  return now - anchor.armedAt < PREPEND_ANCHOR_TTL_MS;
+}
 
 /**
  * Auto-scrolls the chat to the bottom whenever the inner content height
@@ -33,8 +71,8 @@ const PREPEND_ANCHOR_TTL_MS = 5000;
  *       ON by default and after conversationId change.
  *       ON when a new send starts — via the returned `followNow()`, called
  *         synchronously from the send handler.
- *       OFF when the user scrolls up past SCROLL_THRESHOLD_PX from bottom.
- *       Back ON when they scroll back within threshold.
+ *       OFF only when the reader moves the viewport UP (see shouldFollow).
+ *       Back ON when the viewport is within SCROLL_THRESHOLD_PX of the bottom.
  *   - ⚠️ Sending scrolls imperatively (followNow). Re-arming follow mode only in
  *     a passive effect on isLoading races the ResizeObserver, which can fire
  *     first and skip the send's height change until the first streamed token.
@@ -55,6 +93,10 @@ export function useHomeScroll({
 }) {
   const followingRef = useRef(true);
   const prevIsLoadingRef = useRef(false);
+  // Where the viewport was at the last scroll event, so the next one can tell which way the
+  // reader went. Every programmatic write updates it too, so our own scrolling never reads
+  // as the reader's.
+  const lastScrollTopRef = useRef(0);
   // Latest paging props, read inside the (stable) scroll listener so it never
   // needs to re-attach.
   const loadOlderRef = useRef(onLoadOlder);
@@ -74,14 +116,20 @@ export function useHomeScroll({
   const containerRef = useRef(null);
   containerRef.current = scrollContainerEl;
 
+  /** Jump to the bottom and remember we put it there. */
+  const jumpToBottom = useCallback((el) => {
+    el.scrollTop = el.scrollHeight;
+    lastScrollTopRef.current = el.scrollTop;
+  }, []);
+
   const followNow = useCallback(() => {
     followingRef.current = true;
     // A send outranks any pending scrollback restore. Leaving it armed would
     // send the next resize (the user's own message) through the prepend branch.
     prependAnchorRef.current = null;
     const el = containerRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, []);
+    if (el) jumpToBottom(el);
+  }, [jumpToBottom]);
 
   useEffect(() => {
     followingRef.current = true;
@@ -98,25 +146,31 @@ export function useHomeScroll({
   useEffect(() => {
     if (!scrollContainerEl) return;
     const handleScroll = () => {
-      const distance =
-        scrollContainerEl.scrollHeight
-        - scrollContainerEl.scrollTop
-        - scrollContainerEl.clientHeight;
-      followingRef.current = distance < SCROLL_THRESHOLD_PX;
+      const top = scrollContainerEl.scrollTop;
+      const distance = scrollContainerEl.scrollHeight - top - scrollContainerEl.clientHeight;
+      const movedUp = top < lastScrollTopRef.current - MOVED_UP_SLACK_PX;
+      lastScrollTopRef.current = top;
+      followingRef.current = shouldFollow({ distance, movedUp, following: followingRef.current });
 
       // Near the top → page in earlier messages. Snapshot the distance from the
       // bottom now so the ResizeObserver can restore the viewport after the
       // prepend grows the content upward (no scroll jump).
       if (
-        scrollContainerEl.scrollTop < LOAD_OLDER_THRESHOLD_PX
+        top < LOAD_OLDER_THRESHOLD_PX
         && hasMoreOlderRef.current
         && !isLoadingOlderRef.current
         && loadOlderRef.current
       ) {
-        prependAnchorRef.current = {
-          distanceFromBottom: scrollContainerEl.scrollHeight - scrollContainerEl.scrollTop,
-          armedAt: Date.now(),
-        };
+        // ⚠️ ONLY A READER IN SCROLLBACK GETS AN ANCHOR. A conversation shorter than a couple
+        // of screens sits at scrollTop 0 while following the bottom perfectly happily, and
+        // arming there hands the next reply's growth to the restore branch — which pins the
+        // view where the reply started. Page either way; anchor only when they have left.
+        if (!followingRef.current) {
+          prependAnchorRef.current = {
+            distanceFromBottom: scrollContainerEl.scrollHeight - top,
+            armedAt: Date.now(),
+          };
+        }
         loadOlderRef.current();
       }
     };
@@ -132,22 +186,22 @@ export function useHomeScroll({
       const anchor = prependAnchorRef.current;
       if (anchor) {
         prependAnchorRef.current = null;
-        if (Date.now() - anchor.armedAt < PREPEND_ANCHOR_TTL_MS) {
-          scrollContainerEl.scrollTop =
-            scrollContainerEl.scrollHeight - anchor.distanceFromBottom;
+        if (anchorWins(anchor, followingRef.current)) {
+          scrollContainerEl.scrollTop = scrollContainerEl.scrollHeight - anchor.distanceFromBottom;
+          lastScrollTopRef.current = scrollContainerEl.scrollTop;
           return;
         }
-        // Expired — the page never landed. Fall through to normal follow.
+        // Expired, or a send took over — fall through to normal follow.
       }
       if (!followingRef.current) return;
-      scrollContainerEl.scrollTop = scrollContainerEl.scrollHeight;
+      jumpToBottom(scrollContainerEl);
     };
     // Initial mount (e.g. opening a long conversation) — jump immediately.
-    if (followingRef.current) scrollContainerEl.scrollTop = scrollContainerEl.scrollHeight;
+    if (followingRef.current) jumpToBottom(scrollContainerEl);
     const ro = new ResizeObserver(onResize);
     ro.observe(innerContentEl);
     return () => ro.disconnect();
-  }, [scrollContainerEl, innerContentEl]);
+  }, [scrollContainerEl, innerContentEl, jumpToBottom]);
 
   return { followNow };
 }
