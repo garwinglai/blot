@@ -45,7 +45,12 @@ export function readPlanBudget(planData) {
 
   const totalCents = dailyCents * days;
   const expected = pos(goal.expectedResults) ?? Math.round(totalCents / costCents);
-  const perWeek = Math.round(((expected / days) * 7) * 10) / 10;
+  /**
+   * ⚠️ FROM THE RATE, NOT FROM THE ROUNDED TOTAL. Dividing the rounded 15 back out gave 3.5 a
+   * week while Blot's own sentence on the same plan said 3.7 — one number, two answers, both on
+   * screen. The pace is what the budget buys per day, so it is computed from the budget.
+   */
+  const perWeek = Math.round(((dailyCents / costCents) * 7) * 10) / 10;
 
   const at = budgetAtCost({ dailyBudgetCents: dailyCents, costCents });
   // Clears Meta's own bar, so nothing about pace needs saying at all.

@@ -89,7 +89,7 @@ describe("the Campaign Plan page", () => {
   it("says what it brings, what it costs and how long, in one line", () => {
     const text = prose(render(full));
     // The product already names the page, so the goal line does not repeat it.
-    expect(text).toContain("Bring in leads · $50 a day · starts when you launch · 30 days · $1,500 total");
+    expect(text).toContain("Bring in leads · $50 a day · 30 days · $1,500 total · starts when you launch");
     expect(text).toContain("Blot");
   });
 
@@ -106,12 +106,21 @@ describe("the Campaign Plan page", () => {
     expect(text).toContain("ongoing");
   });
 
-  it("shows the budget math so the conclusion can be checked", () => {
+  /**
+   * ⚠️ ONE FACT, ONCE. A separate budget card above this section said "$50 a day for 30 days is
+   * $1,500", "roughly 15 leads" and "about 3.7 leads a week", then the Goal said $94.12 and a
+   * per-week figure again — three statements of one fact in three type sizes, and the two
+   * per-week numbers disagreed (3.5 against 3.7) because one divided a rounded total back out.
+   */
+  it("states each figure once, and the per-week pace agrees with itself", () => {
     const text = prose(render(full));
-    expect(text).toContain("$50 a day for 30 days is $1,500");
-    expect(text).toContain("At about $94.12 a lead, that is roughly 15 leads");
-    // Blot's own sentence on why this window, not one reassembled here.
-    expect(text).toContain("roughly 3.7 signups a week");
+    expect(text.match(/\$94\.12/g)).toHaveLength(1);
+    // Whitespace-tolerant: prose() leaves a space where each </strong> was.
+    expect(text).toMatch(/about 3\.7 leads a week\s*, and 15 leads over the 30 days/);
+    // The card and its grey restatement are gone.
+    expect(text).not.toContain("$50 a day for 30 days is $1,500");
+    expect(text).not.toContain("30 days brings in roughly");
+    expect(text).not.toMatch(/3\.5 leads a week/);
   });
 
   /**
@@ -121,9 +130,10 @@ describe("the Campaign Plan page", () => {
   it("states the objective, leads with the industry number, and says what Blot will do", () => {
     const text = prose(render(full));
     expect(text).toContain("Bring in as many leads as $50 a day can buy");
-    expect(text).toContain("The industry generally sees about $94.12 for one lead");
-    expect(text).toMatch(/aiming for about [\d.]+ leads a week/);
+    expect(text).toContain("The industry sees about $94.12 for one lead");
     expect(text).toContain("test 2 angles against each other");
+    // The budget grade rides the basis line now rather than a card of its own.
+    expect(text).toContain("Enough to learn from");
     // The profit flow is gone with it.
     expect(text).not.toContain("break-even");
     expect(text).not.toContain("Your profit, after ads");

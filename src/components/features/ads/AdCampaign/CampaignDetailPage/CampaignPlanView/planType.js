@@ -14,7 +14,16 @@
 export const T_TITLE = "text-[24px] font-semibold leading-tight tracking-[-0.015em] text-ink";
 
 /** The facts under the title, and any figure line that runs beside a heading. */
-export const T_META = "text-[13px] leading-relaxed text-slate";
+export const T_META = "text-[13.5px] leading-relaxed text-slate";
+
+/**
+ * The one sentence a section exists to say. At most one per section.
+ *
+ * ⚠️ IT ONLY WORKS IF IT IS ALONE. Three of these stacked is not emphasis, it is a wall, which
+ * is what the Goal section had become: every sentence set at the same weight as the one that
+ * mattered. The statement takes this; everything supporting it takes T_ROW.
+ */
+export const T_STATEMENT = "text-[16px] font-medium leading-relaxed text-ink";
 
 /** A section's name. */
 export const T_HEADING = "text-[15px] font-semibold leading-snug tracking-[-0.005em] text-ink";

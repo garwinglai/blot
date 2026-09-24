@@ -4,7 +4,6 @@ import { useMoney } from "@/contexts/CurrencyContext";
 import { hasStrategy, readAngles, readAudience, readStrategyFacts } from "@/lib/ads/plan/readCampaignStrategy";
 import { formatDate } from "@/lib/utils/dateFormat";
 import ReportSection from "./ReportSection";
-import PlanBudgetNote from "./PlanBudgetNote";
 import PlanGoal from "./PlanGoal";
 import AnglesTested, { audienceNote } from "./AnglesTested";
 import ProjectedResults from "./ProjectedResults";
@@ -51,8 +50,6 @@ export default function CampaignPlanView({ plan, creatives = [], product = null,
         )}
       </header>
 
-      <PlanBudgetNote planData={planData} />
-
       <PlanGoal planData={planData} angleCount={angles.length} />
 
       {angles.length > 0 && (
@@ -93,12 +90,15 @@ function headerFacts(planData, facts, money) {
   const end = planData?.schedule?.end_date;
   const days = facts.durationDays;
 
+  // ⚠️ THE MONEY READS AS ONE SUM, SO NOTHING SPLITS IT. "$50 a day · starts when you launch ·
+  // 30 days · $1,500 total" put the start date in the middle of the arithmetic. Rate, length
+  // and total sit together; when it starts comes after them.
   return [
     facts.goal && cap(facts.goal),
     facts.dailyBudgetCents && `${money(facts.dailyBudgetCents)} a day`,
-    start ? `starts ${formatDate(start)}` : "starts when you launch",
     end ? `ends ${formatDate(end)}` : days ? `${days} days` : "ongoing",
     facts.totalSpendCents && `${money(facts.totalSpendCents)} total`,
+    start ? `starts ${formatDate(start)}` : "starts when you launch",
   ].filter(Boolean);
 }
 
