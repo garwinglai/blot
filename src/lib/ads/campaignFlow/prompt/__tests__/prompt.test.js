@@ -957,12 +957,24 @@ describe("renderCampaignTail", () => {
     expect(tail).toContain("WHAT YOU DON'T HAVE");
     expect(tail).toContain("- Profit margin: no break-even without it.");
     expect(tail).toContain("- Brand voice: copy should sound like them.");
-    expect(tail).toContain("What to fix before it launches");
+    expect(tail).toContain("What to fix before launch");
     expect(tail).toContain("marked unfinished until a link is entered in their Destination");
-    expect(tail).toContain("do NOT restate the strategy");
-    // The analysis held back from the questions and the angles has to land somewhere.
-    expect(tail).toContain("THIS IS WHERE EVERYTHING YOU HELD BACK GOES");
-    expect(tail).toContain("The page read, the budget maths");
+    /**
+     * ⚠️ THE PLAN PAGE IS GONE, SO THIS MESSAGE IS THE PLAN. The handoff used to open by
+     * telling the model the page beside them showed the plan in full, and to say nothing the
+     * page already said. With that page deleted the same instruction would send the owner to
+     * read something that no longer exists.
+     */
+    expect(tail).toContain("THERE IS NO PLAN PAGE ANY MORE, SO THIS MESSAGE IS THE PLAN");
+    expect(tail).not.toContain("do NOT restate the strategy");
+    // The analysis held back from the questions and the angles still has to land somewhere.
+    expect(tail).toContain("the page read, the budget maths");
+    /**
+     * ⚠️ AND IT HAS TO LAND SHORT. Carrying everything is what made the handoff a wall: the
+     * shape is the half that keeps getting lost, so the bound is asserted, not just asked for.
+     */
+    expect(tail).toContain("ONE LINE PER BULLET");
+    expect(tail).toContain("never more than eight bullets");
   });
 
   // A turn that timed out after propose_strategy recorded must not pay for it twice.

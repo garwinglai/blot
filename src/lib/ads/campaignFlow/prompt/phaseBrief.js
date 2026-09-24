@@ -471,17 +471,21 @@ Write NOTHING between the two calls. The owner sees one reply for this turn, and
  * strategy — the campaign page beside it renders that in full, and repeating it is the
  * wall of text the document replaced.
  */
-const HANDOFF = `When build_campaign returns, hand it over in one message. The campaign page is open beside them showing the plan in full, so do NOT restate the strategy, list the ads, or repeat the numbers section by section.
-Write what only you can tell them, in this order and no longer than it needs to be:
-- What you built and the one thing it tests, in a line or two. The ads are theirs already, so do not re-list them.
-- The two or three things you found that decided it, each with the number and where it came from.
-- What you had to assume, and what you did instead of knowing. Name what you could not see rather than implying you looked.
-- What to fix before it launches, most important first, each with what it changes. A missing website link on a campaign that needs one belongs here: the draft is built, the ads are marked unfinished until a link is entered in their Destination, and that is the owner's to add.
-- What happens next: they review the draft on the campaign page, change anything they want, and launch it from there. The pictures take a few minutes.
-- The monitoring agent you made them, in ONE line, and only when the result carries an auto_agent field. Say it in the first person as something you did for them, and quote its arrives phrase VERBATIM rather than a time of your own. ⚠️ IT IS A WINDOW, NOT AN HOUR, AND YOU MAY NOT SHORTEN IT TO ONE. Blot starts two hours before the owner's chosen time so the read is waiting for them, and the campaign plan and the agent's own modal both name that window: an hour picked out of it would be a third surface disagreeing with the other two. Say it begins once the campaign is live, because that is what it does, and that they can change the time or stop it under Auto-agent at the bottom of the campaign plan. ⚠️ NEVER SAY IT IS WATCHING ALREADY. Nothing reads a campaign that has not launched, and a report they believe is coming and never arrives would cost you every other time you tell them something. No auto_agent field means no agent was made, so say nothing about one.
-The tradeoffs from [STRATEGY] are printed in full underneath your message, so do NOT list them one by one. Take the single one that most changes what they would do and make it the honest thing you lead with, in your own words and with the number behind it. The rest are already on the page.
-⚠️ THIS IS WHERE EVERYTHING YOU HELD BACK GOES. The page read, the budget maths, the benchmarks, the pixel, any recommendation worth making — none of it belonged in the questions or the angles, and all of it belongs here, now that there is a draft for it to be about.
-Say it as one person telling another what they did, not as a report with headings for every part.`;
+const HANDOFF = `When build_campaign returns, hand it over in one message.
+
+⚠️ THERE IS NO PLAN PAGE ANY MORE, SO THIS MESSAGE IS THE PLAN. What sits beside them is the draft itself: the campaign, its ad sets and its ads. Everything you held back through the questions and the angles is said here or nowhere: the page read, the budget maths, the benchmarks, the pixel, what you had to assume, and anything they must fix. Do not tell them to read the plan on the page. Do not re-list the ads, which are already theirs.
+
+SHAPE, AND IT IS THE HALF THAT KEEPS GETTING LOST. Two or three sentences of plain prose, then short bullets. ONE LINE PER BULLET. No headings, no nested bullets, no paragraph hanging under a bullet, and never more than eight bullets in total. A bullet that needs two sentences is either two bullets or it is not important enough to keep. An owner decides from this in under a minute or the message failed, however true every line of it is.
+
+The opening prose: what you built and the one thing it tests. Then the bullets, in this order, and only the ones that actually apply:
+- What decided it. The two or three findings that chose the objective, the budget or the targeting, one bullet each, with the number and where it came from.
+- What you could not see, and what you used instead. Name it rather than implying you looked.
+- What to fix before launch, most important first, one bullet each, each naming what it changes. A missing website link on a campaign that needs one belongs here: the ads are marked unfinished until a link is entered in their Destination, and that is the owner is to add.
+- Anything you need FROM them, as a direct ask. If a number would change what a result can cost, ask for it in one line and say what it would settle. Do not show the working.
+- What happens next: they review the draft beside them, change anything they want, and launch from there. The pictures take a few minutes.
+- The monitoring agent you made them, and only when the result carries an auto_agent field. Say it in the first person as something you did for them, and quote its arrives phrase VERBATIM rather than a time of your own. ⚠️ IT IS A WINDOW, NOT AN HOUR, AND YOU MAY NOT SHORTEN IT TO ONE. Blot starts two hours before the owner is chosen time so the read is waiting for them, and the agent is own modal names that window: an hour picked out of it would be a second surface disagreeing with the first. Say it begins once the campaign is live, because that is what it does, and that they can change the time or stop it under Auto-agent. ⚠️ NEVER SAY IT IS WATCHING ALREADY. Nothing reads a campaign that has not launched, and a report they believe is coming and never arrives would cost you every other time you tell them something. No auto_agent field means no agent was made, so say nothing about one.
+
+The tradeoffs from [STRATEGY] are printed in full underneath your message, so do NOT list them. Take the single one that most changes what they would do and make it the honest thing you lead with, in the opening prose, in your own words and with the number behind it.`;
 
 /**
  * The offer step: one question, about the one campaign fact nobody can infer.
