@@ -113,6 +113,39 @@ describe("advanceCampaignFlow", () => {
     expect(ownerWentAhead(after("Anything else?", "go ahead"))).toBe(true);
   });
 
+  /**
+   * ⚠️⚠️ THE 2026-09-23 FIX HELD ONLY WHILE THE TAB RENDERED, and it does not always.
+   *
+   * That fix reads the tabs off the PREVIOUS message. "Reply without the tab it needed" is
+   * a graded failure of its own, and when it happens the owner types the words anyway —
+   * then `tabs` is empty, `if (tabs.length && !ourTab)` goes inert, and GO_AHEAD matches
+   * the bare "continue" inside "continue without an offer". Straight back to the original.
+   *
+   * Measured 2026-09-25, harness run 8a44a9e7: the offer message lost its tab, the owner
+   * typed "Continue without an offer", and BOTH open gaps came back `asked_at: null` with
+   * `continued_without_at` set. The plan was priced with no customer lifetime and no lead
+   * value, neither ever put to them — the numbers this flow is forbidden from guessing.
+   */
+  it("does not read another step's words as going ahead, even with no tab on screen", () => {
+    const after = (blot, owner) => [{ role: "assistant", content: blot }, { role: "user", content: owner }];
+
+    // The exact shape that shipped the bug: the step asked, the tab never rendered.
+    expect(ownerWentAhead(after("Is there an offer running with this campaign?", "Continue without an offer"))).toBe(false);
+    expect(ownerWentAhead(after("Do you have any ad images?", "Generate for me, I have no images to share"))).toBe(false);
+    expect(ownerWentAhead(after("Do you have any ad images?", "Generate all of them for me instead"))).toBe(false);
+
+    /**
+     * ⚠️ AND THE WAVE-THROUGH STILL WORKS WITHOUT A BUTTON, which is the half this must
+     * not break: a step that only accepts its own tab is a step that can ask forever. Only
+     * the NAMED constants of other steps are excluded, never anything that merely looks
+     * like them — "Continue without a website link" is the product step's and does mean
+     * this one.
+     */
+    expect(ownerWentAhead(after("Anything else?", "go ahead"))).toBe(true);
+    expect(ownerWentAhead(after("Anything else?", "continue"))).toBe(true);
+    expect(ownerWentAhead(after("The one thing missing is the website link.", "Continue without a website link"))).toBe(true);
+  });
+
   it("does nothing once research is settled", async () => {
     const supabase = fakeSupabase({ campaign_research: { product_id: "p1", gaps: [] } });
     const extract = vi.fn();
@@ -559,6 +592,43 @@ describe("the owner comes back after the draft is built", () => {
     expect(out.claimedAFix).toBe(true);
     // Nothing numeric moved, so the paid read never runs.
     expect(gather).not.toHaveBeenCalled();
+  });
+
+  /**
+   * ⚠️ LIVE ON PLAN 314c9928, 2026-09-25, AND IT WAS SILENT. The owner answered the close rate; the
+   * re-read that triggered came back with an EMPTY gap list; they then answered the retention
+   * question and saveFacts had no `customer_lifetime` gap to attach it to, so it wrote nothing.
+   * Blot read the months off the transcript, did the arithmetic right, and settled the item — the
+   * reply was perfect and the durable record still held the old number.
+   */
+  it("saves a retention answer that arrives after the gap list has closed", async () => {
+    const supabase = built([]);
+    const saveFacts = vi.fn(async () => ({ saved: ["ltv_cents"] }));
+    const gather = gathered([]);
+    await review(supabase, {
+      transcript: after("most subscribers stay about 9 months"),
+      extract: async () => ({ subscriber_months: 9 }),
+      gather,
+      saveFacts,
+    });
+    expect(saveFacts).toHaveBeenCalledWith(expect.objectContaining({
+      gaps: expect.arrayContaining([expect.objectContaining({ id: "customer_lifetime" })]),
+    }));
+    // It wrote, so the economics changed and the re-read has to run.
+    expect(gather).toHaveBeenCalled();
+  });
+
+  // ⚠️ RETENTION ONLY. A margin nobody questioned must still not be writable by a loose read —
+  // that goes through save_product_details, which asks for the owner's yes first.
+  it("does not invent a gap for anything but retention", async () => {
+    const saveFacts = vi.fn(async () => ({ saved: [] }));
+    await review(built([]), {
+      transcript: after("my margin is actually 40%"),
+      extract: async () => ({ margin_pct: 40 }),
+      gather: gathered([]),
+      saveFacts,
+    });
+    expect(saveFacts).toHaveBeenCalledWith(expect.objectContaining({ gaps: [] }));
   });
 
   /**

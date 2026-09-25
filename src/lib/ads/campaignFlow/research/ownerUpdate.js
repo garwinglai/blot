@@ -106,3 +106,28 @@ export function factsThatMoved(before, after) {
     return [...moved, { field, from, to, moves: MOVES[field] }];
   }, []);
 }
+
+/**
+ * The retention gap, re-opened for an answer that arrives after the gap list has closed.
+ *
+ * ⚠️ LIVE, plan 314c9928 on 2026-09-25, and it was silent. The owner answered the close rate; the
+ * re-read that answer triggered re-derived the gaps and came back with an EMPTY list; the owner
+ * then answered the second question ("most subscribers stay about 9 months") and `saveFacts` had no
+ * `customer_lifetime` gap left to attach it to, so it wrote nothing. Blot read the 9 months
+ * straight off the transcript, did the arithmetic correctly, and settled the item — so the reply
+ * looked perfect while `business_economics.ltv_cents` still said eight months. The next analysis
+ * would have priced this campaign on a number the owner had already corrected.
+ *
+ * ⚠️ RETENTION ONLY, AND THAT LIMIT IS THE POINT. `saveFacts` gates on gaps that were ASKED so a
+ * loose read cannot overwrite a margin nobody questioned, and that guard is right. But retention is
+ * the one fact with no other way in: there is no save tool for it, `recordStrategy` cannot read it,
+ * and the plan's own still-open list is what asked for it. A margin or a price stays with
+ * `save_product_details`, which takes the owner's yes first.
+ */
+export function withLifetimeGap(gaps, verified) {
+  const v = verified || {};
+  const answered = v.subscriber_months > 0 || v.lifetime_value_cents > 0;
+  const list = gaps || [];
+  if (!answered || list.some((g) => g?.id === "customer_lifetime")) return list;
+  return [...list, { id: "customer_lifetime", label: "How long a subscriber stays", fix: { kind: "ask" } }];
+}

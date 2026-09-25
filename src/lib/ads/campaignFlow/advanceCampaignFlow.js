@@ -23,16 +23,48 @@ import { checkProduct } from "./productStep";
 import { readResearch, hasOpenGaps, mergeIntake, settleLeadDestination, persistResearch, markContinuedWithout, refreshSharedCreatives, CONTINUE_WITHOUT_TEXT } from "./research/researchRecord";
 import { readStrategyRecord } from "./strategy/strategyRecord";
 import { readAnglesRecord, currentAngles, anglesAgreed, markAnglesAgreed, ANGLES_GO_LABEL } from "./angles/anglesRecord";
+import { readAnglePickRecord, currentAngleOptions, anglePickSettled, markAnglesChosen, saidBlotPicks } from "./angles/anglePickRecord";
 import { readOfferRecord, offerSettled, persistOffer, saidNoOffer, NO_OFFER_TEXTS } from "./offer/offerRecord";
 import { extractOffer } from "./offer/extractOffer";
 import { readCreativesRecord, creativesSettled, persistCreatives, saidNoCreatives, NO_CREATIVES_TEXT, SKIP_CREATIVES_TEXT } from "./creatives/creativesRecord";
 import { extractCreativeUses } from "./creatives/extractCreativeUses";
 import { readCampaignRecords, CAMPAIGN_RECORD_KEYS } from "./campaignRecords";
-import { ownerToldUsSomething, ownerClaimsAFix, factsThatMoved } from "./research/ownerUpdate";
+import { ownerToldUsSomething, ownerClaimsAFix, factsThatMoved, withLifetimeGap } from "./research/ownerUpdate";
 import { PHASES } from "./phase";
 import { saveProductFacts } from "./research/saveProductFacts";
 
 const GO_AHEAD = /\b(continue|carry on|keep going|go ahead|proceed|move on|skip (it|that|this|them)|just build|build it|you can generate|generate (it|them)|lets (go|do it|test))\b/;
+
+/**
+ * The named ways out that belong to OTHER steps.
+ *
+ * ⚠️ NAMED, NOT SHAPED. The offer step's way out is "Continue without an offer" and the
+ * product step's can be "Continue without a website link" — both begin the same way and
+ * only the second means "skip what you asked me". So other steps are excluded by their own
+ * constants rather than by how their words look.
+ */
+const ELSEWHERE = new Set([...NO_OFFER_TEXTS, NO_CREATIVES_TEXT, SKIP_CREATIVES_TEXT].map(normalizeSaid));
+
+/**
+ * Their reply is another step's answer, word for word.
+ *
+ * ⚠️⚠️ TWO WRITERS SET `continued_without_at` AND ONLY ONE WAS GUARDED. `ownerWentAhead`
+ * reads the tabs off the previous message, which holds only while that message rendered
+ * one; the second writer does not consult it at all and fires on `verified.continue_without`,
+ * the MODEL's read of the sentence. "Continue without an offer" is a sentence that says
+ * "continue without", so the extractor sets the flag and the gaps close.
+ *
+ * Measured 2026-09-25, harness runs 8a44a9e7 and 4541cb6a: the owner tapped the offer step's
+ * way out and `customer_lifetime` and `lead_value` both came back `asked_at: null` with
+ * `continued_without_at` set — never put to them, and `questions_unasked` false, so even the
+ * net that exists to say "these were never asked" believed they had been. The plan was then
+ * priced with no customer lifetime and no lead value, the two numbers this flow is forbidden
+ * from guessing.
+ */
+const anotherStepsAnswer = (transcript) => {
+  const said = normalizeSaid(lastUserText(transcript));
+  return Boolean(said) && ELSEWHERE.has(said);
+};
 const HOLD = /\b(don ?t|not|no|wait|stop|hold|before|until|yet)\b|\d/;
 
 /**
@@ -72,15 +104,28 @@ export function ownerWentAhead(transcript) {
     .map((m) => { try { return normalizeSaid(decodeURIComponent(m[1])); } catch { return ""; } });
 
   /**
-   * ⚠️ NAMED, NOT SHAPED. The offer step's way out is "Continue without an offer" and the
-   * product step's can be "Continue without a website link" — both begin the same way, and
-   * only one of them means "skip what you asked me". The first is an ANSWER: there is no
-   * promotion. So the other steps are excluded by their own constants rather than by how
-   * their words look, because the words are too close to tell apart and one of them is
-   * written by the model.
+   * ⚠️⚠️ AND THE WORDS BELONG TO THAT STEP WHETHER OR NOT IT RENDERED ITS TAB.
+   *
+   * The guard below reads the tabs off the PREVIOUS message, so it only holds when that
+   * message actually carried one. Blot forgetting the tab is not hypothetical — it is a
+   * graded failure of its own ("reply without the tab it needed") — and when it happens
+   * the owner types the words anyway, `tabs` is empty, the guard goes inert, and GO_AHEAD
+   * matches the bare "continue" in "continue without an offer". The 2026-09-23 fix was
+   * live and still let this through.
+   *
+   * Measured 2026-09-25, harness run 8a44a9e7: the offer message lost its tab, the owner
+   * typed "Continue without an offer", and `customer_lifetime` and `lead_value` were both
+   * marked gone-ahead-without — `asked_at: null` on both, so neither had ever been put to
+   * them. The campaign was then priced with no lifetime value and no lead value at all.
+   *
+   * Same doctrine as `elsewhere` itself, moved one step earlier: a step's way out is
+   * recognised by its own constant, not by how the sentence looks. Deliberately NOT a
+   * shape test — "Continue without a website link" is the product step's and DOES mean
+   * this, which is why only the named constants count.
    */
-  const elsewhere = new Set([...NO_OFFER_TEXTS, NO_CREATIVES_TEXT, SKIP_CREATIVES_TEXT].map(normalizeSaid));
-  const ourTab = tabs.some((t) => !elsewhere.has(t));
+  if (anotherStepsAnswer(transcript)) return false;
+
+  const ourTab = tabs.some((t) => !ELSEWHERE.has(t));
   // Every way out on offer belongs to another step, so this reply is that step's answer.
   // A message offering none is still this one's to read: the questions can be waved
   // through in the owner's own words, and a step that only accepts its own button is a
@@ -138,7 +183,11 @@ async function advanceResearch({ io, saved, productId, productTitle, transcript,
   // Saved and re-read first, so an answer sent with "skip the rest" still counts. Going
   // ahead covers what they were asked, not a gap this read has only just found.
   const asked = new Set((saved?.gaps || []).map((g) => g.id));
-  if (saved && (verified.continue_without || ownerSaidDone(transcript)) && out.gaps.every((g) => asked.has(g.id))) {
+  // ⚠️ AND NOT WHEN THEY ANSWERED A DIFFERENT STEP. `verified.continue_without` is the
+  // model's read of the sentence, and "Continue without an offer" is a sentence that says
+  // "continue without" — so the offer step's way out closed the research questions. Same
+  // guard as ownerWentAhead, because this writer sets the same field.
+  if (saved && !anotherStepsAnswer(transcript) && (verified.continue_without || ownerSaidDone(transcript)) && out.gaps.every((g) => asked.has(g.id))) {
     await markContinuedWithout({ ...io, nowIso });
   }
   return { gathered: true, intake: settled, closedGaps: saved ? closedGaps : product.closedGaps };
@@ -180,9 +229,12 @@ async function readAgain({ io, saved, productId, productTitle, intake, gatherArg
  * first — their data, their say. What this records is the campaign's own half: the close rate,
  * what a result is worth, what one costs them today.
  */
-async function readOwnerFacts({ io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, saveFacts, nowIso }) {
+async function readOwnerFacts({ io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, saveFacts, nowIso, lateLifetime = false }) {
   const verified = await extract({ transcript, productTitle, meter });
-  const { saved: wrote = [] } = (await saveFacts({ supabase: io.supabase, userId: io.userId, productId, gaps: saved.gaps, verified })) || {};
+  // Past the build the gap list can already be empty, and retention has no other way in. See
+  // withLifetimeGap for the turn where a corrected number reached the reply but not the record.
+  const gaps = lateLifetime ? withLifetimeGap(saved.gaps, verified) : saved.gaps;
+  const { saved: wrote = [] } = (await saveFacts({ supabase: io.supabase, userId: io.userId, productId, gaps, verified })) || {};
   const intake = mergeIntake(saved.intake, verified, { currency });
   const moved = factsThatMoved(saved.intake, intake);
   if (!wrote.length && !moved.length) return { gathered: false };
@@ -217,7 +269,7 @@ async function reviewOwnerUpdate(args) {
   const told = ownerToldUsSomething(lastUserText(transcript));
   const claim = ownerClaimsAFix(lastUserText(transcript));
   if (!told) return { gathered: false };
-  const step = await readOwnerFacts(args);
+  const step = await readOwnerFacts({ ...args, lateLifetime: true });
   // A claim with no number in it moves nothing here — it is the brief's to act on, and saying so
   // is what stops Blot answering "I fixed the page" as though nothing had been said.
   return { ...step, ...(claim && { claimedAFix: true }) };
@@ -311,6 +363,36 @@ async function advanceCreatives({ io, productId, transcript, meter, extractUses,
 /** Every record, explicitly empty. Built from the one list so it cannot fall behind it. */
 const NO_RECORDS = Object.freeze(Object.fromEntries(CAMPAIGN_RECORD_KEYS.map((k) => [k, null])));
 
+/**
+ * The owner handing the angle choice back to Blot.
+ *
+ * ⚠️ CLOSED HERE, NOT BY A TOOL, AND FOR THE SAME REASON THE ASSETS STEP IS. The phase is
+ * resolved once at the top of a turn, so a tool that settles the step runs after the tool
+ * set is already fixed — the turn that recorded the answer would have no way to write the
+ * ads it just unblocked. The tap closes it before the model is even picked.
+ *
+ * ⚠️ AND IT IS MATCHED, NEVER READ. The one answer an owner gives with a tap is the one
+ * answer that must not depend on a model noticing it. Typing a choice goes the other way,
+ * through `record_angle_choice`, because naming two of five arguments in your own words is
+ * exactly the judgement a match cannot make.
+ *
+ * Blot's own order IS the recommendation (see anglePickSchema), so handing it back takes
+ * the top N. Recorded as `chosen_by: "blot"` because an angle the owner never argued for
+ * teaches less when it loses than one they asked for.
+ */
+async function advanceAnglePick({ io, productId, transcript, nowIso }) {
+  const record = readAnglePickRecord(io.conversation, { productId });
+  if (!record || anglePickSettled(record)) return;
+  const options = currentAngleOptions(record)?.options || [];
+  if (!options.length) return;
+
+  const said = lastUserText(transcript);
+  const n = saidBlotPicks(said);
+  if (!n) return;
+
+  await markAnglesChosen({ ...io, chosen: options.slice(0, n), chosenBy: "blot", ownerSaid: said, nowIso });
+}
+
 export async function advanceCampaignFlow({
   supabase, userId, conversationId, conversation, productId, productTitle = null, transcript,
   currency = "USD", gatherArgs = {}, emitSSE = null, meter, phase = null,
@@ -362,6 +444,7 @@ export async function advanceCampaignFlow({
    */
   await advanceOffer(args).catch((err) => console.error("[advanceCampaignFlow] offer step failed:", err?.message || err));
   await advanceCreatives(args).catch((err) => console.error("[advanceCampaignFlow] assets step failed:", err?.message || err));
+  await advanceAnglePick(args).catch((err) => console.error("[advanceCampaignFlow] angle pick step failed:", err?.message || err));
 
   // ⚠️ READ BACK THROUGH THE SHARED READER, so what this returns and what runBlot reads
   // are the same four keys by construction. They used to be two hand-written lists, which
