@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { buildSimplePrompt } from "../buildSimplePrompt";
+import { buildSimplePrompt, buildSimplePromptParts } from "../buildSimplePrompt";
 
 // The prompt's static instructions already reference "[ACTIVE PRODUCT]", so we
 // assert on the RENDERED block's unique content (the id line + its header phrase),
@@ -150,5 +150,52 @@ describe("buildSimplePrompt — load-bearing judgment", () => {
     expect(buildSimplePrompt({})).toContain("STATE THE CALL");
     expect(buildSimplePrompt({})).toContain("check first, then speak once");
     expect(buildSimplePrompt({ campaignIntent: true })).toMatch(/Every figure comes from \[RESEARCH\], \[STRATEGY\] or a tool result/);
+  });
+});
+
+/**
+ * The split and the joined string are two renderings of ONE prompt.
+ *
+ * ⚠️ THIS IS A DROPPED-PIECE GUARD, AND THE PIECE IT WAS WRITTEN FOR WAS DROPPED THE DAY
+ * IT WAS ADDED. `buildSimplePrompt` destructured `{ stable, volatile }`; when `convStable`
+ * was split out for its own cache breakpoint, the joined string silently lost the brand
+ * kit, the active product, the shared images and the shot menu. Nothing threw — the
+ * uncached path and every retry stream just answered with less context than the turn they
+ * were retrying. Asserting on named keys would have missed it for the same reason the
+ * bug happened, so this reads whatever pieces the split actually returns.
+ */
+describe("buildSimplePrompt — the joined string carries every piece of the split", () => {
+  const ARGS = {
+    businessContext: "UNIQUE_BUSINESS_CONTEXT_MARKER",
+    activeProduct: { id: "33333333-3333-3333-3333-333333333333", title: "Marker Product" },
+    knowledgeBlocks: "UNIQUE_KNOWLEDGE_MARKER",
+    mentions: { products: [{ id: "44444444-4444-4444-4444-444444444444", title: "Tagged" }] },
+  };
+
+  it("contains every non-empty piece buildSimplePromptParts produced", () => {
+    const parts = buildSimplePromptParts(ARGS);
+    const joined = buildSimplePrompt(ARGS);
+    const pieces = Object.entries(parts).filter(([, v]) => typeof v === "string" && v.trim());
+    // Guards the guard: if the split ever returns one piece, this proves nothing.
+    expect(pieces.length).toBeGreaterThanOrEqual(3);
+    for (const [name, text] of pieces) {
+      expect(joined, `piece "${name}" is missing from the joined prompt`).toContain(text);
+    }
+  });
+
+  it("orders the pieces stable → convStable → volatile, matching what the stream sends", () => {
+    const { stable, convStable, volatile } = buildSimplePromptParts(ARGS);
+    const joined = buildSimplePrompt(ARGS);
+    expect(joined.indexOf(stable)).toBeLessThan(joined.indexOf(convStable));
+    expect(joined.indexOf(convStable)).toBeLessThan(joined.indexOf(volatile));
+  });
+
+  it("keeps this turn's directives out of the conversation-cached piece", () => {
+    const { convStable, volatile } = buildSimplePromptParts(ARGS);
+    // A per-turn block cached as conversation-stable invalidates its own breakpoint AND
+    // the conversation's on every turn — the bug this split exists to end.
+    expect(convStable).not.toContain("UNIQUE_KNOWLEDGE_MARKER");
+    expect(volatile).toContain("UNIQUE_KNOWLEDGE_MARKER");
+    expect(convStable).toContain("UNIQUE_BUSINESS_CONTEXT_MARKER");
   });
 });
