@@ -33,7 +33,8 @@ import { deriveAdCapacity } from "@/lib/ads/campaignFlow/angles/adCapacity";
 import { repeatedLines } from "@/lib/ads/campaignFlow/strategy/checkCopy";
 import { adLabel, adLabelList } from "@/lib/ads/creative/adNumbering";
 import { META_LIMITS } from "@/lib/ai/agents/blot/creativePhase/generation/metaLimits";
-import { ownerWords, ownerReallySaid } from "./ownerQuote";
+import { ownerWords, ownerTyped, ownerReallySaid } from "./ownerQuote";
+import { figuresIn, figureValue } from "@/lib/ads/creative/figures";
 
 /** Which shared images this conversation actually has, so an ad can't name one that isn't there. */
 const sharedAssetIds = (research) => new Set((research?.sections?.creatives?.shared || []).map((c) => c.asset_id).filter(Boolean));
@@ -289,14 +290,31 @@ const meaningful = (text) => new Set(
     .map(stem),
 );
 
-/** Every ad-ready line the kit hands over: what hurts, and how they sound saying it. */
+/**
+ * Every ad-ready line the kit hands over: what hurts, and how they sound saying it.
+ *
+ * ⚠️ THE TAGLINE AND THE VALUE PROPS CAME OUT 2026-09-23, BECAUSE NAMING WHAT YOU SELL
+ * IS NOT TRANSCRIPTION.
+ *
+ * This check exists to stop an ANGLE being copied off a finished problem statement. A
+ * tagline is not that — it is the shortest true sentence about what the product does, and
+ * an ad for an AI that runs Meta ads has to be allowed to say "AI" and "Meta ads".
+ *
+ * Blot's own tagline is "The AI agent for founders running Meta Ads". Stemmed, that shares
+ * {ai, meta, ad} with almost any honest mechanism line — three words, which is exactly the
+ * threshold — so the whole mechanism half of the angle space was being rejected as a copy.
+ * Live 2026-09-23 the set came back with two pain angles and one effort angle and nothing
+ * that said what the product actually does, on an account whose first value prop is
+ * "Automates Meta ad campaign planning, building, and management".
+ *
+ * What stays is what the check was written for: the pain points (a menu of finished
+ * problems) and the voice examples (sentences the owner already wrote).
+ */
 function kitLines(research) {
   const brand = research?.sections?.brand || {};
   return [
     ...(brand.buyer?.pain_points || []),
     ...(brand.voice?.examples || []),
-    ...(brand.business?.value_props || []),
-    brand.business?.tagline,
   ].filter((t) => typeof t === "string" && t.trim());
 }
 
@@ -349,7 +367,7 @@ export function echoesBrandKit(ads, research) {
  * angle whose own ads disagree about what it argues, a direction attributed to them that
  * they never gave.
  */
-export function checkAngles({ ads, research, transcript, overCeilingReason = null }) {
+export function checkAngles({ ads, research, transcript, offer = null, overCeilingReason = null }) {
   const errors = [];
   const available = sharedAssetIds(research);
   const said = ownerWords(transcript);
@@ -390,7 +408,64 @@ export function checkAngles({ ads, research, transcript, overCeilingReason = nul
     );
   }
 
-  return [...errors, ...checkGrouping(ads), ...checkLengths(ads), ...echoesAngle(ads), ...echoesBrandKit(ads, research), ...namesTheProduct(ads, research), ...headlineSaysWhatItIs(ads, research), ...hookFitsThePicture(ads), ...usesBannedWords(ads, research), ...machinePunctuation(ads), ...repeatedLines({ ads })];
+  return [...errors, ...checkGrouping(ads), ...checkLengths(ads), ...echoesAngle(ads), ...echoesBrandKit(ads, research), ...namesTheProduct(ads, research), ...headlineSaysWhatItIs(ads, research), ...hookFitsThePicture(ads), ...usesBannedWords(ads, research), ...machinePunctuation(ads), ...repeatedLines({ ads }), ...inventedFigures(ads, research, { offer, typed: ownerTyped(transcript) })];
+}
+
+/**
+ * A number in the copy that nothing about this business says.
+ *
+ * ⚠️ THE GATE DOWNSTREAM AUTHORIZES WHATEVER THIS STEP WRITES, so a figure invented
+ * here is never questioned again. `artDirectAd` builds its `allowedFigures` from
+ * `figuresInPrompt(headline, ...)` — and the headline it is handed IS this step's hook.
+ * Live 2026-09-24, ad 3's hook read "The last agency quote you got was $3,000 a month."
+ * The art director read $3,000 as one of the advertiser's own facts, lettered it into the
+ * frame twice, and the figure stripper had nothing to strip. The fabrication had
+ * authorized itself one step earlier, which is why the check belongs here.
+ *
+ * ⚠️ AND IT WAS ASSERTED AS A FACT ABOUT THE READER. Not "agencies charge $3,000" —
+ * "the quote YOU got". The avatar has actually been quoted by agencies, so they are the
+ * one person who knows the number is made up, at the exact moment the product is being
+ * auditioned. Same class as every claim in [[project_on_image_words_unchecked]].
+ *
+ * ⚠️ ONE CHECK, AND A NARROW ONE. A figure is money, a percentage or a multiple
+ * (`figuresIn`) — "7 days", "3 ad sets" and "24/7" are not figures and are never touched.
+ * It compares against everything the advertiser actually has: their product, their brand,
+ * their own website, the offer they agreed, and anything they typed in this conversation.
+ * It says nothing about whether the copy is any good.
+ */
+function inventedFigures(ads, research, { offer = null, typed = "" } = {}) {
+  const s = research?.sections || {};
+  // ⚠️ NOT `economics`. Those are OUR benchmarks — a modelled cost per result is not a
+  // fact this advertiser may print, so admitting them would widen the list the wrong way.
+  const theirs = new Set(
+    figuresIn(
+      JSON.stringify(s.product ?? ""),
+      JSON.stringify(s.brand ?? ""),
+      JSON.stringify(s.page ?? ""),
+      typeof offer === "string" ? offer : "",
+      typed,
+    ).map(figureValue),
+  );
+
+  const named = [...new Set(figuresIn(
+    JSON.stringify(s.product ?? ""), JSON.stringify(s.brand ?? ""), typeof offer === "string" ? offer : "",
+  ))].slice(0, 6);
+
+  return ads.flatMap((ad, i) => {
+    const invented = [...new Set(figuresIn(ad?.hook, ad?.primary_text, ad?.headline, ad?.description))]
+      .filter((f) => !theirs.has(figureValue(f)));
+    if (!invented.length) return [];
+    const list = invented.map((f) => `"${f}"`).join(", ");
+    return [
+      `${adLabel(i)} puts ${list} in front of the reader and nothing about this business says that number `
+      + "— not the product, not their site, not the offer, not anything they typed here. This buyer has "
+      + "really been quoted by agencies and really knows their own numbers, so an invented one is the "
+      + "line that loses them. "
+      + (named.length
+        ? `Use a figure they actually have (${named.join(", ")}) or make the point without one.`
+        : "Make the point without a figure, or ask the owner for the real one."),
+    ];
+  });
 }
 
 /**
@@ -517,7 +592,8 @@ export function createProposeAdAnglesTool(ctx) {
       }
       try {
         const research = readResearch(ctx.conversation, { productId });
-        const fixThese = checkAngles({ ads, research, transcript: ctx.history || [], overCeilingReason });
+        const offer = offerText(readOfferRecord(ctx.conversation, { productId }));
+        const fixThese = checkAngles({ ads, research, transcript: ctx.history || [], offer, overCeilingReason });
         if (fixThese.length) return JSON.stringify({ recorded: false, fix_these: fixThese });
 
         /**
@@ -539,8 +615,9 @@ export function createProposeAdAnglesTool(ctx) {
           // ⚠️ THE PROMOTION REACHES THE PICTURE, which is the whole reason it is asked
           // before the ads rather than after them. A discount the owner agreed to is a
           // thing the frame may say; without this the art director sees no offer and the
-          // one lever with the most pull on a hook never appears in the image.
-          offer: offerText(readOfferRecord(ctx.conversation, { productId })),
+          // one lever with the most pull on a hook never appears in the image. Read once,
+          // above: the check and the picture must agree on what the owner agreed to.
+          offer,
           // The same bar the headline is held to, for the other surface a stranger reads.
           saysWhatItIs: distinctiveTerms(research),
         });

@@ -452,6 +452,12 @@ export const ANGLE_STRATEGIES = [
   // angleDirection.js since the prompt rebuild, which meant Blot could stage a
   // comparison without ever having decided to argue one. This is the deciding half.
   "comparison",
+  // ⚠️ ADDED 2026-09-23. There was no lever for "here is the thing that does the job".
+  // `time_saving` and `effort_saving` both argue the PAYOFF — hours back, less work — and
+  // a product whose whole pitch is its mechanism had to be filed as one of those, which
+  // argues the result and never says what the product is. Live 2026-09-23 a set for an AI
+  // that runs Meta ads shipped three ads and not one of them said so.
+  "mechanism",
 ];
 
 /**
@@ -578,7 +584,19 @@ export const OVERLAY_TREATMENTS = [
   + "the thing that matters. Reads like a person marked up a photo",
   "text-message / chat bubble - the line set as a phone message overlaid on the shot",
   "caption bar - subtitle-style strip low in the frame, like a captioned video still",
-  "blunt stat - one number carrying the whole argument, set enormous ($200 A YEAR, 3.4x, 14 DAYS)",
+  /**
+   * ⚠️ NO EXAMPLE FIGURE HERE, AND THAT IS THE WHOLE EDIT. This entry used to read
+   * "set enormous ($200 A YEAR, 3.4x, 14 DAYS)". An image-prompt brief does not have
+   * examples — it has content, and a model handed three concrete numbers renders one
+   * of them or something adjacent. Live 2026-09-23 a Blot ad's scene came back
+   * carrying "3.1x" and was stripped for it; the advertiser has never had a 3.1x.
+   *
+   * Same family as [[feedback_image_prompts_positive_and_short]]: a number printed
+   * anywhere near a render request gets drawn. The shape is describable without one,
+   * and the figures that may actually appear are named in the brief from the
+   * advertiser's own facts — see availableFigures in buildArtDirectorPrompt.
+   */
+  "blunt stat - one of the advertiser's own figures carrying the whole argument, set enormous, with the words around it small enough that the number is read first",
   "split labels - a short tag on each side of a comparison or before/after (THE OLD WAY / THE NEW WAY)",
   "callout labels - small pills or tags with thin arrows pointing at specific features",
   // ⚠️ NOT a sticker. This slot used to be "sticker headline — chunky outlined display
@@ -667,6 +685,7 @@ const ANGLE_STRATEGY_GUIDANCE = {
   objection: "Corrects a belief that is stopping the purchase. Names the thing the audience assumes about this category and shows why it is wrong for THIS product ('you think it needs replacing every month — it doesn't'). Distinct from risk_reversal, which removes fear with a guarantee: this removes fear by correcting a fact. The belief must be one buyers really hold — take it from reviews, objections the owner reports, or the category's common wisdom, never invented so it can be knocked down.",
   comparison: "Sells the switch. Puts this product against the specific alternative the audience uses now — a competing product, the DIY way, or doing nothing — and shows what changes. Name the alternative honestly and compare on something real and checkable; never disparage a named competitor or claim a superiority the brand facts do not support.",
   cost_value: "Sells the dollar value. Shows what the audience saves or what they get for less than they expected.",
+  mechanism: "Sells how it works. Names the thing that does the job and what it does, plainly enough that a stranger could repeat it — the machine, the method, the material, the ingredient. Distinct from time_saving and effort_saving, which argue the payoff: this argues the apparatus, and lets the reader draw the payoff themselves. Only valid for a mechanism the product really has; never dress a manual process as an automatic one.",
   offer: "Sells the deal itself — a discount, free shipping, bundle, or limited-time promotion as the reason to act now. Only valid when a REAL offer exists in the brand context or the conversation; never invent a promotion.",
   // ⚠️ RETIRED — kept so stored cohorts still render their own meaning. See
   // RETIRED_ANGLE_STRATEGIES.

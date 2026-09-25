@@ -21,7 +21,7 @@
  * whatever the model said instead of showing an empty turn.
  */
 import { currentAngles, creativeDrafts, ANGLES_GO_LABEL } from "../angles/anglesRecord";
-import { capacityLine } from "../angles/adCapacity";
+import { capacityLine, deriveAdCapacity } from "../angles/adCapacity";
 import { adLabel } from "@/lib/ads/creative/adNumbering";
 import { pictureWords } from "../angles/pictureWords";
 import { clean, fence, join, plural, sentence } from "./docFormat";
@@ -136,9 +136,27 @@ export function renderAdsDocument({ angles, research = null, sharedImages = [] }
    * line and the reason the set runs over. They never saw any of it.
    */
   const revision = version.n > 1 && Boolean(version.change_summary);
+
+  /**
+   * ⚠️⚠️ A SET OVER THE CEILING EXPLAINS ITSELF ON EVERY VERSION, NOT JUST THE FIRST.
+   *
+   * Dropping the budget line on a revision is right when the set fits: they read it one
+   * message ago and repeating it is being sold to twice. It is wrong when the set is OVER
+   * the ceiling, because then the line is not a recap — it is the only thing on screen
+   * explaining why they are looking at more ads than the budget reads.
+   *
+   * Live 2026-09-25, conversation 100c803b: $50/day reads 2 ads, Blot wrote 4 with a
+   * perfectly good reason, the owner revised one picture, and version 2 rendered neither
+   * the budget line nor the reason. Owner: "says budget cleanly supports 2, then why does
+   * blot offer 4 ads? blot also doesn't explain why it thinks that." It had explained, once,
+   * five minutes and one message earlier.
+   */
+  const overCeiling = n > (deriveAdCapacity(research)?.max_ads ?? n);
+  const budgetBlock = [clean(capacity), overReason].filter(Boolean).join(" ") || null;
+
   return join(
     revision ? `**What changed:** ${clean(version.change_summary)}` : clean(version.opening),
-    revision ? null : [clean(capacity), overReason].filter(Boolean).join(" "),
+    revision && !overCeiling ? null : budgetBlock,
     fence("ads", { title: `The ${n} ${plural("ad", n)} we'll test`, angles: angleSections(version.ads, creativeDrafts(angles), thumbs) }),
     `[${ANGLES_GO_LABEL}](/action/go)`,
   );

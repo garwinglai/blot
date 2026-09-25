@@ -73,7 +73,12 @@ describe("every consumer reads the records by the names the reader produces", ()
   // Settled, because these assertions are about the steps AFTER the offer. An unanswered
   // one correctly holds every one of them, which is the offer step's own test.
   const settledOffer = { version: 1, product_id: "p1", at: "2026-09-22T00:00:00Z", offer: null };
-  const records = { productCheck: null, research, offer: settledOffer, creatives: settledCreatives, angles: agreedAngles, strategy: null };
+  const settledAnglePick = {
+    version: 1, product_id: "p1", current: 1,
+    versions: [{ n: 1, options: [{ label: "Money out, no read back" }] }],
+    chosen_at: "2026-09-23T00:00:00Z", chosen_version: 1, chosen: [{ label: "Money out, no read back" }],
+  };
+  const records = { productCheck: null, research, offer: settledOffer, creatives: settledCreatives, anglePick: settledAnglePick, angles: agreedAngles, strategy: null };
 
   it("hasCampaignIntent sees the research and the angles", () => {
     expect(hasCampaignIntent({ ...records })).toBe(true);
@@ -84,6 +89,12 @@ describe("every consumer reads the records by the names the reader produces", ()
   it("resolveCampaignPhase sees the angles, so an agreed set moves it to the build", () => {
     const base = { campaignIntent: true, activeProductId: "p1" };
     expect(resolveCampaignPhase({ ...base, ...records })).toBe(PHASES.BUILD);
+    expect(resolveCampaignPhase({ ...base, ...records, angles: null })).toBe(PHASES.ANGLES);
+  });
+
+  it("resolveCampaignPhase sees the angle pick, so an unchosen menu holds the ads step", () => {
+    const base = { campaignIntent: true, activeProductId: "p1" };
+    expect(resolveCampaignPhase({ ...base, ...records, angles: null, anglePick: null })).toBe(PHASES.ANGLE_PICK);
     expect(resolveCampaignPhase({ ...base, ...records, angles: null })).toBe(PHASES.ANGLES);
   });
 

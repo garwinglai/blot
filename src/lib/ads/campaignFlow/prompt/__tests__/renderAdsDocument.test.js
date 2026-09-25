@@ -190,6 +190,39 @@ describe("a revision", () => {
     expect(adsBlock(out).angles[0].ads).toHaveLength(1);
     expect(out).toContain(`[${ANGLES_GO_LABEL}](/action/go)`);
   });
+
+  /**
+   * ⚠⚠ A SET OVER THE CEILING EXPLAINS ITSELF ON EVERY VERSION.
+   *
+   * Dropping the budget line is right when the set fits — they read it a message ago. It is
+   * wrong when the set is OVER the ceiling, because then it is not a recap, it is the only
+   * thing on screen explaining why they are looking at more ads than the budget reads.
+   *
+   * Live 2026-09-25, conversation 100c803b: $50/day reads 2 ads, Blot wrote 4 with a good
+   * reason, the owner revised one picture, and version 2 showed neither the budget line nor
+   * the reason. Owner: "says budget cleanly supports 2, then why does blot offer 4 ads?
+   * blot also doesn't explain why it thinks that." It had explained, once, one message back.
+   */
+  const overSet = {
+    ...revised,
+    ads: [ad(), ad({ hook: "b" }), ad({ hook: "c" }), ad({ hook: "d" }), ad({ hook: "e" }), ad({ hook: "f" })],
+    over_ceiling_reason: "Each angle carries two executions so a bad hook buries the wording, not the argument.",
+  };
+  const tightBudget = { intake: { daily_budget_cents: 5000, currency: "USD" }, sections: {} };
+
+  it("keeps the reason on a revision when the set runs over the ceiling", () => {
+    const out = doc(overSet, { research: tightBudget });
+    expect(out).toContain("**What changed:**");
+    expect(out).toContain("Each angle carries two executions");
+    expect(out).toMatch(/reads about \d+ ads? cleanly, and this set has 6/);
+  });
+
+  // And the original restraint is untouched: a set that FITS still leads with what moved.
+  it("still drops the budget line on a revision that fits", () => {
+    const out = doc(revised, { research: tightBudget });
+    expect(out).toContain("**What changed:** Swapped the cost angle");
+    expect(out).not.toMatch(/realistically funds about/);
+  });
 });
 
 /**

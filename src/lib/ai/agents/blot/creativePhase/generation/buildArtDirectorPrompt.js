@@ -28,6 +28,7 @@ import {
   registerNamesForBusinessType,
   spreadByFamily,
   CRAFT_BY_TYPE,
+  compositionFor,
   ECOMMERCE_REGISTERS,
 } from "./businessTypeRegisters";
 import {
@@ -269,6 +270,10 @@ export function buildArtDirectorPrompt({
   supportingLine = null,
   assignedDivision = null,
   assignedRegister = null,
+  // The advertiser's own figures, from figuresIn over the facts. Named in the brief BEFORE
+  // the scene is written so the shot is composed around the numbers that exist, rather than
+  // around invented ones that are stripped afterwards. See the block that renders it.
+  availableFigures = [],
   peerRegisters = [],
   /**
    * ⚠️ THE SHAPE OF THE FRAME. "square" (default), "portrait" or "vertical" — see
@@ -664,8 +669,59 @@ export function buildArtDirectorPrompt({
       + "learns what this business actually does, so make them do that job: show the product doing "
       + "the thing the headline claims, in its own words. Keep them to a few short real phrases, "
       + "and never let them echo the headline. Every one is a real value this business would show "
-      + "a customer: the campaign's own name, the figure a bar has reached, the audience being "
-      + "targeted, the price being charged.",
+      + "a customer: the audience being targeted, the step the work has reached, the state a thing is in.",
+      /**
+       * ⚠️⚠️ THIS SENTENCE USED TO COMMISSION THE FABRICATION IT WAS LATER STRIPPED FOR.
+       *
+       * It ended "the campaign's own name, the figure a bar has reached" — an instruction to
+       * letter a campaign name and a number into the frame, given to an art director working
+       * for an advertiser who has never run the campaign. There is no real name and no real
+       * figure, so it invented one, every time, fluently.
+       *
+       * Measured on the 2026-09-23 dogfood: ad 0 was drafted three times and invented a spend
+       * figure on all three — "$3,840 spent", then a panel reading "$4,840", then "a total
+       * spend figure" — and each one cost a full re-direct call before being stripped. Another
+       * ad in the same set rendered a report card reading "Summer Promo — Broad", a grade of
+       * "D", and "No clear winner after 18 days of spend", none of which `figuresIn` can even
+       * see, because a letter grade and a day count are not money, percentages or multiples.
+       *
+       * The check downstream was never wrong. It was refereeing an instruction that could not
+       * be obeyed, and the third exit is the worst of the three: a stripped figure leaves a
+       * labelled slot with nothing in it, which is a blank cheque the render cashes — see the
+       * stripper's own note in artDirectAd, and the live scene that came back showing "$2,150"
+       * and "300% ROAS" for a product that had never run an ad.
+       *
+       * So the numbers that exist are NAMED here, before the scene is written, which is the
+       * one thing this file has repeatedly found does work (see THE MEDIUM). An art director
+       * that knows it has $59 and seven days composes a shot those two numbers can fill.
+       *
+       * ⚠️ POSITIVE, AND IT NEVER NAMES WHAT WENT WRONG. A prohibition summons the thing it
+       * forbids — this file has the scar where "No figures, no percentages" was rendered INTO
+       * a frame. So this says what the interface DOES carry.
+       */
+      (availableFigures || []).length
+        ? `The only numbers anywhere in the frame are this advertiser's own, exactly as written: ${availableFigures.join(", ")}. `
+          + "Everywhere else the interface carries its meaning without them: a status in plain language, a step name, "
+          + "a bar filled part-way, a chart whose bars carry the meaning by their height."
+        : "This advertiser has no figures to show, so the interface carries its meaning in words and shapes: a status "
+          + "in plain language, a step name, the audience being targeted, a bar filled part-way, a chart whose bars "
+          + "carry the meaning by their height. It reads as a real screen because the states on it are real, not "
+          + "because a number is sitting on it.",
+      /**
+       * ⚠️ AND THE SAME IS TRUE OF EVERY NAMED THING, WHICH NO GATE SEES AT ALL.
+       *
+       * `figuresIn` recognises money, percentages and multiples. It is blind to a campaign
+       * called "Summer Promo — Broad", a grade of "D", a verdict of "No clear winner", and a
+       * feature the product does not have — all of which shipped on 2026-09-23 inside a
+       * picture that passed every check in the pipeline.
+       *
+       * A depicted interface is a claim about what the product does, so it can only show what
+       * it really does. Stated once, positively, alongside the figures rule it belongs with.
+       */
+      "A screen in the frame shows this product doing something it really does, labelled the way it "
+      + "really labels it. Where the shot needs an example — something being worked on, something "
+      + "finished — it is an ordinary one the reader would recognise from their own business, and it "
+      + "is the reader's, not a result this advertiser is claiming to have produced.",
       /**
        * ⚠️ AND A STRANGER IS READING THEM, WHICH IS THE HALF THE RULE ABOVE LEAVES OUT.
        *
@@ -1424,6 +1480,10 @@ export function buildArtDirectorPrompt({
     "",
     "[THE MEDIUM — WRITE THE SHOT TO THIS]",
     CRAFT_BY_TYPE[businessType] || CRAFT_BY_TYPE.ecommerce,
+    // ⚠️ HOW THE FRAME DIVIDES, for the types with nothing real to photograph. Empty for
+    // ecommerce and local_service, where the photograph already is the composition — see
+    // COMPOSITION_BY_TYPE for the side-by-side that decided the scope.
+    compositionFor(businessType) || null,
     // ⚠️ THE FINISH SITS INSIDE THE MEDIUM BLOCK, for the same reason the craft floor
     // does: stated BEFORE the scene is written, the art director composes a shot that
     // already satisfies it. Appended afterwards it would be a rule arguing with a

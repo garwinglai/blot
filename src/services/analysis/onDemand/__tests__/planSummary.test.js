@@ -210,3 +210,38 @@ describe("value_levers reads what the owner answered", () => {
     }
   });
 });
+
+/**
+ * ⚠️ WHAT THE OWNER FIXED BEFORE LAUNCH, OR THE READ INDICTS THEM FOR IT. `fix_before_launch` is
+ * immutable — it is what Blot said at the time — so an item dealt with since is still sitting in
+ * that list. A read told to check whether each has been resolved had nothing to check against, and
+ * would report a landing page the owner rebuilt as something this campaign launched without.
+ */
+describe("what was handled before launch", () => {
+  const plan = {
+    objective: "LEADS",
+    commitment: {
+      goal_cost_per_result_cents: 6170,
+      fix_before_launch: [
+        { problem: "The landing page loads in 6.4s on mobile.", fix: "Compress the hero image." },
+        { problem: "No pixel is installed.", fix: "Add the Meta pixel." },
+      ],
+    },
+    settled_items: { "fix:0": { how: "Re-read their page: 1.9s on mobile now.", at: "2026-09-23T00:00:00Z" } },
+  };
+
+  it("reports it beside the list it cannot edit", () => {
+    const c = buildPlanSummary(plan).commitment;
+    expect(c.handled_before_launch).toEqual([
+      { what: "The landing page loads in 6.4s on mobile.", how: "Re-read their page: 1.9s on mobile now.", at: "2026-09-23T00:00:00Z" },
+    ]);
+    // The immutable record of what Blot said is unchanged.
+    expect(c.fix_before_launch).toHaveLength(2);
+  });
+
+  // Absent rather than empty, so its presence is the finding and no read checks an empty array.
+  it("is absent when nothing has been settled", () => {
+    const { settled_items: _drop, ...untouched } = plan;
+    expect(buildPlanSummary(untouched).commitment.handled_before_launch).toBeUndefined();
+  });
+});

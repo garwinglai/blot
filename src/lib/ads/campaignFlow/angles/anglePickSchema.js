@@ -1,0 +1,74 @@
+/**
+ * The angles put up for the owner to choose from, and the choice itself.
+ *
+ * ⚠️ AN OPTION IS AN ARGUMENT AND NOTHING ELSE. No hook, no copy, no picture — those are
+ * the ads step's work, and writing them here would be writing four ads to throw three
+ * away. The whole point of this step is that disagreeing is cheap: the owner reads five
+ * one-line cases and keeps two, before anything has been drafted.
+ *
+ * ⚠️ THE ARRAY IS BLOT'S OWN ORDER OF PREFERENCE, and that is the only ranking there is.
+ * A separate `recommended` list would be two lists that must agree, which this repo has
+ * already paid for twice (campaignRecords.js, buildSimpleTools.js). The hand-it-back tab
+ * takes the first N, so the order IS the recommendation.
+ */
+import { z } from "zod";
+import { AWARENESS_STAGES, ANGLE_STRATEGIES } from "@/lib/ai/agents/blot/creativePhase/generation/frameworks";
+
+/**
+ * ⚠️ MORE OPTIONS THAN THERE IS ROOM FOR, ALWAYS. Owner call 2026-09-23: a budget that
+ * carries two angles should still see at least five, because choosing is the point of the
+ * step and a list the length of the answer is not a choice. The ceiling is where a list
+ * stops being readable in a chat message.
+ */
+export const MIN_ANGLE_OPTIONS = 5;
+export const MAX_ANGLE_OPTIONS = 8;
+
+export const angleOptionSchema = z.object({
+  label: z.string().describe(
+    "THE ARGUMENT, in a few plain words — what this bullet reads as in the list. The owner "
+    + "picks by this, so two options must never be sayable as the same thing. Not a hook, "
+    + "not a headline: those are written later, once this one is chosen.",
+  ),
+  argument: z.string().describe(
+    "One sentence saying what this ad would actually claim, in the owner's own terms. Plain "
+    + "enough that someone who has never seen an ad brief can tell it apart from the option "
+    + "above it. Keep it under about 25 words — this is a bullet in a list, not a paragraph.",
+  ),
+  buyer_reason: z.string().describe(
+    "Why THIS buyer acts on it, specific to them and drawn from what the business says it "
+    + "does, who the owner says they sell to, and what their page says. One sentence.",
+  ),
+  angle_strategy: z.enum(ANGLE_STRATEGIES).describe(
+    "The buyer motivation this argument attacks. No two options may share one — a list where "
+    + "three bullets are all `pain` is one angle written three ways, which is not a choice.",
+  ),
+  awareness: z.enum(AWARENESS_STAGES).describe("What the reader of this ad already knows."),
+});
+
+export const angleOptionsInputSchema = z.object({
+  /**
+   * ⚠️ THE BUYER, SAID BACK BEFORE THE LIST. The owner is about to be asked to choose
+   * arguments for someone, so they have to see who Blot thinks that someone is first — and
+   * correct it here if it is wrong, which is far cheaper than finding out from the ads.
+   * Their own words from the kit where they exist.
+   */
+  buyer_read: z.string().describe(
+    "One or two sentences on who this is aimed at and what they are trying to get done, from "
+    + "[RESEARCH] and in the owner's own words where you have them. This is said back to them "
+    + "so they can correct it. Not a compliment, not a summary of their brand.",
+  ),
+  options: z.array(angleOptionSchema).min(MIN_ANGLE_OPTIONS).max(MAX_ANGLE_OPTIONS).describe(
+    `The angles worth testing, ${MIN_ANGLE_OPTIONS} at least, IN YOUR OWN ORDER OF PREFERENCE — `
+    + "strongest first. The owner may hand the choice back, and when they do the top ones are "
+    + "what runs, so the order is a real recommendation and not a list you happened to write.",
+  ),
+  change_summary: z.string().nullable().describe("On a second set: what you changed and why. Null the first time."),
+});
+
+export const angleChoiceInputSchema = z.object({
+  chosen_labels: z.array(z.string()).min(1).describe(
+    "The `label` of each angle the owner chose, word for word as it was put up. Only what they "
+    + "actually picked — if they were unclear about one of them, ask rather than guessing.",
+  ),
+  owner_said: z.string().describe("The owner's own words choosing them, quoted from their message."),
+});

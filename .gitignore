@@ -78,3 +78,6 @@ tmp/
 
 # Output of scripts/retest-ad-quality.mjs — generated ads, not source.
 scripts/.retest-out/
+
+# Render-test baseline images from scripts/retest-ad-quality.mjs (generated)
+scripts/.retest-baseline/

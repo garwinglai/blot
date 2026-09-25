@@ -676,10 +676,38 @@ export async function artDirectAd({
       description: business?.description,
       hasProductPhoto: hasReference,
     });
+    /**
+     * ⚠️ RESOLVED BEFORE THE BRIEF, BECAUSE THE BRIEF NAMES THEM.
+     *
+     * This used to be computed after the call, purely to check the finished scene. So the
+     * art director was asked for "the figure a bar has reached" with no idea which figures
+     * existed, invented one because there were none, and paid a full re-direct call to be
+     * told so. Naming them up front is the same move THE MEDIUM block makes, and for the
+     * same reason: a shot written to a constraint satisfies it, a shot corrected afterwards
+     * argues with it.
+     *
+     * The list is unchanged, and the checker below still reads this exact one — there is one
+     * definition of what this advertiser is allowed to say, used to ask and to verify.
+     */
+    const allowedFigures = figuresInPrompt(
+      headline, reassurance, ...(callouts || []),
+      typeof offer === "string" ? offer : JSON.stringify(offer || ""),
+      JSON.stringify(product || ""), JSON.stringify(business || ""),
+      // Verbatim, owner-stated, and already gated upstream by hasUsableProof.
+      ...(Array.isArray(proofPoints) ? proofPoints : [])
+        .map((p) => (typeof p === "string" ? p : p?.claim))
+        .filter((c) => typeof c === "string" && c.trim()),
+      // The customer's own words, plus whatever attribution and rating came with them.
+      reviewProof?.quote || "",
+      reviewProof?.attribution || "",
+      reviewProof?.rating != null ? String(reviewProof.rating) : "",
+    );
+
     const brief = buildArtDirectorPrompt({
       product, business, angle, offer, headline, callouts, reassurance, brand,
       siblingDirections, userScene, cardScene, cardArgument, replacingDirection, replacingFaults, supportingLine, assignedDivision, assignedRegister,
       peerRegisters,
+      availableFigures: allowedFigures,
       hasProductPhoto: hasReference,
       hasScreenImage: Boolean(screenImageUrl),
       hasStyleReference: Boolean(styleReferenceUrl),
@@ -790,24 +818,54 @@ export async function artDirectAd({
      * figure sat inside quotation marks, deleting the whole clause. The gate meant to stop
      * fabricated claims was corrupting the only claims that were actually substantiated.
      */
-    const allowedFigures = figuresInPrompt(
-      headline, reassurance, ...(callouts || []),
-      typeof offer === "string" ? offer : JSON.stringify(offer || ""),
-      JSON.stringify(product || ""), JSON.stringify(business || ""),
-      // Verbatim, owner-stated, and already gated upstream by hasUsableProof.
-      ...(Array.isArray(proofPoints) ? proofPoints : [])
-        .map((p) => (typeof p === "string" ? p : p?.claim))
-        .filter((c) => typeof c === "string" && c.trim()),
-      // The customer's own words, plus whatever attribution and rating came with them.
-      reviewProof?.quote || "",
-      reviewProof?.attribution || "",
-      reviewProof?.rating != null ? String(reviewProof.rating) : "",
-    );
+    // `allowedFigures` is resolved above, before the brief, because the brief NAMES it.
     const inventedIn = (text) => figuresInPrompt(text).filter((f) => !allowedFigures.includes(f));
 
-    let invented = inventedIn(written);
-    if (written && invented.length) {
-      console.warn(`[artDirectAd] invented figure(s) ${invented.join(", ")} — re-directing once`);
+    /**
+     * ⚠️ ONE RE-DIRECT CARRIES EVERY CORRECTION, BECAUSE THREE COST THREE CALLS.
+     *
+     * The figure, the mark and the text-state checks each used to detect, re-prompt and
+     * re-check on their own, so a shot that tripped all three paid for three full art
+     * director calls — the whole brief and every image re-sent each time, to add one
+     * sentence. With `draftCreatives` running two attempts per ad on top, worst case was
+     * eight calls for ONE picture.
+     *
+     * Measured on the 2026-09-23 dogfood: 14 Sonnet calls at ~9.3k input tokens each to
+     * draft 3 ads, $0.48, with the same input token counts recurring pair for pair. The
+     * corrections do not conflict — they name different parts of the frame — so they are
+     * asked for together and the answer is taken when it is strictly better.
+     *
+     * The deterministic repairs below are unchanged and still run on whatever survives.
+     * They are the net; this is only the ask.
+     */
+    const CORRECTIONS = {
+      // Positive, and it never repeats the offending number: naming it would hand it
+      // straight back. Says what the interface DOES show, matching the art-director
+      // rule's own phrasing.
+      figures: "Every figure in the frame is one of the advertiser's own facts given above. "
+        + "Where those facts carry no number, the interface carries its meaning in words and "
+        + "shapes instead: a status pill, a step name, a bar filled part-way, a chart whose "
+        + "bars carry the meaning by their height.",
+      // Positive and specific: says where the mark GOES, never where it went. Naming the
+      // wrong corner is how the last two versions of this rule handed the mistake back.
+      mark: "The old way is the LEFT half and the product is the RIGHT half. The advertiser's "
+        + "mark and name sit on the right half, so the ad signs the side it is arguing for.",
+      // Positive and concrete. Naming the banned word here would put it back into the
+      // context that produced it.
+      textState: "Where a line of type is not meant to be read, describe the MARK rather than "
+        + "the state: an even grey rule the width of that line, a soft band of tone, a field of "
+        + "fine texture. Every word you do quote is a word that gets drawn.",
+    };
+
+    const faultsOf = (text) => [
+      inventedIn(text).length ? "figures" : null,
+      markOnLosingHalf(text, assignedRegister) ? "mark" : null,
+      namesTextState(text) ? "textState" : null,
+    ].filter(Boolean);
+
+    let faults = written ? faultsOf(written) : [];
+    if (written && faults.length) {
+      console.warn(`[artDirectAd] re-directing once for: ${faults.join(", ")}`);
       try {
         const retry = await Promise.race([
           generateObjectWithFallback("chat", {
@@ -816,13 +874,7 @@ export async function artDirectAd({
               role: "user",
               content: [...content, {
                 type: "text",
-                // Positive, and it never repeats the offending number: naming it
-                // would hand it straight back. Says what the interface DOES show,
-                // matching the art-director rule's own phrasing.
-                text: "Write the shot again. Every figure in the frame is one of the advertiser's own "
-                  + "facts given above. Where those facts carry no number, the interface carries its "
-                  + "meaning in words and shapes instead: a status pill, a step name, a bar filled "
-                  + "part-way, a chart whose bars carry the meaning by their height.",
+                text: `Write the shot again. ${faults.map((f) => CORRECTIONS[f]).join(" ")}`,
               }],
             }],
             temperature: 0.9,
@@ -830,14 +882,23 @@ export async function artDirectAd({
           new Promise((_, reject) => setTimeout(() => reject(new Error("art_director_timeout")), TIMEOUT_MS)),
         ]);
         const second = typeof retry?.object?.image_prompt === "string" ? retry.object.image_prompt.trim() : "";
-        if (second && inventedIn(second).length === 0) {
-          written = second;
-          invented = [];
+        // ⚠️ STRICTLY BETTER, OR KEEP THE FIRST. Each chain used to accept the second
+        // answer whenever ITS OWN fault was gone, which let a retry that fixed the mark
+        // and invented a figure through. Fewer faults, and no kind that was not already
+        // there.
+        if (second) {
+          const secondFaults = faultsOf(second);
+          if (secondFaults.length < faults.length && secondFaults.every((f) => faults.includes(f))) {
+            written = second;
+            faults = secondFaults;
+          }
         }
       } catch (err) {
-        console.warn("[artDirectAd] figure re-direction failed:", err?.message);
+        console.warn("[artDirectAd] re-direction failed:", err?.message);
       }
     }
+
+    let invented = inventedIn(written);
     // ⚠️ STILL WRONG AFTER A RETRY → TAKE THE NUMBER OUT. The label survives and the
     // shot stays intact; "CPR: $18.40" becomes "CPR:", which is exactly what the rule
     // asks for (a real screenshot with the customer's data left out). A slightly bare
@@ -906,34 +967,6 @@ export async function artDirectAd({
      * chain above uses, and the correction is deterministic because a mark has only
      * two sides it can be on.
      */
-    if (markOnLosingHalf(written, assignedRegister)) {
-      console.warn("[artDirectAd] mark landed on the old way's half — re-directing once");
-      try {
-        const retry = await Promise.race([
-          generateObjectWithFallback("chat", {
-            schema: artDirectionSchema,
-            messages: [{
-              role: "user",
-              content: [...content, {
-                type: "text",
-                // Positive and specific: says where the mark GOES, never where it went.
-                // Naming the wrong corner is how the last two versions of this rule
-                // handed the mistake straight back.
-                text: "Write the shot again. The old way is the LEFT half and the product is the "
-                  + "RIGHT half. The advertiser's mark and name sit on the right half, so the ad "
-                  + "signs the side it is arguing for.",
-              }],
-            }],
-            temperature: 0.9,
-          }),
-          new Promise((_, reject) => setTimeout(() => reject(new Error("art_director_timeout")), TIMEOUT_MS)),
-        ]);
-        const second = typeof retry?.object?.image_prompt === "string" ? retry.object.image_prompt.trim() : "";
-        if (second && !markOnLosingHalf(second, assignedRegister)) written = second;
-      } catch (err) {
-        console.warn("[artDirectAd] mark re-direction failed:", err?.message);
-      }
-    }
     // Survived the retry, or the retry never ran. Moving it is safe where rewriting a
     // figure was not: only the clause naming the mark changes, and there is exactly
     // one other side for it to go to.
@@ -956,34 +989,6 @@ export async function artDirectAd({
      * the mark chain above uses. Quoted strings are skipped, so a brand that
      * genuinely wants the word on the frame still gets it.
      */
-    if (namesTextState(written)) {
-      console.warn("[artDirectAd] scene named a text state — re-directing once");
-      try {
-        const retry = await Promise.race([
-          generateObjectWithFallback("chat", {
-            schema: artDirectionSchema,
-            messages: [{
-              role: "user",
-              content: [...content, {
-                type: "text",
-                // Positive and concrete. Naming the banned word here would put it
-                // back into the context that produced it.
-                text: "Write the shot again. Where a line of type is not meant to be read, "
-                  + "describe the MARK rather than the state: an even grey rule the width of "
-                  + "that line, a soft band of tone, a field of fine texture. Every word you "
-                  + "do quote is a word that gets drawn.",
-              }],
-            }],
-            temperature: 0.9,
-          }),
-          new Promise((_, reject) => setTimeout(() => reject(new Error("art_director_timeout")), TIMEOUT_MS)),
-        ]);
-        const second = typeof retry?.object?.image_prompt === "string" ? retry.object.image_prompt.trim() : "";
-        if (second && !namesTextState(second)) written = second;
-      } catch (err) {
-        console.warn("[artDirectAd] text-state re-direction failed:", err?.message);
-      }
-    }
     // Survived the retry, or the retry never ran. Safe to do deterministically: it
     // deletes a modifier and appends what to draw, so the phrase stays grammatical.
     if (namesTextState(written)) {

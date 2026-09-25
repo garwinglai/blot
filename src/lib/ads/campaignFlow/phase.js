@@ -27,6 +27,7 @@ import { hasOpenGaps } from "./research/researchRecord";
 import { productCheckOpen } from "./research/productCheck";
 import { currentStrategy } from "./strategy/strategyRecord";
 import { anglesAgreed, currentAngles } from "./angles/anglesRecord";
+import { anglePickSettled, currentAngleOptions } from "./angles/anglePickRecord";
 import { creativesSettled } from "./creatives/creativesRecord";
 import { offerSettled } from "./offer/offerRecord";
 
@@ -47,6 +48,14 @@ export const PHASES = Object.freeze({
    */
   OFFER: "offer",
   ASSETS: "assets",
+  /**
+   * ⚠️ THE ARGUMENT, BEFORE THE EXECUTION. Owner call 2026-09-23: the ads step was deciding
+   * what to argue and how to argue it in the same call, so the owner only ever judged
+   * finished ads — and a set rejected on its argument still cost a copy pass and an
+   * art-direction call per ad, twice over when the server sent it back. Angles are agreed
+   * here first, as a list of one-line cases with nothing drafted behind them.
+   */
+  ANGLE_PICK: "angle_pick",
   ANGLES: "angles",
   BUILD: "build",
   REVIEW: "review",
@@ -54,7 +63,7 @@ export const PHASES = Object.freeze({
 });
 
 /** The steps Blot walks while building a campaign, as opposed to reviewing or managing one. */
-const FLOW = new Set([PHASES.INTAKE, PHASES.PRODUCT, PHASES.OFFER, PHASES.GAPS, PHASES.ASSETS, PHASES.ANGLES, PHASES.BUILD]);
+const FLOW = new Set([PHASES.INTAKE, PHASES.PRODUCT, PHASES.OFFER, PHASES.GAPS, PHASES.ASSETS, PHASES.ANGLE_PICK, PHASES.ANGLES, PHASES.BUILD]);
 export const inCampaignFlow = (phase) => FLOW.has(phase);
 
 /**
@@ -75,7 +84,7 @@ export function adsNeedingCreative(strategyRecord) {
 
 export function resolveCampaignPhase({
   hasCampaignContext = false, activePlanId = null, activeProductId = null, campaignIntent = false,
-  productCheck = null, research = null, angles = null, creatives = null, offer = null,
+  productCheck = null, research = null, angles = null, creatives = null, offer = null, anglePick = null,
 } = {}) {
   if (hasCampaignContext) return PHASES.MANAGING;
   if (activePlanId) return PHASES.REVIEW;
@@ -112,6 +121,13 @@ export function resolveCampaignPhase({
    * from walking backwards into a step that did not exist when it started.
    */
   if (!creativesSettled(creatives) && !currentAngles(angles)) return PHASES.ASSETS;
+  /**
+   * ⚠️ ONLY WHILE NO ADS ARE WRITTEN YET, same rule as the offer and the assets. Once a set
+   * exists the arguments are decided and asking which to test afterwards is a step out of
+   * order — and it is what keeps a conversation that was mid-flight when this shipped from
+   * walking backwards into a step that did not exist when it started.
+   */
+  if (!anglePickSettled(anglePick) && !currentAngles(angles)) return PHASES.ANGLE_PICK;
   // A revision after their go reopens this: they agreed ads that have since been rewritten.
   if (!anglesAgreed(angles)) return PHASES.ANGLES;
   return PHASES.BUILD;
@@ -125,6 +141,7 @@ const STATUS = {
   [PHASES.OFFER]: "Checking what you're running...",
   [PHASES.GAPS]: "Going over what's missing...",
   [PHASES.ASSETS]: "Looking at what you've shared...",
+  [PHASES.ANGLE_PICK]: "Working out your angles...",
   [PHASES.ANGLES]: "Working out your ads...",
   [PHASES.REVIEW]: "Going over your plan...",
 };
@@ -187,7 +204,29 @@ const WRITING_ADS = `Writing your ads and copy ${BUILD_ESTIMATE_PHRASE}`;
  * still OPEN — once the ads are written, a revision or a question is a normal turn, and
  * forcing a tool there would answer "what's a hook?" by rewriting the ads.
  */
-export function phaseSettings(phase, { strategy = null, angles = null } = {}) {
+export function phaseSettings(phase, { strategy = null, angles = null, anglePick = null } = {}) {
+  /**
+   * The angle menu runs on the strongest model and composes its own message: choosing what
+   * to argue IS the strategic call this step exists for, and the list the owner picks from
+   * has to be the list the ads step executes. It is cheap despite the model — a few lines
+   * per option, nothing drafted — which is the whole point of splitting it out.
+   *
+   * ⚠️ `composesAds` ONLY RENDERS A MENU THAT THIS TURN PUT UP. A turn that answers a
+   * question records no new version, the document comes back empty, and runBlot falls back
+   * to what Blot actually said — so asking "what does cost_value mean?" gets an answer
+   * rather than the same five bullets again.
+   */
+  if (phase === PHASES.ANGLE_PICK) {
+    return {
+      effortTier: EFFORT_TIERS.MID,
+      forcedModel: "claude-opus",
+      restingStatus: STATUS[PHASES.ANGLE_PICK],
+      writesStrategy: false,
+      buildsCampaign: false,
+      mustCall: currentAngleOptions(anglePick) ? null : "propose_angle_options",
+      composesAds: true,
+    };
+  }
   /**
    * The ads run on the strongest model too. They are the half of the campaign the owner
    * actually judges, and a weaker model writing the copy is the whole product being worse

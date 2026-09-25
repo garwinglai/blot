@@ -832,6 +832,63 @@ export const ALL_REGISTER_NAMES = [...new Set(
 // element of a software ad, so the model committed to none of them and drew
 // something vaguely screen-shaped. There is now exactly ONE screen rule and it
 // lives here, stated as what to show.
+/**
+ * HOW THE FRAME DIVIDES — a separate idea from CRAFT, and scoped separately.
+ *
+ * ⚠️ MEASURED AGAINST A COMPETITOR'S ADS FOR THIS SAME PRODUCT, 2026-09-23. Four of
+ * theirs held one cream ground, two sizes of type, and a headline split by COLOUR with both
+ * halves at display size. Rendering our own four business types the same day, the ecommerce
+ * and service ads were genuinely strong — a real photograph carrying the frame, type in one
+ * clean block — and the two software ads were not: one came back with the brand name and
+ * "The old way" each lettered in the same frame, a headline plate overlapping the column
+ * headers beneath it, and four tiers of type.
+ *
+ * ⚠️ TWO RULES, NOT ONE, AND THE SCOPE IS THE POINT. Owner call 2026-09-23: product and
+ * service businesses generate well today and this must only add. Handing a full-bleed
+ * photograph "one flat ground, a third of the frame bare" would wreck it — that sentence is
+ * written for a frame with nothing real in it. The photo-led types get the treatment AROUND
+ * the photograph, which is where their faults actually were.
+ *
+ * ⚠️ POSITIVE, AND IT NAMES NO FAILURE. A prohibition printed near a render request gets
+ * drawn — this repo has the scar where "No figures, no percentages" was lettered into a
+ * frame. The duplicated-text defect this exists to fix is stated as what a finished frame
+ * looks like, never as the mistake.
+ */
+const PHOTO_LED =
+  "The photograph fills the frame, and one flat block meeting one edge of it, corner to "
+  + "corner, carries the type over a clean straight boundary. Every word of that type sits "
+  + "wholly inside the block. The claim holds display size across all of it; where it turns, "
+  + "a shift in COLOUR marks the turn — whatever reads clearly against the block the type "
+  + "sits on. The advertiser's mark sits in that block, large enough to read at thumbnail "
+  + "size. The subject separates from what is behind it, by the colourway, the light or the "
+  + "framing.";
+
+export const COMPOSITION_BY_TYPE = {
+  saas:
+    "One flat ground runs the whole frame, and about a third of the picture stays bare so "
+    + "the subject has somewhere to sit. Two sizes of type, one clear step apart: the claim "
+    + "at display size, everything else well beneath it. The claim holds that size across "
+    + "its whole length; where it turns, the BRAND COLOUR marks the turn. Each piece of text "
+    + "appears once. Where the frame divides, every word sits wholly within ONE field, and "
+    + "the advertiser's mark sits clear of the type, large enough to read at thumbnail size.",
+  app:
+    "One flat ground runs the whole frame, and about a third of the picture stays bare so "
+    + "the subject has somewhere to sit. Two sizes of type, one clear step apart: the claim "
+    + "at display size, everything else well beneath it. The claim holds that size across "
+    + "its whole length; where it turns, the BRAND COLOUR marks the turn. Each piece of text "
+    + "appears once. Where the frame divides, every word sits wholly within ONE field, and "
+    + "the advertiser's mark sits clear of the type, large enough to read at thumbnail size.",
+  // One string, two types: a photograph IS the composition for both, and the treatment
+  // around it is identical. Separate entries would drift.
+  ecommerce: PHOTO_LED,
+  local_service: PHOTO_LED,
+};
+
+/** "" for a type this has no opinion about, so the brief drops the line entirely. */
+export function compositionFor(businessType) {
+  return COMPOSITION_BY_TYPE[businessType] || "";
+}
+
 export const CRAFT_BY_TYPE = {
   ecommerce: "Photorealistic and professionally lit.",
   local_service: "Photorealistic and honest — real premises and real people.",

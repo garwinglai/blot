@@ -97,6 +97,34 @@ describe("the picture direction is theirs or it is nothing", () => {
   it("is happy with nothing, which is the normal case", () => {
     expect(check([ad({ picture_direction: "" })], said("go ahead"))).toEqual([]);
   });
+
+  /**
+   * ⚠️ THE ROUND TRIP THE ASSETS STEP NOW OPENS. That step asks, in bold, whether there
+   * is anything they want the picture to show — and an answer is only worth asking for if
+   * it survives this gate and reaches the art director.
+   *
+   * The owner's real words, 2026-09-24, testing it by hand: "on the right, generate an ad
+   * for a coffee bean for me, on the left say 123". Copied verbatim onto the ad it belongs
+   * to, it passes, and `draftCreatives` hands it to the art director as `userScene`, where
+   * it lands in [THE USER ASKED FOR THIS — NON-NEGOTIABLE] and outranks the register.
+   *
+   * If this ever fails, the new question is a question into the void.
+   */
+  it("carries a composition the owner asked for at the assets step", () => {
+    const words = "on the right, generate an ad for a coffee bean for me, on the left say 123";
+    expect(check([ad({ picture_direction: words })], said(words))).toEqual([]);
+  });
+
+  /**
+   * ⚠️ AND PER AD, NOT ACROSS THE SET. One answer at the assets step is about one
+   * picture; pasting it onto every ad would return the same shot three times, which is the
+   * defect the register rotation exists to prevent.
+   */
+  it("leaves the ads they said nothing about alone", () => {
+    const words = "put the app on a phone on the right, headline on the left";
+    const errs = check([ad({ picture_direction: words }), ad({ picture_direction: "" })], said(words));
+    expect(errs).toEqual([]);
+  });
 });
 
 /**
@@ -411,6 +439,45 @@ describe("an angle in the brand kit's own words", () => {
     expect(echoesBrandKit([ad()], {})).toEqual([]);
     expect(echoesBrandKit([ad()], { sections: { brand: {} } })).toEqual([]);
   });
+
+  /**
+   * ⚠️ THE TAGLINE AND THE VALUE PROPS ARE NOT LINES TO BE CAUGHT COPYING (2026-09-23).
+   *
+   * A tagline is the shortest true sentence about what the product does. Blot's is "The AI
+   * agent for founders running Meta Ads", which stems to {ai, agent, founder, run, meta,
+   * ad} — so any honest line naming the mechanism shares three words with it and hit the
+   * threshold exactly. The whole mechanism half of the angle space was being rejected as a
+   * copy, on an account whose first value prop is that it automates Meta ad campaigns.
+   */
+  const withTagline = {
+    sections: {
+      brand: {
+        ...kit.sections.brand,
+        business: { ...kit.sections.brand.business, tagline: "The AI agent for founders running Meta Ads" },
+      },
+    },
+  };
+
+  it("lets an ad say what the product is, in the tagline's own territory", () => {
+    expect(echoesBrandKit([ad({ hook: "AI that runs your Meta ads" })], withTagline)).toEqual([]);
+    expect(echoesBrandKit([ad({ headline: "AI to automate your Meta ads" })], withTagline)).toEqual([]);
+    expect(echoesBrandKit([ad({ angle: "An AI agent runs the Meta ads" })], withTagline)).toEqual([]);
+  });
+
+  it("lets an ad name the mechanism the value props name", () => {
+    expect(echoesBrandKit([ad({ hook: "Automates Meta ads planning, building, and management" })], kit)).toEqual([]);
+  });
+
+  /**
+   * The pain points and the voice examples are still the menu this check was written for,
+   * so widening it for the product's own name must not quietly widen it for those.
+   */
+  it("still catches a pain point and a voice example", () => {
+    expect(echoesBrandKit([ad({ angle: "$500 spent, zero sales" })], withTagline)[0])
+      .toContain("brand kit's own line back again");
+    expect(echoesBrandKit([ad({ hook: "An entire marketing team, one AI chat" })], withTagline)[0])
+      .toContain("brand kit's own line");
+  });
 });
 
 /**
@@ -421,7 +488,9 @@ describe("an angle in the brand kit's own words", () => {
  * scrolling past has no idea what is being sold.
  */
 describe("an ad that never says what the thing is", () => {
-  const named = { sections: { brand: { business: { name: "Blot" } } } };
+  // The price is on the record because in production it always is, and these ads quote
+  // it — `inventedFigures` reads the same record. Stored "$59.00", written "$59/mo".
+  const named = { sections: { brand: { business: { name: "Blot" } }, product: { price_display: "$59.00" } } };
   const check1 = (over) => checkAngles({ ads: [ad(over)], research: named, transcript: [] });
 
   it("is sent back, naming what it left out", () => {

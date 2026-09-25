@@ -71,12 +71,22 @@ export function withCurrentUserMessage(history, content) {
  * the failure this exists to catch.
  */
 export function ownerWords(history) {
-  return normalizeSaid(
-    (history || [])
-      .filter((m) => m?.role === "user")
-      .map((m) => (typeof m?.content === "string" ? m.content : ""))
-      .join("  "),
-  );
+  return normalizeSaid(ownerTyped(history));
+}
+
+/**
+ * The same haystack, UNNORMALIZED.
+ *
+ * ⚠️ `normalizeSaid` strips every non-alphanumeric character, which is right for the
+ * quote gates — punctuation must never decide whether the owner said a thing — and wrong
+ * for a check about numbers: it turns "$3,000" into "3 000", so a currency symbol the
+ * owner really typed is gone before anything can look for it. Same source, no normalizing.
+ */
+export function ownerTyped(history) {
+  return (history || [])
+    .filter((m) => m?.role === "user")
+    .map((m) => (typeof m?.content === "string" ? m.content : ""))
+    .join("  ");
 }
 
 /**

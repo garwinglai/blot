@@ -66,3 +66,42 @@ export function figuresIn(...texts) {
   }
   return [...found];
 }
+
+/**
+ * What a figure MEANS, independent of how it was written.
+ *
+ * ⚠️ TWO SPELLINGS OF ONE NUMBER MUST COMPARE EQUAL OR A REAL PRICE READS AS INVENTED.
+ * `figuresIn` folds notation (4.2× / 4.2X → "4.2x") and currency position (49 € → "€49"),
+ * which is all its own callers needed. It does not fold VALUE: a product row stores
+ * `price_display: "$59.00"` and an ad writes "$59/mo", so a guard comparing the two raw
+ * keys would flag this advertiser's own price as a number they do not have.
+ *
+ * Folds the three ways one amount gets written: trailing zeros ("$59.00" → "$59"),
+ * thousands separators ("$3,000" → "$3000") and short scale ("$3k" → "$3000"). That last
+ * one is deliberate — "$3k" and "$3,000" are the same claim and a reader holds us to
+ * either.
+ *
+ * Additive on purpose: `figuresIn` still returns exactly what it always did, because the
+ * art director's stripper prints its keys back into a correction and needs the spelling
+ * the frame actually used.
+ *
+ * @param {string} figure One key from `figuresIn`.
+ * @returns {string} A comparison key. Kind-prefixed, so 50% and $50 never collide.
+ */
+export function figureValue(figure) {
+  const raw = String(figure || "").trim();
+  if (!raw) return "";
+  const symbol = [...CURRENCY_SYMBOLS].find((c) => raw.includes(c));
+  const kind = symbol || (raw.includes("%") ? "%" : "x");
+  const digits = raw.replace(/[^\d.,kKmM]/g, "");
+  const scale = /[kK]$/.test(digits) ? 1e3 : /[mM]$/.test(digits) ? 1e6 : 1;
+  const num = Number.parseFloat(digits.replace(/,/g, "").replace(/[kKmM]$/, ""));
+  return Number.isFinite(num) ? `${kind}${num * scale}` : `${kind}${raw.toLowerCase()}`;
+}
+
+/**
+ * The figures in these texts, folded to values — the set a guard checks a claim against.
+ */
+export function figureValuesIn(...texts) {
+  return new Set(figuresIn(...texts).map(figureValue));
+}

@@ -84,7 +84,29 @@ export async function extractCreativeUses({ transcript, shared = [], meter, gene
     "Read this conversation about a Meta ad campaign.",
     list
       ? `The owner has shared these pictures:\n${list}\n\nWork out what they have said should happen to each one.`
-      : "The owner has shared no pictures. Work out only whether they have said they have nothing to use.",
+      /**
+       * ⚠️⚠️ THE STEP ASKS TWO THINGS NOW, AND ONLY ONE OF THEM CLOSED IT.
+       *
+       * The assets message asks whether they have ad images AND, since 2026-09-25, whether
+       * there is anything they want the picture itself to show. An owner with no images who
+       * answers only the second was reading as "a message about something else", so this
+       * returned null, the step stayed open, and the phase stayed on ASSETS — which carries
+       * no tools and no forced call, so the turn wrote two ads in prose that were recorded
+       * nowhere. Dogfooded through the browser 2026-09-25, conversation db9c9885: the owner
+       * answered "On the right, a Blot-made ad for a coffee roaster shown inside a phone..."
+       * and got a finished-looking set of ads that did not exist.
+       *
+       * Scoped to the branch where they shared NOTHING, deliberately. With pictures on the
+       * table this step is still about which picture gets which use, and art direction is
+       * still not an answer to that — that path is unchanged.
+       */
+      : "The owner has shared no pictures, so the only thing to settle is whether they are "
+        + "done handing pictures over. They were asked two things: whether they have any ad "
+        + "images, and whether there is anything they want the picture itself to show. "
+        + "Either one answers this step. Saying they have none, or describing what the "
+        + "picture should show while sharing nothing, both mean answered is true and "
+        + "has_nothing is true — there are no pictures to use either way. Only a question of "
+        + "their own, or a reply saying they are still looking for one, leaves it open.",
     "Read ONLY what the OWNER said. Quotes must be copied from their messages exactly.",
     "answered is false unless they really decided — a question of their own, or a message about something else, is not an answer.",
     "",

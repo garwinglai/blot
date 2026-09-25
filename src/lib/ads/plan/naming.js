@@ -183,6 +183,7 @@ export const ANGLE_LABELS = {
   cost_value: "Value",
   offer: "Offer",
   comparison: "Comparison",
+  mechanism: "How it works",
   // Retired, and still stored on cohorts built before 2026-09-08.
   desire: "Desire",
 };

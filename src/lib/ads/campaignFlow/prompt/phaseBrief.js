@@ -7,6 +7,7 @@
 import { NO_OFFER_TEXT } from "../offer/offerRecord";
 import { formatMoney } from "@/lib/utils/money";
 import { PHASES } from "../phase";
+import { sayTab } from "./stepWayOut";
 import { currentStrategy } from "../strategy/strategyRecord";
 import { currentAngles, ANGLES_GO_LABEL } from "../angles/anglesRecord";
 import { currentAngleOptions, chosenAngles } from "../angles/anglePickRecord";
@@ -630,7 +631,8 @@ const offerBrief = ({ research }) => {
     "If THEY name a free trial, demo, consultation or free quote, that is not an offer: it is how they already sell and it goes in the ad copy either way. Take it as no offer, say so in a clause, and move on.",
     "Until they name one, do not raise it. A trial advertised on their page is not them naming one, and opening on it argues with something they have not said.",
     "This turn asks about the offer and nothing else. No budget read, no cost estimate, and no second question bolted onto the first — the steps that need those numbers come next and have their own turn.",
-    `End with the tab, exactly: [${NO_OFFER_TEXT}](/action/say?text=${encodeURIComponent(NO_OFFER_TEXT)})`,
+    // ⚠️ Printed from stepWayOut, which is also what checks the finished message for it.
+    `End with the tab, exactly: ${sayTab(NO_OFFER_TEXT)}`,
     "Most campaigns run no offer and that is a perfectly good answer. Nothing about this step should read as though one is expected.",
   ].join("\n\n");
 };

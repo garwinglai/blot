@@ -15,7 +15,17 @@ const agreedAngles = () => angles({ agreed_at: "t", agreed_version: 1 });
  * of them — which is the offer step's own test, not this file's.
  */
 const settledOffer = { version: 1, product_id: "p1", at: "2026-09-22T00:00:00Z", offer: null };
-const base = { campaignIntent: true, activeProductId: "p1", angles: agreedAngles(), offer: settledOffer };
+/**
+ * ⚠️ A SETTLED ANGLE PICK, BECAUSE THE ANGLE MENU SITS BETWEEN THE ASSETS AND THE ADS.
+ * These fixtures are about the steps after it; an unchosen menu correctly holds every one
+ * of them, which is the angle menu's own test below.
+ */
+const settledAnglePick = {
+  version: 1, product_id: "p1", current: 1,
+  versions: [{ n: 1, options: [{ label: "Money out, no read back" }, { label: "Agency bill" }] }],
+  chosen_at: "2026-09-23T00:00:00Z", chosen_version: 1, chosen: [{ label: "Money out, no read back" }],
+};
+const base = { campaignIntent: true, activeProductId: "p1", angles: agreedAngles(), offer: settledOffer, anglePick: settledAnglePick };
 
 describe("resolveCampaignPhase", () => {
   it("walks intake, product, gaps, build on saved artifacts", () => {
@@ -53,6 +63,31 @@ describe("resolveCampaignPhase", () => {
     const afterGaps = { ...base, research: research() };
     expect(resolveCampaignPhase({ ...afterGaps, angles: angles(), creatives: null })).toBe(PHASES.ANGLES);
     expect(resolveCampaignPhase({ ...afterGaps, angles: agreedAngles(), creatives: null })).toBe(PHASES.BUILD);
+  });
+
+  /**
+   * ⚠️ THE ARGUMENT IS AGREED BEFORE THE EXECUTION IS WRITTEN. Owner call 2026-09-23: the
+   * ads step was choosing what to argue and how to argue it in one call, so a set rejected
+   * on its argument alone still cost a copy pass and an art-direction call per ad.
+   */
+  it("agrees the angles before a single ad is written", () => {
+    const afterAssets = { ...base, research: research(), creatives: settledCreatives };
+    expect(resolveCampaignPhase({ ...afterAssets, angles: null, anglePick: null })).toBe(PHASES.ANGLE_PICK);
+    // Options put up but nothing chosen yet is still the menu's turn.
+    const unchosen = { ...settledAnglePick, chosen_at: null, chosen_version: null, chosen: [] };
+    expect(resolveCampaignPhase({ ...afterAssets, angles: null, anglePick: unchosen })).toBe(PHASES.ANGLE_PICK);
+    // Chosen from a set that has since been replaced does not count, same rule as the ads.
+    const stale = { ...settledAnglePick, current: 2, versions: [...settledAnglePick.versions, { n: 2, options: [] }] };
+    expect(resolveCampaignPhase({ ...afterAssets, angles: null, anglePick: stale })).toBe(PHASES.ANGLE_PICK);
+    expect(resolveCampaignPhase({ ...afterAssets, angles: null })).toBe(PHASES.ANGLES);
+  });
+
+  // A conversation mid-flight when this step shipped must not walk backwards into it:
+  // its ads exist, so the arguments behind them are already settled in practice.
+  it("never reopens the angle menu once a set of ads exists", () => {
+    const afterAssets = { ...base, research: research(), creatives: settledCreatives, anglePick: null };
+    expect(resolveCampaignPhase({ ...afterAssets, angles: angles() })).toBe(PHASES.ANGLES);
+    expect(resolveCampaignPhase({ ...afterAssets, angles: agreedAngles() })).toBe(PHASES.BUILD);
   });
 
   it("works out the ads with them before anything is planned", () => {

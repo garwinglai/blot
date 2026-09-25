@@ -9,7 +9,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { readCreativesRecord, creativesSettled, usesByAsset, providedCount, CREATIVE_USES, USE_TO_BINDING } from "../creativesRecord";
-import { verifyCreativeUses } from "../extractCreativeUses";
+import { verifyCreativeUses, extractCreativeUses } from "../extractCreativeUses";
 import { renderCreativesBlock } from "../../prompt/renderCreativesBlock";
 
 const record = (over = {}) => ({ version: 1, product_id: "p1", at: "2026-09-21T00:00:00Z", images: [], ...over });
@@ -110,5 +110,63 @@ describe("what the ads step is told", () => {
 
   it("renders nothing before the question has been answered", () => {
     expect(renderCreativesBlock(null)).toBe("");
+  });
+});
+
+/**
+ * ⚠️⚠️ THE ASSETS STEP ASKS TWO THINGS NOW, AND ONLY ONE OF THEM CLOSED IT.
+ *
+ * Since 2026-09-25 the message also asks whether there is anything they want the picture
+ * itself to show. An owner with no images who answers only that one was reading as "a
+ * message about something else", so the extractor returned null, the step stayed open, and
+ * the phase stayed on ASSETS — which carries no tools and no forced call. The turn then
+ * wrote two finished-looking ads in prose that were recorded nowhere.
+ *
+ * Dogfooded through the browser, conversation db9c9885: the owner typed "On the right, a
+ * Blot-made ad for a coffee roaster shown inside a phone. On the left, say Meta ads on
+ * autopilot on a flat violet field." and got a set of ads that did not exist.
+ */
+describe("the assets step closes on either question", () => {
+  const promptFor = async ({ shared = [], transcript = [] }) => {
+    let seen = "";
+    await extractCreativeUses({
+      transcript, shared,
+      generate: async (_tier, { prompt }) => { seen = prompt; return { object: { answered: false, has_nothing: false, choices: [] } }; },
+    });
+    return seen;
+  };
+
+  it("tells the reader that art direction with nothing shared is an answer", async () => {
+    const prompt = await promptFor({ shared: [] });
+    expect(prompt).toContain("describing what the picture should show while sharing nothing");
+    expect(prompt).toContain("has_nothing is true");
+  });
+
+  /**
+   * ⚠️ AND IT STILL LEAVES THE STEP OPEN WHEN THEY ARE NOT DONE. "Hold on, let me find one"
+   * is the case `null` exists for; collapsing it into an answer is how a step starts
+   * building on silence.
+   */
+  it("keeps the still-looking case open", async () => {
+    const prompt = await promptFor({ shared: [] });
+    expect(prompt).toContain("still looking for one, leaves it open");
+  });
+
+  /**
+   * ⚠️ SCOPED TO THE NO-PICTURES BRANCH. With images on the table this step is about which
+   * picture gets which use, and art direction is still not an answer to that. That prompt
+   * must stay byte-identical or a business that shared an ad gets its answer misread.
+   */
+  it("says none of that when they actually shared a picture", async () => {
+    const prompt = await promptFor({ shared: [{ asset_id: "a1", kind: "finished_ad", shows: "a mug" }] });
+    expect(prompt).toContain("Work out what they have said should happen to each one");
+    expect(prompt).not.toContain("describing what the picture should show");
+    expect(prompt).not.toContain("Either one answers this step");
+  });
+
+  // The state machine is unchanged: answered+has_nothing is an empty list, which settles.
+  it("still records an empty list as the settling answer", () => {
+    expect(verifyCreativeUses({ answered: true, has_nothing: true, choices: [] }, [])).toEqual([]);
+    expect(verifyCreativeUses({ answered: false, has_nothing: false, choices: [] }, [])).toBe(null);
   });
 });

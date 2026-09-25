@@ -57,6 +57,9 @@ import { setAwareness } from "@/lib/ads/campaignFlow/angles/anglesRecord";
 import { readCampaignRecords, mergeCampaignRecords, noCampaignRecordsYet } from "@/lib/ads/campaignFlow/campaignRecords";
 import { renderCampaignTail } from "@/lib/ads/campaignFlow/prompt/renderCampaignTail";
 import { renderAdsDocument } from "@/lib/ads/campaignFlow/prompt/renderAdsDocument";
+import { renderAngleOptionsDocument } from "@/lib/ads/campaignFlow/prompt/renderAngleOptionsDocument";
+import { withStepWayOut } from "@/lib/ads/campaignFlow/prompt/stepWayOut";
+import { readAnglePickRecord } from "@/lib/ads/campaignFlow/angles/anglePickRecord";
 import { renderTradeoffs } from "@/lib/ads/campaignFlow/prompt/renderTradeoffs";
 import { readAnglesRecord } from "@/lib/ads/campaignFlow/angles/anglesRecord";
 import { gapPickerCard } from "@/lib/ads/campaignFlow/gapPicker";
@@ -1055,11 +1058,26 @@ async function runBlotImpl(args) {
    * updates the in-memory conversation, so this sees the version the turn just recorded.
    */
   const composesAds = Boolean(phaseRun.composesAds);
-  const readAdsDocument = () => renderAdsDocument({
-    angles: readAnglesRecord(conversation, { productId: activeProductId }),
-    research: records.research,
-    sharedImages,
-  });
+  /**
+   * ⚠️ ONLY A MENU THIS TURN PUT UP. The ads document renders whatever is on record, which
+   * is right for a step whose every turn is about the current set. The angle menu is not:
+   * the owner asks what an option means, changes their mind, thinks out loud — and printing
+   * the same five bullets back at each of those would be a step that cannot be talked to.
+   * So the version is noted before the stream and the list only renders when it moved.
+   */
+  const anglePickVersionBefore = records.anglePick?.current || 0;
+  const readAdsDocument = () => {
+    if (phase === PHASES.ANGLE_PICK) {
+      const anglePick = readAnglePickRecord(conversation, { productId: activeProductId });
+      if ((anglePick?.current || 0) <= anglePickVersionBefore) return "";
+      return renderAngleOptionsDocument({ anglePick, research: records.research });
+    }
+    return renderAdsDocument({
+      angles: readAnglesRecord(conversation, { productId: activeProductId }),
+      research: records.research,
+      sharedImages,
+    });
+  };
 
   try {
     const stream = chatStreamUnified({
@@ -1300,6 +1318,23 @@ async function runBlotImpl(args) {
     const tradeoffs = renderTradeoffs(readCampaignRecords(conversation, { productId: activeProductId }).strategy);
     if (tradeoffs) finalContent = `${finalContent.trimEnd()}\n\n${tradeoffs}`;
   }
+
+  /**
+   * ⚠️⚠️ AND THE STEP'S WAY OUT, FOR THE SAME REASON AS THE TRADEOFFS ABOVE.
+   *
+   * The offer, gaps and assets steps each end by telling the model to print a tab, and a
+   * prose instruction gets dropped. The scenario harness graded "reply without the tab it
+   * needed" on the offer step in every run of 2026-09-25: the step asked its question with
+   * no button under it, so the common answer — most campaigns run no offer — had to be
+   * typed instead of tapped. A typed answer is read by a model where a tap is matched
+   * exactly, which is how "Continue without an offer" reached a research step that had not
+   * asked anything yet.
+   *
+   * Added only when it is genuinely absent, so a turn that printed it keeps the one it
+   * wrote. The steps that ASSEMBLE their message (angles, angle_pick) never reach this —
+   * their tab is part of the document.
+   */
+  if (finalContent?.trim()) finalContent = withStepWayOut(finalContent, phase, { sharedImages });
   // Image tools surface their result as a generated-image card; if the model
   // also echoed that image into its prose as markdown, drop the duplicate so
   // the card is the single render of it. No-op when the turn produced no image.

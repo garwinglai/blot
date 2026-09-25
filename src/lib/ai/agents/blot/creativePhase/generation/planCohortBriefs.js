@@ -79,7 +79,7 @@ export const cohortBriefsSchema = z.object({
           .max(48)
           .optional()
           .describe(
-            'Short line of text to render ON this ad\'s image (e.g. "50% OFF", "Never scrub again", "$200 a year") — a few words, no sentences. Write one for essentially EVERY ad: a feed gives under a second and the caption above the image is truncated, so a wordless image says nothing. Omit only when you have a real reason this specific ad is stronger silent. What varies between ads is the KIND of line, not whether it exists — a blunt stat or a scrawled note for a cold reader, a price for a ready one.',
+            'Short line of text to render ON this ad\'s image — a few words, no sentences, and any figure in it is one of this advertiser\'s own. Write one for essentially EVERY ad: a feed gives under a second and the caption above the image is truncated, so a wordless image says nothing. Omit only when you have a real reason this specific ad is stronger silent. What varies between ads is the KIND of line, not whether it exists — a blunt stat or a scrawled note for a cold reader, a price for a ready one.',
           ),
         // ⚠️ WAS `cta`, AND IT RENDERED A DEAD BUTTON. Meta's Nonexistent Functionality
         // policy prohibits an ad image depicting an interactive element that does not work,
