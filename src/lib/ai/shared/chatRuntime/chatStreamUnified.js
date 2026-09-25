@@ -161,12 +161,20 @@ export async function* chatStreamUnified({
   // fourteen days it never did: an uncached block sat in front of it, so every byte
   // behind it was re-written each turn, and cache writes were 53% of all LLM spend.
   //
-  // TTL is 1h, not the 5m default: the write costs more (2x input rather than
-  // 1.25x) but survives real human think time. At 5m a user who paused to look at
-  // their site came back to a full-price rewrite of the entire prefix, which is
-  // most of why the average turn cost what it did. PROMPT_CACHE_TTL is imported
-  // from creditConfig on purpose — see the warning there, the bill cannot read the
-  // TTL off the provider response, so the price and the request share one constant.
+  // TTL is the 5m default, and the argument for 1h did not survive contact with the
+  // data. 1h was chosen so a prefix would outlive real human think time, at a write
+  // premium of 2x input rather than 1.25x. Measured across 734 consecutive turn gaps,
+  // 98.2% of real-user gaps come back inside FIVE MINUTES, median 35 seconds — so the
+  // extra reach was being paid for on every write and used by roughly one gap in fifty.
+  // The ledger shows the switch cleanly: implied write multiplier 2.000 on 21–23 Sep,
+  // 1.250 from the 24th.
+  //
+  // ⚠️ DO NOT RAISE IT BACK WITHOUT RE-MEASURING THE GAPS. The premium is paid on every
+  // write; the reach is used only by the tail.
+  //
+  // PROMPT_CACHE_TTL is imported from creditConfig on purpose — see the warning there,
+  // the bill cannot read the TTL off the provider response, so the price and the
+  // request share one constant.
   //
   // Behavior-neutral: the model sees the same bytes in the same order either way.
   // Non-Anthropic fallbacks ignore the `anthropic` namespace.

@@ -375,11 +375,16 @@ export function buildSimplePromptParts({
    *
    * Anthropic caches an exact byte PREFIX. One uncached block in front of the
    * conversation means every breakpoint behind it can never hit, so the whole of this
-   * section plus the entire chat history was re-WRITTEN at the 1h premium (2x input) on
-   * every single turn. The ledger, 14 days: 151 of 151 Opus turns paid a cache write,
-   * median 34,018 tokens — and turn ONE, with no history to write at all, still paid for
-   * 18,235 of them. Cache writes were 53% of all LLM spend; the system prompt and tool
-   * schemas everyone reaches for first were 8%.
+   * section plus the entire chat history was re-WRITTEN, at a premium, on every single
+   * turn. The ledger, 14 days: 151 of 151 Opus turns paid a cache write, median 34,018
+   * tokens — and turn ONE, with no history to write at all, still paid for 18,235 of
+   * them. Cache writes were 53% of all LLM spend; the system prompt and tool schemas
+   * everyone reaches for first were 8%.
+   *
+   * (That 53% was measured while PROMPT_CACHE_TTL was "1h", so writes billed at 2x
+   * input. The TTL has since dropped to "5m" and 1.25x, which cuts the PRICE of this
+   * waste — not its VOLUME, which is what this split is for. Writes are still the
+   * largest single line on a campaign-build turn.)
    *
    * Most of what sat here does not move for the life of a conversation: the brand kit,
    * the market, what this product has done before, the pictures they shared. Those go in
