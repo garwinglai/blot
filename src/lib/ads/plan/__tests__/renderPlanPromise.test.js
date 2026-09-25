@@ -46,6 +46,30 @@ describe("renderPlanPromise", () => {
     expect(out).toMatch(/THE WINDOW[\s\S]*does not fall because someone spent less/);
   });
 
+  /**
+   * ⚠️ REAL DATA: 14 of 15 plans in the database carry `angle_count: 0`, because
+   * getAdAndAngleCounts cannot derive it from most built plan shapes. The first version read
+   * `angle_count || 1` and printed "3 ads across 1 angles" — bad grammar, and a false claim of a
+   * one-angle test on a plan whose own test compares two.
+   */
+  it("says only what it knows when the angle count is missing", () => {
+    const zero = built();
+    zero.commitment = { ...zero.commitment, settings: { ...zero.commitment.settings, ad_count: 3, angle_count: 0 } };
+    const out = renderPlanPromise(zero);
+    expect(out).toContain("3 ads");
+    expect(out).not.toContain("1 angles");
+    expect(out).not.toContain("1 angle");
+  });
+
+  it("pluralises the angle count correctly when it is known", () => {
+    const one = built();
+    one.commitment = { ...one.commitment, settings: { ...one.commitment.settings, ad_count: 2, angle_count: 1 } };
+    expect(renderPlanPromise(one)).toContain("2 ads across 1 angle ");
+    const two = built();
+    two.commitment = { ...two.commitment, settings: { ...two.commitment.settings, ad_count: 4, angle_count: 2 } };
+    expect(renderPlanPromise(two)).toContain("4 ads across 2 angles");
+  });
+
   it("prints the ad account's own currency, never dollars by default", () => {
     expect(renderPlanPromise(built(), { currency: "EUR" })).toContain("€41");
   });

@@ -28,12 +28,28 @@ function resultNoun(commitment, planData) {
   return OBJECTIVE_RESULT[o] || "result";
 }
 
+/**
+ * The ad and angle counts, where a missing angle count means UNKNOWN rather than one.
+ *
+ * ⚠️ MEASURED: 14 OF 15 REAL PLANS CARRY `angle_count: 0`. `currentSettings` takes it from
+ * `getAdAndAngleCounts`, which cannot derive it from most built plan shapes, and planCommitment's
+ * own rule for that state is that a value nobody could read is "cannot tell" — never a number. The
+ * first version of this line read `angle_count || 1`, which both printed "3 ads across 1 angles"
+ * and asserted a one-angle test on a plan whose test compares TWO angles. Saying "3 ads" is true.
+ */
+function adsAndAngles(settings) {
+  if (!settings?.ad_count) return null;
+  const angles = Number.isFinite(settings.angle_count) && settings.angle_count > 0 ? settings.angle_count : null;
+  if (!angles) return `${settings.ad_count} ads`;
+  return `${settings.ad_count} ads across ${angles} ${angles === 1 ? "angle" : "angles"}`;
+}
+
 function sizedOn(settings, noun, money) {
   if (!settings) return null;
   const bits = [
     settings.daily_budget_cents ? `${money(settings.daily_budget_cents)}/day` : null,
     settings.duration_days ? `${settings.duration_days} days` : null,
-    settings.ad_count ? `${settings.ad_count} ads across ${settings.angle_count || 1} ${settings.angle_count === 1 ? "angle" : "angles"}` : null,
+    adsAndAngles(settings),
     settings.objective || null,
     settings.geo_scope || null,
     settings.offer_type ? `offer: ${settings.offer_type}` : null,

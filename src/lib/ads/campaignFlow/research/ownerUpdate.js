@@ -29,7 +29,20 @@
  * like. The asymmetry decides the tuning: a false positive costs one fast read that verifies
  * nothing, and a false negative silently drops the number the whole plan is priced on.
  */
-const FACT_WORDS = /\b(margin|cogs|cost|costs|price|prices|priced|pricing|aov|order value|close|closes|closing|convert|converts|conversion|worth|value|ltv|lifetime|retention|churn|stay|stays|month|months|budget|spend|cpa|cpl|cpc|roas)\b|[%$€£]/i;
+/**
+ * ⚠️ THE RESULT NOUNS ARE IN HERE, AND LEAVING THEM OUT DROPPED REAL ANSWERS. Probed against the
+ * messages an owner sends to the two questions a live plan was actually asking: "roughly a fifth
+ * become paying customers" and "one in five sign up and stick around" both went unheard, because
+ * the list had the VERBS of conversion and none of its NOUNS. Those two sentences are the answer to
+ * "what share become customers" — the single most valuable number the owner can still give.
+ *
+ * ⚠️ AND BUDGET AND SPEND ARE DELIBERATELY ABSENT. A budget is a PLAN setting: it changes through
+ * propose_plan_edit with the owner's approval, and `repriceCommitment` already re-derives what it
+ * means for volume at read time. While "budget" was in here, "change the budget to $80/day" bought
+ * a paid research re-read and left the intake's budget disagreeing with the plan's — two layers
+ * holding one number. See MOVES.
+ */
+const FACT_WORDS = /\b(margin|cogs|cost|costs|price|prices|priced|pricing|aov|order value|close|closes|closing|convert|converts|converted|conversion|worth|value|ltv|lifetime|retention|churn|stay|stays|stick|month|months|paying|customer|customers|signup|signups|sign up|trial|trials|lead|leads|sale|sales|subscriber|subscribers|cpa|cpl|cpc|roas)\b|[%$€£]/i;
 const QUANTITY = /\d|\b(half|third|thirds|quarter|quarters|fifth|fifths|tenth|tenths|double|triple|one|two|three|four|five|six|seven|eight|nine|ten|twelve|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|most|none)\b/i;
 
 /**
@@ -37,7 +50,7 @@ const QUANTITY = /\d|\b(half|third|thirds|quarter|quarters|fifth|fifths|tenth|te
  * landing page they rebuilt, a pixel they installed, a link they added. Nothing Blot can read
  * from the account tells it the owner considers the thing handled.
  */
-const DID_IT = /\b(fixed|fixing|changed|changing|updated|updating|added|adding|installed|implemented|set up|setup|sorted|swapped|rebuilt|redid|redone|rewrote|raised|lowered|dropped|corrected|connected|enabled|mapped|published|deployed|took care of|handled|done)\b/i;
+const DID_IT = /\b(fixed|fixing|changed|changing|updated|updating|added|adding|installed|implemented|set up|setup|sorted|swapped|rebuilt|redid|redone|rewrote|raised|lowered|dropped|corrected|connected|enabled|mapped|published|deployed|took care of|handled|done|faster|quicker|live now|now live)\b/i;
 
 /** Their words, lowercased and stripped of the markdown a tab leaves behind. */
 const said = (text) => String(text || "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").trim();
@@ -58,19 +71,23 @@ export function ownerClaimsAFix(text) {
 /**
  * The intake fields a plan's numbers actually rest on, and what each one moves.
  *
- * ⚠️ THE TWO HALVES ARE DIFFERENT CLAIMS AND THE SPLIT IS THE POINT — the same one
- * `planCommitment` draws for settings. A close rate moves what a result can cost and still pay,
- * so it can turn a sound campaign into one that cannot clear its own break-even. A budget moves
- * only how much data the window buys: cost per result is a market price and does not fall
- * because someone spent less. A read that treats those alike either cries wolf on a budget
- * change or says nothing about a margin that has just broken the plan's whole case.
+ * ⚠️ ONLY THE THREE THAT LIVE NOWHERE ELSE. A close rate, what a result is worth, and what one
+ * costs them today are recorded on the intake and read straight back by `recordStrategy` — no
+ * other surface holds them, so this is the only thing that can notice them changing. They move
+ * what a result can cost and still pay, which is what can turn a sound campaign into one not worth
+ * running.
+ *
+ * ⚠️ THE PLAN'S OWN SETTINGS ARE NOT HERE, AND WERE, WHICH COST A PAID READ PER MESSAGE. Budget,
+ * window and objective change through `propose_plan_edit` under the owner's approval, and
+ * `repriceCommitment` re-derives what they mean for volume on every read. Reporting them here made
+ * "change the budget to $80/day" trigger the research re-read and write an intake budget the plan
+ * did not agree with — two layers holding one number, which is the failure this file exists to
+ * avoid. A settings request now falls through to the quiet brief, where Blot proposes the edit.
  */
 const MOVES = {
   close_rate_pct: "what a result can cost and still pay for itself",
   lead_value_cents: "what a result can cost and still pay for itself",
   stated_cost_per_result_cents: "the evidence the goal cost rests on",
-  objective: "what the campaign buys, so what a result even is",
-  daily_budget_cents: "how much data the window buys",
 };
 
 /**
