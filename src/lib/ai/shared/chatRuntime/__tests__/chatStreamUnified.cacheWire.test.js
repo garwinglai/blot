@@ -136,6 +136,45 @@ describe("prompt cache — what Anthropic actually receives", () => {
     expect(all.length).toBeLessThanOrEqual(4);
   });
 
+  /**
+   * The conversation-stable block is the fourth breakpoint, and the reason it exists is
+   * that the old two-way split put a per-turn block in front of the conversation's
+   * breakpoint — which Anthropic's exact-prefix matching then made unreachable. 151 of
+   * 151 Opus turns paid a cache WRITE, median 34,018 tokens, and turn ONE paid 18,235
+   * with no history to write at all.
+   *
+   * ⚠️ ASSERTED ON THE WIRE, NOT ON providerOptions. That field is an opaque passthrough:
+   * ordinary assertions about it stay green while the request Anthropic actually receives
+   * carries nothing. Only the serialised body proves a breakpoint exists.
+   *
+   * ⚠️ AND FOUR IS THE CAP, WHICH IS WHY THIS COUNTS THEM. Anthropic does not error on a
+   * fifth — it keeps the last four and silently drops the EARLIEST, which here is the
+   * tool schemas: the biggest, most static block we send. The symptom would be ~24k
+   * tokens re-writing every turn with nothing in the code looking wrong.
+   */
+  it("puts the conversation-stable block on the wire as its own breakpoint", async () => {
+    const body = await wireBodyFor({
+      systemPrompt: {
+        stable: "S".repeat(400),
+        convStable: "C".repeat(400),
+        volatile: "V".repeat(400),
+      },
+      tools: TOOLS,
+    });
+
+    expect(body.system).toHaveLength(3);
+    expect(body.system.map((b) => b.text[0])).toEqual(["S", "C", "V"]);
+    // Cached: holds across conversations, and holds for this conversation.
+    expect(body.system[0].cache_control).toEqual({ type: "ephemeral", ttl: PROMPT_CACHE_TTL });
+    expect(body.system[1].cache_control).toEqual({ type: "ephemeral", ttl: PROMPT_CACHE_TTL });
+    // Uncached, and LAST — a cached block behind it could never be reached.
+    expect(body.system[2].cache_control).toBeUndefined();
+
+    // tools + stable + convStable + conversation. Exactly at the cap, none to spare.
+    const all = JSON.stringify(body).match(/"cache_control"/g) || [];
+    expect(all.length).toBe(4);
+  });
+
   it("sends the TTL the pricing table bills for", async () => {
     const body = await wireBodyFor({
       systemPrompt: { stable: "S".repeat(400), volatile: "" },

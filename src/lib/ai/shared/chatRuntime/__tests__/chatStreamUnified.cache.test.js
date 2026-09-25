@@ -137,7 +137,7 @@ describe("chatStreamUnified — prompt caching", () => {
    * that changes every turn placed in front of one that doesn't makes the second
    * uncacheable. That is precisely what shipped: the entire context section rode in one
    * "volatile" message ahead of the history breakpoint, so 151 of 151 Opus turns paid a
-   * cache WRITE (median 34,018 tokens, 2x input) and the history breakpoint never once
+   * cache WRITE (median 34,018 tokens, at a premium) and the history breakpoint never once
    * hit. Cache writes were 53% of all LLM spend. Cached blocks must come first, and the
    * uncached one must be last before the messages.
    */
