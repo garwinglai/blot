@@ -133,11 +133,11 @@ export const PLANS = {
   pro: {
     id: "pro",
     label: "Pro",
-    credits: 10000,
-    monthlyGrant: 10000,
-    priceUsd: 179,
+    credits: 8500,
+    monthlyGrant: 8500,
+    priceUsd: 149,
     stripePriceId: process.env.STRIPE_PRICE_PRO,
-    semiAnnual: { totalUsd: 899, stripePriceId: process.env.STRIPE_PRICE_PRO_6MO },
+    semiAnnual: { totalUsd: 749, stripePriceId: process.env.STRIPE_PRICE_PRO_6MO },
   },
 };
 

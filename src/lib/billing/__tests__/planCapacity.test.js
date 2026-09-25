@@ -39,7 +39,7 @@ describe("planCapacity fits the grant it is quoting", () => {
   // pricing page starts making a claim nobody decided on, so fail loudly.
   it("backs the campaign counts the pricing decision was made on", () => {
     expect(planCapacity("light").campaigns).toBe(2);
-    expect(planCapacity("pro").campaigns).toBe(6);
+    expect(planCapacity("pro").campaigns).toBe(5);
   });
 
   // Pro has to be better VALUE, not just bigger — a buyer who works out that two Light

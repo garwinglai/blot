@@ -24,7 +24,7 @@ const spanLabel = ([lo, hi]) => (lo === hi ? fmt(lo) : `${fmt(lo)} to ${fmt(hi)}
 function featuresFor(plan) {
   const range = planCapacityRange(plan.planId);
   const spans = range
-    ? [range.campaigns, range.analyses, range.landingPages, range.adImages]
+    ? [range.campaigns, range.analyses, range.adImages]
     : [];
   return [
     ...PRICING_V2.volume.map((line, i) =>

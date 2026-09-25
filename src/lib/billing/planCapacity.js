@@ -36,22 +36,23 @@
  *   adImage  — 15. Nano Banana Pro at $0.15, its list price in GEN_COSTS_USD. The
  *                dearest image model we route to, so no cheaper route falls short.
  *
- *   landingPage — 10. Derived, not measured, because a page read is not billed under
- *                its own action. Measured `page_audit` rows land at 8, so 10 holds.
+ * ⚠️ `landingPage` IS GONE (2026-09-25). The card stopped quoting page reviews, and the
+ * unit went with the bullet rather than lingering as a number nothing prints — the test
+ * in billingIntervals pins one derived count per volume line, so the two cannot drift.
+ * Page reviews still happen and still cost; they simply are not a claim any more.
  *
  * WHAT THE CARD QUOTES, and what it costs against the grant:
  *
- *              Light (3,500)        Pro (10,000)
- *   campaigns     2                     6
- *   analyses      2                     8
- *   page reviews  7                    20
- *   ad images    20                    60
+ *              Light (3,500)        Pro (8,500)
+ *   campaigns     2                     5
+ *   analyses      2                     6
+ *   ad images    20                    50
  *   ----------------------------------------------
- *   spends     3,070 of 3,500     9,300 of 10,000
- *                 (88%)               (93%)
+ *   spends     3,000 of 3,500     7,550 of 8,500
+ *                 (86%)               (89%)
  *
- * The four are spent from ONE pool, so they are shares of a realistic month — not
- * four independent maximums. A user who does nothing but generate images gets far
+ * The three are spent from ONE pool, so they are shares of a realistic month — not
+ * three independent maximums. A user who does nothing but generate images gets far
  * more than `adImages` says. That is the safe direction to be wrong.
  *
  * ⚠️ THE `analyses` LINE NOW UNDERSTATES BADLY, AND IT IS A COPY PROBLEM, NOT A
@@ -65,8 +66,8 @@
 import { PLANS } from "./creditConfig";
 
 // Credits, at the peg of 1 credit = $0.01 COGS. So: campaign $13.00, analysis $0.50,
-// landingPage $0.10, adImage $0.15. See the header for how each was measured.
-const UNIT_COST = { campaign: 1300, analysis: 50, landingPage: 10, adImage: 15 };
+// adImage $0.15. See the header for how each was measured.
+const UNIT_COST = { campaign: 1300, analysis: 50, adImage: 15 };
 
 /**
  * Share of a month's credits each activity gets.
@@ -79,22 +80,27 @@ const UNIT_COST = { campaign: 1300, analysis: 50, landingPage: 10, adImage: 15 }
  * campaigns against a unit cost that no longer described one.
  *
  * ⚠️ 0.79 IS SOLVED FOR, NOT PICKED. It is the band where both plans land on the
- * counts the pricing decision was made against — Light 2 campaigns, Pro 6:
+ * counts the pricing decision was made against — Light 2 campaigns, Pro 5:
  *
- *     2 on 3,500  needs  S >= 0.743      3 on 3,500 starts at S >= 1.114
- *     6 on 10,000 needs  S >= 0.780      7 on 10,000 starts at S >= 0.910
+ *     2 on 3,500 needs  S >= 0.743      3 on 3,500 starts at S >= 1.114
+ *     5 on 8,500 needs  S >= 0.765      6 on 8,500 starts at S >= 0.918
  *
- * so any S in [0.78, 0.91) gives 2 and 6, and 0.79 sits just inside the floor rather
+ * so any S in [0.765, 0.918) gives 2 and 5, and 0.79 sits just inside the floor rather
  * than near the ceiling. Move a grant and this has to be re-solved, not nudged.
  *
- * ⚠️ SUMS TO 0.95, UP FROM 0.80. The old 20% of unallocated headroom was affordable
+ * ⚠️ PRO CANNOT CARRY SIX CAMPAIGNS AT $149, AND NO SHARE FIXES THAT. Six campaign-months
+ * is 7,800 credits of an 8,500 grant, leaving 700 for everything else, so the card would
+ * be quoting a month that does not fit. Five is what the grant honestly buys, which is
+ * why the featured badge now reads "More than double the value" rather than "Triple".
+ *
+ * ⚠️ SUMS TO 0.93, UP FROM 0.80. The old 20% of unallocated headroom was affordable
  * when the campaign line was a build; it is not now that the same line has to carry
  * the agent too. The headroom that matters is still there and it comes from the FLOOR
  * in `readable` rather than from the shares: the quoted month spends 88% of Light and
  * 93% of Pro, and the test below pins that the four upper bounds are simultaneously
  * affordable — which is the property that makes a range safe to print.
  */
-const SHARE = { campaign: 0.79, analysis: 0.04, landingPage: 0.02, adImage: 0.1 };
+const SHARE = { campaign: 0.79, analysis: 0.04, adImage: 0.1 };
 
 /** Round down to a readable step, so the card reads "60" and not "67". Floor,
  *  never round: the count has to stay under what the credits actually buy.
@@ -103,7 +109,7 @@ const readable = (n) => (n >= 20 ? Math.floor(n / 10) * 10 : Math.floor(n));
 
 /**
  * @param {string} planId
- * @returns {{ campaigns: number, analyses: number, landingPages: number, adImages: number } | null}
+ * @returns {{ campaigns: number, analyses: number, adImages: number } | null}
  *   null for a plan that grants no monthly credits (free).
  */
 export function planCapacity(planId) {
@@ -113,7 +119,6 @@ export function planCapacity(planId) {
   return {
     campaigns: readable((grant * SHARE.campaign) / UNIT_COST.campaign),
     analyses: readable((grant * SHARE.analysis) / UNIT_COST.analysis),
-    landingPages: readable((grant * SHARE.landingPage) / UNIT_COST.landingPage),
     adImages: readable((grant * SHARE.adImage) / UNIT_COST.adImage),
   };
 }
@@ -125,7 +130,6 @@ export function capacityCreditCost(planId, cap = planCapacity(planId)) {
   return (
     cap.campaigns * UNIT_COST.campaign
     + cap.analyses * UNIT_COST.analysis
-    + cap.landingPages * UNIT_COST.landingPage
     + cap.adImages * UNIT_COST.adImage
   );
 }
@@ -162,7 +166,6 @@ export function planCapacityRange(planId) {
   return {
     campaigns: [low.campaigns, full("campaign")],
     analyses: [low.analyses, full("analysis")],
-    landingPages: [low.landingPages, full("landingPage")],
     adImages: [low.adImages, full("adImage")],
   };
 }
@@ -175,7 +178,6 @@ export function planCapacityCeiling(planId) {
   return {
     campaigns: r.campaigns[1],
     analyses: r.analyses[1],
-    landingPages: r.landingPages[1],
     adImages: r.adImages[1],
   };
 }

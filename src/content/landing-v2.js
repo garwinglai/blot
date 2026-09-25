@@ -341,7 +341,6 @@ export const PRICING_V2 = {
   volume: [
     "{n} campaigns a month",
     "{n} performance analyses",
-    "{n} landing page reviews",
     "{n} AI ad images",
   ],
   // planId maps to creditConfig PLANS[planId] for price + credits.

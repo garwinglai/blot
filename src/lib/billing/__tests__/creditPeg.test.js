@@ -223,7 +223,7 @@ describe("plan economics survive the rescale", () => {
   it("prices each plan at the markup the repricing chose", () => {
     const markup = (id) => PLANS[id].priceUsd / (PLANS[id].credits / CREDITS_PER_USD);
     expect(markup("light")).toBeCloseTo(2.257, 2);
-    expect(markup("pro")).toBeCloseTo(1.79, 2);
+    expect(markup("pro")).toBeCloseTo(1.753, 2);
   });
 
   it("prices top-ups above the best subscription rate, so subscribing still wins", () => {
