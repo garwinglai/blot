@@ -71,8 +71,17 @@ export function createReviseGoalTool(context) {
         .from("campaign_plans").select("plan_data, status").eq("id", planId).eq("user_id", userId).maybeSingle();
       if (!row) return out({ revised: false, error: "plan_not_found" });
 
-      // Graded already: the bar stays, and the miss is Blot's to own.
-      if (readLivingState(row.plan_data)) {
+      /**
+       * Graded already: the bar stays, and the miss is Blot's to own.
+       *
+       * ⚠️ THE SIGNAL IS THE ANALYSIS COUNT, NOT THE PRESENCE OF living_state. Every plan is born
+       * with one — `seedLivingState` writes it at build with `updated_by: "plan_build"` and
+       * `analysis_count: 0`, which is true of all 15 plans on record. Gating on its existence made
+       * this tool refuse 100% of the time, and only a live run found it: the owner asked for the
+       * re-set, Blot called the tool, and it answered "already graded" about a draft that had never
+       * been read.
+       */
+      if ((readLivingState(row.plan_data)?.analysis_count || 0) > 0) {
         return out({
           revised: false, error: "already_graded",
           say_to_user: "This campaign has already been read against the goal it launched with, so the goal stays where it is. "

@@ -81,6 +81,21 @@ describe("renderPlanPromise", () => {
     expect(out).toMatch(/Never write one in a message to the owner/);
   });
 
+  /**
+   * ⚠️ LIVE 2026-09-25 AND IT COST THE WHOLE FEATURE. The block said the promise was "written when
+   * the draft was built and never edited since". The owner gave a measured $95 against a $70
+   * benchmark; Blot said "I shouldn't keep the goal where it is once better evidence exists"; the
+   * owner said reset it — and Blot refused with "it's locked in as what this campaign launched
+   * with", on a draft that had never launched. A block describing a record as immutable reads as
+   * forbidding the tool that changes it.
+   */
+  it("does not read as forbidding revise_goal on a draft", () => {
+    const out = renderPlanPromise(built());
+    expect(out).not.toContain("never edited since");
+    expect(out).toMatch(/still the owner's to re-set/);
+    expect(out).toMatch(/Do not tell them a draft's goal is locked in/);
+  });
+
   it("prints the ad account's own currency, never dollars by default", () => {
     expect(renderPlanPromise(built(), { currency: "EUR" })).toContain("€41");
   });

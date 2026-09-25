@@ -517,6 +517,17 @@ describe("renderCampaignTail", () => {
      * a sentence on it. The same line has to make "nothing in mind" a real answer, or the
      * question reads as a requirement and gets a made-up answer.
      */
+    /**
+     * ⚠ IT INVITES A DESCRIPTION, NOT JUST A FILE. The first wording asked what they wanted
+     * the picture to show without saying they could simply describe one, so it read as a
+     * follow-up to the images question above it. Owner, 2026-09-25: ask "more specifically
+     * like: if you have an image in mind, you can describe it to me as well".
+     */
+    it("tells them they can describe an image they have in mind", () => {
+      const tail = renderCampaignTail({ phase: PHASES.ASSETS, research });
+      expect(tail).toContain("if they have an image in mind they can just describe it");
+    });
+
     it("says their words are followed exactly, and that no answer is a real answer", () => {
       const tail = renderCampaignTail({ phase: PHASES.ASSETS, research });
       expect(tail).toContain("followed exactly");
@@ -1207,6 +1218,14 @@ describe("the review step", () => {
   // ⚠️ The goal is not the objective and not target_cpa. Only cost evidence reaches it.
   it("scopes revise_goal to evidence about what a result costs", () => {
     expect(review({})).toMatch(/ONLY on evidence about what a result actually COSTS/);
+  });
+
+  // ⚠️ The ask was written and the YES was never wired to the tool. Blot asked, the owner agreed,
+  // and Blot declined — the classic half-built handshake.
+  it("wires the owner's yes to revise_goal", () => {
+    const brief = review({ moved: [{ field: "stated_cost_per_result_cents", from: null, to: 9500, moves: "the evidence the goal cost rests on" }] });
+    expect(brief).toMatch(/WHEN THEY SAY YES, CALL revise_goal/);
+    expect(brief).toMatch(/do not tell a draft's owner the goal is locked in/);
   });
 
   it("keeps out of the way on a turn that told it nothing", () => {

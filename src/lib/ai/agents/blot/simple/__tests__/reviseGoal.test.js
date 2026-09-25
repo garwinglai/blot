@@ -72,12 +72,24 @@ describe("revise_goal", () => {
    * Blot can never miss, and owning a miss out loud is what earns trust.
    */
   it("refuses once the campaign has been graded against this goal", async () => {
-    const supabase = fakeSupabase({ ...PLAN, living_state: { thesis_status: "holding", updated_at: "2026-09-25" } });
+    const supabase = fakeSupabase({ ...PLAN, living_state: { thesis_status: "holding", updated_at: "2026-09-25", analysis_count: 3 } });
     const res = await run(supabase, { metadata: { campaign_strategy: RECORD } }, GOOD);
     expect(res.revised).toBe(false);
     expect(res.error).toBe("already_graded");
     expect(recordStrategy).not.toHaveBeenCalled();
     expect(supabase.writes).toHaveLength(0);
+  });
+
+  /**
+   * ⚠️ EVERY PLAN IS BORN WITH A living_state — seedLivingState writes one at build with
+   * `updated_by: "plan_build"` and `analysis_count: 0`, true of all 15 plans on record. Gating on
+   * its existence made this tool refuse 100% of the time, and only a live run found it.
+   */
+  it("still allows the re-set on a freshly built plan that has never been read", async () => {
+    recordStrategy.mockResolvedValue({ recorded: true, version: 2, numbers: {}, tradeoffs: [] });
+    const supabase = fakeSupabase({ ...PLAN, living_state: { thesis_status: "too_early", updated_by: "plan_build", analysis_count: 0 } });
+    const res = await run(supabase, { metadata: { campaign_strategy: RECORD } }, GOOD);
+    expect(res.revised).toBe(true);
   });
 
   it("says so rather than throwing when there is no strategy to re-goal", async () => {

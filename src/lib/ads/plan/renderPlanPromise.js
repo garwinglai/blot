@@ -72,7 +72,16 @@ export function renderPlanPromise(planData, { isLive = false, currency = "USD" }
 
   const lines = [
     "[WHAT THIS PLAN PROMISED — the components new information moves]",
-    `Written when the draft was built and never edited since: it is what you told the owner, so it is what a read months from now grades you against. When they tell you a number they have worked out, or something they have changed or fixed, check it against THESE components and say plainly which of them it moves — and which it does not.`,
+    `Written when the draft was built: it is what you told the owner, so it is what a read grades you against. When they tell you a number they have worked out, or something they have changed or fixed, check it against THESE components and say plainly which of them it moves — and which it does not.`,
+    /**
+     * ⚠️ IT SAYS THE GOAL IS STILL RE-SETTABLE, BECAUSE THE OLD WORDING TALKED BLOT OUT OF IT. This
+     * line read "and never edited since", and live 2026-09-25 that framing beat the tool: the owner
+     * gave a measured $95 against a $70 benchmark, Blot said "I shouldn't keep the goal where it is
+     * once better evidence exists", the owner said reset it — and Blot refused with "it's locked in
+     * as what this campaign launched with", on a draft that had never launched. A block describing
+     * a record as immutable will be read as forbidding the tool that changes it.
+     */
+    `⚠️ NOTHING HERE HAS LAUNCHED OR BEEN GRADED YET, so the goal is still the owner's to re-set — revise_goal does it, on their yes, and refuses by itself once a read has graded this campaign. Do not tell them a draft's goal is locked in.`,
     "",
     `GOAL: ${money(c.goal_cost_per_result_cents)} per ${noun}${c.goal_cost_basis ? `, resting on ${c.goal_cost_basis.replace(/_/g, " ")}` : ""}.`,
     c.goal_cost_why ? `  Why: ${c.goal_cost_why}` : null,
