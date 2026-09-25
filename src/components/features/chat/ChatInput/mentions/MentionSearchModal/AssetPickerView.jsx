@@ -93,7 +93,7 @@ export default function AssetPickerView({
               </div>
             </div>
           </div>
-          <div className="p-4 max-h-[60vh] overflow-y-auto">
+          <div className="p-4 max-h-[60vh] overflow-y-auto overscroll-y-contain">
             {filteredAssets.length === 0 ? (
               <p className="text-sm text-slate text-center py-8">
                 {search ? "No matches found" : "No creatives available"}

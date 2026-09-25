@@ -110,8 +110,12 @@ export default function CampaignSelectionChoice({
         )}
         <div
           onScroll={isLongList ? handleScroll : undefined}
+          // `overscroll-y-contain` for the same reason the thinking checklist has it: this
+          // is a capped scroller sitting INSIDE the conversation, so without it a scroll
+          // that runs off the end of the campaign list chains into the chat behind it, and
+          // useHomeScroll reads that as the reader leaving and stops following the reply.
           className={`flex flex-col divide-y divide-silver/25 ${
-            isLongList ? "max-h-[320px] overflow-y-auto" : ""
+            isLongList ? "max-h-[320px] overflow-y-auto overscroll-y-contain" : ""
           }`}
         >
           {visible.map((campaign) => (

@@ -38,7 +38,7 @@ export default function ProductPickerView({
               />
             </div>
           </div>
-          <div className="p-3 max-h-[60vh] overflow-y-auto">
+          <div className="p-3 max-h-[60vh] overflow-y-auto overscroll-y-contain">
             {filteredProducts.length === 0 ? (
               <p className="text-sm text-slate text-center py-8">
                 {search ? "No matches found" : "No products available"}

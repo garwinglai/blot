@@ -73,7 +73,25 @@ export default function PipelineProgress({ pipelineSteps, timings }) {
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
           style={scrolled ? { maskImage: TOP_FADE, WebkitMaskImage: TOP_FADE } : undefined}
-          className="mt-2.5 max-h-[7.25rem] overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          /**
+           * ⚠️ `overscroll-y-contain` IS LOAD-BEARING, AND WITHOUT IT THIS BOX COULD SILENTLY
+           * COST THE OWNER THE WHOLE REPLY.
+           *
+           * This is a capped scroller sitting at the very bottom of the thread — exactly
+           * under the cursor — and it is on screen for the beats that run MINUTES (the ads
+           * and the build). Wheel up over it to re-read an earlier row and, the moment the
+           * inner list hits its own top, the browser CHAINS the rest of that scroll to the
+           * chat behind it. The chat only has to move a couple of pixels: useHomeScroll reads
+           * any upward movement as the reader deliberately leaving, switches following off,
+           * and three minutes later the finished ads land below the fold with nothing to say
+           * they arrived. It looked like "some beats don't scroll" because only the long ones
+           * show enough rows for this box to scroll at all.
+           *
+           * Containing the chain fixes it at the source: the checklist still scrolls, the
+           * conversation behind it does not move, and follow mode is never touched by a
+           * gesture the reader aimed at something else.
+           */
+          className="mt-2.5 max-h-[7.25rem] overflow-y-auto overscroll-y-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           <div ref={contentRef} className="flex flex-col gap-1">
             {pipelineSteps.map((ps, idx) => (
