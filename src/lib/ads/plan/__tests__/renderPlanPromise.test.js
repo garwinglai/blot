@@ -70,6 +70,17 @@ describe("renderPlanPromise", () => {
     expect(renderPlanPromise(two)).toContain("4 ads across 2 angles");
   });
 
+  /**
+   * ⚠️ LIVE LEAK, plan 314c9928 on 2026-09-25. The owner answered one of the two open questions
+   * and Blot replied "the one number still outstanding, [open:0], now has real teeth" — correct
+   * reasoning, correct reference, and an internal array index handed to the owner mid-sentence.
+   */
+  it("says the ids are handles for the tool and never for the owner", () => {
+    const out = renderPlanPromise(built());
+    expect(out).toMatch(/HANDLES FOR settle_plan_item AND NOTHING ELSE/);
+    expect(out).toMatch(/Never write one in a message to the owner/);
+  });
+
   it("prints the ad account's own currency, never dollars by default", () => {
     expect(renderPlanPromise(built(), { currency: "EUR" })).toContain("€41");
   });

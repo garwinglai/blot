@@ -100,14 +100,23 @@ export function renderPlanPromise(planData, { isLive = false, currency = "USD" }
    * ⚠️ THE ID IS PRINTED BECAUSE IT IS HOW AN ITEM GETS CLOSED. settle_plan_item takes it, and a
    * model matching on the problem SENTENCE instead would mean repeating 80 characters back
    * verbatim to mark one handled. See planOpenItems.
+   *
+   * ⚠️ AND IT SAYS OUT LOUD THAT THE ID IS NOT FOR THE OWNER, BECAUSE IT LEAKED. Live on plan
+   * 314c9928, 2026-09-25: the owner answered one of the two open questions and Blot wrote back
+   * "the one number still outstanding, [open:0], now has real teeth". The reasoning was right and
+   * the reference was correct — and the owner was handed an internal array index in the middle of
+   * a sentence about their own business. A handle that appears on screen without being named as a
+   * handle will be spoken.
    */
   const items = readOpenItems(planData);
+  const ID_RULE = "⚠️ THE [fix:N] AND [open:N] TAGS ARE HANDLES FOR settle_plan_item AND NOTHING ELSE. Never write one in a message to the owner — say the thing itself (\"the load time\", \"how long a subscriber stays\"), which is what they would call it. An id in their reply reads as a leaked internal reference, because it is one.";
   const row = (r) => `- [${r.id}] ${r.what}${r.next ? ` → ${r.next}` : ""}`;
   const section = (kind, heading, empty) => {
     const of = items.filter((r) => r.kind === kind);
     const left = of.filter((r) => !r.settled);
     const done = of.filter((r) => r.settled);
     if (!of.length) return;
+    if (!lines.includes(ID_RULE)) lines.push("", ID_RULE);
     lines.push("", left.length ? heading : empty);
     lines.push(...left.map(row));
     if (done.length) {
