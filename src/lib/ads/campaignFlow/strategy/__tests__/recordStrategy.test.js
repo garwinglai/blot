@@ -67,3 +67,38 @@ describe("recordStrategy", () => {
     expect(saved.math.break_even_per_result_cents).toBe(24750);
   });
 });
+
+/**
+ * ⚠️ "WE NEVER ASKED" IS NOT "THEY MEANT SOMETHING ELSE". The guard is right that a cost stated for
+ * one objective must not price another — but 66 of the 82 conversations on record have a NULL
+ * intake objective, because the owner named a goal ("signups") and never a campaign type. Reading
+ * that as a mismatch threw away the owner's own measured cost four times in five, and that figure
+ * is the single piece of evidence that outranks a category benchmark (it is what lets a goal rest
+ * on `owner_stated` at all — see checkStrategy's HAS_GOAL_EVIDENCE).
+ */
+describe("the owner's own cost per result reaching the pricing", () => {
+  const withIntake = (intake) => ({ product_id: "p1", intake, sections: { product: { found: true } } });
+  const priceWith = async (intake) => {
+    const supabase = fakeSupabase({ campaign_research: withIntake(intake) });
+    const price = vi.fn(async () => priced);
+    await recordStrategy({
+      supabase, userId: "u1", conversationId: "c1", conversation: { metadata: supabase.row.metadata }, productId: "p1",
+      strategy: leads(), readers: { loadProduct: async () => ({ id: "p1" }), loadMarket: async () => null, loadPriorKnowledge: async () => null }, price,
+    });
+    return price.mock.calls[0][0].statedCpaCents;
+  };
+
+  it("passes it through when nobody recorded a campaign type", async () => {
+    expect(await priceWith({ objective: null, stated_cost_per_result_cents: 8000, lead_destination: "INSTANT_FORM" })).toBe(8000);
+  });
+
+  it("passes it through when the objective matches", async () => {
+    expect(await priceWith({ objective: "LEADS", stated_cost_per_result_cents: 8000, lead_destination: "INSTANT_FORM" })).toBe(8000);
+  });
+
+  // The real mismatch still drops it: a cost per SALE must not price a leads campaign.
+  it("drops it on a genuine mismatch", async () => {
+    expect(await priceWith({ objective: "SALES", stated_cost_per_result_cents: 8000, lead_destination: "INSTANT_FORM" })).toBeNull();
+  });
+});
+

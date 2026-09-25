@@ -56,7 +56,15 @@ export async function recordStrategy({
     objective: strategy.objective, product, dailyBudgetCents: strategy.daily_budget_cents, industry,
     brandRecognition: market?.brandRecognition, tax: market?.tax, statedLtvCents: market?.statedLtvCents,
     closeRatePct: strategy.close_rate_pct, leadValueCents: strategy.lead_value_cents,
-    statedCpaCents: research.intake?.objective === strategy.objective ? research.intake.stated_cost_per_result_cents : null,
+    // ⚠️ A MISMATCH DROPS IT, "WE NEVER ASKED" DOES NOT. The guard is right that "my leads cost
+    // $40" must not price a SALES campaign — but a null intake objective means the owner named a
+    // GOAL ("signups") and never a campaign type, which is 66 of the 82 conversations on record.
+    // Reading unknown as mismatch threw away the owner's own cost figure four times out of five,
+    // and that figure is the one piece of evidence that outranks a category benchmark. Same rule
+    // as planCommitment's: a value nobody could read is "cannot tell", never "it moved".
+    statedCpaCents: !research.intake?.objective || research.intake.objective === strategy.objective
+      ? research.intake?.stated_cost_per_result_cents ?? null
+      : null,
     pin: reused, priorKnowledge,
   });
 

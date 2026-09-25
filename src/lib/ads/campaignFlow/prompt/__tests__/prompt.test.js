@@ -494,6 +494,61 @@ describe("renderCampaignTail", () => {
       }
     });
 
+    /**
+     * ⚠️ IT ASKED WHAT THEY HAVE AND NEVER WHAT THEY WANT, and that left the strongest
+     * channel in the creative path unused. `picture_direction` carries the owner's words
+     * verbatim into the art director's [THE USER ASKED FOR THIS — NON-NEGOTIABLE] block,
+     * which outranks the register, the craft floor and the composition rule.
+     *
+     * Owner, 2026-09-24, having tested it by hand: "on the right, generate an ad for a
+     * coffee bean for me, on the left say 123" produced exactly that. "It's just blot
+     * doesn't come up with these on its own." It was never asked for.
+     */
+    it("also asks what they want the picture to show", () => {
+      for (const sharedImages of [withImage, []]) {
+        const tail = renderCampaignTail({ phase: PHASES.ASSETS, research, sharedImages });
+        expect(tail, `shared: ${sharedImages.length}`).toContain("anything they want the picture itself to show");
+      }
+    });
+
+    /**
+     * ⚠️ THEIR WORDS BIND, AND THEY HAVE TO BE TOLD SO. An owner who thinks this is a
+     * preference answers vaguely or skips it; one who knows it is followed exactly spends
+     * a sentence on it. The same line has to make "nothing in mind" a real answer, or the
+     * question reads as a requirement and gets a made-up answer.
+     */
+    it("says their words are followed exactly, and that no answer is a real answer", () => {
+      const tail = renderCampaignTail({ phase: PHASES.ASSETS, research });
+      expect(tail).toContain("followed exactly");
+      expect(tail).toContain("nothing in mind is a real answer");
+    });
+
+    /**
+     * ⚠️⚠️ NO EXAMPLE SHOT, AND THIS IS THE LOAD-BEARING HALF. An example is a picture
+     * Blot described; an owner answering "yes, that one" turns Blot's idea into their own
+     * words and the quote gate in checkAngles waves it through. That is precisely the bug
+     * `propose_ad_scenes` was deleted for — agreement collected for an ad nobody made.
+     *
+     * Asking is safe because the answer is THEIRS. Illustrating is not.
+     */
+    it("offers no example picture, so the answer stays the owner's own", () => {
+      const tail = renderCampaignTail({ phase: PHASES.ASSETS, research });
+      expect(tail).toContain("Offer no example of a picture");
+      expect(tail).toMatch(/agreeing to it is agreeing to nothing/);
+    });
+
+    /**
+     * The step's own doctrine, unchanged: a list of what is possible is not a question.
+     * A second question must not turn the message into a menu, so it is bold and on its
+     * own line like the first, and the step still writes no angles, hooks or copy.
+     */
+    it("keeps the second question a question, and the step still writes no copy", () => {
+      const tail = renderCampaignTail({ phase: PHASES.ASSETS, research });
+      expect(tail).toContain("ASK, DO NOT DESCRIBE");
+      expect(tail).toMatch(/in bold and on its own line/);
+      expect(tail).toContain("Do not write angles, hooks or copy in this message");
+    });
+
     // A clip cannot be remade by any image model, so offering it promises an ad that
     // cannot exist — the owner finds out when it arrives unchanged.
     it("offers a video only as it is", () => {
@@ -1119,6 +1174,39 @@ describe("the review step", () => {
     expect(brief).toMatch(/consult_budget_assessment gives break-even per SALE/);
     // Both halves shown, so the owner can check the multiplication rather than trust it.
     expect(brief).toMatch(/show both halves/);
+  });
+
+  /**
+   * ⚠️ THE LEVERS RIDE ON EVERY REVIEW TURN. "switch it to sales" states no fact and claims no fix,
+   * so it lands on the quiet brief — which without this knew nothing about what it may change.
+   */
+  it("carries what can be changed even on a turn that told it nothing", () => {
+    const quiet = review({});
+    expect(quiet).toMatch(/WHAT YOU CAN CHANGE HERE/);
+    expect(quiet).toMatch(/propose_plan_edit/);
+    expect(quiet).toMatch(/revise_goal/);
+  });
+
+  /**
+   * ⚠️ THE HOLD HALF IS THE LOAD-BEARING HALF (owner call 2026-09-25). A model handed levers and a
+   * fact will pull a lever; the common right answer is that the campaign is unchanged.
+   */
+  it("says plainly that most new information changes nothing about the campaign", () => {
+    const brief = review({ moved: [{ field: "close_rate_pct", from: 10, to: 33, moves: "x" }] });
+    expect(brief).toMatch(/MOST NEW INFORMATION CHANGES NOTHING ABOUT THE CAMPAIGN/);
+    expect(brief).toMatch(/It does not move the goal, the budget, the targeting or the ads/);
+    expect(brief).toMatch(/does not make a result cheaper/);
+    // The ads they approved are theirs.
+    expect(brief).toMatch(/you do not rewrite an ad they agreed to/);
+  });
+
+  it("puts the owner's instruction above Blot's own read", () => {
+    expect(review({})).toMatch(/THEIR INSTRUCTION OUTRANKS YOUR READ/);
+  });
+
+  // ⚠️ The goal is not the objective and not target_cpa. Only cost evidence reaches it.
+  it("scopes revise_goal to evidence about what a result costs", () => {
+    expect(review({})).toMatch(/ONLY on evidence about what a result actually COSTS/);
   });
 
   it("keeps out of the way on a turn that told it nothing", () => {

@@ -1,0 +1,88 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const recordStrategy = vi.fn();
+vi.mock("@/lib/ads/campaignFlow/strategy/recordStrategy", () => ({ recordStrategy: (...a) => recordStrategy(...a) }));
+vi.mock("@/lib/ads/business/planAudit", () => ({ appendAuditEntry: vi.fn(async () => {}) }));
+
+const { createReviseGoalTool } = await import("../reviseGoal");
+
+const STRATEGY = {
+  objective: "LEADS", daily_budget_cents: 5000, duration_days: 30,
+  goal_cost_per_result_cents: 7000, goal_cost_basis: "category_estimate", goal_cost_why: "benchmark",
+  ads: [{ angle: "hand it off", hook: "h", primary_text: "p", headline: "hh" }],
+  test_plan: { question: "which pull?", compares: "angles" },
+};
+const RECORD = { version: 2, product_id: "p1", current: 1, versions: [{ n: 1, strategy: STRATEGY, math: { results_over_window: 21 } }] };
+
+function fakeSupabase(planData) {
+  const row = { plan_data: planData };
+  const writes = [];
+  const q = {};
+  q.select = () => q; q.eq = () => q;
+  q.maybeSingle = async () => ({ data: { plan_data: row.plan_data, status: "draft" }, error: null });
+  q.update = (patch) => { writes.push(patch); row.plan_data = patch.plan_data; return { eq: () => ({ eq: async () => ({ error: null }) }) }; };
+  return { from: () => q, row, writes, rpc: async () => ({ error: null }) };
+}
+
+const PLAN = { objective: "OUTCOME_LEADS", daily_budget_cents: 5000, schedule: { duration_days: 30 }, commitment: { goal_cost_per_result_cents: 7000, test: { question: "which pull?" }, duration_days: 30 } };
+
+const run = (supabase, conversation, args) => createReviseGoalTool({
+  supabase, userId: "u1", planId: "pl1", conversationId: "c1", conversation,
+  mentionScope: { activeProductId: "p1" }, adCurrency: "USD",
+}).execute(args).then(JSON.parse);
+
+const GOOD = { goal_cost_per_result_cents: 8000, goal_cost_basis: "owner_stated", goal_cost_why: "They measured $80 a lead on their own ads last month, which beats the category benchmark." };
+
+describe("revise_goal", () => {
+  beforeEach(() => recordStrategy.mockReset());
+
+  it("re-runs the WHOLE strategy with only the goal replaced, and supersedes the commitment", async () => {
+    recordStrategy.mockResolvedValue({ recorded: true, version: 2, numbers: { results_over_window: 18 }, tradeoffs: [] });
+    const supabase = fakeSupabase(PLAN);
+    const conversation = { metadata: { campaign_strategy: RECORD } };
+    const res = await run(supabase, conversation, GOOD);
+
+    expect(res.revised).toBe(true);
+    expect(res.was_cents).toBe(7000);
+    // ⚠️ The ads the owner approved travel through untouched.
+    const passed = recordStrategy.mock.calls[0][0].strategy;
+    expect(passed.ads).toEqual(STRATEGY.ads);
+    expect(passed.goal_cost_per_result_cents).toBe(8000);
+    expect(passed.goal_cost_basis).toBe("owner_stated");
+    // The old promise is kept, not overwritten.
+    expect(supabase.row.plan_data.commitment.goal_cost_per_result_cents).toBe(8000);
+    expect(supabase.row.plan_data.commitment.superseded).toHaveLength(1);
+  });
+
+  /**
+   * ⚠️ checkStrategy refuses a basis whose evidence does not exist. The tool must hand that
+   * refusal back rather than writing a goal with a story attached to it.
+   */
+  it("writes nothing when the strategy check refuses the new basis", async () => {
+    recordStrategy.mockResolvedValue({ recorded: false, fix_these: ["The goal is said to come from account delivery, which the research doesn't have."] });
+    const supabase = fakeSupabase(PLAN);
+    const res = await run(supabase, { metadata: { campaign_strategy: RECORD } }, { ...GOOD, goal_cost_basis: "account_delivery" });
+    expect(res.revised).toBe(false);
+    expect(res.fix_these[0]).toMatch(/account delivery/);
+    expect(supabase.writes).toHaveLength(0);
+  });
+
+  /**
+   * ⚠️ ONCE A READ HAS GRADED THE CAMPAIGN THE BAR STAYS. A bar that drifts with the data is one
+   * Blot can never miss, and owning a miss out loud is what earns trust.
+   */
+  it("refuses once the campaign has been graded against this goal", async () => {
+    const supabase = fakeSupabase({ ...PLAN, living_state: { thesis_status: "holding", updated_at: "2026-09-25" } });
+    const res = await run(supabase, { metadata: { campaign_strategy: RECORD } }, GOOD);
+    expect(res.revised).toBe(false);
+    expect(res.error).toBe("already_graded");
+    expect(recordStrategy).not.toHaveBeenCalled();
+    expect(supabase.writes).toHaveLength(0);
+  });
+
+  it("says so rather than throwing when there is no strategy to re-goal", async () => {
+    const res = await run(fakeSupabase(PLAN), { metadata: {} }, GOOD);
+    expect(res.revised).toBe(false);
+    expect(res.error).toBe("no_strategy");
+  });
+});

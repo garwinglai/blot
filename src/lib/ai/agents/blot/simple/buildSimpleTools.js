@@ -22,6 +22,7 @@ import { buildAnalystTools } from "@/lib/ai/agents/analyst/buildTools";
 import { createProposePlanEditTool } from "@/lib/ai/shared/proposePlanEdit";
 import { createReevaluatePlanTool } from "./reevaluatePlan";
 import { createSettlePlanItemTool } from "./settlePlanItem";
+import { createReviseGoalTool } from "./reviseGoal";
 import { createFillCampaignDraftTool } from "./fillCampaignDraft";
 import { createSearchInterestsTool } from "@/lib/ai/shared/searchInterestsTool";
 import { createCreateLeadFormTool } from "@/lib/ai/shared/createLeadForm";
@@ -29,6 +30,7 @@ import { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
 import { createBuildCampaignTool } from "./buildCampaign";
 import { createProposeStrategyTool } from "./proposeStrategy";
 import { createProposeAdAnglesTool } from "./proposeAdAngles";
+import { createProposeAngleOptionsTool, createRecordAngleChoiceTool } from "./proposeAngleOptions";
 import { PHASES, inCampaignFlow } from "@/lib/ads/campaignFlow/phase";
 import { createGenerateRemainingCreativesTool } from "@/lib/ai/agents/blot/creativePhase/tools/generateRemainingCreatives";
 import { createAddAdTool } from "@/lib/ai/agents/blot/creativePhase/tools/addAd";
@@ -175,6 +177,12 @@ export function buildSimpleTools(ctx = {}) {
       ? { fill_campaign_draft: createFillCampaignDraftTool(ctx) }
       : {};
 
+  // Re-set what one result should cost, when the owner's evidence beats what the goal rests on.
+  // ⚠️ NOT success_metrics.target_cpa_cents, which propose_plan_edit can already change and which
+  // the analyzer does not grade against. See reviseGoal.
+  const reviseGoal =
+    ctx.plan && ctx.planId ? { revise_goal: createReviseGoalTool(ctx) } : {};
+
   // Mark one of the plan's own open items handled, once the owner has fixed it and Blot has
   // checked. A note, not a change — see settlePlanItem for why it carries no approval card.
   const settleItem =
@@ -222,6 +230,7 @@ export function buildSimpleTools(ctx = {}) {
     ...planEdit,
     ...reevaluate,
     ...settleItem,
+    ...reviseGoal,
     ...fillDraft,
     ...addAd,
     ...interestSearch,
@@ -259,6 +268,13 @@ export function buildSimpleTools(ctx = {}) {
  * let a turn skip the one approval left — the ads the owner is still reading.
  */
 const STEP_TOOLS = {
+  /**
+   * ⚠️ BOTH HALVES OF THE CHOICE, AND NEITHER WRITES AN AD. Putting the options up and
+   * recording which were kept are two turns apart — the owner reads, asks, changes their
+   * mind — so the step holds both. It deliberately does NOT hold propose_ad_angles: letting
+   * one turn choose the angles and execute them is the step this one was split out of.
+   */
+  [PHASES.ANGLE_PICK]: { propose_angle_options: createProposeAngleOptionsTool, record_angle_choice: createRecordAngleChoiceTool },
   [PHASES.ANGLES]: { propose_ad_angles: createProposeAdAnglesTool },
   [PHASES.BUILD]: { propose_strategy: createProposeStrategyTool, build_campaign: createBuildCampaignTool },
 };

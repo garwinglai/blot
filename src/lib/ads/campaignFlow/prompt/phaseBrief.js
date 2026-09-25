@@ -9,6 +9,8 @@ import { formatMoney } from "@/lib/utils/money";
 import { PHASES } from "../phase";
 import { currentStrategy } from "../strategy/strategyRecord";
 import { currentAngles, ANGLES_GO_LABEL } from "../angles/anglesRecord";
+import { currentAngleOptions, chosenAngles } from "../angles/anglePickRecord";
+import { MIN_ANGLE_OPTIONS } from "../angles/anglePickSchema";
 import { renderAngleStrategyMenu } from "@/lib/ai/agents/blot/creativePhase/generation/frameworks";
 import { CONTINUE_WITHOUT_TEXT } from "../research/researchRecord";
 import { NO_CREATIVES_TEXT, SKIP_CREATIVES_TEXT } from "../creatives/creativesRecord";
@@ -357,12 +359,39 @@ ${offerLines("have")}
      * possible, and never once asks them anything — the owner has to work out that a reply
      * is wanted and what it should contain.
      */
+    /**
+     * ⚠️ THE OTHER HALF OF THE QUESTION, AND NOBODY KNEW THEY COULD ANSWER IT.
+     *
+     * This step asked what they HAVE and never what they WANT, so the strongest channel in
+     * the entire creative path sat unused. `picture_direction` carries the owner's words
+     * verbatim into the art director's [THE USER ASKED FOR THIS — NON-NEGOTIABLE] block,
+     * which outranks the register, the craft floor and the composition rule because it is
+     * the most specific instruction in the brief and specific always wins here.
+     *
+     * Owner, 2026-09-24, having tested it by hand: "if i say verbally to blot, 'on the
+     * right, generate an ad for a coffee bean for me, on the left say 123' — this works
+     * too. It's just blot doesn't come up with these on its own." The capability was
+     * proven before this line existed; it had simply never been offered.
+     *
+     * ⚠️ WHY IT BELONGS ON THIS STEP AND NOT THE ADS STEP. The ads step already knows
+     * what to do with an answer — "put their words verbatim on that ad's picture_direction"
+     * — but by then the pictures are being drafted in the same turn, so an owner who is
+     * asked there is asked too late to change anything without a second pass.
+     *
+     * ⚠️ AND IT STAYS A QUESTION, NOT AN EXAMPLE. No sample shot is offered, on purpose:
+     * an example is a picture Blot described, and an owner answering "yes, that one" turns
+     * Blot's idea into their words with the quote gate none the wiser — which is the exact
+     * bug `propose_ad_scenes` was deleted for. What they are told instead is that their
+     * words are followed exactly and that having nothing in mind is a real answer.
+     */
+    `Then ask, in bold and on its own line, whether there is anything they want the picture itself to show. Under it, one line: whatever they say is followed exactly, from a whole layout down to a single detail, and nothing in mind is a real answer — the shot gets designed from the angle. Offer no example of a picture: a shot you describe here is one you have not made, and agreeing to it is agreeing to nothing.`,
+
     `⚠️ ASK, DO NOT DESCRIBE. A list of what is possible is not a question, and an owner reading one has to work out for themselves that a reply is wanted. Put the question to them in the second person, in bold, on its own line. Naming the image is only so they know which one you mean, so keep it to a few words and never open with it as though the message were about the picture.`,
     `⚠️ AD IMAGES, NOT PHOTOS. What is being asked for is the thing that runs in the ad, whoever made it: one of theirs, an ad already working for them, an ad of someone else's they like. "Photo" makes it sound like you want a snapshot of the product, which is a different and much smaller question.`,
     `⚠️ ASK, THEN STOP. Their answer is read off their reply before your next turn starts, and the ads are written on that turn with everything you need for them. There is nothing to call and nothing to record here: end the message with the question. If you are seeing this step at all, they have not answered yet — so do not thank them for an answer, and never say you are writing the ads now, because this turn cannot.`,
     `⚠️ "REBUILD IT FOR YOUR PRODUCT" MEANS THE IDEA AND THE LAYOUT, NEVER THE BRAND. On someone else's ad that is the structure with THEIR product, their words and their logo in it. Another company's name, logo or claims surviving into the picture is not a rebuild, it is their ad with a different caption. Say it that way when you offer it, so nobody agrees to something else.`,
     `End with ${has ? say("Generate all of them for me instead", SKIP_CREATIVES_TEXT) : say("Generate for me, I have no images to share", NO_CREATIVES_TEXT)} on its own line as the last thing in the message. It is a real answer: every picture is yours to make and nothing is missing from the campaign.`,
-    `Do not write angles, hooks or copy in this message. It is one question about what they have.`,
+    `Do not write angles, hooks or copy in this message. It asks what they have and what they want to see, and nothing else.`,
   ].join("\n\n");
 }
 
@@ -444,10 +473,70 @@ If they ask for more ads than WHAT THIS BUDGET CAN TEST supports, do it, and put
 If they asked for a specific picture on an ad, put their words verbatim on that ad's picture_direction: it is honored literally when the ad renders. Leave it empty on every ad they said nothing about.
 ⚠️ THE REPLY STAYS ON THE ADS. No budget maths beyond how many ads it funds. What you were not given at this step is the handoff's, after the draft exists.`;
 
-function anglesBrief({ angles, closedGaps }) {
+/**
+ * [THIS STEP] for the angle menu: pick the arguments WITH the owner, before writing any ad.
+ *
+ * ⚠️ THE LIST IS RENDERED FROM THE RECORD, SO DO NOT WRITE IT OUT. Same rule the ads step
+ * learned the hard way: a model retelling its own list renumbers one, drops another, and
+ * offers a way out that does not exist — and here the way out is the feature. What the
+ * owner reads is assembled from what `propose_angle_options` recorded.
+ */
+function anglePickBrief({ anglePick }) {
+  const options = currentAngleOptions(anglePick);
+  if (!options) {
+    return [
+      "WORK OUT WHICH ARGUMENTS ARE WORTH TESTING, and put them up for the owner to choose from.",
+      `Call propose_angle_options with ${MIN_ANGLE_OPTIONS} at least, strongest first — your order is the`
+      + " recommendation, because handing the choice back takes the ones at the top.",
+      "An option is an ARGUMENT and nothing else: what the ad would claim, and why this buyer acts on it."
+      + " No hooks, no headlines, no primary text, no pictures. None of that is written until they have picked,"
+      + " which is the whole reason this step is separate — disagreeing here costs nothing.",
+      "Reach WIDE. Each option takes a different motivation, so the set is a real choice rather than one"
+      + " case written five ways. What the business does, what its page says, who the owner says they sell to,"
+      + " and what has already been tested are all in [RESEARCH]; the arguments are yours to make from them.",
+      "Say nothing else in your reply. The message the owner reads is assembled from what you record —"
+      + " writing the list out as well would print it twice.",
+    ].join("\n\n");
+  }
+  return [
+    "THE ANGLES ARE UP AND THE OWNER IS CHOOSING.",
+    "They named which ones they want → call record_angle_choice with the labels word for word.",
+    "They want different ones, or more → call propose_angle_options again with a new set, and say what changed.",
+    "They asked a question about one of them → just answer it. Record nothing, and do not put the list up again.",
+  ].join("\n\n");
+}
+
+/**
+ * The arguments the owner chose, handed to the step that executes them.
+ *
+ * ⚠️ WITHOUT THIS THE MENU IS DECORATION. The owner picks two angles, and the ads step —
+ * which has always invented its own — writes something else entirely. The whole point of
+ * splitting the steps is that this one no longer decides WHAT to argue, only how.
+ *
+ * ⚠️ IT IS THE BRIEF THAT CARRIES IT, NOT A NEW GATE. Owner call 2026-09-23: the flow is
+ * already over-gated, and a set that came back rejected here would cost another cohort
+ * copy pass and one art-direction call per ad — the exact loop this step was split to end.
+ * The agreed arguments are context, and context is what the measured fix of 2026-09-23
+ * showed actually moves this model (see rawBrand in renderResearchBlock).
+ */
+function agreedAnglesBlock(anglePick) {
+  const chosen = chosenAngles(anglePick);
+  if (!chosen.length) return null;
+  const lines = chosen.map((o, i) => `  ${i + 1}. ${o.label} — ${o.argument} (${o.angle_strategy}, ${o.awareness}; why them: ${o.buyer_reason})`);
+  return [
+    `THE ANGLES THE OWNER CHOSE${chosen.length === 1 ? "" : `, ALL ${chosen.length} OF THEM`}. These are settled. Write the ads that argue THESE.`,
+    ...lines,
+    "Carry each one's angle_strategy, awareness and buyer_reason through onto its ads unchanged — they were agreed with the label."
+    + " How many ads an argument takes, and every word of every hook, headline and body, are still yours.",
+    "Do not add an argument they did not choose, and do not quietly drop one. If you think the set is wrong, say so in your reply and write it anyway.",
+  ].join("\n");
+}
+
+function anglesBrief({ angles, closedGaps, anglePick }) {
   const written = Boolean(currentAngles(angles));
   return [
     closedGaps?.length ? `Just fixed: ${closedGaps.join(", ")}. Say so briefly.` : null,
+    written ? null : agreedAnglesBlock(anglePick),
     written ? REVISE_ADS : [WRITE_ADS, SHOW_ADS].join("\n\n"),
   ].filter(Boolean).join("\n\n");
 }
@@ -555,6 +644,32 @@ const offerBrief = ({ research }) => {
  * cheaper. A new logo changes no number. Saying so in one line is the review working, not the
  * review failing — the failure mode of a rule like this is a plan that churns on every message.
  */
+/**
+ * What a review turn can actually change, and what each change takes.
+ *
+ * ⚠️ IT IS ON EVERY REVIEW TURN, not only the ones carrying a number. An owner saying "switch it to
+ * sales" states no fact and claims no fix, so it reaches the quiet brief — and without this it
+ * reached a step that knew nothing about what it was allowed to move.
+ *
+ * ⚠️ AND THE HOLD HALF IS THE LOAD-BEARING HALF. Owner call 2026-09-25: Blot should know when to
+ * adjust and when NOT to. A model handed a list of levers and a fact will pull a lever; the common
+ * right answer to new information is that the campaign is unchanged and only its case moved. Stated
+ * as mechanics, not as a decision table — the call is Blot's, on this campaign's own evidence.
+ */
+const REVIEW_LEVERS = `WHAT YOU CAN CHANGE HERE, AND WHAT EACH ONE TAKES. Everything except the goal already runs through propose_plan_edit, which puts the change to the owner as a card they approve — so proposing costs them nothing and changes nothing until they say yes.
+- THE CAMPAIGN: budget, window, objective, CBO or ABO, bid strategy, spend cap, where leads go.
+- AN AD SET: its audience, interests, geo, placements, languages, attribution, optimization event, its own budget. Name the ad set by index.
+- THE ADS: add_ad for one more, and the creative tools for copy or a picture. ⚠️ The set they approved is theirs — you do not rewrite an ad they agreed to because a number moved.
+- THE GOAL: revise_goal, and ONLY on evidence about what a result actually COSTS — their own measured cost per result, or real delivery on their account. It re-sizes everything under it, so put it to them and call it on their yes.
+
+⚠️ AND MOST NEW INFORMATION CHANGES NOTHING ABOUT THE CAMPAIGN. Know the difference and say which one you are in:
+- A margin, price, close rate or retention figure moves BREAK-EVEN — whether the campaign is worth running at the goal. It does not move the goal, the budget, the targeting or the ads. Give them the verdict and the arithmetic, and change nothing.
+- A budget or window change moves how much DATA the window buys. It does not make a result cheaper.
+- Only evidence about what a result costs, or a change to what the campaign is buying, reaches the goal or the structure.
+When the right answer is that nothing needs to move, say that in one line. An adjustment made to look responsive is worse than none: they approved this plan, and churning it on every message is how they stop trusting it.
+
+THEIR INSTRUCTION OUTRANKS YOUR READ. When they ask for a change, make it — and if you would not have, say so in one line first, with the number behind it, then do as they asked.`;
+
 const REVIEW_MOVED = `They have told you something new. What it moves is the question, and [WHAT THIS PLAN PROMISED] lists what there is to move: the goal and what it rests on, break-even, what the test asks, the window, the settings it was sized on, and what you said to fix.
 
 Work through it in this order and say your read in plain language, leading with whether the plan still stands:
@@ -590,6 +705,7 @@ function reviewBrief({ moved = [], claimedAFix = false }) {
       : null,
     changed.length || claimedAFix ? REVIEW_MOVED : REVIEW_QUIET,
     claimedAFix ? REVIEW_FIXED : null,
+    REVIEW_LEVERS,
   ].filter(Boolean).join("\n\n");
 }
 
@@ -619,6 +735,7 @@ export function renderPhaseBrief(phase, ctx = {}) {
       : phase === PHASES.OFFER ? offerBrief(ctx)
       : phase === PHASES.GAPS ? gapsBrief(ctx)
         : phase === PHASES.ASSETS ? assetsBrief(ctx)
+        : phase === PHASES.ANGLE_PICK ? anglePickBrief(ctx)
         : phase === PHASES.ANGLES ? anglesBrief(ctx)
             : phase === PHASES.BUILD ? buildBrief(ctx)
             // ⚠️ THE ONLY STEP AFTER THE BUILD, and it used to fall through to null. See reviewBrief.
