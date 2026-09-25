@@ -17,9 +17,21 @@ import fs from "node:fs";
 import path from "node:path";
 import { config as loadEnv } from "dotenv";
 import { clients, sessionCookie, openConversation, sendTurn, post } from "./liveSession.mjs";
-import { SCENARIOS, GO, CONTINUE, NO_IMAGES, NO_OFFER } from "./scenarios.mjs";
+import { SCENARIOS, GO, CONTINUE, NO_IMAGES, NO_OFFER, BLOT_PICKS } from "./scenarios.mjs";
 import { resolveCampaignPhase } from "@/lib/ads/campaignFlow/phase";
 import { readCampaignRecords } from "@/lib/ads/campaignFlow/campaignRecords";
+/**
+ * ⚠⚠ THE PRODUCT'S OWN CONSTANTS, NOT COPIES OF THEM. This file matched the offer tab on
+ * the literal "continue without an offer" — the LEGACY label, kept only so an old
+ * conversation still settles. `NO_OFFER_TEXT` has been "No offer running" for a while, so
+ * every run of 2026-09-25 graded FAIL "reply without the tab it needed" against a message
+ * that carried the tab perfectly well, and then TYPED the legacy sentence instead of
+ * tapping. A harness that invents its own copy of a product string reports the drift as a
+ * product bug.
+ */
+import { NO_OFFER_TEXT } from "@/lib/ads/campaignFlow/offer/offerRecord";
+import { CONTINUE_WITHOUT_TEXT } from "@/lib/ads/campaignFlow/research/researchRecord";
+import { NO_CREATIVES_TEXT } from "@/lib/ads/campaignFlow/creatives/creativesRecord";
 import { gradeRun } from "./checks.mjs";
 
 loadEnv({ path: ".env.local" });
@@ -61,9 +73,16 @@ function stepOf(meta, lastBlotMeta, productId) {
 const anglesVersion = (meta) => meta?.campaign_angles?.current || 0;
 
 /** What a real owner taps when the script runs out on a step. */
-const FALLBACK = { gaps: CONTINUE, assets: NO_IMAGES, product: CONTINUE, offer: NO_OFFER };
+const FALLBACK = { gaps: CONTINUE, assets: NO_IMAGES, product: CONTINUE, offer: NO_OFFER, angle_pick: BLOT_PICKS };
 
-const TAP_TEXT = { [CONTINUE]: /continue without these/i, [NO_IMAGES]: /i have no images/i, [NO_OFFER]: /continue without an offer/i };
+// Built from the product's constants, so a renamed tab can never read as a missing one.
+const exact = (text) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i");
+const TAP_TEXT = {
+  [CONTINUE]: exact(CONTINUE_WITHOUT_TEXT),
+  [NO_IMAGES]: exact(NO_CREATIVES_TEXT),
+  [NO_OFFER]: exact(NO_OFFER_TEXT),
+  [BLOT_PICKS]: /^have blot (?:select|pick|choose) \d+$/i,
+};
 
 function tap(blot, kind) {
   if (kind === GO) return [...(blot || "").matchAll(/\[([^\]]+)\]\(\/action\/go\)/g)].at(-1)?.[1] || null;
@@ -216,9 +235,12 @@ async function runScenario(scenario) {
       if (stepAfter === "build" && now.meta.campaign_strategy?.built_plan_id) { stopped = "campaign built"; break; }
       const next = says[stepAfter]?.shift() ?? (FALLBACK[stepAfter] || null);
       if (!next) { stopped = `no answer scripted for ${stepAfter}`; break; }
-      const isTap = next === GO || next === CONTINUE || next === NO_IMAGES || next === NO_OFFER;
+      const isTap = next === GO || next === CONTINUE || next === NO_IMAGES || next === NO_OFFER || next === BLOT_PICKS;
       const tapped = isTap ? tap(now.blot, next) : null;
-      const typed = { [GO]: "Looks good, go ahead.", [CONTINUE]: "Continue without these", [NO_IMAGES]: "Generate for me, I have no images to share", [NO_OFFER]: "Continue without an offer" };
+      // ⚠ The fallback types what the BUTTON says, so a run with no tab still exercises the
+      // path a real owner would. Typing the legacy offer sentence here is what waved two
+      // research questions through, because GO_AHEAD matches the bare "continue" in it.
+      const typed = { [GO]: "Looks good, go ahead.", [CONTINUE]: CONTINUE_WITHOUT_TEXT, [NO_IMAGES]: NO_CREATIVES_TEXT, [NO_OFFER]: NO_OFFER_TEXT, [BLOT_PICKS]: "Have Blot select 2" };
       owner = { content: tapped || typed[next] || next };
       // A tab the message should have offered and did not is a finding, not a stall: the
       // run types the same words and carries on, so the transcript shows both.

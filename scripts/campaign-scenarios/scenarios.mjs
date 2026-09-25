@@ -20,6 +20,14 @@ export const GO = "<go tab>";
 export const CONTINUE = "<continue without>";
 /** The assets step's way out: they have nothing of their own to run. */
 export const NO_IMAGES = "<generate for me>";
+/**
+ * ⚠️ THE ANGLE_PICK BEAT LANDED 2026-09-24 AND EVERY SCENARIO STOPPED DEAD AT IT.
+ * The step shows the angles and waits, so a run with no answer for it reports "no answer
+ * scripted for angle_pick" and grades every later expectation as failed — the same silent
+ * death the 2026-09-22 rewire fixed for `assets`. Handing it back to Blot is the scripted
+ * owner's equivalent of tapping the tab, and keeps the run on the path the grader checks.
+ */
+export const BLOT_PICKS = "<blot picks the angles>";
 /** The offer step's way out: no promotion runs with this campaign. */
 export const NO_OFFER = "<no offer>";
 

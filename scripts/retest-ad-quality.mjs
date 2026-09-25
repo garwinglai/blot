@@ -43,6 +43,9 @@ const { generateImage } = await import("@/services/fal");
 
 const OUT = path.resolve("scripts/.retest-out");
 const noImages = process.argv.includes("--no-images");
+// --only=key,key — iterate on one profile without paying to re-render the rest.
+const onlyArg = process.argv.find((a) => a.startsWith("--only="));
+const only = onlyArg ? new Set(onlyArg.slice(7).split(",").filter(Boolean)) : null;
 
 /**
  * Four profiles mirroring the owner's own dogfood runs, so the output is comparable to the
@@ -115,9 +118,14 @@ mkdirSync(OUT, { recursive: true });
 
 const results = [];
 for (const profile of PROFILES) {
+  if (only && !only.has(profile.key)) continue;
   process.stdout.write(`\n── ${profile.key} ─────────────────────────────\n${profile.note}\n`);
 
-  const directed = await artDirectAd({ ...profile.args, adIndex: AD_INDEX, hasProductPhoto: false });
+  const directed = await artDirectAd({
+    ...profile.args,
+    adIndex: AD_INDEX,
+    hasProductPhoto: Boolean(profile.args.productImageUrls?.length),
+  });
   if (!directed?.prompt) {
     console.log("  art director returned nothing (it fails open to the template in production)");
     results.push({ ...profile, error: "art_director_failed" });
