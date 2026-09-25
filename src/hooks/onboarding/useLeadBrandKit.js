@@ -112,7 +112,11 @@ export function useLeadBrandKit({ lead, patchLead, readOnly = false }) {
    * then be told Blot never found it.
    */
   const scrapeGaps = useMemo(
-    () => scrapeGapsFrom(leadScrapeInput(brand), { withheld }),
+    () => scrapeGapsFrom(leadScrapeInput(brand), {
+      withheld,
+      // ⚠️ Our failure, not theirs. See DERIVED_COLUMNS in scrapeGaps.
+      derivationFailed: Boolean(brand?.feedstock?.derivation_failed),
+    }),
     [brand, withheld],
   );
 

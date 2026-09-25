@@ -370,6 +370,8 @@ describe("a withheld field is not a missing one", () => {
 
   it("hands the withheld list to the reading, or the two never meet", () => {
     const hook = read("../../../hooks/onboarding/useLeadBrandKit.js");
-    expect(hook).toMatch(/scrapeGapsFrom\(.*\{ withheld \}/);
+    // ⚠️ Matched across lines: the options object also carries
+    // `derivationFailed` now, so the call no longer fits on one.
+    expect(hook).toMatch(/scrapeGapsFrom\([\s\S]*?\bwithheld\b[\s\S]*?\)/);
   });
 });

@@ -55,10 +55,29 @@ const SCOPE_LABELS = {
  */
 const WITHHELD_COLUMNS = { painPoints: "pain_points", useCases: "use_cases" };
 
+/**
+ * The four fields deriveBrandFeedstock is the only writer of.
+ *
+ * ⚠️ A field nobody read is not a field the site was missing. When that call
+ * errors — a provider 500, a schema rejection, a caller that handed it no
+ * pages — all four come back empty, and naming them here would tell an owner
+ * their website is thin because our request failed. `derivationFailed` is the
+ * caller's answer to "did anything actually look?", and it is a FAILURE flag,
+ * not a decline: a model that read the pages and judged them too thin IS
+ * evidence about the site, and those gaps stay named.
+ */
+const DERIVED_COLUMNS = [
+  "brand_voice_examples",
+  "positioning_notes",
+  "pain_points",
+  "use_cases",
+];
+
 /** The crawl's empty fields, as column keys. `null` input means no crawl ran. */
-export function scrapeGapsFrom(kit, { withheld = [] } = {}) {
+export function scrapeGapsFrom(kit, { withheld = [], derivationFailed = false } = {}) {
   if (!kit) return [];
   const hidden = new Set(withheld.map((key) => WITHHELD_COLUMNS[key] || key));
+  if (derivationFailed) DERIVED_COLUMNS.forEach((key) => hidden.add(key));
   return Object.keys(FIELDS).filter((key) => !hidden.has(key) && FIELDS[key](kit));
 }
 

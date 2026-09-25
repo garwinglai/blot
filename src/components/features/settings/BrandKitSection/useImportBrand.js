@@ -123,7 +123,10 @@ export function useImportBrand() {
       // server wrote it moments ago and no edit can have landed in between.
       // Reading the gaps off anything later would be reading live state again.
       const imported = await mutate("brand-kit");
-      setScrapeGaps(scrapeGapsFrom(imported));
+      setScrapeGaps(scrapeGapsFrom(imported, {
+        // ⚠️ Our failure, not theirs. See DERIVED_COLUMNS in scrapeGaps.
+        derivationFailed: Boolean(resultData?.feedstockDerivationFailed),
+      }));
 
       return resultData;
     } catch (error) {

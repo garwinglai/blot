@@ -45,6 +45,37 @@ const MAX_PAIN_POINTS = 8;
 const MAX_USE_CASES = 8;
 const MAX_VOICE_EXAMPLES = 5;
 
+const MAX_PAGES = 6;
+
+/**
+ * ⚠️ THIS CAP IS APPLIED TO PROSE, NOT TO RAW MARKDOWN, AND THE DIFFERENCE IS
+ * THE WHOLE FEEDSTOCK. It used to slice 4000 characters off the FRONT of
+ * Firecrawl's raw output, which on a real storefront is the header: a wishlist
+ * link, "skip to content", a promo banner, the nav, and — on every Shopify site
+ * — the country/currency selector, which alone is a couple of thousand
+ * characters of flag images and "Luxembourg - EUR".
+ *
+ * Measured live on rothys.com, 2026-09-25 (lead dbce9dfa):
+ *
+ *     4 pages crawled, 214,552 characters of markdown
+ *     raw 0..4000 on ALL FOUR pages ends mid-country-list
+ *     → declined: "All scraped pages rendered only navigation, currency
+ *        selectors, and a promotional banner"
+ *
+ * The model was describing what it was handed, accurately. The same crawl fed
+ * whole to analyzeBrandFromContent produced a full business description, the
+ * audience and four value props, because that path never truncated. The owner
+ * then saw "We couldn't pull these from your site: brand voice examples,
+ * positioning" plus an empty Your Buyer section — a claim about THEIR site,
+ * caused by our slice. Rothy's "About Women's Shoes" copy, which is exactly the
+ * feedstock this call exists to read, sits at raw offset ~20,000.
+ *
+ * So strip the chrome first and cap what is left. After `readablePageText`,
+ * Rothy's 214,552 characters become 18,574 of actual sentences, and the cap
+ * stops mattering on most sites at all.
+ */
+const PAGE_CHAR_CAP = 6000;
+
 // ── Output schema ────────────────────────────────────────────────────────
 
 /**
@@ -174,6 +205,50 @@ Output: structured JSON matching the schema.`;
 
 // ── User prompt builder ──────────────────────────────────────────────────
 
+/**
+ * Markdown images and links, including the multi-line ones Firecrawl emits for
+ * a card whose whole tile is a link. Written to tolerate one level of nested
+ * parentheses in a URL, which product URLs do contain.
+ */
+const MARKDOWN_IMAGE = /!\[[^\]]*\]\([^()]*(?:\([^()]*\)[^()]*)*\)/g;
+const MARKDOWN_LINK = /\[([\s\S]*?)\]\([^()]*(?:\([^()]*\)[^()]*)*\)/g;
+
+/**
+ * One page's markdown as the sentences a reader would actually see.
+ *
+ * Three passes, each earning its place on real crawls (see PAGE_CHAR_CAP):
+ *   - images go entirely, alt text included. A collection page is mostly
+ *     `![Model wearing The Point III in Cherry.](https://cdn.shopify.com/...)`
+ *     and the URL is pure token cost with nothing to extract from it.
+ *   - links keep their LABEL and lose their target. "SHOP NEW CLOGS" is worth
+ *     reading; the href behind it is not.
+ *   - repeated lines collapse. The promo banner, nav and footer repeat several
+ *     times within a single page and identically across every page of a site.
+ *
+ * ⚠️ IT MUST NOT DROP SHORT LINES WHOLESALE. Headlines are short, and headlines
+ * are where a brand's voice actually lives — "CELEBRATE FLAVOR®" is four words
+ * and it is the single best voice example snacks.com has.
+ */
+export function readablePageText(markdown) {
+  const stripped = String(markdown || "")
+    .replace(MARKDOWN_IMAGE, " ")
+    .replace(MARKDOWN_LINK, "$1");
+
+  const seen = new Set();
+  const lines = [];
+  for (const raw of stripped.split("\n")) {
+    const text = raw.replace(/\\/g, "").replace(/\s+/g, " ").trim();
+    // Two characters or fewer is punctuation left behind by a stripped link,
+    // not a sentence. A bare URL is what an unlinked asset path leaves.
+    if (text.length < 3 || /^https?:\/\//.test(text)) continue;
+    const key = text.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    lines.push(text);
+  }
+  return lines.join("\n");
+}
+
 export function buildFeedstockUserPrompt({
   brand_name = null,
   industry = null,
@@ -182,11 +257,14 @@ export function buildFeedstockUserPrompt({
 }) {
   const pagesBlock = (scraped_pages || [])
     .filter((p) => p && p.markdown)
-    .slice(0, 6) // cap on volume
-    .map((p) => {
-      const truncated = String(p.markdown).slice(0, 4000);
-      return `### ${p.url || "(no url)"}\n${truncated}`;
-    })
+    .slice(0, MAX_PAGES) // cap on volume
+    .map((p) => ({ url: p.url || "(no url)", text: readablePageText(p.markdown).slice(0, PAGE_CHAR_CAP) }))
+    // A page whose chrome was the only thing on it contributes nothing but a
+    // heading, and a run of bare headings is what reads to the model as "this
+    // site is empty". Measured on the TEXT, never the block: a long enough URL
+    // clears any block-length floor on its own.
+    .filter((p) => p.text.length > 20)
+    .map((p) => `### ${p.url}\n${p.text}`)
     .join("\n\n");
 
   const reviewsBlock = (review_excerpts || [])
@@ -261,9 +339,20 @@ export async function deriveBrandFeedstock({
   }
 }
 
+/**
+ * The shape returned when this call never produced a reading at all.
+ *
+ * ⚠️ `derivation_failed` IS WHAT SEPARATES OUR FAILURE FROM THE SITE'S. A model
+ * that read the pages and declined is evidence about the website; a provider
+ * error, or a caller that handed us nothing, is evidence about us. Both end in
+ * the same empty fields, and without this flag scrapeGapsFrom reports both as
+ * "We couldn't pull these from your site" — telling an owner their site is thin
+ * because our request 500'd. See scrapeGaps.js.
+ */
 function _emptyResult({ decline_reason }) {
   return {
     declined: true,
+    derivation_failed: true,
     decline_reason,
     pain_points: [],
     use_cases: [],
@@ -320,4 +409,4 @@ export function mergeFeedstock(existing, derived) {
 }
 
 // Exported for tests
-export const __test__ = { SYSTEM_PROMPT, buildFeedstockUserPrompt, _emptyResult, _shape };
+export const __test__ = { SYSTEM_PROMPT, buildFeedstockUserPrompt, readablePageText, _emptyResult, _shape, PAGE_CHAR_CAP };

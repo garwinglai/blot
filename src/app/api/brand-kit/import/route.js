@@ -10,6 +10,8 @@ import { classifyIndustry } from "@/lib/ai/agents/brand/classifyIndustry";
 import { deriveBrandFeedstock } from "@/services/firecrawl/deriveBrandFeedstock";
 import { fetchAndSaveLogo, persistBrandKit } from "@/services/brand/persistBrandKit";
 import { paletteFromLogoUrl } from "@/services/brand/logoPalette";
+import { allMarkdownFrom, scrapedPagesFrom } from "@/services/brand/crawlToBrandInput";
+import { mergeBrandColors } from "@/services/brand/mergeBrandColors";
 import { saveImageToAssets } from "@/services/assets";
 
 /**
@@ -35,45 +37,6 @@ function mapToStandardCategory(aiCategory) {
     default:
       return "general"; // Everything else defaults to general
   }
-}
-
-/**
- * Merge the logo's own colours with Firecrawl's CSS extraction and the model's
- * read, in that order.
- *
- * ⚠️ The logo goes first. This mirrors mergeColors in analyzeBrandFromUrl.js.
- * CSS extraction measures the site theme, not the brand. A monochrome logo
- * yields [] and the CSS and model colours are used instead.
- */
-function mergeExtractedColors(logoColors, firecrawlColors, aiColors) {
-  // ⚠️ Deduped, because a logo colour and the CSS primary are often the same
-  // and LeadBrandMarks keys its swatches by hex. Duplicate keys crash React.
-  const fcColors = [];
-  for (const c of [
-    ...(Array.isArray(logoColors) ? logoColors : []),
-    firecrawlColors?.primary,
-    firecrawlColors?.secondary,
-    firecrawlColors?.accent,
-  ]) {
-    if (!c) continue;
-    const norm = String(c).toLowerCase().replace("#", "");
-    if (!fcColors.some((m) => String(m).toLowerCase().replace("#", "") === norm)) fcColors.push(c);
-  }
-
-  if (fcColors.length >= 2) return fcColors.slice(0, 2);
-
-  const aiList = Array.isArray(aiColors) ? aiColors : [];
-  const merged = [...fcColors];
-
-  for (const color of aiList) {
-    if (merged.length >= 2) break;
-    if (!color) continue;
-    const norm = color.toLowerCase().replace("#", "");
-    const isDupe = merged.some((c) => c.toLowerCase().replace("#", "") === norm);
-    if (!isDupe) merged.push(color);
-  }
-
-  return merged.length > 0 ? merged : aiList.slice(0, 2);
 }
 
 /**
@@ -373,10 +336,7 @@ export async function POST(request) {
         // overlap the model reads instead of adding to them. It never rejects.
         const logoColors = paletteFromLogoUrl(logoUrl);
 
-        const allMarkdown = [
-          crawlResult.homepage.markdown || "",
-          ...(crawlResult.additionalPages || []).map(p => p.markdown || "")
-        ].join("\n\n---\n\n");
+        const allMarkdown = allMarkdownFrom(crawlResult);
 
         const crawlData = {
           data: [{
@@ -389,23 +349,12 @@ export async function POST(request) {
         // Persist the raw scraped markdown alongside the URL so derived
         // feedstock fields (pain_points, use_cases, voice examples, etc.) can
         // be regenerated without re-scraping, and so the angle generation
-        // pipeline can cite landing-page text verbatim as anchors. Shape
-        // matches what deriveBrandFeedstock + the JSONB column expect.
-        const fetchedAt = new Date().toISOString();
-        const scrapedPagesWithMarkdown = [
-          crawlResult.homepage.markdown
-            ? {
-                url: crawlResult.homepage.metadata?.sourceURL || url,
-                markdown: crawlResult.homepage.markdown,
-                fetched_at: fetchedAt,
-              }
-            : null,
-          ...(crawlResult.additionalPages || []).map((p) =>
-            p.markdown
-              ? { url: p.url || p.metadata?.sourceURL || null, markdown: p.markdown, fetched_at: fetchedAt }
-              : null,
-          ),
-        ].filter(Boolean);
+        // pipeline can cite landing-page text verbatim as anchors.
+        //
+        // ⚠️ Shared with the pre-signup read. See crawlToBrandInput: this used
+        // to be a second copy of the same shaping, and the two had to be fixed
+        // by hand together.
+        const scrapedPagesWithMarkdown = scrapedPagesFrom(crawlResult, url);
 
         // ── Phase 2: Parallel AI analysis ──
         send({ type: "progress", step: "analysis", status: "Analyzing brand content..." });
@@ -433,7 +382,9 @@ export async function POST(request) {
             review_excerpts: [],
           }).catch((err) => {
             console.error("[Brand Import] Feedstock derivation failed:", err.message);
-            return { declined: true, decline_reason: err.message, pain_points: [], use_cases: [], brand_story: "", positioning_notes: "", brand_voice_examples: [] };
+            // `derivation_failed` so the brand kit does not tell the owner their
+            // site was missing these. See _emptyResult in deriveBrandFeedstock.
+            return { declined: true, derivation_failed: true, decline_reason: err.message, pain_points: [], use_cases: [], brand_story: "", positioning_notes: "", brand_voice_examples: [] };
           }),
         ]));
 
@@ -475,7 +426,7 @@ export async function POST(request) {
             confidence: industryClassification.confidence,
             reasoning: industryClassification.reasoning,
           },
-          colors: mergeExtractedColors(await logoColors, branding.colors, textAnalysis.colors),
+          colors: mergeBrandColors(await logoColors, branding.colors, textAnalysis.colors),
           detected_fonts: branding.typography?.fontFamilies
             ? Object.values(branding.typography.fontFamilies)
             : [],
@@ -579,6 +530,10 @@ export async function POST(request) {
           success: true,
           url,
           pagesAnalyzed: pagesCount,
+          // ⚠️ Travels so the brand kit's "we couldn't pull these from your
+          // site" banner can stay off the four feedstock fields when the thing
+          // that reads them never ran. See DERIVED_COLUMNS in scrapeGaps.
+          feedstockDerivationFailed: Boolean(derivedFeedstock?.derivation_failed),
           analysis,
           logo: logoResult.data,
           logoError: logoResult.error,

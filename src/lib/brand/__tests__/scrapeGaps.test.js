@@ -50,6 +50,36 @@ describe("reading the crawl", () => {
     });
     expect(gaps).toEqual([]);
   });
+
+  /**
+   * ⚠️ The banner is a claim about the owner's WEBSITE. When the call that
+   * reads these four fields never produced a reading, the claim has no
+   * evidence behind it and must not be made.
+   */
+  it("blames nothing on the site when the derivation never ran", () => {
+    const empty = {
+      ...FULL_CRAWL,
+      brand_voice_examples: [],
+      positioning_notes: "",
+      pain_points: [],
+      use_cases: [],
+    };
+    expect(scrapeGapsFrom(empty, { derivationFailed: true })).toEqual([]);
+  });
+
+  it("still names what the crawl itself missed when the derivation failed", () => {
+    const gaps = scrapeGapsFrom(
+      { ...FULL_CRAWL, business: { ...FULL_CRAWL.business, industry: "" }, brand_voice_examples: [] },
+      { derivationFailed: true },
+    );
+    expect(gaps).toEqual(["industry"]);
+  });
+
+  it("keeps naming gaps when the model read the pages and judged them thin", () => {
+    // A decline is evidence about the site. Only a FAILURE is evidence about us.
+    const gaps = scrapeGapsFrom({ ...FULL_CRAWL, brand_voice_examples: [] }, { derivationFailed: false });
+    expect(gaps).toEqual(["brand_voice_examples"]);
+  });
 });
 
 describe("naming gaps on a tab", () => {

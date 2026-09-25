@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { mergeFeedstock, FeedstockResultSchema, __test__ } from "../deriveBrandFeedstock";
 
-const { buildFeedstockUserPrompt, _emptyResult } = __test__;
+const { buildFeedstockUserPrompt, readablePageText, _emptyResult, PAGE_CHAR_CAP } = __test__;
 
 describe("mergeFeedstock", () => {
   it("returns existing unchanged when derived is declined", () => {
@@ -87,15 +87,98 @@ describe("buildFeedstockUserPrompt", () => {
     expect((out.match(/https:\/\/p\d+/g) || []).length).toBeLessThanOrEqual(6);
   });
 
-  it("truncates large markdown blocks to 4000 chars", () => {
-    const big = "x".repeat(10000);
+  it(`truncates large markdown blocks to ${PAGE_CHAR_CAP} chars`, () => {
+    const big = `${"x".repeat(200)}\n`.repeat(200);
     const out = buildFeedstockUserPrompt({
       scraped_pages: [{ url: "https://x", markdown: big }],
     });
-    // The whole prompt is bigger than 4000 due to headers, but no single
-    // markdown block should exceed 4000.
-    const blockSize = (out.match(/x{4000,}/g) || [])[0]?.length || 0;
-    expect(blockSize).toBeLessThanOrEqual(4000);
+    const block = out.split("### https://x\n")[1].split("\n\n## ")[0];
+    expect(block.length).toBeLessThanOrEqual(PAGE_CHAR_CAP);
+  });
+
+  /**
+   * ⚠️ The regression this file exists for. See PAGE_CHAR_CAP: the cap used to
+   * bite raw markdown, so on a storefront it spent its whole budget on the
+   * country selector and the model declined on a site that was full of copy.
+   */
+  it("reaches page copy that sits behind thousands of characters of chrome", () => {
+    const chrome = Array.from(
+      { length: 120 },
+      (_, i) => `- ![](https://cdn.shopify.com/static/images/flags/c${i}.svg?width=38)\n     Country ${i} - EUR\n     €`,
+    ).join("\n\n");
+    const markdown = `[My Wishlist](https://x/#wishlist)\n\n${chrome}\n\n## About\n\nMachine-washable flats made from recycled plastic bottles.`;
+    expect(markdown.length).toBeGreaterThan(8000);
+
+    const out = buildFeedstockUserPrompt({
+      scraped_pages: [{ url: "https://x", markdown }],
+    });
+    expect(out).toMatch(/recycled plastic bottles/);
+  });
+
+  it("drops a page that cleans down to nothing rather than listing it as empty", () => {
+    const out = buildFeedstockUserPrompt({
+      scraped_pages: [
+        { url: "https://empty", markdown: "[a](https://x)\n\n![](https://y.png)" },
+        { url: "https://real", markdown: "We make machine-washable flats." },
+      ],
+    });
+    expect(out).not.toMatch(/https:\/\/empty/);
+    expect(out).toMatch(/machine-washable flats/);
+  });
+
+  it("drops an empty page whose URL alone is long", () => {
+    const url = `https://shop.example.com/collections/${"segment/".repeat(8)}`;
+    const out = buildFeedstockUserPrompt({
+      scraped_pages: [{ url, markdown: "![](https://cdn/x.png)" }],
+    });
+    expect(out).not.toMatch(/segment/);
+    expect(out).toMatch(/no scraped content/i);
+  });
+});
+
+describe("readablePageText", () => {
+  it("drops images entirely, alt text included", () => {
+    const out = readablePageText("![The Point III in Cherry](https://cdn/x.jpg?v=1&w=100)");
+    expect(out).toBe("");
+  });
+
+  it("keeps a link's label and drops its target", () => {
+    const out = readablePageText("[SHOP NEW CLOGS](https://rothys.com/pages/meet-our-clogs)");
+    expect(out).toBe("SHOP NEW CLOGS");
+  });
+
+  it("keeps the label of a link whose text spans lines, as Firecrawl emits cards", () => {
+    const out = readablePageText("[Meet The New Après Clog.\\\n\\\nSHOP NOW](https://x/clogs)");
+    expect(out).toMatch(/Meet The New Après Clog/);
+    expect(out).not.toMatch(/https/);
+  });
+
+  it("unwraps an image nested inside a link without leaving syntax behind", () => {
+    const out = readablePageText("[![Fritos image](https://cdn/f.webp)\\\nFritos](https://snacks.com/all-snacks?brand=fritos)");
+    expect(out).toBe("Fritos");
+    expect(out).not.toMatch(/[[\]()]/);
+  });
+
+  it("collapses lines the page repeats (promo banners, nav, footer)", () => {
+    const out = readablePageText("Free Shipping & Easy Returns\nBuy now\nFree Shipping & Easy Returns\nfree shipping & easy returns");
+    expect(out).toBe("Free Shipping & Easy Returns\nBuy now");
+  });
+
+  /**
+   * ⚠️ Headlines are short, and a headline is where the voice lives.
+   * "CELEBRATE FLAVOR®" is the best voice example snacks.com has.
+   */
+  it("keeps short headline lines", () => {
+    expect(readablePageText("CELEBRATE FLAVOR®")).toBe("CELEBRATE FLAVOR®");
+  });
+
+  it("drops a bare URL left by an unlinked asset path", () => {
+    expect(readablePageText("https://cdn.shopify.com/s/files/1/0877/x.jpg")).toBe("");
+  });
+
+  it("survives null and undefined", () => {
+    expect(readablePageText(null)).toBe("");
+    expect(readablePageText(undefined)).toBe("");
   });
 
   it("handles empty content gracefully", () => {

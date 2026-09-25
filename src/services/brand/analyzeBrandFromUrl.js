@@ -21,10 +21,13 @@
  * credit balance. Do NOT "fix" this by opening a meter scope — there is no user
  * id that would make the debit mean anything.
  *
- * ⚠️ DUPLICATION, KNOWINGLY, FOR NOW. The composition below mirrors the middle
- * of api/brand-kit/import/route.js. Phase 4 of the onboarding-first plan makes
- * that route import this module and keeps only its persistence; until then the
- * two must be changed together.
+ * ⚠️ THE COMPOSITION STILL MIRRORS api/brand-kit/import/route.js, BUT THE PARTS
+ * THAT USED TO BE COPIED NO LONGER ARE. The page shaping (crawlToBrandInput)
+ * and the palette rule (mergeBrandColors) are one definition shared by both, so
+ * a fix lands on the pre-signup read and the signed-in one at the same time.
+ * What is left duplicated is the ORDER the calls are made in. Phase 4 makes
+ * that route import this module and keep only its persistence; until then the
+ * sequence must be changed in both.
  */
 
 import { smartCrawlBrand } from "@/services/scraping/smartCrawl";
@@ -32,63 +35,8 @@ import { analyzeBrandFromContent, analyzeVisualProfile } from "@/lib/ai";
 import { classifyIndustry } from "@/lib/ai/agents/brand/classifyIndustry";
 import { deriveBrandFeedstock } from "@/services/firecrawl/deriveBrandFeedstock";
 import { paletteFromLogoUrl } from "./logoPalette";
-
-/**
- * Three readings of the same palette, in order of how much they can be trusted.
- *
- * ⚠️ THE LOGO OUTRANKS THE STYLESHEET, AND THAT IS A CORRECTION. Firecrawl's
- * CSS-extracted colours used to win outright on the reasoning that measured
- * beats guessed. They are measured — just not measured off anything the owner
- * chose. The most-declared colour on a Shopify or Squarespace site is a theme
- * default, a link blue or the near-black of body text, and it came back wrong
- * for a lot of accounts (owner's call 2026-09-10). The logo is the one asset on
- * the site whose colours are definitely deliberate, and paletteFromLogoUrl
- * counts its actual pixels.
- *
- * ⚠️ THE STYLESHEET IS STILL SECOND, NOT DELETED. Plenty of logos are a
- * monochrome wordmark and hold no colour at all; paletteFromLogoUrl returns []
- * for those rather than inventing one, and this falls straight through to the
- * behaviour it had before. The model stays last, filling gaps only.
- *
- * (The import route's mergeExtractedColors is the same rule. One of the pieces
- * Phase 4 collapses into a single definition — change them together.)
- */
-/** Case and hash insensitive, so "#C8102E" and "c8102e" are one colour. */
-const normHex = (c) => String(c).toLowerCase().replace("#", "");
-
-function mergeColors(logoColors, firecrawlColors, aiColors) {
-  /**
-   * ⚠️ THE MEASURED COLOURS ARE DEDUPED NOW, AND THEY WERE THE ONE LIST THAT WAS
-   * NOT. The loop below has always skipped a repeat of a colour it already
-   * holds; this line took Firecrawl's primary, secondary and accent on trust —
-   * and a brand whose primary IS its secondary (lululemon, #C8102E for both)
-   * produced a two-colour palette of the same colour twice.
-   *
-   * It crashed rather than looking silly: LeadBrandMarks keys its swatches by
-   * hex, so React got two children with the key `#C8102E` and threw. The panel
-   * dedupes defensively too, because rows written before this fix still carry
-   * the pair.
-   */
-  const measured = [];
-  for (const c of [
-    ...(Array.isArray(logoColors) ? logoColors : []),
-    firecrawlColors?.primary,
-    firecrawlColors?.secondary,
-    firecrawlColors?.accent,
-  ]) {
-    if (c && !measured.some((m) => normHex(m) === normHex(c))) measured.push(c);
-  }
-  if (measured.length >= 2) return measured.slice(0, 2);
-
-  const guessed = Array.isArray(aiColors) ? aiColors : [];
-  const merged = [...measured];
-  for (const color of guessed) {
-    if (merged.length >= 2) break;
-    if (!color) continue;
-    if (!merged.some((c) => normHex(c) === normHex(color))) merged.push(color);
-  }
-  return merged.length ? merged : guessed.slice(0, 2);
-}
+import { allMarkdownFrom, scrapedPagesFrom } from "./crawlToBrandInput";
+import { mergeBrandColors } from "./mergeBrandColors";
 
 /**
  * @param {string} url                 already normalized and SSRF-checked by the caller
@@ -116,11 +64,21 @@ export async function analyzeBrandFromUrl(url, { onProgress = () => {} } = {}) {
      * somebody else's website, ten to fifteen seconds, on a screen a stranger is
      * watching before they have an account.
      *
-     * It buys nothing here. That step exists for JSON-LD prices (see
-     * extractProductLinks) and this function never extracts a price: it folds the
-     * markdown into the same pile as everything else, so the only thing three
-     * product pages add to a brand read is three more product pages of text the
-     * homepage and the shop page already covered.
+     * It buys nothing here, and that is MEASURED rather than argued. The step
+     * exists for JSON-LD prices (see extractProductLinks) and this function
+     * never extracts one — but product pages DO land in `additionalPages`, so
+     * they reach `scraped_pages` and feed deriveBrandFeedstock, which is the
+     * reason someone would want them back. aloyoga.com was crawled both ways
+     * before and after this line went in, and replaying the fixed feedstock
+     * over each (2026-09-25):
+     *
+     *     7 pages (3 product) → 7 pain points, 8 use cases, 5 voice examples
+     *     4 pages (no product) → 6 pain points, 8 use cases, 5 voice examples,
+     *                            and a LONGER positioning note and brand story
+     *
+     * The collection and shop pages already carry the copy. What was actually
+     * starving the feedstock was the truncation inside deriveBrandFeedstock,
+     * not the page count; fixing that made this trade free.
      *
      * ⚠️ THE DEFAULT IS UNCHANGED FOR EVERYONE ELSE. This is set here rather than
      * in smartCrawl because the brand-kit import calls that directly, for an
@@ -170,22 +128,11 @@ export async function analyzeBrandFromUrl(url, { onProgress = () => {} } = {}) {
    */
   const logoColors = paletteFromLogoUrl(logoUrl);
 
-  const allMarkdown = [
-    crawl.homepage.markdown || "",
-    ...(crawl.additionalPages || []).map((p) => p.markdown || ""),
-  ].join("\n\n---\n\n");
+  const allMarkdown = allMarkdownFrom(crawl);
 
   // Kept verbatim so feedstock can be re-derived, and so ad angles can quote the
   // owner's own page rather than paraphrase it, without paying for a second crawl.
-  const fetchedAt = new Date().toISOString();
-  const scrapedPages = [
-    crawl.homepage.markdown
-      ? { url: crawl.homepage.metadata?.sourceURL || url, markdown: crawl.homepage.markdown, fetched_at: fetchedAt }
-      : null,
-    ...(crawl.additionalPages || []).map((p) =>
-      p.markdown ? { url: p.url || p.metadata?.sourceURL || null, markdown: p.markdown, fetched_at: fetchedAt } : null,
-    ),
-  ].filter(Boolean);
+  const scrapedPages = scrapedPagesFrom(crawl, url);
 
   onProgress("analysis", { status: "Working out what you sell" });
 
@@ -228,7 +175,9 @@ export async function analyzeBrandFromUrl(url, { onProgress = () => {} } = {}) {
       review_excerpts: [],
     }).catch((err) => {
       console.error("[analyzeBrandFromUrl] feedstock failed:", err.message);
-      return { declined: true, decline_reason: err.message, pain_points: [], use_cases: [], brand_story: "", positioning_notes: "", brand_voice_examples: [] };
+      // `derivation_failed` so the brand kit does not tell the owner their site
+      // was missing these. See _emptyResult in deriveBrandFeedstock.
+      return { declined: true, derivation_failed: true, decline_reason: err.message, pain_points: [], use_cases: [], brand_story: "", positioning_notes: "", brand_voice_examples: [] };
     }), "feedstock"),
   ]);
 
@@ -300,7 +249,7 @@ export async function analyzeBrandFromUrl(url, { onProgress = () => {} } = {}) {
         confidence: industry.confidence,
         reasoning: industry.reasoning,
       },
-      colors: mergeColors(await logoColors, branding.colors, textAnalysis.colors),
+      colors: mergeBrandColors(await logoColors, branding.colors, textAnalysis.colors),
       detected_fonts: branding.typography?.fontFamilies
         ? Object.values(branding.typography.fontFamilies)
         : [],
