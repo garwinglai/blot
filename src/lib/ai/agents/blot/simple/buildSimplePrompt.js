@@ -237,14 +237,18 @@ function buildLeadFormBlock(plan) {
 }
 
 /**
- * The prompt in TWO PIECES, split for prompt caching. `buildSimplePrompt` below
+ * The prompt in THREE PIECES, split for prompt caching. `buildSimplePrompt` below
  * joins them and is still the shape every caller and test uses.
  *
- *   stable   — Blot's voice, policy, and the planning/build/managing blocks. Pure
- *              functions of flags that do not move mid-conversation, so the text is
- *              byte-identical turn to turn.
- *   volatile — everything derived from THIS turn: mentions, the active product,
- *              knowledge blocks, drafted scenes, prior research, format coverage.
+ *   stable     — Blot's voice, policy, and the planning/build/managing blocks. Pure
+ *                functions of flags that do not move mid-conversation, so the text is
+ *                byte-identical turn to turn, and across conversations for this user.
+ *   convStable — derived from this CONVERSATION but not this turn: the brand kit, the
+ *                market, the active product, what the product has done before, the
+ *                pictures they shared, prior research, the format and shot menus.
+ *                Byte-identical turn to turn until the owner actually changes one.
+ *   volatile   — genuinely rebuilt every turn: this turn's directives and mentions,
+ *                live campaign numbers, in-flight drafts and video jobs.
  *
  * WHY THE SPLIT IS WORTH A SECOND FUNCTION. Anthropic caches a PREFIX: the cached
  * block is only a hit if every byte before its breakpoint matches. The two were
@@ -255,10 +259,21 @@ function buildLeadFormBlock(plan) {
  * 41,334 then 41,150 on consecutive turns of one conversation. A cache that is
  * re-written every turn is not a cache, it is a surcharge.
  *
- * ⚠️ THE CUT IS A CLEAN PREFIX AND MUST STAY ONE. Nothing may be REORDERED across
- * it — a block that reads differently in a different position is a prompt change
- * wearing a caching change's clothes. Adding a block? If it depends on anything
- * per-turn it goes in `volatile`, at the end, where it already would have gone.
+ * ⚠️ AND ONE CUT WAS NOT ENOUGH, BECAUSE THE SAME ARGUMENT APPLIES AGAIN ONE LEVEL DOWN.
+ * `volatile` used to carry the whole context section, so it changed every turn — which
+ * put a changing block in front of the CONVERSATION's own breakpoint and made the chat
+ * history uncacheable too. Every turn re-wrote the lot at 2x. The ledger, 14 days: 151 of
+ * 151 Opus turns paid a cache write, median 34,018 tokens, and turn ONE paid 18,235 with
+ * no history to write at all. Writes were 53% of all LLM spend. Most of that section does
+ * not move for the life of a conversation, so it now has its own cut and its own
+ * breakpoint, and `volatile` is the small remainder that genuinely does move.
+ *
+ * ⚠️ EACH CUT IS A CLEAN PREFIX AND MUST STAY ONE. Nothing may be REORDERED WITHIN a
+ * piece — a block that reads differently in a different position is a prompt change
+ * wearing a caching change's clothes. Adding a block? If it depends on anything per-turn
+ * it goes in `volatile`, at the end, where it already would have gone. If in doubt it
+ * goes in `volatile`: cheap and per-turn beats expensive and wrongly cached, because a
+ * block that moves invalidates its own breakpoint AND the conversation's.
  */
 export function buildSimplePromptParts({
   businessContext = "",
@@ -347,25 +362,51 @@ export function buildSimplePromptParts({
   // explain-first/consent, budget-move rules). Planning/converse turns don't get it.
   if (mode === "analyze" && hasCampaignContext) parts.push(CAMPAIGN_ANALYST_DISCIPLINE);
 
-  // ── THE CACHE CUT ──
-  // Everything above is stable for the whole conversation and gets the breakpoint.
-  // Everything below is rebuilt every turn. Order is unchanged across the cut.
+  // ── THE FIRST CACHE CUT ──
+  // Everything above holds for the whole conversation AND across conversations for
+  // this user — voice, policy, the mode blocks. Its own breakpoint.
   const stableParts = parts.splice(0, parts.length);
 
-  if (businessContext) parts.push(`\n[BUSINESS CONTEXT]\n${businessContext}`);
+  /**
+   * ── THE SECOND CACHE CUT ──
+   *
+   * ⚠️ "REBUILT EVERY TURN" WAS TRUE OF THE WHOLE BLOCK AND SHOULD ONLY EVER HAVE BEEN
+   * TRUE OF A FIFTH OF IT, AND THAT MISTAKE WAS HALF THE LLM BILL.
+   *
+   * Anthropic caches an exact byte PREFIX. One uncached block in front of the
+   * conversation means every breakpoint behind it can never hit, so the whole of this
+   * section plus the entire chat history was re-WRITTEN at the 1h premium (2x input) on
+   * every single turn. The ledger, 14 days: 151 of 151 Opus turns paid a cache write,
+   * median 34,018 tokens — and turn ONE, with no history to write at all, still paid for
+   * 18,235 of them. Cache writes were 53% of all LLM spend; the system prompt and tool
+   * schemas everyone reaches for first were 8%.
+   *
+   * Most of what sat here does not move for the life of a conversation: the brand kit,
+   * the market, what this product has done before, the pictures they shared. Those go in
+   * `convParts` and get the third breakpoint. Only what genuinely changes turn to turn —
+   * this turn's directives, mentions, live campaign numbers, in-flight jobs — stays
+   * uncached in `turnParts`, where being rebuilt costs one block instead of everything
+   * behind it.
+   *
+   * ⚠️ PUT A BLOCK IN convParts ONLY IF IT IS THE SAME BYTES NEXT TURN. One that moves
+   * invalidates this breakpoint AND the conversation's, which is the bug above, rebuilt.
+   * Cheap and per-turn beats expensive and cached: turnParts is the safe default.
+   *
+   * Grouping reorders what used to interleave. The two adjacencies the blocks below
+   * document are kept (the turn's directives read right after the live campaign numbers;
+   * the format menu reads right after the shared images), and per-turn state now lands
+   * LAST, nearest the question — which is where the plan-state block already rides.
+   */
+  const convParts = [];
+  const turnParts = [];
+
+  if (businessContext) convParts.push(`\n[BUSINESS CONTEXT]\n${businessContext}`);
   const marketBlock = renderMarketBlock(market);
-  if (marketBlock) parts.push(marketBlock);
-  if (hasCampaignContext && campaignContext) parts.push(campaignContext);
-  // Per-turn directives + context the route assembled: notification / action / focused-recommendation
-  // handoffs, picker selections, multi-action, web-search results, product context. Placed after the
-  // campaign data so the imperatives are grounded in — and read right after — the numbers above.
-  if (knowledgeBlocks) parts.push(knowledgeBlocks);
-  const mentionsBlock = buildMentionsBlock(mentions);
-  if (mentionsBlock) parts.push(mentionsBlock);
+  if (marketBlock) convParts.push(marketBlock);
   // Active product persists across turns; render it so a product tagged earlier
   // still hands the model a real product_id when [MENTIONS] is empty this turn.
   const activeProductBlock = buildActiveProductBlock(activeProduct);
-  if (activeProductBlock) parts.push(activeProductBlock);
+  if (activeProductBlock) convParts.push(activeProductBlock);
 
   // What this product has done before — the same graded read-back the plan decision
   // and the brief card use, so the conversational voice stops saying "no past winners"
@@ -376,61 +417,90 @@ export function buildSimplePromptParts({
       mode: "planning",
       productName: activeProduct?.title || activeProduct?.name || "this product",
     });
-    if (priorBlock) parts.push(`\n[WHAT THIS PRODUCT HAS DONE BEFORE]\n${priorBlock}`);
+    if (priorBlock) convParts.push(`\n[WHAT THIS PRODUCT HAS DONE BEFORE]\n${priorBlock}`);
   }
 
   const sharedImagesBlock = buildSharedImagesBlock(sharedImages);
-  if (sharedImagesBlock) parts.push(sharedImagesBlock);
+  if (sharedImagesBlock) convParts.push(sharedImagesBlock);
 
   // Research Blot already ran this chat. Same family as shared images: state of
   // the conversation, not a rule. Without it a tool result vanishes at the end of
   // its turn and Blot re-buys the same Ad Library page a few turns later.
+  //
+  // Conversation-stable despite growing: research runs on the turn intake closes and
+  // then sits still, so it is one invalidation per campaign, not one per turn.
   const priorResearchBlock = renderPriorResearchBlock(priorResearch);
-  if (priorResearchBlock) parts.push(priorResearchBlock);
-
-  // Chat image prompts the user has been shown and not yet approved. Same family
-  // again, same reason: the tool result carrying the draft_id dies at the end of its
-  // turn, so without this Blot cannot answer "go" with the id it was handed.
-  const chatDraftsBlock = renderChatDraftsBlock(chatDrafts);
-  if (chatDraftsBlock) parts.push(chatDraftsBlock);
-  // ⚠️ A clip already rendering. Without this the handle dies with its turn and "where is my
-  // video" is answered by paying for a second copy of the one already on its way.
-  const videoJobsBlock = renderVideoJobsBlock(videoJobs);
-  if (videoJobsBlock) parts.push(videoJobsBlock);
+  if (priorResearchBlock) convParts.push(priorResearchBlock);
 
   // Format decider — only when planning/building a campaign, never on analyze
   // turns (a live campaign's formats are already set; analysis proposes new ones
   // through its own tool). Placed after shared images so the buildable read
   // reflects whether the user actually shared a clip.
   if (mode !== "analyze") {
-    parts.push(buildFormatBlock(sharedImages));
+    convParts.push(buildFormatBlock(sharedImages));
     // What this product has ALREADY been tested in, right after the menu of what
     // can be built. The menu without the history is how every campaign ended up
     // static: Blot could see its options but not that it had already spent three
     // ads on the same one. Facts only — the pick stays the model's.
     const coverageBlock = renderFormatCoverageBlock(formatCoverage, activeProduct?.title || activeProduct?.name || null);
-    if (coverageBlock) parts.push(coverageBlock);
+    if (coverageBlock) convParts.push(coverageBlock);
     // Which PICTURES are available, right after which formats are. Same contract as
     // the two blocks above and stated in the same words: facts only, the pick stays
     // the model's. Without it the register field offers 28 undefined labels from four
     // different business types and the model reaches for whichever name reads
     // clearest — which is how a chat product shipped two flat fields of type.
     const shotMenuBlock = renderShotMenuBlock(shotMenu);
-    if (shotMenuBlock) parts.push(shotMenuBlock);
+    if (shotMenuBlock) convParts.push(shotMenuBlock);
   }
 
-  const leadFormBlock = buildLeadFormBlock(plan);
-  if (leadFormBlock) parts.push(leadFormBlock);
+  // ── Per-turn, and only what genuinely is ──
 
-  return { stable: stableParts.join("\n\n"), volatile: parts.join("\n\n") };
+  // Live campaign numbers, re-read from Meta every turn.
+  if (hasCampaignContext && campaignContext) turnParts.push(campaignContext);
+  // Per-turn directives + context the route assembled: notification / action / focused-recommendation
+  // handoffs, picker selections, multi-action, web-search results, product context. Placed after the
+  // campaign data so the imperatives are grounded in — and read right after — the numbers above.
+  if (knowledgeBlocks) turnParts.push(knowledgeBlocks);
+  const mentionsBlock = buildMentionsBlock(mentions);
+  if (mentionsBlock) turnParts.push(mentionsBlock);
+
+  // Chat image prompts the user has been shown and not yet approved. Same family
+  // again, same reason: the tool result carrying the draft_id dies at the end of its
+  // turn, so without this Blot cannot answer "go" with the id it was handed.
+  const chatDraftsBlock = renderChatDraftsBlock(chatDrafts);
+  if (chatDraftsBlock) turnParts.push(chatDraftsBlock);
+  // ⚠️ A clip already rendering. Without this the handle dies with its turn and "where is my
+  // video" is answered by paying for a second copy of the one already on its way.
+  const videoJobsBlock = renderVideoJobsBlock(videoJobs);
+  if (videoJobsBlock) turnParts.push(videoJobsBlock);
+
+  // ⚠️ PER-TURN, NOT CONVERSATION-STABLE. It reads the plan, and the plan is exactly
+  // what the build and review beats rewrite — caching it would invalidate the whole
+  // conversation block on the turns that cost the most.
+  const leadFormBlock = buildLeadFormBlock(plan);
+  if (leadFormBlock) turnParts.push(leadFormBlock);
+
+  return {
+    stable: stableParts.join("\n\n"),
+    convStable: convParts.join("\n\n"),
+    volatile: turnParts.join("\n\n"),
+  };
 }
 
 /**
  * The whole prompt as one string — the original contract, kept because every
- * caller and test reads it. Byte-identical to what this function returned before
- * the split: the same blocks, in the same order, joined the same way.
+ * caller and test reads it, and the shape the uncached path and the retry streams
+ * still send.
+ *
+ * ⚠️ EVERY PIECE, IN THE ORDER chatStreamUnified SENDS THEM. This joined string and the
+ * split message list are two renderings of ONE prompt, and they have to agree or the
+ * retry stream answers a different question than the turn it is retrying. Adding a piece
+ * to buildSimplePromptParts means adding it here — destructuring only the pieces you
+ * remember silently DROPS the rest, which is exactly what happened to `convStable` the
+ * moment it was introduced: the active product and shared images vanished from the
+ * uncached path with nothing failing except the tests that happened to read them.
  */
 export function buildSimplePrompt(args = {}) {
-  const { stable, volatile } = buildSimplePromptParts(args);
-  return [stable, volatile].filter(Boolean).join("\n\n");
+  const { stable, convStable, volatile } = buildSimplePromptParts(args);
+  return [stable, convStable, volatile].filter(Boolean).join("\n\n");
 }

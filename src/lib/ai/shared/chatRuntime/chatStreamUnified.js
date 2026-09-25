@@ -95,15 +95,21 @@ export async function* chatStreamUnified({
    */
   mustCall = null,
 }) {
-  // `systemPrompt` accepts a plain string OR the { stable, volatile } split from
-  // buildSimplePromptParts. The split is what lets the cache breakpoint sit on a
-  // prefix that does not move between turns; a bare string behaves exactly as
-  // before (everything is "stable", one block, one breakpoint).
+  // `systemPrompt` accepts a plain string OR the { stable, convStable, volatile }
+  // split from buildSimplePromptParts. The split is what lets the cache breakpoints
+  // sit on prefixes that do not move; a bare string behaves exactly as before
+  // (everything is "stable", one block, one breakpoint).
+  //
+  //   stable     — holds across conversations (voice, policy, mode blocks)
+  //   convStable — holds for THIS conversation (brand kit, market, research, menus)
+  //   volatile   — genuinely rebuilt every turn (directives, mentions, live numbers)
   const stableSystem =
     typeof systemPrompt === "string" ? systemPrompt : systemPrompt?.stable || "";
+  const convStableSystem =
+    typeof systemPrompt === "string" ? "" : systemPrompt?.convStable || "";
   const volatileSystem = typeof systemPrompt === "string" ? "" : systemPrompt?.volatile || "";
   // The whole prompt as one string, for the non-cached path and the retry streams.
-  const fullSystem = [stableSystem, volatileSystem].filter(Boolean).join("\n\n");
+  const fullSystem = [stableSystem, convStableSystem, volatileSystem].filter(Boolean).join("\n\n");
 
   const hasTools = Object.keys(tools).length > 0;
   // Extended thinking, resolved PER CANDIDATE MODEL by the router (the dialect
@@ -134,16 +140,26 @@ export async function* chatStreamUnified({
   // 42,461 / 41,334 / 41,150 on consecutive turns of ONE conversation, and those
   // writes were 64% of what a chat turn cost.
   //
-  // Three breakpoints now, each on something that genuinely does not move:
-  //   1. TOOLS   — the largest single block (~24k tokens of schema) and the most
-  //                static thing we send. Cached independently of the prompt, so
-  //                nothing the user does mid-conversation can invalidate it.
-  //   2. SYSTEM  — the stable half only (voice, policy, planning/build blocks).
-  //                The volatile half rides in a SECOND system message after the
-  //                breakpoint, where changing it costs nothing. Consecutive system
-  //                messages are legal and each becomes its own text block.
-  //   3. HISTORY — the conversation so far, so a long thread is re-read at 0.1x
-  //                instead of re-sent at full price every turn.
+  // Four breakpoints now, each on something that genuinely does not move:
+  //   1. TOOLS      — the largest single block (~24k tokens of schema) and the most
+  //                   static thing we send. Cached independently of the prompt, so
+  //                   nothing the user does mid-conversation can invalidate it.
+  //   2. SYSTEM     — the half that holds across conversations (voice, policy, mode
+  //                   blocks).
+  //   3. CONVERSATION CONTEXT — the half that holds for THIS conversation: brand kit,
+  //                   market, prior research, format and shot menus. See the second
+  //                   cache cut in buildSimplePrompt for why this exists.
+  //   4. HISTORY    — the conversation so far, so a long thread is re-read at 0.1x
+  //                   instead of re-sent at full price every turn.
+  //
+  // ⚠️ FOUR IS ANTHROPIC'S LIMIT. A fifth breakpoint does not fail loudly — it is the
+  // EARLIEST ones that stop applying, so the symptom is the tool schemas quietly
+  // re-writing at 2x on every turn. Adding one means taking one away.
+  //
+  // The volatile block still rides uncached, but it is now the small remainder rather
+  // than the whole context section — which is what lets breakpoint 4 hit at all. For
+  // fourteen days it never did: an uncached block sat in front of it, so every byte
+  // behind it was re-written each turn, and cache writes were 53% of all LLM spend.
   //
   // TTL is 1h, not the 5m default: the write costs more (2x input rather than
   // 1.25x) but survives real human think time. At 5m a user who paused to look at
@@ -170,10 +186,16 @@ export async function* chatStreamUnified({
         )
       : conversation;
 
+  // Consecutive system messages are legal and each becomes its own text block, so the
+  // model reads one continuous prompt however many breakpoints we cut it into.
   const messages = cachePrompt
     ? [
         { role: "system", content: stableSystem, providerOptions: cacheBreakpoint },
-        // Second system message, deliberately NOT cached — it is rebuilt every turn.
+        ...(convStableSystem
+          ? [{ role: "system", content: convStableSystem, providerOptions: cacheBreakpoint }]
+          : []),
+        // Deliberately NOT cached — this is the block that is genuinely rebuilt every
+        // turn, and it is kept small so the history breakpoint behind it still hits.
         ...(volatileSystem ? [{ role: "system", content: volatileSystem }] : []),
         ...cachedConversation,
       ]

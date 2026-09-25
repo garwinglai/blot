@@ -129,6 +129,65 @@ describe("chatStreamUnified — prompt caching", () => {
     expect(systems[1].providerOptions).toBeUndefined();
   });
 
+  /**
+   * The conversation-stable half gets its OWN breakpoint, between the cross-conversation
+   * system block and the uncached per-turn block.
+   *
+   * ⚠️ THE ORDER IS THE WHOLE POINT. Anthropic matches an exact byte PREFIX, so a block
+   * that changes every turn placed in front of one that doesn't makes the second
+   * uncacheable. That is precisely what shipped: the entire context section rode in one
+   * "volatile" message ahead of the history breakpoint, so 151 of 151 Opus turns paid a
+   * cache WRITE (median 34,018 tokens, 2x input) and the history breakpoint never once
+   * hit. Cache writes were 53% of all LLM spend. Cached blocks must come first, and the
+   * uncached one must be last before the messages.
+   */
+  it("gives the conversation-stable half its own breakpoint, ahead of the volatile one", async () => {
+    mockStreamText.mockReset().mockImplementation(() => makeResult());
+    for await (const _ of chatStreamUnified({
+      message: "hi",
+      history: [],
+      systemPrompt: { stable: "STABLE", convStable: "CONV_STABLE", volatile: "VOLATILE" },
+      tools: {},
+      mode: "converse",
+    })) {
+      // drain
+    }
+    const systems = mockStreamText.mock.calls[0][1].messages.filter((m) => m.role === "system");
+    expect(systems.map((m) => m.content)).toEqual(["STABLE", "CONV_STABLE", "VOLATILE"]);
+    expect(systems[0].providerOptions.anthropic.cacheControl.ttl).toBe(PROMPT_CACHE_TTL);
+    expect(systems[1].providerOptions.anthropic.cacheControl.ttl).toBe(PROMPT_CACHE_TTL);
+    // The last system block must stay uncached, or there is nothing left to rebuild
+    // per turn and every turn invalidates the block behind it anyway.
+    expect(systems[2].providerOptions).toBeUndefined();
+  });
+
+  /**
+   * ⚠️ ANTHROPIC ALLOWS FOUR CACHE BREAKPOINTS AND FAILS SILENTLY PAST THAT — it keeps the
+   * LAST four, so a fifth does not error, it quietly drops the EARLIEST one. The earliest
+   * is the tool schemas: the biggest, most static block we send. The symptom would be
+   * ~24k tokens re-writing at 2x on every turn with nothing in the code looking wrong.
+   * Adding a breakpoint means removing one.
+   */
+  it("never sends more than Anthropic's four cache breakpoints", async () => {
+    mockStreamText.mockReset().mockImplementation(() => makeResult());
+    for await (const _ of chatStreamUnified({
+      message: "hi",
+      history: [{ role: "user", content: "earlier" }, { role: "assistant", content: "reply" }],
+      systemPrompt: { stable: "STABLE", convStable: "CONV_STABLE", volatile: "VOLATILE" },
+      tools: { alpha: { description: "a" }, beta: { description: "b" } },
+      mode: "converse",
+      groundingBlock: "GROUNDING",
+    })) {
+      // drain
+    }
+    const opts = mockStreamText.mock.calls[0][1];
+    const marked = (o) => Boolean(o?.anthropic?.cacheControl);
+    const count =
+      opts.messages.filter((m) => marked(m.providerOptions)).length
+      + Object.values(opts.tools).filter((t) => marked(t.providerOptions)).length;
+    expect(count).toBe(4);
+  });
+
   it("falls back to a plain system string when the kill switch is off", async () => {
     const opts = await optionsFor("false");
     expect(opts.system).toBe("SYSTEM_PROMPT_BODY");
