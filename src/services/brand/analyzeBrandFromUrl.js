@@ -21,13 +21,14 @@
  * credit balance. Do NOT "fix" this by opening a meter scope — there is no user
  * id that would make the debit mean anything.
  *
- * ⚠️ THE COMPOSITION STILL MIRRORS api/brand-kit/import/route.js, BUT THE PARTS
- * THAT USED TO BE COPIED NO LONGER ARE. The page shaping (crawlToBrandInput)
- * and the palette rule (mergeBrandColors) are one definition shared by both, so
- * a fix lands on the pre-signup read and the signed-in one at the same time.
- * What is left duplicated is the ORDER the calls are made in. Phase 4 makes
- * that route import this module and keep only its persistence; until then the
- * sequence must be changed in both.
+ * ⚠️ THE COMPOSITION STILL MIRRORS api/brand-kit/import/route.js, BUT NOTHING
+ * THAT DECIDES ANYTHING IS COPIED ANY MORE. The page shaping
+ * (crawlToBrandInput), the palette rule (mergeBrandColors) and the analysis
+ * record itself (brandAnalysisRecord) are each one definition shared by both,
+ * so a new field or a fixed rule lands on the pre-signup read and the signed-in
+ * one at the same time. What is left duplicated is only the ORDER the calls are
+ * made in, and the order decides nothing. Phase 4 makes that route import this
+ * module and keep only its persistence, images and billing.
  */
 
 import { smartCrawlBrand } from "@/services/scraping/smartCrawl";
@@ -36,7 +37,7 @@ import { classifyIndustry } from "@/lib/ai/agents/brand/classifyIndustry";
 import { deriveBrandFeedstock } from "@/services/firecrawl/deriveBrandFeedstock";
 import { paletteFromLogoUrl } from "./logoPalette";
 import { allMarkdownFrom, scrapedPagesFrom } from "./crawlToBrandInput";
-import { mergeBrandColors } from "./mergeBrandColors";
+import { brandAnalysisFrom } from "./brandAnalysisRecord";
 
 /**
  * @param {string} url                 already normalized and SSRF-checked by the caller
@@ -241,19 +242,12 @@ export async function analyzeBrandFromUrl(url, { onProgress = () => {} } = {}) {
      */
     homepage_screenshot_url: crawl.homepage.screenshot || null,
     pages_read: pagesCount,
-    analysis: {
-      ...textAnalysis,
-      industry: industry.label,
-      industry_classification: {
-        source: "ai_firecrawl",
-        confidence: industry.confidence,
-        reasoning: industry.reasoning,
-      },
-      colors: mergeBrandColors(await logoColors, branding.colors, textAnalysis.colors),
-      detected_fonts: branding.typography?.fontFamilies
-        ? Object.values(branding.typography.fontFamilies)
-        : [],
-    },
+    analysis: brandAnalysisFrom({
+      textAnalysis,
+      industry,
+      branding,
+      logoColors: await logoColors,
+    }),
     visual_profile: visualResult?.visual_profile || {},
     ad_guidance: visualResult?.ad_guidance || {},
     feedstock,

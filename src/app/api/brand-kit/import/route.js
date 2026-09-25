@@ -11,7 +11,7 @@ import { deriveBrandFeedstock } from "@/services/firecrawl/deriveBrandFeedstock"
 import { fetchAndSaveLogo, persistBrandKit } from "@/services/brand/persistBrandKit";
 import { paletteFromLogoUrl } from "@/services/brand/logoPalette";
 import { allMarkdownFrom, scrapedPagesFrom } from "@/services/brand/crawlToBrandInput";
-import { mergeBrandColors } from "@/services/brand/mergeBrandColors";
+import { brandAnalysisFrom } from "@/services/brand/brandAnalysisRecord";
 import { saveImageToAssets } from "@/services/assets";
 
 /**
@@ -418,19 +418,12 @@ export async function POST(request) {
           }),
         );
 
-        const analysis = {
-          ...textAnalysis,
-          industry: industryClassification.label, // canonical label OR null
-          industry_classification: {
-            source: "ai_firecrawl",
-            confidence: industryClassification.confidence,
-            reasoning: industryClassification.reasoning,
-          },
-          colors: mergeBrandColors(await logoColors, branding.colors, textAnalysis.colors),
-          detected_fonts: branding.typography?.fontFamilies
-            ? Object.values(branding.typography.fontFamilies)
-            : [],
-        };
+        const analysis = brandAnalysisFrom({
+          textAnalysis,
+          industry: industryClassification,
+          branding,
+          logoColors: await logoColors,
+        });
 
         // ── Phase 3: Images + logo ──
         const phase3Start = Date.now();
