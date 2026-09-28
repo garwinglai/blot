@@ -14,7 +14,7 @@ export const conceptSchema = z.object({
     "The line the ad opens on, word for word. It is the line set large on the picture, so it has to stop "
     + "a scroll on its own and read at a glance.",
   ),
-  idea: z.string().describe("One sentence on how this ad makes the angle's case: the scene, the contrast or the proof it leans on."),
+  idea: z.string().describe("One sentence on how this ad makes the angle's case, as an argument, not a picture: where the picture comes from is the owner's next question."),
 });
 
 export const conceptsInputSchema = z.object({

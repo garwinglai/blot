@@ -452,46 +452,24 @@ The tradeoffs from [STRATEGY] are printed in full underneath your message, so do
  * page by this step, so a promotion sitting on it is something to confirm in one tap, not
  * a blank question. A checkpoint with nothing surprising states the call and keeps moving.
  */
-const offerBrief = ({ research }) => {
-  const page = research?.sections?.page;
-  const promo = page?.offer || page?.promotion || null;
-  return [
-    // ⚠️ "ONE QUESTION" IS ABOUT THE ASKS, NOT THE WHOLE MESSAGE. It used to read "ask one
-    // question and nothing else", which on the turn that opens a campaign also forbids the
-    // line of acknowledgement that turn is owed. The scar it guards is a budget essay
-    // instead of a question, and the line below says that in the words that mean it.
-    "Ask ONE question: is there an OFFER running with this campaign? It is the only thing you put to them this turn.",
-    promo
-      ? `Their page appears to advertise "${promo}". Put that to them as the offer you will run with unless they say otherwise, in one line, rather than asking an open question.`
-      : "You have read their page and found no promotion on it, so ask plainly and briefly.",
-    /**
-     * ⚠️ THE ONE STEP WITH NO SHAPE, AND IT SHOWED. Intake, product, gaps and assets all
-     * say where the ask sits and that nothing else is bold. This step said only "ask one
-     * question", so live it came back as a paragraph with the question folded into the
-     * middle of the second sentence — nothing to scan, nothing that reads as a question,
-     * and the owner working out for themselves what they were meant to type.
-     */
-    "SHAPE: the ask on its own line, in bold, in the second person, ending in a question mark, and nothing else in the message is bold. Under it at most two plain sentences, then the tab.",
-    "In those sentences, name what counts so the question is answerable without guessing what you mean: an offer is something that costs them margin, like money off, free shipping, a bundle or a gift with purchase. Use the word OFFER with them; \"promotion\" is the narrower word and reads as a discount only.",
-    "And say why you are asking, in their terms and in one sentence: an offer changes what a signup earns them, so it changes what one can cost you. Do not price it here and do not quote a figure.",
-    /**
-     * ⚠️ A NAMED PROHIBITION SUMMONS THE THING. The rule underneath this is right and is
-     * the owner's own (2026-09-12, after seven messages arguing the point): a free trial is
-     * how the business already converts, it is on their page either way, and calling it an
-     * offer proposes nothing. But it was written as an unconditional warning, and the model
-     * obeyed it unprompted — live, the very first words of a campaign were a rebuttal of a
-     * free trial the owner had never mentioned, because their page happened to advertise
-     * one. Arguing a position nobody took is not a conversation. So the rule now fires on
-     * their words and is inert until they say them.
-     */
-    "If THEY name a free trial, demo, consultation or free quote, that is not an offer: it is how they already sell and it goes in the ad copy either way. Take it as no offer, say so in a clause, and move on.",
-    "Until they name one, do not raise it. A trial advertised on their page is not them naming one, and opening on it argues with something they have not said.",
-    "This turn asks about the offer and nothing else. No budget read, no cost estimate, and no second question bolted onto the first — the steps that need those numbers come next and have their own turn.",
-    // ⚠️ Printed from stepWayOut, which is also what checks the finished message for it.
-    `End with the tab, exactly: ${sayTab(NO_OFFER_TEXT)}`,
-    "Most campaigns run no offer and that is a perfectly good answer. Nothing about this step should read as though one is expected.",
-  ].join("\n\n");
-};
+const offerBrief = () => [
+  // ⚠️ "ONE QUESTION" IS ABOUT THE ASKS, NOT THE WHOLE MESSAGE: the turn that opens a
+  // campaign still owes its line of acknowledgement.
+  "Ask ONE question: what offer runs with this campaign? It is the only thing you put to them this turn.",
+  /**
+   * ⚠️ PROPOSE WHAT THEY ALREADY OFFER, AND LET THEM SHAPE IT. Owner call 2026-09-28: a free
+   * trial on their page IS the offer to put to them, not a thing to rule out. The old rule
+   * ("a free trial is not an offer") had Blot opening a campaign by telling the owner their
+   * own trial did not count, which read as harsh and argued with something nobody said.
+   */
+  "Look through [RESEARCH] (their product, their page copy, their brand) for what they already offer a new customer: a free trial, money off, a bonus, a bundle, free shipping, a guarantee. If you find one, put it to them as the offer you would run with and ask them to confirm it. They can keep it, add something to it, or swap it for something else. If you find nothing, ask plainly what offer, if any, runs with this campaign.",
+  "SHAPE: the ask on its own line, in bold, in the second person, ending in a question mark, and nothing else in the message is bold. Under it at most two plain sentences, then the tabs.",
+  "In those sentences, say why you are asking, in their terms: the offer is what the ads lead with, and one that costs them margin (money off, a bonus) also changes what a signup can cost. Do not price it and do not quote a figure. Never tell them something they offer does not count.",
+  "This turn asks about the offer and nothing else. No budget read, no cost estimate, and no second question.",
+  // ⚠️ Printed from stepWayOut, which is also what checks the finished message for it.
+  `End with the tabs, each on its own line. When you found an offer, first a tab that confirms it, written as [Run <the offer>](/action/say?text=Run%20<the offer, url-encoded>), then ${sayTab(NO_OFFER_TEXT)}. When you found none, only ${sayTab(NO_OFFER_TEXT)}.`,
+  "Running no offer is a perfectly good answer. Nothing about this step should read as though one is expected.",
+].join("\n\n");
 
 /**
  * The review step: the draft is built, and the owner has come back.

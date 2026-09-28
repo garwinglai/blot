@@ -8,11 +8,16 @@
  */
 import { currentConcepts, BLOT_PICKS_CONCEPTS_TEXT } from "../concepts/conceptsRecord";
 import { deriveAdCapacity } from "../angles/adCapacity";
-import { clean, join, sentence } from "./docFormat";
+import { clean, join } from "./docFormat";
 
 const say = (label, text) => `[${label}](/action/say?text=${encodeURIComponent(text)})`;
 
-const conceptLine = (c) => `- **${c.id}** "${clean(c.hook)}"${clean(c.idea) ? `\n  ${sentence(c.idea)}` : ""}`;
+/**
+ * The hook only. Owner call 2026-09-28: the idea line read as a picture description, which
+ * is the next step's question, so the owner picks on the line itself. The idea still
+ * reaches the build ([CONCEPTS]).
+ */
+const conceptLine = (c) => `- **${c.id}** "${clean(c.hook)}"`;
 
 /** Grouped under their angle, in the order the owner chose the angles. */
 function grouped(concepts) {
@@ -35,7 +40,7 @@ export function renderConceptsDocument({ concepts: record, research = null } = {
 
   return join(
     opener,
-    `Here are a few ways to turn each angle into an ad. Each concept is one ad: the line it opens on, and how it makes the case. Your budget tests about **${n} ads**, so pick up to ${n}, at least one per angle.`,
+    `Here are a few ways to turn each angle into an ad. Each concept is one ad, and this is the line it opens on. Your budget tests about **${n} ads**, so pick up to ${n}, at least one per angle.`,
     grouped(concepts),
     "Pick by number (like 1a and 2b), write a concept of your own, or let me pick.",
     say(BLOT_PICKS_CONCEPTS_TEXT, BLOT_PICKS_CONCEPTS_TEXT),

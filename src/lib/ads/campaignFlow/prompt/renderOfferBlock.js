@@ -15,6 +15,6 @@ export function renderOfferBlock(record, { settled = null } = {}) {
   if (!closed) return "";
   const offer = record?.offer?.text || null;
   return offer
-    ? `[OFFER] This campaign runs a promotion the owner named: "${offer}". It is theirs, in their words — put it in the ads where it earns its place and never restate it as something else. It costs them margin, so the strategy prices the campaign around it.`
-    : "[OFFER] No promotion runs with this campaign. The ads sell at full price. ⚠️ Do NOT invent a discount, a bundle, free shipping or a deadline — a promotion in an ad is one the business then has to honour. A free trial or free consultation they already advertise is not a promotion and belongs in the copy as usual.";
+    ? `[OFFER] This campaign runs the offer the owner confirmed: "${offer}". Put it in the ads where it earns its place and never restate it as something else. Where it costs them margin (money off, a bonus, free shipping), the strategy prices the campaign around it; a free trial or a demo costs none.`
+    : "[OFFER] No offer runs with this campaign. ⚠️ Do NOT invent a discount, a bundle, free shipping or a deadline: an offer in an ad is one the business then has to honour. What the business already advertises, like a free trial, can still appear in the copy.";
 }

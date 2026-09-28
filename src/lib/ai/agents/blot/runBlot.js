@@ -1319,7 +1319,10 @@ async function runBlotImpl(args) {
    * wrote. The steps that ASSEMBLE their message (angles, angle_pick) never reach this —
    * their tab is part of the document.
    */
-  if (finalContent?.trim()) finalContent = withStepWayOut(finalContent, phase, { sharedImages });
+  // An assembled message carries its own tab. Adding the phase's too put two under the
+  // concepts on the turn the angles were picked (live 2026-09-28): the angle step's tab
+  // beside the concepts' own, both reading as "let Blot pick".
+  if (finalContent?.trim() && !adsDocument) finalContent = withStepWayOut(finalContent, phase, { sharedImages });
   // Image tools surface their result as a generated-image card; if the model
   // also echoed that image into its prose as markdown, drop the duplicate so
   // the card is the single render of it. No-op when the turn produced no image.

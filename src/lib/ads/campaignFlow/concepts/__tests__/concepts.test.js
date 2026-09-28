@@ -79,6 +79,8 @@ describe("the message the owner reads", () => {
     expect(doc).toContain("**1. Money out**");
     expect(doc).toContain('**1a** "You paid for clicks."');
     expect(doc).toContain("**2. Agency bill**");
+    // The hook only: the idea read as a picture description, which is the next step's question.
+    expect(doc).not.toContain("a receipt");
     expect(doc.trim().endsWith(`(/action/say?text=${encodeURIComponent(BLOT_PICKS_CONCEPTS_TEXT)})`)).toBe(true);
     expect(doc).not.toMatch(/[—;]/);
   });

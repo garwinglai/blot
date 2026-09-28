@@ -1,5 +1,5 @@
 /**
- * Read out of the conversation whether the owner has named a promotion for this campaign.
+ * Read out of the conversation the offer the owner named or confirmed for this campaign.
  *
  * ⚠️ IT RUNS ON THE SERVER BEFORE THE TURN'S PROMPT EXISTS, like every other step in this
  * flow, and for the same reason: the phase and the tool set are both resolved once at the
@@ -22,22 +22,19 @@ const MAX_OFFER = 120;
 
 export const offerSchema = z.object({
   answered: z.boolean().describe(
-    "True only when the owner has actually named a promotion for this campaign, or said they have none. "
+    "True only when the owner has named or confirmed an offer for this campaign, or said they have none. "
     + "False when they have not been asked yet, or said something else.",
   ),
-  has_none: z.boolean().describe("True when they said there is no promotion to run."),
+  has_none: z.boolean().describe("True when they said there is no offer to run."),
   /**
-   * ⚠️ THE DEFINITION IS THE WHOLE FIELD. Left looser, every SaaS returns its free trial
-   * and every service returns its free consultation, and the step proposes back to the
-   * owner the thing they already do — which is the failure this beat was ruled on.
+   * ⚠️ WHAT THEY OFFER A NEW CUSTOMER, THE FREE TRIAL INCLUDED. Owner call 2026-09-28: Blot
+   * proposes what their page already offers and the owner confirms, adds to it or swaps it.
    */
   offer: z.string().nullable().describe(
-    "The promotion in the owner's own words, one short line under 120 characters, or null. "
-    + "It must COST THEM MARGIN: a discount, free shipping, a bundle, an extended or refunded "
-    + "guarantee, a gift with purchase. A free trial, free demo, free consultation, free quote "
-    + "or free shipping threshold they already advertise year-round is NOT a promotion for this "
-    + "campaign — it is how the business already sells, and it belongs in the copy either way. "
-    + "Null when they named nothing that costs them margin.",
+    "The offer this campaign runs, one short line under 120 characters, or null. Anything they give a new "
+    + "customer counts: a free trial, money off, a bonus, a bundle, free shipping, a guarantee, or several "
+    + "together. When the owner confirms an offer Blot put to them (\"yes\", \"keep it\", a tab like \"Run the "
+    + "7-day free trial\"), it is that offer in Blot's words, plus anything they added. Null when they named none.",
   ),
   quote: z.string().nullable().describe("The owner's own words this was read from, copied exactly from their message. Null when they named nothing."),
 });
@@ -97,10 +94,9 @@ export async function extractOffer({ transcript = [], meter } = {}) {
     const { object } = await generateObjectWithFallback("fast", {
       schema: offerSchema,
       system:
-        "You are reading a campaign conversation to find whether the advertiser named a PROMOTION for this "
-        + "campaign. A promotion costs them margin: a discount, free shipping, a bundle, a gift, a refunded "
-        + "guarantee. A free trial, demo, consultation or quote they offer year-round is not one. Report only "
-        + "what they actually said.",
+        "You are reading a campaign conversation to find the OFFER the advertiser wants this campaign to run: "
+        + "a free trial, money off, a bonus, a bundle, free shipping, a guarantee, or a mix. It counts when they "
+        + "name one or confirm one Blot put to them. Report only what they actually said or agreed to.",
       prompt: recent,
       temperature: 0,
       meter,

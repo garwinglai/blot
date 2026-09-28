@@ -1,16 +1,11 @@
 /**
  * The promotion this campaign runs, if there is one.
  *
- * ⚠️ AN OFFER IS A PROMOTION THAT COSTS MARGIN. A discount, free shipping, a bundle, a
- * guarantee with a refund cost behind it. Owner call 2026-09-12, after Blot spent seven
- * messages arguing about it: **a free trial, demo, consultation or free quote is NOT an
- * offer.** That is how the business already converts, it is already on their page, it
- * belongs in the ad copy either way, and putting it up as an offer proposes nothing.
- *
- * The distinction is not pedantry, it is arithmetic. An offer changes what a sale is
- * worth, so it moves break-even, which moves the cost per result the whole plan is judged
- * against. A free trial moves none of that. Anything recorded here is a number the
- * strategy has to price around; anything that is not, is copy.
+ * ⚠️ AN OFFER IS WHAT THEY GIVE A NEW CUSTOMER, THE FREE TRIAL INCLUDED. Owner call
+ * 2026-09-28, reversing 2026-09-12: Blot proposes what their page already offers (a
+ * 7-day trial, say) and the owner confirms it, adds to it, or swaps it. The margin
+ * arithmetic still matters, but it belongs to the strategy: money off moves break-even, a
+ * free trial does not, and the strategy prices whichever this is.
  *
  * ⚠️ IT IS A CAMPAIGN FACT, NOT A BRAND FACT. "20% off through Sunday" is true of this
  * run and nothing else, which is why it lives on the campaign record beside the budget

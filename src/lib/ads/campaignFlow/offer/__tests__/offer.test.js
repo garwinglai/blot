@@ -1,12 +1,9 @@
 /**
- * The offer step: whether a promotion runs with this campaign.
+ * The offer step: what this campaign offers a new customer.
  *
- * ⚠️ AN OFFER IS A PROMOTION THAT COSTS MARGIN, and the definition is the feature. Owner
- * call 2026-09-12, after Blot spent seven messages arguing it: a free trial, demo,
- * consultation or quote is NOT one — that is how the business already converts, it is
- * already on their page, and putting it up as an offer proposes them nothing. What IS one
- * changes what a sale earns, which moves break-even, which moves the cost per result the
- * whole plan is judged against.
+ * ⚠️ THE FREE TRIAL COUNTS. Owner call 2026-09-28, reversing 2026-09-12: Blot puts what
+ * their page already offers to the owner as the offer, and they confirm it, add to it or
+ * swap it. What it does to margin is the strategy's to price, not a reason to rule it out.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
@@ -80,6 +77,10 @@ describe("reading the answer out of what they said", () => {
    */
   it("tells no-promotion apart from not-answered", () => {
     expect(verifyOffer({ answered: true, has_none: true, offer: null, quote: null }, transcript)).toBeNull();
+    // A trial Blot put to them and they confirmed is their offer, in Blot's words.
+    const confirmed = [{ role: "user", content: "yes, keep the trial" }];
+    expect(verifyOffer({ answered: true, has_none: false, offer: "7-day free trial", quote: "yes, keep the trial" }, confirmed))
+      .toEqual({ text: "7-day free trial", source: "owner_stated" });
     expect(verifyOffer({ answered: false, has_none: false, offer: null, quote: null }, transcript)).toBeUndefined();
   });
 
@@ -139,8 +140,8 @@ describe("what the later steps are told", () => {
    */
   it("says plainly when there is none, so none gets invented", () => {
     const out = renderOfferBlock(record({ offer: null }));
-    expect(out).toMatch(/no promotion/i);
-    expect(out).toMatch(/full price/i);
+    expect(out).toMatch(/no offer runs/i);
+    expect(out).toMatch(/do not invent a discount/i);
   });
 
   it("renders nothing before the question has been answered", () => {

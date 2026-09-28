@@ -181,7 +181,7 @@ describe("what the offer step is shown", () => {
   });
 
   it("still asks its one question", () => {
-    expect(tail()).toMatch(/Ask ONE question: is there an OFFER/);
+    expect(tail()).toMatch(/Ask ONE question: what offer runs with this campaign\?/);
     expect(tail()).toContain("the only thing you put to them this turn");
     expect(tail()).toContain("This turn asks about the offer and nothing else");
   });
@@ -213,11 +213,19 @@ describe("what the offer step is shown", () => {
    * 2026-09-23 the very first words of a campaign were a rebuttal of a free trial the owner
    * had never mentioned, because their page happened to advertise one.
    */
-  it("holds the free-trial rule until the owner names one", () => {
+  /**
+   * ⚠️ WHAT THEY ALREADY OFFER IS PUT TO THEM, THE FREE TRIAL INCLUDED. Owner call 2026-09-28:
+   * the old rule opened a campaign by telling the owner their own trial did not count.
+   */
+  it("proposes what they already offer for the owner to confirm, and never rules it out", () => {
     const out = tail();
-    expect(out).toContain("If THEY name a free trial");
-    expect(out).toContain("Until they name one, do not raise it");
-    expect(out).toContain("A trial advertised on their page is not them naming one");
+    expect(out).toContain("a free trial, money off, a bonus");
+    expect(out).toContain("put it to them as the offer you would run with and ask them to confirm it");
+    expect(out).toContain("keep it, add something to it, or swap it");
+    expect(out).toContain("Never tell them something they offer does not count");
+    expect(out).not.toContain("not an offer");
+    // One tab confirms what was found, and "no offer" is always there too.
+    expect(out).toContain("a tab that confirms it");
   });
 
   /**
