@@ -81,7 +81,7 @@ export function renderPlanPromise(planData, { isLive = false, currency = "USD" }
      * as what this campaign launched with", on a draft that had never launched. A block describing
      * a record as immutable will be read as forbidding the tool that changes it.
      */
-    `The goal moves only when the owner explicitly asks for a different one: revise_goal sets theirs, on their word. Never move it on your own read, and never tell them a draft's goal is locked in.`,
+    `The goal moves only on the owner's approval: revise_goal shows them a card with the old and new goal, and nothing changes until they approve it. Never tell them the goal is locked in, and never say it has changed before they approve.`,
     "",
     `GOAL: ${money(c.goal_cost_per_result_cents)} per ${noun}${c.goal_roas ? ` (${c.goal_roas}x return on ad spend)` : ""}${c.goal_cost_basis ? `, resting on ${c.goal_cost_basis.replace(/_/g, " ")}` : ""}. What you aim for and are graded against.`,
     c.goal_cost_why ? `  Why: ${c.goal_cost_why}` : null,

@@ -775,11 +775,11 @@ describe("the review step", () => {
    * goal set on worse evidence than the owner has just supplied should be re-set — but by them,
    * not quietly by Blot, because re-sizing everything under it is a re-plan.
    */
-  it("says when the owner's evidence beats the goal's own basis, and asks rather than re-setting it", () => {
+  it("says when the owner's evidence beats the goal's own basis, and puts the new goal to them as a card", () => {
     const brief = review({ moved: [{ field: "stated_cost_per_result_cents", from: null, to: 8000, moves: "the evidence the goal cost rests on" }] });
     expect(brief).toMatch(/BETTER evidence about what a result actually costs/);
-    expect(brief).toMatch(/do NOT re-set it on your own/);
-    expect(brief).toMatch(/ask whether they want you to re-plan/);
+    expect(brief).toMatch(/call revise_goal with that figure/);
+    expect(brief).toMatch(/the goal moves only if they approve it/);
   });
 
   /**
@@ -824,16 +824,16 @@ describe("the review step", () => {
   });
 
   // ⚠️ The goal is not the objective and not target_cpa. Only cost evidence reaches it.
-  it("scopes revise_goal to evidence about what a result costs", () => {
-    expect(review({})).toMatch(/ONLY on evidence about what a result actually COSTS/);
+  it("scopes revise_goal to a different goal or evidence about what a result costs, approved on a card", () => {
+    const brief = review({});
+    expect(brief).toMatch(/when they ask for a different goal or give evidence about what a result actually COSTS/);
+    expect(brief).toMatch(/nothing changes until they approve it/);
   });
 
-  // ⚠️ The ask was written and the YES was never wired to the tool. Blot asked, the owner agreed,
-  // and Blot declined — the classic half-built handshake.
-  it("wires the owner's yes to revise_goal", () => {
+  // ⚠️ The card IS the ask: an owner's approval is the click, so Blot never has to judge a spoken yes.
+  it("never tells the owner the goal is locked in", () => {
     const brief = review({ moved: [{ field: "stated_cost_per_result_cents", from: null, to: 9500, moves: "the evidence the goal cost rests on" }] });
-    expect(brief).toMatch(/WHEN THEY SAY YES, CALL revise_goal/);
-    expect(brief).toMatch(/do not tell a draft's owner the goal is locked in/);
+    expect(brief).toMatch(/Never tell them the goal is locked in/);
   });
 
   it("keeps out of the way on a turn that told it nothing", () => {

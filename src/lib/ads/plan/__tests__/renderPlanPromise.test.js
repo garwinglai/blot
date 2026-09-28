@@ -92,8 +92,8 @@ describe("renderPlanPromise", () => {
   it("moves the goal only on the owner's word, and never reads as forbidding revise_goal", () => {
     const out = renderPlanPromise(built());
     expect(out).not.toContain("never edited since");
-    expect(out).toMatch(/moves only when the owner explicitly asks/);
-    expect(out).toMatch(/never tell them a draft's goal is locked in/);
+    expect(out).toMatch(/moves only on the owner's approval/);
+    expect(out).toMatch(/Never tell them the goal is locked in/);
   });
 
   it("shows the expected cost beside the goal when the plan carries both", () => {

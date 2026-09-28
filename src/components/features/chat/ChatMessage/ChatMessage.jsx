@@ -9,6 +9,7 @@ import ThinkingIndicator from "./ThinkingIndicator";
 import { parseContent } from "./parseContent";
 import { ApprovalCard } from "../ApprovalCard";
 import PlanEditApprovalCard from "../PlanEditApprovalCard";
+import GoalApprovalCard from "../GoalApprovalCard";
 import CampaignActionApprovalCard from "../CampaignActionApprovalCard";
 import MultiActionApprovalCard from "../MultiActionApprovalCard";
 import AdRegenerationApprovalCard from "../AdRegenerationApprovalCard";
@@ -757,6 +758,14 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
               console.error("[plan-edit] persist status threw", err);
             }
           }}
+        />
+      )}
+      {!rejected && pendingAction && pendingAction.action === "set_goal" && (
+        <GoalApprovalCard
+          pendingAction={pendingAction}
+          messageId={message.id}
+          appliedStatus={message.metadata?.pending_action_status === "pending" ? null : message.metadata?.pending_action_status || null}
+          onRefetchMessages={onRefetchMessages}
         />
       )}
       {pendingAction && pendingAction.action === "campaign_action" && (

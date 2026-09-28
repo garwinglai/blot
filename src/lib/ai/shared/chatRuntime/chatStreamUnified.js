@@ -548,7 +548,9 @@ export async function* chatStreamUnified({
             // The ad-redraft card: a regenerated ad waiting on the user's yes.
             // Its payload isn't campaign_action-shaped, so it needs naming here
             // or the card never reaches the message metadata.
-            || part.toolName === "propose_ad_regeneration") &&
+            || part.toolName === "propose_ad_regeneration"
+            // The goal card: a new goal waiting on the owner's yes (revise_goal writes nothing).
+            || part.toolName === "revise_goal") &&
           parsed.pending_action
         ) {
           pendingAction = parsed.pending_action;
