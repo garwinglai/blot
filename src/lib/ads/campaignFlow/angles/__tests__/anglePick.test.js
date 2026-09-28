@@ -98,6 +98,8 @@ describe("the message the owner reads", () => {
     expect(doc).toContain("Founders running their own Meta ads.");
     expect(doc).toContain("1. **Money out**");
     expect(doc).toContain("2. **Agency bill**");
+    // Labels only, so the list scans. The argument stays on the record.
+    expect(doc).not.toContain("Money out, argued");
     expect(doc).toContain("/action/say?text=");
     expect(doc).toContain(encodeURIComponent(BLOT_PICKS_TEXT));
   });

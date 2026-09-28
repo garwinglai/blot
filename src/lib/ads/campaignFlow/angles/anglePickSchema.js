@@ -25,9 +25,9 @@ export const MAX_ANGLE_OPTIONS = 8;
 
 export const angleOptionSchema = z.object({
   label: z.string().describe(
-    "THE ARGUMENT, in a few plain words — what this bullet reads as in the list. The owner "
-    + "picks by this, so two options must never be sayable as the same thing. Not a hook, "
-    + "not a headline: those are written later, once this one is chosen.",
+    "THE ARGUMENT, in a few plain words. It is the only thing the owner sees of this option, "
+    + "so it has to say the argument on its own, and two options must never be sayable as the "
+    + "same thing. Not a hook, not a headline: those are written later, once this one is chosen.",
   ),
   argument: z.string().describe(
     "One sentence saying what this ad would actually claim, in the owner's own terms. Plain "

@@ -29,11 +29,11 @@ export function angleCount(research, optionCount) {
   return Math.max(1, Math.min(capped, optionCount || 1));
 }
 
-const bullet = (option, i) => {
-  const label = String(option?.label || "").trim();
-  const argument = String(option?.argument || "").trim();
-  return `${i + 1}. **${label}**${argument ? `: ${argument}` : ""}`;
-};
+/**
+ * The label only. Owner call 2026-09-28: a list of arguments is easier to scan as short
+ * labels, and each option's full case still reaches the concepts step from the record.
+ */
+const bullet = (option, i) => `${i + 1}. **${String(option?.label || "").trim()}**`;
 
 /**
  * The whole message: who Blot thinks this is for, what the budget carries, the options,

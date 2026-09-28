@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { shouldFollow, anchorWins } from "../useHomeScroll";
+import { shouldFollow, anchorWins, readerMoved } from "../useHomeScroll";
 
 /**
  * The chat follows its own newest message down. Two decisions drive that, and both used to
@@ -36,6 +36,15 @@ describe("shouldFollow", () => {
     expect(shouldFollow({ distance: 40, movedUp: false, following: false })).toBe(true);
   });
 
+  /**
+   * ⚠️ A MOVE UP THE READER DID NOT MAKE KEEPS FOLLOWING. Scroll anchoring shifts the view
+   * when content above changes, which a tab click causes several times over. Read as the
+   * reader leaving, it stranded Blot's reply below the fold (dogfood 2026-09-28).
+   */
+  it("keeps following when the layout, not the reader, moved the view up", () => {
+    expect(shouldFollow({ distance: 600, movedUp: true, byReader: false, following: true })).toBe(true);
+  });
+
   it("does not read shrinking content as the reader leaving", () => {
     // Content shrank (a card resolved, a message was hidden) and the browser clamped
     // scrollTop downward. That looks like moving up, but it lands at the bottom.
@@ -67,5 +76,19 @@ describe("anchorWins", () => {
 
   it("is a no-op when nothing is armed", () => {
     expect(anchorWins(null, false, now)).toBe(false);
+  });
+});
+
+describe("readerMoved", () => {
+  const now = 1_000_000;
+  it("counts a move right after the reader's own wheel, touch or key", () => {
+    expect(readerMoved({ lastInputAt: now - 100, pointerDown: false, now })).toBe(true);
+  });
+  it("counts a scrollbar drag for as long as it lasts", () => {
+    expect(readerMoved({ lastInputAt: 0, pointerDown: true, now })).toBe(true);
+  });
+  // A tab click is a click, not a scroll: no input the reader aimed at the viewport.
+  it("does not count a move with no input behind it", () => {
+    expect(readerMoved({ lastInputAt: now - 5000, pointerDown: false, now })).toBe(false);
   });
 });

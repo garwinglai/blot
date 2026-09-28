@@ -61,7 +61,9 @@ export default function ActiveView({
           of chopping it, whether or not the chip is showing. */}
       <div
         ref={scrollContainerRef}
-        className="flex flex-col flex-1 min-h-0 h-0 overflow-y-auto overflow-x-hidden [mask-image:linear-gradient(to_bottom,transparent_0,#000_2.25rem)]"
+        // [overflow-anchor:none]: useHomeScroll owns this scroll position. Browser scroll
+        // anchoring moving it on its own is what read as the reader leaving (see readerMoved).
+        className="flex flex-col flex-1 min-h-0 h-0 overflow-y-auto overflow-x-hidden [overflow-anchor:none] [mask-image:linear-gradient(to_bottom,transparent_0,#000_2.25rem)]"
       >
         {/* flex-1 makes this wrapper fill the viewport when the conversation is
             short (so the input stays pinned to the bottom) and grow past it when
