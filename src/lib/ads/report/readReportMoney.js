@@ -47,7 +47,9 @@ export function readReportMoney(facts) {
     return {
       ...common,
       shape: "count",
-      goalCostCents: cents(e.target_cpa_cents),
+      // The plan's two numbers, off the commitment the read graded against.
+      goalCostCents: cents(e.goal_cost_per_result_cents),
+      expectedCostCents: cents(e.expected_cost_per_result_cents),
       breakEvenCents: cents(e.break_even_result_cost_cents),
     };
   }

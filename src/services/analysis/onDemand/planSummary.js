@@ -2,20 +2,13 @@
  * buildPlanSummary — curate the analysis-relevant slice of a Blot-built plan.
  *
  * A campaign's `plan_data` carries 70+ keys, most of it push.js plumbing. For the analyzer we
- * want the strategy the campaign LAUNCHED on and — crucially — the numbers worth judging it
- * against. Persisted plans DO NOT carry point ROAS/conversion projections or rate bands (those
- * live at build time and are dropped by llmPlanToPlanData). What survives is CPA-centric and
- * already honest:
+ * want the strategy the campaign LAUNCHED on and the plan's TWO numbers (planGoal.js):
  *
- *   - break_even_cpa_cents  — the profit line, deterministic from price × margin. This is TRUTH,
- *                             not an estimate. It is the bar the read judges profit against.
- *   - target_cpa_cents      — a CEILING, not the goal: gross margin with a buffer taken off, so
- *                             the most a result can cost and still leave the planned profit. The goal
- *                             is commitment.goal_cost_per_result_cents. They are often far apart.
- *   - expected_cpa_cents    — the ONE projection, carried WITH its confidence + source. Not a
- *                             compounded fantasy; a single point tagged with how much to trust it
- *                             and where it came from (the owner's own number, past campaigns, or
- *                             cited research). The read weights it by that, never grades against it.
+ *   - goal_cost_per_result_cents (+ goal_roas on sales) — what Blot aimed for and told the owner.
+ *                             The bar the read grades against. From the commitment only.
+ *   - expected_cost_per_result_cents — what the budget was expected to buy at. The realism check.
+ *   - side_check            — break-even per result, only when a margin (sales) or the owner's close
+ *                             rate or lead value (leads) prices it. Never the grade.
  *   - decision_notes        — the risks Blot FLAGGED at launch (profitability gap, thin pixel,
  *                             substituted optimization event). The read checks whether they came true.
  *   - the thesis            — objective, budget, product, geo, audience, angle — the bet's shape.
@@ -26,7 +19,6 @@
  * Returns null for imported campaigns (no plan) or a plan with no real content.
  */
 import { formatGeoSummary } from "@/lib/ads/plan/helpers/geoSummary";
-import { isUpperFunnelObjective } from "@/lib/ads/business/objectiveMapping";
 import { readLivingState } from "@/lib/ads/plan/livingState";
 import { readCommitment, repriceCommitment, currentSettings } from "@/lib/ads/plan/planCommitment";
 import { readOpenItems } from "@/lib/ads/plan/planOpenItems";
@@ -121,68 +113,22 @@ function withReprice(pd) {
 export function buildPlanSummary(pd, ownerFacts = null) {
   // Every real plan has an objective. No objective = not a plan (imported campaign or a stub).
   if (!pd || !pd.objective) return null;
-  const econ = pd.economics || {};
-
   const adSets = collectAdSets(pd);
   const audience = adSets.length ? adSets.map(readAdSet).filter(Boolean) : null;
 
-  // The launch bar is objective-shaped. Conversion objectives (sales, leads)
-  // are judged on cost per sale — break-even (truth) / target (goal) / expected
-  // (projection). Upper-funnel objectives (traffic / engagement / awareness)
-  // have NO sale, so those CPAs are null by design (see buildUpperFunnelPlan +
-  // proposePlanDocument's isUpperFunnel gate). Their bar is cost per result,
-  // which is often null until a test grounds it — that absence is honest
-  // context: the read establishes the baseline instead of grading against a
-  // number that was never set. Never emit a purchase CPA on an upper-funnel
-  // plan; future Blot would judge reach against a sale bar.
-  const upperFunnel = isUpperFunnelObjective(pd.objective);
-  const unitEcon = pd.hypothesis?.expected_unit_economics || null;
-  const bar = upperFunnel
-    ? {
-        break_even_cpa_cents: null,
-        target_cpa_cents: null,
-        expected_cpa_cents: null,
-        expected_cpa_confidence: null,
-        expected_cpa_source: null,
-        // The upper-funnel bar: cost per click / engagement / reach, and the
-        // volume it was projected to buy — carried WITH its confidence + source
-        // (from the cited estimator) so the read can weight it, exactly like the
-        // expected CPA. Top-level (llmPlanToPlanData's channel) is the source on
-        // the live adaptive path; econ is the legacy/v4 fallback. Null when no
-        // test has grounded a cost yet — the read treats that as "baseline TBD",
-        // not a missing number.
-        expected_cost_per_result_cents: pd.expected_cost_per_result_cents ?? econ.expected_cost_per_result_cents ?? null,
-        expected_cost_per_result_confidence: pd.expected_cost_per_result_confidence ?? null,
-        expected_cost_per_result_source: pd.expected_cost_per_result_source ?? null,
-        projected_weekly_results: pd.projected_weekly_results ?? econ.projected_weekly_results ?? null,
-      }
-    : {
-        /**
-         * ⚠️ THE BAR IS PER RESULT, AND ON A LEAD CAMPAIGN THAT IS NOT PER SALE.
-         * `break_even_cpa_cents` is price × margin — the profit line on a SALE.
-         * Handed to the analyzer as the bar for cost-per-LEAD it is too generous
-         * by exactly the close rate, which is how plan time and analysis time
-         * ended up grading one campaign against two different numbers: the
-         * analyzer's own computeEconomics already multiplies by the close rate
-         * for a non-revenue objective, and then inherited a bar that had not.
-         *
-         * The hypothesis now resolves the per-result line at build (it knows the
-         * objective and whatever the owner said about close rates), so prefer it
-         * and fall back only for plans built before it existed.
-         */
-        break_even_cpa_cents: unitEcon?.break_even_per_result_cents
-          ?? pd.break_even_cpa_cents ?? econ.break_even_cpa_cents ?? null,
-        target_cpa_cents: pd.target_cpa_cents ?? econ.target_cpa_cents ?? null,
-        expected_cpa_cents: pd.expected_cpa_cents ?? econ.expected_cpa_cents ?? null,
-        expected_cpa_confidence: pd.expected_cpa_confidence ?? null,
-        expected_cpa_source: pd.expected_cpa_source ?? null,
-        // What ONE result of this campaign was priced at, and where that came
-        // from — so the read can weigh a cited benchmark differently from a
-        // number the owner gave, and say plainly when nobody has given one.
-        value_per_result_cents: unitEcon?.value_per_result_cents ?? null,
-        value_per_result_source: unitEcon?.value_per_result_source ?? null,
-        result_basis: unitEcon?.result_basis ?? null,
-      };
+  // THE BAR: the commitment's two numbers and the side check, and nothing else. The pipeline's
+  // own target, break-even and projection are not handed over: each was a rival bar.
+  const c = readCommitment(pd);
+  const bar = {
+    goal_cost_per_result_cents: c?.goal_cost_per_result_cents ?? null,
+    goal_roas: c?.goal_roas ?? null,
+    goal_cost_basis: c?.goal_cost_basis ?? null,
+    expected_cost_per_result_cents: c?.expected_cost_per_result_cents ?? null,
+    expected_roas: c?.expected_roas ?? null,
+    expected_basis: c?.expected_basis ?? null,
+    side_check: c?.side_check
+      ?? (c?.break_even_per_result_cents ? { break_even_per_result_cents: c.break_even_per_result_cents } : null),
+  };
 
   return {
     built_at: pd.built_at || pd.audit?.created_at || null,
@@ -256,42 +202,23 @@ export function buildPlanSummary(pd, ownerFacts = null) {
 // Flatten ad sets from either shape: v5 nests them under campaigns[]; v4 keeps a top-level array.
 
 /**
- * The volume and cost this plan was launched expecting.
- *
- * `verdict` carries "unknown" now as a real state — a campaign nobody could
- * price is not the same as one priced and found weak, and the read should say
- * which. Null when the plan carries no projection at all.
+ * The call Blot made at launch: the goal and the expected cost, and what the window buys at each.
+ * Null when the plan carries no commitment (built before one existed, or imported).
  */
 function readForecast(pd) {
-  const p = pd.predictions || null;
-  const verdict = pd.hypothesis?.profitability_verdict?.state ?? null;
   const c = readCommitment(pd);
-  if (!p && !verdict && !c) return null;
+  if (!c) return null;
+  // Both numbers, each with what the window buys at it, so the read scores its own call against
+  // the goal and explains a miss against what was expected.
   return {
-    /**
-     * ⚠️ THE BAR TO GRADE AGAINST IS THE GOAL, AND IT LEADS THIS OBJECT ON PURPOSE. Everything
-     * below it is the category projection — the number the plan pipeline computed, which on live
-     * plan 2e25b242 was $94.12 from WordStream while Blot had committed to $61.70 from the
-     * account's own delivery. Grading the campaign on the projection marks Blot correct for
-     * missing a number it argued against, which is the opposite of owning a call.
-     *
-     * Null when the campaign carries no commitment (built before this existed, or imported), and
-     * the projection below is then all there is to grade on — weighted by its own confidence.
-     */
-    goal_cost_per_result_cents: c?.goal_cost_per_result_cents ?? null,
-    goal_cost_basis: c?.goal_cost_basis ?? null,
-    goal_cost_why: c?.goal_cost_why ?? null,
-    expected_results_over_window: c?.expected_results_over_window ?? null,
-    window_days: c?.duration_days ?? null,
-
-    projected_results: p?.projectedConversions ?? null,
-    projected_cost_per_result_cents:
-      p?.projectedConversions > 0 ? Math.round(p.totalSpendCents / p.projectedConversions) : null,
-    projected_spend_cents: p?.totalSpendCents ?? null,
-    verdict_at_launch: verdict,
-    // Which benchmark set produced the numbers, so a read can say how much to
-    // trust them rather than treating a cited estimate as a measurement.
-    inputs_source: pd.predictions_inputs?.source ?? pd.metrics_source ?? null,
+    goal_cost_per_result_cents: c.goal_cost_per_result_cents,
+    goal_roas: c.goal_roas ?? null,
+    goal_cost_basis: c.goal_cost_basis ?? null,
+    goal_cost_why: c.goal_cost_why ?? null,
+    goal_results_over_window: c.goal_results_over_window ?? null,
+    expected_cost_per_result_cents: c.expected_cost_per_result_cents ?? null,
+    expected_results_over_window: c.expected_results_over_window ?? null,
+    window_days: c.duration_days ?? null,
   };
 }
 function collectAdSets(pd) {

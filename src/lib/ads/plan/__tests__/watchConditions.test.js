@@ -284,3 +284,26 @@ describe("partitionConditions + daysUntilEnd", () => {
     expect(daysUntilEnd(null, now)).toBeNull();
   });
 });
+
+/**
+ * ⚠️ THE ALARM IS THE EXPECTED COST, NEVER THE GOAL. The goal is set better than the market on
+ * purpose, so a campaign between the two is on plan; alarming at the goal fires on healthy ones.
+ */
+describe("the cost alarm on a plan with two numbers", () => {
+  const costRow = (args) => deriveWatchConditions({ objective: "LEADS", ...args }).find((c) => c.key === "break_even");
+
+  it("fires above the expected cost when nothing prices a lead", () => {
+    const row = costRow({ goalCostPerResultCents: 5000, expectedCostPerResultCents: 7000 });
+    expect(row.trigger.value).toBe(7000);
+    expect(row.watch).toContain("$70 expected cost");
+  });
+
+  it("fires above break-even when the owner's numbers price a lead", () => {
+    const row = costRow({ breakEvenCpaCents: 2212, goalCostPerResultCents: 5000, expectedCostPerResultCents: 7000 });
+    expect(row.trigger.value).toBe(2212);
+  });
+
+  it("keeps the goal on a plan from before the two numbers existed", () => {
+    expect(costRow({ goalCostPerResultCents: 5000 }).trigger.value).toBe(5000);
+  });
+});

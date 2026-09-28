@@ -100,10 +100,12 @@ describe("runAdaptiveStrategist", () => {
     });
     expect(result.ok).toBe(true);
     expect(result.grounding.expected_outcome).toMatchObject({ cents: 800, weighted_toward: "own_history" });
-    // Structure is unchanged — the expected cost travels via grounding, not the builder.
+    // The builder sizes on that expected cost, not on the margin-derived target: it is what the
+    // budget buys, so the learning floor and ad counts follow it.
     expect(result.structure).toEqual(
-      buildSalesPlan({ ...SALES_INPUT, optimization_event: "PURCHASE", structure_approach: SALES_CHOICE.structure_approach }),
+      buildSalesPlan({ ...SALES_INPUT, optimization_event: "PURCHASE", structure_approach: SALES_CHOICE.structure_approach, expected_cost_per_result_cents: 800 }),
     );
+    expect(result.structure.audit.entries.find((e) => e.key === "sizing_cost_cents").output).toBe(800);
   });
 
   it("leaves grounding.expected_outcome null when the projection declines (no history/research)", async () => {

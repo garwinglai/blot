@@ -7,10 +7,10 @@
  * handed Blot better evidence than the category benchmark the goal was set on, and until now Blot
  * could only say so.
  *
- * ⚠️ IT IS NOT success_metrics.target_cpa_cents, WHICH propose_plan_edit CAN ALREADY CHANGE AND
- * WHICH IS A DIFFERENT NUMBER. The analyzer grades against the commitment's goal; a plan whose
- * target moved and whose commitment did not is a campaign being marked against a bar nobody
- * changed. See planCommitment's header for the four-costs-per-result receipt.
+ * ⚠️ THE OWNER'S GOAL REPLACES BLOT'S, AND ONLY ON THEIR EXPLICIT WORD. Blot's goal is computed
+ * (planGoal.js) and never moves on its own; this is the one door an owner's number comes through.
+ * It rides in as `owner_goal_cents`, so the expected cost and every volume are still re-derived
+ * from the market, and only the bar changes.
  *
  * ⚠️ AND IT IS PRE-SPEND ONLY. Once a read has graded the campaign against this goal, the bar
  * stays where Blot put it — a bar that drifts with the data is one Blot can never miss, and owning
@@ -40,24 +40,19 @@ export function createReviseGoalTool(context) {
 
   return tool({
     description:
-      "Re-set what one result should cost — the GOAL in [WHAT THIS PLAN PROMISED], not the campaign "
-      + "objective and not success_metrics.target_cpa_cents. Call it ONLY when the owner has given "
-      + "evidence that beats what the goal currently rests on: their own measured cost per result, or "
-      + "real delivery from their account. A margin, close rate or retention figure does NOT move the "
-      + "goal — those move break-even, which is a different number. Ask the owner first and call this "
-      + "on their yes: re-setting re-sizes how many results the window buys and whether each side "
-      + "reaches a call. `goal_cost_basis` must name evidence that actually exists or the call is "
-      + "refused and tells you why. On success, state the new goal, what it rests on, and what the "
-      + "re-sized numbers are — all from this result, never from memory.",
+      "Set the owner's own goal cost per result — the GOAL in [WHAT THIS PLAN PROMISED]. Call it ONLY "
+      + "when the owner explicitly asks for a different goal, or says yes to one you proposed. Never on "
+      + "your own read of the data, and never for a margin, close rate or retention figure: those are "
+      + "the side check, not the goal. The expected cost stays what the market says. On success, state "
+      + "the new goal and the old one, from this result, never from memory.",
     inputSchema: z.object({
       goal_cost_per_result_cents: z.number().int().positive()
         .describe("What one result should now cost, in cents."),
-      goal_cost_basis: z.enum(["account_delivery", "past_campaigns", "category_estimate", "owner_stated"])
-        .describe("The evidence it rests on. `owner_stated` is the owner's own measured cost per result."),
       goal_cost_why: z.string().min(20)
-        .describe("One or two plain sentences: what the evidence is, and why it beats what the goal rested on before. The owner reads this."),
+        .describe("One or two plain sentences, in the owner's terms: what they asked for and why. The owner reads this."),
     }),
-    execute: async ({ goal_cost_per_result_cents: cents, goal_cost_basis: basis, goal_cost_why: why }) => {
+    execute: async ({ goal_cost_per_result_cents: cents, goal_cost_why: why }) => {
+      const basis = "owner_stated";
       const productId = context?.mentionScope?.activeProductId || null;
       if (!supabase || !userId || !planId || !productId) return out({ revised: false, error: "no_plan_context" });
 
@@ -89,9 +84,9 @@ export function createReviseGoalTool(context) {
         });
       }
 
-      // ⚠️ The recorded strategy with ONLY the goal fields replaced — the ads the owner approved
+      // ⚠️ The recorded strategy with ONLY the owner's goal added — the ads the owner approved
       // travel through untouched, and recordStrategy recomputes every figure from scratch.
-      const strategy = { ...current.strategy, goal_cost_per_result_cents: cents, goal_cost_basis: basis, goal_cost_why: why };
+      const strategy = { ...current.strategy, owner_goal_cents: cents };
       const priorGoal = current.strategy.goal_cost_per_result_cents ?? null;
       const result = await recordStrategy({
         supabase, userId, conversationId, conversation, productId, strategy,
@@ -109,7 +104,7 @@ export function createReviseGoalTool(context) {
        * is a separate approval through propose_plan_edit, and that read handles it.
        */
       const commitment = buildCommitment({
-        strategy, math: after?.math || null, versionN: result.version ?? null,
+        strategy: { ...(after?.strategy || strategy), goal_cost_why: why }, math: after?.math || null, versionN: result.version ?? null,
         nowIso: new Date().toISOString(),
         builtSettings: currentSettings(planData, { adCount, angleCount }),
       });

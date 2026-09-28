@@ -9,16 +9,22 @@ describe("fmtPlanContext", () => {
     expect(fmtPlanContext(undefined)).toBe("");
   });
 
-  it("frames break-even as the profit line and expected cost as a confidence-weighted estimate", () => {
-    const s = fmtPlanContext(buildPlanSummary(syntheticRawPlan()));
-    // The header must carry the same discipline as the analyzer steering.
+  it("leads with the goal and the expected cost, and keeps break-even as a side check", () => {
+    const s = fmtPlanContext({
+      objective: "OUTCOME_LEADS",
+      goal_cost_per_result_cents: 5000, goal_cost_basis: "past_campaigns",
+      expected_cost_per_result_cents: 7000, expected_basis: "category_estimate",
+      side_check: { break_even_per_result_cents: 2212 },
+    });
     expect(s).toContain("[CAMPAIGN PLAN");
-    expect(s).toContain("never grade against it");
-    // Break-even is the truth bar.
-    expect(s).toContain("Break-even cost per result: $32 (the profit line");
-    // Expected cost carries its confidence AND provenance so chat weights it like the report did.
-    expect(s).toContain("Expected: $22 (confidence: low, source: funnel_estimator_sourced)");
-    expect(s).toContain("Target: $25");
+    expect(s).toContain("Goal: $50.00 per result, from past campaigns | Expected: $70.00, from category estimate");
+    expect(s).toContain("Break-even per result: $22.12 (the profit line, a side check)");
+    expect(s).not.toContain("Target");
+  });
+
+  it("prints a sales goal's return on ad spend, and cents on a cheap result", () => {
+    const s = fmtPlanContext({ objective: "OUTCOME_SALES", goal_cost_per_result_cents: 45, goal_roas: 1.33 });
+    expect(s).toContain("Goal: $0.45 per result (1.33x return on ad spend)");
   });
 
   it("renders the thesis and the flagged risks for the read to check against reality", () => {
@@ -32,36 +38,15 @@ describe("fmtPlanContext", () => {
     expect(s).toContain("[warn]");
   });
 
-  it("degrades gracefully when only sparse fields are present", () => {
-    const s = fmtPlanContext({ objective: "OUTCOME_LEADS", break_even_cpa_cents: 4000 });
+  it("says there is no goal, rather than borrowing one, when none was recorded", () => {
+    const s = fmtPlanContext({ objective: "OUTCOME_LEADS", break_even_cpa_cents: 4000, target_cpa_cents: 2500 });
     expect(s).toContain("Objective: OUTCOME_LEADS");
-    expect(s).toContain("Break-even cost per result: $40");
+    expect(s).toContain("Goal: none recorded");
+    expect(s).not.toContain("$40");
+    expect(s).not.toContain("$25");
     // No product/angle/audience/risks lines when absent.
     expect(s).not.toContain("Product:");
     expect(s).not.toContain("Flagged at launch");
-  });
-
-  describe("upper-funnel objectives — cost-per-result bar, never a profit line", () => {
-    it("frames it as no-sale/no-break-even and prints the grounded cost + volume (cents-precise)", () => {
-      const s = fmtPlanContext({
-        objective: "OUTCOME_TRAFFIC",
-        budget: "$50/day",
-        expected_cost_per_result_cents: 45, // a 45¢ click — must NOT round to $0
-        expected_cost_per_result_confidence: "moderate",
-        expected_cost_per_result_source: "WordStream (2025)",
-        projected_weekly_results: 7000,
-      });
-      expect(s).toContain("no break-even, and no profit verdict");
-      expect(s).not.toContain("the profit line"); // no phantom break-even framing
-      expect(s).toContain("Expected cost per result: $0.45 (confidence: moderate, source: WordStream (2025))");
-      expect(s).toContain("Projected volume: ~7,000 results/week");
-    });
-
-    it("says the baseline is unset when no cost was grounded (honest, not a missing number)", () => {
-      const s = fmtPlanContext({ objective: "OUTCOME_AWARENESS", budget: "$30/day", expected_cost_per_result_cents: null });
-      expect(s).toContain("not grounded at launch — this run establishes the baseline");
-      expect(s).not.toContain("Break-even"); // never a sale bar on reach
-    });
   });
 
   describe("the offer (the deal)", () => {

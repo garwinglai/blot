@@ -76,6 +76,8 @@ export function buildLeadsPlan(input) {
     customer_list_audiences,
     cohort,
     contribution_buffer_pct = 0.30,
+    // What a result is expected to cost (planGoal.js). Sizes the budget math when present.
+    expected_cost_per_result_cents = null,
     // Strategist's structure choice (merged by runAdaptiveStrategist). Undefined
     // on the deterministic path → falls back to the gate tree (golden-stable).
     structure_approach = null,
@@ -136,12 +138,25 @@ export function buildLeadsPlan(input) {
     explanation: `Target cost per lead is ${formatMoney(target_cpa_cents, currency, { precision: "exact" })} — ${Math.round((1 - contribution_buffer_pct) * 100)}% of the expected lead value.`,
   });
 
-  const min_daily_budget_cents = calculateMinBudgetForLearning(target_cpa_cents, 50);
+  // ⚠️ EVERYTHING BELOW IS SIZED ON WHAT A LEAD IS EXPECTED TO COST (planGoal.js, handed in by the
+  // strategy), because that is what the budget buys. The learning floor, weekly results and ad
+  // counts used to be sized on the margin-derived target above, which on a leads plan is a per-SALE
+  // figure and on Blot's own plan was half the market price, so it promised twice the volume.
+  const sizing_cost_cents = expected_cost_per_result_cents > 0 ? expected_cost_per_result_cents : target_cpa_cents;
+  auditEntries.push({
+    key: "sizing_cost_cents",
+    inputs: { expected_cost_per_result_cents: expected_cost_per_result_cents ?? null, target_cpa_cents },
+    output: sizing_cost_cents,
+    reason_code: expected_cost_per_result_cents > 0 ? "expected_cost" : "target_fallback",
+    explanation: `Budget and ad counts are sized on ${formatMoney(sizing_cost_cents, currency, { precision: "exact" })} per lead.`,
+  });
+
+  const min_daily_budget_cents = calculateMinBudgetForLearning(sizing_cost_cents, 50);
   const daily_budget_cents = budget.period === "daily"
     ? budget.daily_budget_cents
     : Math.round((budget.lifetime_budget_cents || 0) / (schedule.duration_days || 1));
-  const projected_weekly_conversions = target_cpa_cents > 0
-    ? Math.floor((daily_budget_cents * 7) / target_cpa_cents)
+  const projected_weekly_conversions = sizing_cost_cents > 0
+    ? Math.floor((daily_budget_cents * 7) / sizing_cost_cents)
     : 0;
 
   // ─ Ad set count ─────────────────────────────────────────────────────────
@@ -155,7 +170,7 @@ export function buildLeadsPlan(input) {
     cohortSize: cohort?.size,
     cohortMatchCount: cohort?.match_count,
     dailyBudgetCents: daily_budget_cents,
-    targetCpaCents: target_cpa_cents,
+    targetCpaCents: sizing_cost_cents,
     hasRetentionAudience,
   });
   const effectiveCount = adSetCount.count;
@@ -165,7 +180,7 @@ export function buildLeadsPlan(input) {
       cohort_size: cohort?.size || 0,
       repeat_rate: cohort?.repeat_rate || 0,
       daily_budget_cents,
-      target_cpa_cents,
+      sizing_cost_cents,
     },
     output: { count: effectiveCount, retention_eligible: adSetCount.retentionEligible },
     reason_code: adSetCount.reason,
@@ -200,7 +215,7 @@ export function buildLeadsPlan(input) {
     optimization_event,
     targeting_core: buildProspectingTargeting({ geo, audiences: customer_list_audiences }),
     advantage_audience: 1,
-    target_cpa_cents,
+    target_cpa_cents: sizing_cost_cents,
   }));
 
   if (effectiveCount === 2) {
@@ -212,7 +227,7 @@ export function buildLeadsPlan(input) {
       optimization_event,
       targeting_core: buildRetentionTargeting({ geo, audiences: customer_list_audiences }),
       advantage_audience: 0,
-      target_cpa_cents,
+      target_cpa_cents: sizing_cost_cents,
     }));
   }
   // Named the way push names them, from what each ad set now is.
@@ -220,7 +235,7 @@ export function buildLeadsPlan(input) {
 
   auditEntries.push({
     key: "ads_per_ad_set",
-    inputs: { prospecting_spend: split.prospecting, retention_spend: split.retention, target_cpa_cents },
+    inputs: { prospecting_spend: split.prospecting, retention_spend: split.retention, sizing_cost_cents },
     output: {
       prospecting: ad_sets[0].ads_per_ad_set,
       retention: ad_sets[1]?.ads_per_ad_set || null,

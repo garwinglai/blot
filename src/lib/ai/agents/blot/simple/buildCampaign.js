@@ -27,7 +27,8 @@ import { readStrategyRecord, currentStrategy, markStrategyBuilt } from "@/lib/ad
 import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
 import { toBuildInput } from "@/lib/ads/campaignFlow/strategy/toBuildInput";
 import { choiceFromStrategy } from "@/lib/ads/campaignFlow/strategy/strategyChoice";
-import { buildCommitment, withCommitment, currentSettings } from "@/lib/ads/plan/planCommitment";
+import { buildCommitment, withCommitment, currentSettings, readCommitment } from "@/lib/ads/plan/planCommitment";
+import { seedLivingState, readLivingState } from "@/lib/ads/plan/livingState";
 import { resultValueLevers } from "@/lib/ads/business/resultValueLevers";
 import { resultBasisFor } from "@/lib/ads/business/valuePerResult";
 import { buildSpecialAdCategoriesUpdate } from "@/lib/ads/plan/planEditTransforms";
@@ -221,7 +222,20 @@ export function createBuildCampaignTool(context) {
         // read report drift on a campaign nobody had touched.
         builtSettings: currentSettings(emitted.plan_data || {}, { adCount: built.adCount, angleCount: built.angleCount }),
       });
-      const committed = withCommitment(emitted.plan_data || {}, commitment);
+      const withPromise = withCommitment(emitted.plan_data || {}, commitment);
+      // The watch-fors are seeded again off the commitment's numbers. The pipeline seeds them
+      // before the commitment exists, and on a leads plan with no close rate that left no cost
+      // row at all. Only before any read: after one, the thread is the analyzer's.
+      const c = readCommitment(withPromise);
+      const reseed = c && !(readLivingState(withPromise)?.analysis_count > 0)
+        ? seedLivingState({
+          objective: withPromise.objective,
+          breakEvenCpaCents: c.side_check?.break_even_per_result_cents ?? c.break_even_per_result_cents ?? null,
+          goalCostPerResultCents: c.goal_cost_per_result_cents,
+          expectedCostPerResultCents: c.expected_cost_per_result_cents,
+        })
+        : null;
+      const committed = reseed ? { ...withPromise, living_state: reseed } : withPromise;
       // The special ad categories the strategy declared, written as a declaration so push
       // sends exactly these (an empty list included) and the owner reviews them on the draft.
       const planData = Array.isArray(strategy.special_ad_categories)

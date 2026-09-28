@@ -108,7 +108,8 @@ export default function CampaignSettings({ plan, vm, v5, isEditable, updatePlan 
   const abTestRead = objective === "OUTCOME_SALES"
     ? assessABTestViability({
         dailyBudgetCents: budget.dailyCents,
-        targetCpaCents: planData.economics?.target_cpa_cents,
+        // Whether a test can be read is about what the budget BUYS, so it sizes on the expected cost.
+        targetCpaCents: planData.commitment?.expected_cost_per_result_cents ?? planData.economics?.target_cpa_cents,
         durationDays: budget.durationDays,
       })
     : null;

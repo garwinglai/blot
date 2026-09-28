@@ -28,7 +28,11 @@ export function readReportTrend(facts) {
   if (!series) return null;
 
   const isRoas = series.key === "roas";
-  const line = isRoas ? 1 : centsToUnits(facts?.economics?.target_cpa_cents);
+  // ⚠️ THE LINE IS THE PLAN'S GOAL, the one the owner was told and the read grades against. It
+  // drew a per-SALE ceiling labelled "goal" on leads campaigns, so a lead that beat the real goal
+  // was painted as a miss every day. A sales campaign with no goal falls back to $1 back per $1.
+  const goalRoas = num(facts?.economics?.goal_roas);
+  const line = isRoas ? goalRoas ?? 1 : centsToUnits(facts?.economics?.goal_cost_per_result_cents);
 
   const points = (Array.isArray(series.points) ? series.points : []).map((p) => {
     const value = num(p?.value);
@@ -52,7 +56,7 @@ export function readReportTrend(facts) {
     lowerIsBetter: !isRoas,
     points,
     line,
-    lineLabel: line == null ? null : (isRoas ? "$1.00" : `goal ${formatMoney(line)}`),
+    lineLabel: line == null ? null : (isRoas ? (goalRoas != null ? `goal ${goalRoas}x` : "$1.00") : `goal ${formatMoney(line)}`),
     // Scale off the real values AND the line, so the line is never drawn off the top.
     max: Math.max(...withValue.map((p) => p.value), line ?? 0) || 1,
     blankDays: points.length - withValue.length,

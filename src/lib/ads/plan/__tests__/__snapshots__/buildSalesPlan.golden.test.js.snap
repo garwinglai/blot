@@ -90,6 +90,16 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > A
         "reason_code": "aov_margin_buffer",
       },
       {
+        "explanation": "Budget and ad counts are sized on $17.32 per sale.",
+        "inputs": {
+          "expected_cost_per_result_cents": null,
+          "target_cpa_cents": 1732,
+        },
+        "key": "sizing_cost_cents",
+        "output": 1732,
+        "reason_code": "target_fallback",
+      },
+      {
         "explanation": "AOV per order: $45.00 from product unit price (no basket AOV available yet). Under-counts cross-sell — connect order history for a more accurate per-order revenue figure.",
         "inputs": {
           "product_unit_price_cents": 4500,
@@ -103,7 +113,7 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > A
         "inputs": {
           "daily_budget_cents": 50000,
           "has_pixel": true,
-          "target_cpa_cents": 1732,
+          "sizing_cost_cents": 1732,
         },
         "key": "optimization_event",
         "output": "PURCHASE",
@@ -115,7 +125,7 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > A
           "cohort_size": 1450,
           "daily_budget_cents": 50000,
           "repeat_rate": 0.34,
-          "target_cpa_cents": 1732,
+          "sizing_cost_cents": 1732,
         },
         "key": "ad_set_count",
         "output": {
@@ -129,7 +139,7 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > A
         "inputs": {
           "prospecting_spend": 37500,
           "retention_spend": 12500,
-          "target_cpa_cents": 1732,
+          "sizing_cost_cents": 1732,
         },
         "key": "ads_per_ad_set",
         "output": {
@@ -252,6 +262,16 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > B
         "reason_code": "aov_margin_buffer",
       },
       {
+        "explanation": "Budget and ad counts are sized on $17.32 per sale.",
+        "inputs": {
+          "expected_cost_per_result_cents": null,
+          "target_cpa_cents": 1732,
+        },
+        "key": "sizing_cost_cents",
+        "output": 1732,
+        "reason_code": "target_fallback",
+      },
+      {
         "explanation": "AOV per order: $45.00 from product unit price (no basket AOV available yet). Under-counts cross-sell — connect order history for a more accurate per-order revenue figure.",
         "inputs": {
           "product_unit_price_cents": 4500,
@@ -265,7 +285,7 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > B
         "inputs": {
           "daily_budget_cents": 50000,
           "has_pixel": true,
-          "target_cpa_cents": 1732,
+          "sizing_cost_cents": 1732,
         },
         "key": "optimization_event",
         "output": "PURCHASE",
@@ -277,7 +297,7 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > B
           "cohort_size": 0,
           "daily_budget_cents": 50000,
           "repeat_rate": 0,
-          "target_cpa_cents": 1732,
+          "sizing_cost_cents": 1732,
         },
         "key": "ad_set_count",
         "output": {
@@ -291,7 +311,7 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > B
         "inputs": {
           "prospecting_spend": 50000,
           "retention_spend": 0,
-          "target_cpa_cents": 1732,
+          "sizing_cost_cents": 1732,
         },
         "key": "ads_per_ad_set",
         "output": {
@@ -447,6 +467,16 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > C
         "reason_code": "aov_margin_buffer",
       },
       {
+        "explanation": "Budget and ad counts are sized on $17.32 per sale.",
+        "inputs": {
+          "expected_cost_per_result_cents": null,
+          "target_cpa_cents": 1732,
+        },
+        "key": "sizing_cost_cents",
+        "output": 1732,
+        "reason_code": "target_fallback",
+      },
+      {
         "explanation": "AOV per order: $45.00 from product unit price (no basket AOV available yet). Under-counts cross-sell — connect order history for a more accurate per-order revenue figure.",
         "inputs": {
           "product_unit_price_cents": 4500,
@@ -460,7 +490,7 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > C
         "inputs": {
           "daily_budget_cents": 50000,
           "has_pixel": false,
-          "target_cpa_cents": 1732,
+          "sizing_cost_cents": 1732,
         },
         "key": "optimization_event",
         "output": "LINK_CLICK",
@@ -472,7 +502,7 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > C
           "cohort_size": 1450,
           "daily_budget_cents": 50000,
           "repeat_rate": 0.34,
-          "target_cpa_cents": 1732,
+          "sizing_cost_cents": 1732,
         },
         "key": "ad_set_count",
         "output": {
@@ -486,7 +516,7 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > C
         "inputs": {
           "prospecting_spend": 37500,
           "retention_spend": 12500,
-          "target_cpa_cents": 1732,
+          "sizing_cost_cents": 1732,
         },
         "key": "ads_per_ad_set",
         "output": {
@@ -642,6 +672,16 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > D
         "reason_code": "aov_margin_buffer",
       },
       {
+        "explanation": "Budget and ad counts are sized on $17.32 per sale.",
+        "inputs": {
+          "expected_cost_per_result_cents": null,
+          "target_cpa_cents": 1732,
+        },
+        "key": "sizing_cost_cents",
+        "output": 1732,
+        "reason_code": "target_fallback",
+      },
+      {
         "explanation": "AOV per order: $45.00 from product unit price (no basket AOV available yet). Under-counts cross-sell — connect order history for a more accurate per-order revenue figure.",
         "inputs": {
           "product_unit_price_cents": 4500,
@@ -655,7 +695,7 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > D
         "inputs": {
           "daily_budget_cents": 50000,
           "has_pixel": true,
-          "target_cpa_cents": 1732,
+          "sizing_cost_cents": 1732,
         },
         "key": "optimization_event",
         "output": "PURCHASE",
@@ -667,7 +707,7 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > D
           "cohort_size": 1450,
           "daily_budget_cents": 50000,
           "repeat_rate": 0.34,
-          "target_cpa_cents": 1732,
+          "sizing_cost_cents": 1732,
         },
         "key": "ad_set_count",
         "output": {
@@ -681,7 +721,7 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > D
         "inputs": {
           "prospecting_spend": 37500,
           "retention_spend": 12500,
-          "target_cpa_cents": 1732,
+          "sizing_cost_cents": 1732,
         },
         "key": "ads_per_ad_set",
         "output": {
@@ -804,6 +844,16 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > E
         "reason_code": "aov_margin_buffer",
       },
       {
+        "explanation": "Budget and ad counts are sized on $17.32 per sale.",
+        "inputs": {
+          "expected_cost_per_result_cents": null,
+          "target_cpa_cents": 1732,
+        },
+        "key": "sizing_cost_cents",
+        "output": 1732,
+        "reason_code": "target_fallback",
+      },
+      {
         "explanation": "AOV per order: $45.00 from product unit price (no basket AOV available yet). Under-counts cross-sell — connect order history for a more accurate per-order revenue figure.",
         "inputs": {
           "product_unit_price_cents": 4500,
@@ -817,7 +867,7 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > E
         "inputs": {
           "daily_budget_cents": 3000,
           "has_pixel": true,
-          "target_cpa_cents": 1732,
+          "sizing_cost_cents": 1732,
         },
         "key": "optimization_event",
         "output": "VIEW_CONTENT",
@@ -829,7 +879,7 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > E
           "cohort_size": 0,
           "daily_budget_cents": 3000,
           "repeat_rate": 0,
-          "target_cpa_cents": 1732,
+          "sizing_cost_cents": 1732,
         },
         "key": "ad_set_count",
         "output": {
@@ -843,7 +893,7 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > E
         "inputs": {
           "prospecting_spend": 3000,
           "retention_spend": 0,
-          "target_cpa_cents": 1732,
+          "sizing_cost_cents": 1732,
         },
         "key": "ads_per_ad_set",
         "output": {
@@ -966,6 +1016,16 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > F
         "reason_code": "aov_margin_buffer",
       },
       {
+        "explanation": "Budget and ad counts are sized on $17.32 per sale.",
+        "inputs": {
+          "expected_cost_per_result_cents": null,
+          "target_cpa_cents": 1732,
+        },
+        "key": "sizing_cost_cents",
+        "output": 1732,
+        "reason_code": "target_fallback",
+      },
+      {
         "explanation": "AOV per order: $45.00 from product unit price (no basket AOV available yet). Under-counts cross-sell — connect order history for a more accurate per-order revenue figure.",
         "inputs": {
           "product_unit_price_cents": 4500,
@@ -979,7 +1039,7 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > F
         "inputs": {
           "daily_budget_cents": 50000,
           "has_pixel": true,
-          "target_cpa_cents": 1732,
+          "sizing_cost_cents": 1732,
         },
         "key": "optimization_event",
         "output": "PURCHASE",
@@ -991,7 +1051,7 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > F
           "cohort_size": 200,
           "daily_budget_cents": 50000,
           "repeat_rate": 0.34,
-          "target_cpa_cents": 1732,
+          "sizing_cost_cents": 1732,
         },
         "key": "ad_set_count",
         "output": {
@@ -1005,7 +1065,7 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > F
         "inputs": {
           "prospecting_spend": 50000,
           "retention_spend": 0,
-          "target_cpa_cents": 1732,
+          "sizing_cost_cents": 1732,
         },
         "key": "ads_per_ad_set",
         "output": {

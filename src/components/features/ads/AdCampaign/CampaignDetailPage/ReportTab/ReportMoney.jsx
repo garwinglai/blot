@@ -64,7 +64,9 @@ function CountBars({ m }) {
           value={money(m.costPerResultCents)}
           tone="apricot"
           goalPct={bar}
-          goalLabel={m.goalCostCents ? `aiming for ${money(m.goalCostCents)}` : null}
+          goalLabel={m.goalCostCents
+            ? `aiming for ${money(m.goalCostCents)}${m.expectedCostCents && m.expectedCostCents !== m.goalCostCents ? `, expected ${money(m.expectedCostCents)}` : ""}`
+            : null}
         />
       )}
     </>

@@ -15,6 +15,7 @@ import { computeOfferImpact } from "@/lib/ads/strategy/offerImpact";
 import { toMetaObjective } from "@/lib/ads/business/objectiveMapping";
 import { VIEWS_TO_COMPARE } from "../research/testReads";
 import { projectResultsAtGoal } from "@/lib/ads/business/projectResultsAtGoal";
+import { computePlanGoal } from "@/lib/ads/business/planGoal";
 
 /** What a lead can cost and still pay: its stated worth, else a sale's worth times the close rate, at the margin kept. */
 function leadBreakEven(strategy, perSaleCents, revenueCents) {
@@ -23,14 +24,10 @@ function leadBreakEven(strategy, perSaleCents, revenueCents) {
   return strategy.close_rate_pct > 0 ? Math.round(perSaleCents * (strategy.close_rate_pct / 100)) : null;
 }
 
-export function computeStrategyMath({ strategy, priced, product, delivery = null }) {
+export function computeStrategyMath({ strategy, priced, product, delivery = null, pastUsed = null }) {
   const adCount = strategy.ads.length;
   const angleCount = new Set(strategy.ads.map((a) => a.angle.trim().toLowerCase())).size;
   const budget = strategy.daily_budget_cents;
-  // The goal is Blot's call from the evidence (checkStrategy holds it to evidence that
-  // exists), and every figure below is sized from it, so the blueprint and its numbers
-  // rest on the same cost. The category projection stays alongside for comparison.
-  const cost = strategy.goal_cost_per_result_cents > 0 ? strategy.goal_cost_per_result_cents : priced?.projected?.cents || null;
 
   // The offer moves break-even by a ratio, applied to the priced figure so a price that
   // includes tax stays netted of it.
@@ -41,6 +38,18 @@ export function computeStrategyMath({ strategy, priced, product, delivery = null
   const perResultAfter = strategy.objective === "SALES" ? perSaleAfter
     : strategy.objective === "LEADS" ? leadBreakEven(strategy, perSaleAfter, priced?.revenue_per_order_cents)
       : null;
+
+  // The two numbers (planGoal.js), priced after the offer so a sales goal is held under the
+  // break-even the offer leaves. Volume below is sized from EXPECTED, because that is what the
+  // budget buys; the goal is what Blot aims for and grades against. An owner's own goal
+  // (revise_goal) replaces Blot's and nothing else.
+  const planGoal = computePlanGoal({
+    objective: strategy.objective,
+    priced: priced ? { ...priced, break_even_per_sale_cents: perSaleAfter, break_even_per_result_cents: perResultAfter } : null,
+    pastUsed, dailyBudgetCents: budget, durationDays: strategy.duration_days, ownerGoalCents: strategy.owner_goal_cents,
+  });
+  const cost = planGoal?.expected.cost_per_result_cents || null;
+  const goalCost = planGoal?.goal.cost_per_result_cents || null;
 
   const resultsOver = (days) => (cost ? Math.floor((budget * days) / cost) : null);
   // The headline volumes come from the SHARED projection, because the analyzer re-runs the same
@@ -55,8 +64,7 @@ export function computeStrategyMath({ strategy, priced, product, delivery = null
   // What other windows and ad counts would bring in: a calculator for how much data, never a date a call lands on.
   const lengths = [...new Set([14, 28, 60, 90, strategy.duration_days])].sort((a, b) => a - b);
   const adCounts = [...new Set([1, 2, 3, 4, 6, adCount])].sort((a, b) => a - b);
-  // Learning is read at the goal too, so the floor and the weekly count describe the
-  // campaign the blueprint argues for rather than the projection it set aside.
+  // Learning is read at the expected cost: whether the budget clears it is about what it buys.
   const atGoal = budgetAtCost({ dailyBudgetCents: budget, costCents: cost });
   // What the test plan plays against each other, and when each side can be judged.
   const compares = strategy.test_plan?.compares;
@@ -65,16 +73,14 @@ export function computeStrategyMath({ strategy, priced, product, delivery = null
   // goal rests on: a blueprint that prices results off this account and views off a
   // category estimate describes two different campaigns. Whether a thin account history is
   // worth resting on is Blot's call, made once, in goal_cost_basis.
-  const onAccount = strategy.goal_cost_basis === "account_delivery";
-  const cpm = (onAccount ? delivery?.cpm_cents : priced?.projected?.cpm_cents)
-    || priced?.projected?.cpm_cents || delivery?.cpm_cents || null;
+  const cpm = priced?.projected?.cpm_cents || delivery?.cpm_cents || null;
 
   const rules = buildScalePauseRules({
     targetCpaCents: perSaleAfter,
     breakEvenPerResultCents: perResultAfter,
     // Blot no longer guesses a close rate, so on a LEADS campaign `perResultAfter` is null
     // unless the owner stated one. The goal anchors the rules then, labelled as a goal.
-    goalCostPerResultCents: cost,
+    goalCostPerResultCents: goalCost,
     expectedCpaCents: cost,
     objective: toMetaObjective(strategy.objective),
   });
@@ -83,13 +89,18 @@ export function computeStrategyMath({ strategy, priced, product, delivery = null
     ad_count: adCount,
     angle_count: angleCount,
     per_ad_daily_cents: Math.floor(budget / adCount),
-    goal_cost_cents: cost,
-    goal_cost_basis: strategy.goal_cost_basis || null,
+    plan_goal: planGoal,
+    expected_cost_cents: cost,
+    expected_roas: planGoal?.expected.roas ?? null,
+    goal_cost_cents: goalCost,
+    goal_roas: planGoal?.goal.roas ?? null,
+    goal_results_over_window: planGoal?.goal.results_over_window ?? null,
+    goal_cost_basis: planGoal?.goal.basis || null,
     projected_cost_cents: priced?.projected?.cents || null,
     projected_range_cents: priced?.projected?.range || null,
     projection_source: priced?.projected?.source || null,
     cpm_cents: cpm,
-    cpm_basis: cpm == null ? null : cpm === delivery?.cpm_cents && (onAccount || !priced?.projected?.cpm_cents) ? "account_delivery" : "category_estimate",
+    cpm_basis: cpm == null ? null : priced?.projected?.cpm_cents ? "category_estimate" : "account_delivery",
     weekly_results: atGoal.weekly_results,
     clears_learning: atGoal.clears_learning,
     results_over_window: resultsOverWindow,

@@ -28,7 +28,7 @@ describe("renderPlanPromise", () => {
     const out = renderPlanPromise(built());
     expect(out).toContain("$41 per lead");
     expect(out).toContain("account delivery");
-    expect(out).toContain("BREAK-EVEN AT BUILD: $58 per lead");
+    expect(out).toContain("BREAK-EVEN AT BUILD (a side check, never the goal): $58 per lead");
     expect(out).toContain("Which reason to buy pulls harder?");
     expect(out).toContain("30 days");
     expect(out).toContain("The landing page loads in 6.4s on mobile.");
@@ -89,11 +89,19 @@ describe("renderPlanPromise", () => {
    * with", on a draft that had never launched. A block describing a record as immutable reads as
    * forbidding the tool that changes it.
    */
-  it("does not read as forbidding revise_goal on a draft", () => {
+  it("moves the goal only on the owner's word, and never reads as forbidding revise_goal", () => {
     const out = renderPlanPromise(built());
     expect(out).not.toContain("never edited since");
-    expect(out).toMatch(/still the owner's to re-set/);
-    expect(out).toMatch(/Do not tell them a draft's goal is locked in/);
+    expect(out).toMatch(/moves only when the owner explicitly asks/);
+    expect(out).toMatch(/never tell them a draft's goal is locked in/);
+  });
+
+  it("shows the expected cost beside the goal when the plan carries both", () => {
+    const pd = built();
+    pd.commitment = { ...pd.commitment, expected_cost_per_result_cents: 7000, expected_basis: "category_estimate", goal_results_over_window: 30, expected_results_over_window: 21 };
+    const out = renderPlanPromise(pd);
+    expect(out).toContain("EXPECTED: $70 per lead, from category estimate");
+    expect(out).toContain("about 21 leads expected over it, about 30 at the goal");
   });
 
   it("prints the ad account's own currency, never dollars by default", () => {

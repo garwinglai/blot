@@ -17,7 +17,7 @@ import { computeStrategyMath } from "./strategyMath";
 import { checkStrategy } from "./checkStrategy";
 import { readOfferRecord, offerText } from "../offer/offerRecord";
 import { ownerTyped } from "@/lib/ai/agents/blot/simple/ownerQuote";
-import { persistStrategyVersion, readStrategyRecord } from "./strategyRecord";
+import { persistStrategyVersion, readStrategyRecord, currentStrategy } from "./strategyRecord";
 import { adsFromConcepts } from "./adsFromConcepts";
 import { readConceptsRecord, chosenConcepts } from "../concepts/conceptsRecord";
 import { readAnglePickRecord, chosenAngles } from "../angles/anglePickRecord";
@@ -57,11 +57,16 @@ export async function recordStrategy({
   // strategy passed the $1,800 price as a lead's worth, and every lead was judged as a sale.
   const { ads, fix } = adsFor(conversation, productId, proposed.ads);
   if (fix) return { recorded: false, fix_these: fix };
+  // An owner's own goal (revise_goal) outlives Blot revising the strategy, for as long as the
+  // campaign buys the same result: a goal per lead means nothing on a sales campaign.
+  const prior = currentStrategy(readStrategyRecord(conversation, { productId }))?.strategy;
   const strategy = {
     ...proposed,
     ads,
     close_rate_pct: research.intake?.close_rate_pct ?? null,
     lead_value_cents: research.intake?.lead_value_cents ?? null,
+    owner_goal_cents: proposed.owner_goal_cents
+      ?? (prior?.owner_goal_cents && prior.objective === proposed.objective ? prior.owner_goal_cents : null),
   };
   if (!strategy.ads.length) return { recorded: false, fix_these: ["No concepts are chosen for this campaign yet, so there is nothing to build a strategy around."] };
   const chosen = research.intake?.lead_destination;
@@ -92,7 +97,22 @@ export async function recordStrategy({
     pin: reused, priorKnowledge,
   });
 
-  const math = computeStrategyMath({ strategy, priced, product, nowIso, delivery: research.sections?.account?.delivery || null });
+  const math = computeStrategyMath({
+    strategy, priced, product, nowIso, delivery: research.sections?.account?.delivery || null,
+    pastUsed: research.sections?.account?.past?.used || null,
+  });
+  // The two numbers the campaign is planned and judged on, made once (planGoal.js). Written onto
+  // the strategy so every reader after this (build, plan, report, analyzer) reads the same pair
+  // and nothing downstream re-prices them.
+  if (math.plan_goal) {
+    Object.assign(strategy, {
+      plan_goal: math.plan_goal,
+      expected_cost_per_result_cents: math.expected_cost_cents,
+      goal_cost_per_result_cents: math.goal_cost_cents,
+      goal_cost_basis: math.goal_cost_basis,
+      goal_cost_why: math.plan_goal.goal.why,
+    });
+  }
   const { errors, warnings } = checkStrategy({
     strategy, sections: research.sections, math, priced,
     pageUrl: product ? product.product_url || null : research.sections?.product?.url || null,

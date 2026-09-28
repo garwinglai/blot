@@ -7,17 +7,13 @@
  * would run it. `toBuildInput` translates that into the plan pipeline's arguments — and carried
  * none of it. Every field below appeared nowhere outside `campaignFlow/`.
  *
- * What that cost, measured on live plan 2e25b242 (2026-09-21): FOUR costs per result on one
- * campaign, and the analyzer saw the three that were not the answer.
+ * ⚠️ IT CARRIES THE CAMPAIGN'S TWO NUMBERS, and they live nowhere else (planGoal.js):
  *
- *   goal_cost_per_result_cents  $61.70  from this account's own delivery  ← the owner read this
- *   expected_cpa_cents          $94.12  WordStream category benchmark     ← the read grades this
- *   break_even_cpa_cents        $44.25  price x margin x close rate
- *   target_cpa_cents            $30.97  a fraction of gross margin
+ *   expected_cost_per_result_cents  what the budget realistically buys; every volume is sized on it
+ *   goal_cost_per_result_cents      what Blot aims for and grades against (goal_roas on SALES)
  *
- * So Blot graded its own forecast against a benchmark it had explicitly argued AGAINST using,
- * and "which reason to buy pulls harder" — the question the campaign was built to answer — was
- * never asked again.
+ * There used to be six costs per result on one campaign and the report drew the wrong one as the
+ * goal. Break-even from a close rate or LTV rides along as `side_check`, never a bar.
  *
  * ⚠️ IT IS IMMUTABLE BY INTENT. A commitment you can edit is not one: the whole value is that a
  * read months later grades against what was actually promised, so nothing here is reconciled,
@@ -75,8 +71,14 @@ export function buildCommitment({ strategy, math = null, nowIso = null, versionN
     // half: a goal from this account's own delivery is a different claim from a category
     // estimate, and a read that cannot tell them apart cannot say whether a miss is news.
     goal_cost_per_result_cents: goal,
+    goal_roas: pos(math?.goal_roas),
     goal_cost_basis: str(strategy.goal_cost_basis),
     goal_cost_why: str(strategy.goal_cost_why),
+    goal_results_over_window: int(math?.goal_results_over_window),
+    expected_cost_per_result_cents: pos(math?.expected_cost_cents ?? strategy.expected_cost_per_result_cents),
+    expected_roas: pos(math?.expected_roas),
+    expected_basis: str(math?.plan_goal?.expected?.basis),
+    side_check: math?.plan_goal?.side_check || null,
 
     // WHAT THE TEST IS FOR. `question` is the sentence the owner agreed the campaign would
     // answer; the rest is what answering it takes, so a read can say "answered", "not yet", or
@@ -96,10 +98,8 @@ export function buildCommitment({ strategy, math = null, nowIso = null, versionN
     duration_why: str(strategy.duration_why),
     expected_results_over_window: int(math?.results_over_window),
 
-    // Break-even as the STRATEGY computed it. Deliberately alongside the plan's own
-    // break_even_cpa_cents rather than replacing it: they are derived differently (the strategy
-    // needs an owner-stated close rate and returns null without one; the plan substitutes a
-    // benchmark rate), and a read that can see both can say which it is trusting.
+    // Break-even per result, only when the owner gave what prices it (close rate, lead value).
+    // The side check's figure, kept flat because the prompt and review step already read it here.
     break_even_per_result_cents: pos(math?.break_even_per_result_cents),
 
     // HOW BLOT SAID IT WOULD RUN IT, stretch by stretch. Read by nothing yet — the scheduled
@@ -186,8 +186,15 @@ export function readCommitment(planData) {
   if (!pos(c.goal_cost_per_result_cents)) return null;
   return {
     goal_cost_per_result_cents: c.goal_cost_per_result_cents,
+    goal_roas: pos(c.goal_roas),
     goal_cost_basis: str(c.goal_cost_basis),
     goal_cost_why: str(c.goal_cost_why),
+    goal_results_over_window: int(c.goal_results_over_window),
+    // Commitments written before the two numbers existed have no expected cost; null, never the goal.
+    expected_cost_per_result_cents: pos(c.expected_cost_per_result_cents),
+    expected_roas: pos(c.expected_roas),
+    expected_basis: str(c.expected_basis),
+    side_check: c.side_check && typeof c.side_check === "object" ? c.side_check : null,
     test: {
       question: str(c.test?.question),
       compares: str(c.test?.compares),
@@ -261,10 +268,12 @@ export function repriceCommitment(commitment, current) {
   const sides = commitment.test?.sides_compared
     || (commitment.test?.compares === "angles" ? now.angle_count : commitment.test?.compares === "ads" ? now.ad_count : 1)
     || 1;
+  // Volume is sized on what a result is EXPECTED to cost, as it was at the plan. A commitment from
+  // before the two numbers existed sized on its goal, so it keeps doing that.
   const at = projectResultsAtGoal({
     dailyBudgetCents: now.daily_budget_cents,
     durationDays: now.duration_days,
-    goalCostCents: commitment.goal_cost_per_result_cents,
+    goalCostCents: commitment.expected_cost_per_result_cents || commitment.goal_cost_per_result_cents,
     adCount: now.ad_count || 1,
     sides,
   });

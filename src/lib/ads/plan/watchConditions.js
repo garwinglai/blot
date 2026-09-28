@@ -168,7 +168,7 @@ function universalConditions({ endDate, projectedCpaCents, breakEvenCpaCents, da
 }
 
 function conversionConditions(input) {
-  const { breakEvenCpaCents, goalCostPerResultCents = null, resultNoun = "sale" } = input;
+  const { breakEvenCpaCents, goalCostPerResultCents = null, expectedCostPerResultCents = null, resultNoun = "sale" } = input;
   const conditions = [];
   /**
    * ⚠️ THE BAR IS THE PROFIT LINE WHEN WE HAVE ONE AND THE PLAN'S GOAL WHEN WE DO NOT, and the
@@ -182,11 +182,13 @@ function conversionConditions(input) {
    * above $11.06 — on a campaign whose own plan expected a lead to cost $94.12. Every honest
    * result would have read as a failure.
    *
-   * The goal needs no close rate, so it stands in, and the wording changes with it: above the
-   * goal means the campaign is off its plan, NOT that it is provably losing money. Those are
-   * different sentences and an owner acts on them differently.
+   * Without one, the alarm is the EXPECTED cost: above what the market was expected to charge means
+   * the campaign is off its plan, NOT that it is provably losing money. Not the goal: the goal is
+   * set better than the market on purpose, so a campaign sitting between the two is on plan and
+   * an alarm there would fire on every healthy campaign. A plan from before the two numbers
+   * existed has only its goal, and keeps it.
    */
-  const bar = money(breakEvenCpaCents) ? breakEvenCpaCents : goalCostPerResultCents;
+  const bar = money(breakEvenCpaCents) ? breakEvenCpaCents : expectedCostPerResultCents || goalCostPerResultCents;
   const againstBreakEven = !!money(breakEvenCpaCents);
   const barLabel = money(bar);
   if (barLabel) {
@@ -194,7 +196,7 @@ function conversionConditions(input) {
       key: "break_even",
       watch: againstBreakEven
         ? `Cost per ${resultNoun} settles above the ${barLabel} break-even for 2+ days, once there are enough ${resultNoun}s to trust the read`
-        : `Cost per ${resultNoun} settles above the ${barLabel} goal for 2+ days, once there are enough ${resultNoun}s to trust the read`,
+        : `Cost per ${resultNoun} settles above the ${barLabel} ${expectedCostPerResultCents ? "expected cost" : "goal"} for 2+ days, once there are enough ${resultNoun}s to trust the read`,
       // No em dash: this string renders in the UI, and CLAUDE.md bars them there.
       decision: againstBreakEven
         ? "reassess, because the economics are not clearing. Fix the funnel or kill it"

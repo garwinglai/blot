@@ -269,6 +269,7 @@ function speakable(row, currency) {
     event_type: row.event_type,
     campaign_objective: row.campaign_objective,
     tagged_product_id: row.tagged_product_id,
+    cost_per_result_cents: row.cost_per_result_cents || null,
     cost_per_result_display: row.cost_per_result_cents ? formatMoney(row.cost_per_result_cents, currency) : null,
     days_active: row.days_active,
     killed_in_learning: row.killed_in_learning,

@@ -120,9 +120,9 @@ describe("the analyzer's plan block", () => {
     expect(summary.forecast.expected_results_over_window).toBe(24);
     expect(summary.forecast.window_days).toBe(30);
     expect(Object.keys(summary.forecast)[0]).toBe("goal_cost_per_result_cents");
-    // The plan's own bars are untouched — three different questions, three answers.
-    expect(summary.break_even_cpa_cents).toBe(4425);
-    expect(summary.expected_cpa_cents).toBe(9412);
+    // The pipeline's own break-even and projection never reach the read: one goal, one expected.
+    expect(summary).not.toHaveProperty("break_even_cpa_cents");
+    expect(summary).not.toHaveProperty("expected_cpa_cents");
   });
 
   it("still produces a forecast for a plan that has a commitment but no predictions", () => {
@@ -131,14 +131,14 @@ describe("the analyzer's plan block", () => {
     const summary = buildPlanSummary({ objective: "LEADS", commitment: planData.commitment });
     expect(summary.forecast).not.toBeNull();
     expect(summary.forecast.goal_cost_per_result_cents).toBe(6170);
-    expect(summary.forecast.projected_results).toBeNull();
+    expect(summary.forecast).not.toHaveProperty("projected_results");
   });
 
-  it("says nothing about a goal on a plan that never recorded one", () => {
+  it("says nothing about a goal on a plan that never recorded one, and borrows no projection", () => {
     const summary = buildPlanSummary({ objective: "LEADS", break_even_cpa_cents: 4425, predictions: { projectedConversions: 16, totalSpendCents: 150000 } });
     expect(summary.commitment).toBeNull();
-    expect(summary.forecast.goal_cost_per_result_cents).toBeNull();
-    expect(summary.forecast.projected_results).toBe(16); // and the projection still grades
+    expect(summary.forecast).toBeNull();
+    expect(summary.goal_cost_per_result_cents).toBeNull();
   });
 });
 

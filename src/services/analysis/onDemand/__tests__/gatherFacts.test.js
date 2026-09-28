@@ -305,10 +305,29 @@ describe("computeEconomics", () => {
     expect(econ.profitable).toBeNull();
   });
 
-  it("judges profitability against an explicit ROAS target when margin is unknown", () => {
-    const econ = computeEconomics(recentWindow({ roas: 2.5 }), { target_roas: 2 });
+  /**
+   * ⚠️ A GOAL IS NOT A PROFIT LINE. Beating the goal Blot set says the campaign did what was
+   * planned; whether the business made money needs a margin (or, on leads, the owner's close rate).
+   */
+  it("grades the goal separately and leaves profit unknown when margin is unknown", () => {
+    const econ = computeEconomics(recentWindow({ roas: 2.5 }), { goal_roas: 2 });
     expect(econ.margin_known).toBe(false);
-    expect(econ.profitable).toBe(true); // 2.5 >= 2.0 target
+    expect(econ.beats_goal).toBe(true); // 2.5 >= the 2.0 goal
+    expect(econ.profitable).toBeNull();
+  });
+
+  it("never judges a lead's profit off the goal, and says whether it beat the goal", () => {
+    // $70 a lead against a $50 goal, with no close rate from the owner.
+    const econ = computeEconomics(
+      { spend: 70000, conversions: 10, funnel: { leads: 10 } },
+      { goal_cost_per_result_cents: 5000, expected_cost_per_result_cents: 7000, margin_pct: 0.75, price_cents: 5900 },
+      OBJECTIVE_PROFILES.leads,
+    );
+    expect(econ.result_cost_cents).toBe(7000);
+    expect(econ.beats_goal).toBe(false);
+    expect(econ.profitable).toBeNull();
+    expect(econ).toMatchObject({ goal_cost_per_result_cents: 5000, expected_cost_per_result_cents: 7000 });
+    expect(econ).not.toHaveProperty("target_cpa_cents");
   });
 
   it("falls back to break-even CPA (revenue per order × margin) when ROAS is untracked", () => {

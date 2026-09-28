@@ -20,7 +20,7 @@ describe("buildResultTrend", () => {
       { spend: 10000, funnel: { leads: 10 } }, // $100 / 10 = $10
       { spend: 10000, funnel: { leads: 20 } }, // $5
     ];
-    const t = buildResultTrend(daily, OBJECTIVE_PROFILES.leads, { target_cpa_cents: 1200 });
+    const t = buildResultTrend(daily, OBJECTIVE_PROFILES.leads, { goal_cost_per_result_cents: 1200 });
     expect(t.revenue).toBe(false);
     expect(t.series[0]).toBeCloseTo(10, 5);
     expect(t.series[1]).toBeCloseTo(5, 5);

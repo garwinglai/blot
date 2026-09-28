@@ -30,7 +30,6 @@ describe("createStrategyWriteProgress", () => {
       "Thinking through what the research found",
       "Picking out the findings the strategy rests on",
       "Choosing the campaign type and budget",
-      "Setting what a result should cost",
       "Working out who the ads speak to",
       "Deciding what the test compares",
       'Writing ad 1: AI runs "your" ads',
@@ -44,7 +43,7 @@ describe("createStrategyWriteProgress", () => {
 
   it("finds a key split across deltas, one character at a time", () => {
     const rows = stream(createStrategyWriteProgress(), STRATEGY, 1);
-    expect(rows).toHaveLength(11);
+    expect(rows).toHaveLength(10);
   });
 
   it("leaves a rewrite after the numbers check to its own status", () => {

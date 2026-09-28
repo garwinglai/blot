@@ -95,6 +95,8 @@ export function buildSalesPlan(input) {
     customer_list_audiences,
     cohort,
     contribution_buffer_pct = 0.30,
+    // What a result is expected to cost (planGoal.js). Sizes the budget math when present.
+    expected_cost_per_result_cents = null,
     aov_cents_override = null,
     // The strategist's choice (merged into input by runAdaptiveStrategist).
     // Undefined on the deterministic / flag-off path → builder computes its own
@@ -149,6 +151,19 @@ export function buildSalesPlan(input) {
     explanation: `We aim for ${formatMoney(target_cpa_cents, currency, { precision: "exact" })} CPA — ${Math.round((1 - contribution_buffer_pct) * 100)}% of your gross margin per sale. Reserves ${Math.round(contribution_buffer_pct * 100)}% contribution.`,
   });
 
+  // ⚠️ EVERYTHING BELOW IS SIZED ON WHAT A SALE IS EXPECTED TO COST (planGoal.js, handed in by the
+  // strategy), because that is what the budget buys. The learning floor, weekly results and ad
+  // counts used to be sized on the margin-derived target above, which on a leads plan is a per-SALE
+  // figure and on Blot's own plan was half the market price, so it promised twice the volume.
+  const sizing_cost_cents = expected_cost_per_result_cents > 0 ? expected_cost_per_result_cents : target_cpa_cents;
+  auditEntries.push({
+    key: "sizing_cost_cents",
+    inputs: { expected_cost_per_result_cents: expected_cost_per_result_cents ?? null, target_cpa_cents },
+    output: sizing_cost_cents,
+    reason_code: expected_cost_per_result_cents > 0 ? "expected_cost" : "target_fallback",
+    explanation: `Budget and ad counts are sized on ${formatMoney(sizing_cost_cents, currency, { precision: "exact" })} per sale.`,
+  });
+
   if (aov_source === "past_campaign_aov" && aov_cents_override) {
     auditEntries.push({
       key: "aov_override",
@@ -181,12 +196,12 @@ export function buildSalesPlan(input) {
     });
   }
 
-  const min_daily_budget_cents = calculateMinBudgetForLearning(target_cpa_cents, 50);
+  const min_daily_budget_cents = calculateMinBudgetForLearning(sizing_cost_cents, 50);
   const daily_budget_cents = budget.period === "daily"
     ? budget.daily_budget_cents
     : Math.round((budget.lifetime_budget_cents || 0) / (schedule.duration_days || 1));
-  const projected_weekly_conversions = target_cpa_cents > 0
-    ? Math.floor((daily_budget_cents * 7) / target_cpa_cents)
+  const projected_weekly_conversions = sizing_cost_cents > 0
+    ? Math.floor((daily_budget_cents * 7) / sizing_cost_cents)
     : 0;
 
   // ─ Optimization event cascade ───────────────────────────────────────────
@@ -195,7 +210,7 @@ export function buildSalesPlan(input) {
   // a pixel to track. Force LINK_CLICK in that case, and log the pixel gap
   // separately so the user sees "connect a pixel" rather than a budget scold.
   const hasPixel = !!pixel_id;
-  const feasibleCeiling = computeOptimizationEvent(daily_budget_cents, target_cpa_cents);
+  const feasibleCeiling = computeOptimizationEvent(daily_budget_cents, sizing_cost_cents);
   const chosenDepth = chosen_event != null ? EVENT_DEPTH[chosen_event] : null;
   let optimization_event;
   let optEventReasonCode;
@@ -230,7 +245,7 @@ export function buildSalesPlan(input) {
   }
   auditEntries.push({
     key: "optimization_event",
-    inputs: { daily_budget_cents, target_cpa_cents, has_pixel: hasPixel },
+    inputs: { daily_budget_cents, sizing_cost_cents, has_pixel: hasPixel },
     output: optimization_event,
     reason_code: optEventReasonCode,
     explanation: optEventExplanation,
@@ -249,7 +264,7 @@ export function buildSalesPlan(input) {
     cohortSize: cohort?.size,
     cohortMatchCount: cohort?.match_count,
     dailyBudgetCents: daily_budget_cents,
-    targetCpaCents: target_cpa_cents,
+    targetCpaCents: sizing_cost_cents,
     hasRetentionAudience,
   });
   const effectiveCount = adSetCount.count;
@@ -259,7 +274,7 @@ export function buildSalesPlan(input) {
       cohort_size: cohort?.size || 0,
       repeat_rate: cohort?.repeat_rate || 0,
       daily_budget_cents,
-      target_cpa_cents,
+      sizing_cost_cents,
     },
     output: { count: effectiveCount, retention_eligible: adSetCount.retentionEligible },
     reason_code: adSetCount.reason,
@@ -282,7 +297,7 @@ export function buildSalesPlan(input) {
     optimization_event: metaEvent,
     targeting_core: buildProspectingTargeting({ geo, audiences: customer_list_audiences }),
     advantage_audience: 1,
-    target_cpa_cents,
+    target_cpa_cents: sizing_cost_cents,
     duration_days: schedule?.duration_days,
     chosen_ad_count,
   }));
@@ -297,7 +312,7 @@ export function buildSalesPlan(input) {
       optimization_event: metaEvent,
       targeting_core: buildRetentionTargeting({ geo, audiences: customer_list_audiences }),
       advantage_audience: 0, // Don't expand past the retention cohort
-      target_cpa_cents,
+      target_cpa_cents: sizing_cost_cents,
       duration_days: schedule?.duration_days,
     }));
   }
@@ -310,7 +325,7 @@ export function buildSalesPlan(input) {
   const prospectingAds = ad_sets[0].ads_per_ad_set;
   const readableCeil = readableAdCeiling({
     dailyAdSetSpendCents: split.prospecting,
-    targetCpaCents: target_cpa_cents,
+    targetCpaCents: sizing_cost_cents,
     durationDays: schedule?.duration_days,
   });
   // Physically clamped: the budget couldn't fund the decided count with enough
@@ -326,7 +341,7 @@ export function buildSalesPlan(input) {
     inputs: {
       prospecting_spend: split.prospecting,
       retention_spend: split.retention,
-      target_cpa_cents,
+      sizing_cost_cents,
       ...(chosen_ad_count != null && { strategist_ad_count: Math.round(chosen_ad_count) }),
       ...(chosen_ad_count != null && readableCeil != null && { readable_ceiling: readableCeil }),
     },

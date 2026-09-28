@@ -34,6 +34,7 @@ import { fetchCreativeLedger, formatCreativeLedger } from "@/services/analysis/c
 import { upsertLedgerItems, ledgerDedupeKey } from "@/services/analysis/ledgerUpsert";
 import { loadConfirmedFacts, buildLedgerContinuity } from "./confirmedFacts";
 import { buildPlanSummary } from "./planSummary";
+import { readCommitment } from "@/lib/ads/plan/planCommitment";
 import { buildFunnelVsPlan } from "./funnelVsPlan";
 import { reconcilePlanBudgets } from "@/services/analysis/reconcilePlanBudgets";
 import { detectDrift, recentDrift } from "@/services/analysis/drift/planDrift";
@@ -1089,6 +1090,7 @@ async function resolveBusinessContext(adminClient, userId, entity) {
     .maybeSingle();
   const pd = plan?.plan_data || {};
   const sm = pd.success_metrics || {};
+  const commitment = readCommitment(pd);
   const pf = pd.product_focus || {};
   // Plan-snapshot economics (frozen when the campaign was created). v5 stores the CPA bar at the
   // top level and product margin/price under product_focus; v4 kept them in success_metrics /
@@ -1113,8 +1115,10 @@ async function resolveBusinessContext(adminClient, userId, entity) {
 
   const context = {
     margin_pct: null, // set by precedence below
-    target_cpa_cents: sm.target_cpa_cents ?? pd.target_cpa_cents ?? null,
-    target_roas: sm.target_roas ?? null,
+    // The plan's two numbers, from the commitment only. Nothing here derives a bar of its own.
+    goal_cost_per_result_cents: commitment?.goal_cost_per_result_cents ?? null,
+    goal_roas: commitment?.goal_roas ?? null,
+    expected_cost_per_result_cents: commitment?.expected_cost_per_result_cents ?? null,
     aov_cents: null,
     price_cents: pd.price_cents ?? pf.price_cents ?? null,
     tax: confirmedTax,
@@ -1749,8 +1753,9 @@ function fallbackAnalysis(facts) {
   const econ = facts.economics || {};
   let composite = "unknown";
   if (facts.status !== "data_insufficient") {
-    if (econ.profitable === true) composite = "healthy";
-    else if (econ.profitable === false) composite = "warning";
+    const verdict = econ.profitable ?? econ.beats_goal;
+    if (verdict === true) composite = "healthy";
+    else if (verdict === false) composite = "warning";
   }
   return {
     composite_health: composite,

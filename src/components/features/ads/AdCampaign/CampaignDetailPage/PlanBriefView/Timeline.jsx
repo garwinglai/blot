@@ -21,8 +21,8 @@ const CHECKPOINTS = [
   { day: 0, label: "Approve & launch", description: "Review the plan and creatives, then push live to Meta." },
   { day: 1, label: "Launch health", description: "Verify ads are delivering and Meta accepted them." },
   { day: 3, label: "Early signal", description: "First read on click rate vs. industry benchmark." },
-  { day: 7, label: "Learning review", description: "Did Meta exit learning? Compare cost per sale to target." },
-  { day: 10, label: "Scale check", description: "If cost per sale stays below target for 3+ days, recommend scale." },
+  { day: 7, label: "Learning review", description: "Did Meta exit learning? Compare cost per result to the goal." },
+  { day: 10, label: "Scale check", description: "If cost per result stays below the goal for 3+ days, recommend scale." },
   { day: 14, label: "Mid-flight review", description: "Audit ROAS, fatigue indicators, cohort performance." },
 ];
 

@@ -49,21 +49,13 @@ describe("computeStrategyMath", () => {
     expect(m.pause_above_cents).toBeGreaterThan(m.scale_below_cents);
   });
 
-  /**
-   * Live 2026-09-16: two killed campaigns left this account a $153 CPM over 2,413
-   * impressions. Whether that is the auction or noise is Blot's call, so the views read
-   * follows the evidence it rested the goal on rather than a preference in here.
-   */
-  it("reads views off the same evidence the goal rests on", () => {
+  it("prices views off the category projection, and off the account's own delivery only when nothing else priced them", () => {
     const delivery = { cpm_cents: 15341, impressions: 2413, ad_sets: 2 };
     const p = { ...priced, projected: { ...priced.projected, cpm_cents: 1500 } };
-    const onCategory = computeStrategyMath({ strategy: strategy(), priced: p, product: BLOT, nowIso: NOW, delivery });
-    expect(onCategory).toMatchObject({ cpm_cents: 1500, cpm_basis: "category_estimate" });
-    const onAccount = computeStrategyMath({
-      strategy: strategy({ goal_cost_per_result_cents: 4000, goal_cost_basis: "account_delivery" }),
-      priced: p, product: BLOT, nowIso: NOW, delivery,
-    });
-    expect(onAccount).toMatchObject({ cpm_cents: 15341, cpm_basis: "account_delivery" });
+    expect(computeStrategyMath({ strategy: strategy(), priced: p, product: BLOT, nowIso: NOW, delivery }))
+      .toMatchObject({ cpm_cents: 1500, cpm_basis: "category_estimate" });
+    expect(computeStrategyMath({ strategy: strategy(), priced, product: BLOT, nowIso: NOW, delivery }))
+      .toMatchObject({ cpm_cents: 15341, cpm_basis: "account_delivery" });
   });
 
   it("says how much data other windows and ad counts would bring in, so each call can be argued", () => {
@@ -217,21 +209,19 @@ describe("checkStrategy", () => {
     });
   });
 
-  it("holds the goal cost to evidence the research actually has", () => {
-    const check = (over, sec = sections, p = priced) => {
-      const st = strategy({ ...over, findings: [{ claim: "x", source: "owner" }] });
-      return checkStrategy({ strategy: st, sections: sec, math: computeStrategyMath({ strategy: st, priced: p, product: BLOT, nowIso: NOW }), priced: p }).errors;
-    };
-    // This account has run nothing, so a goal "from their own delivery" is a story.
-    expect(check({ goal_cost_per_result_cents: 1200, goal_cost_basis: "account_delivery" })[0])
-      .toContain("said to come from account delivery, which the research doesn't have");
-    // With the delivery read, the same goal stands and the number stays Blot's call.
-    const withDelivery = { ...sections, account: { ...sections.account, delivery: { cpm_cents: 900, ctr_pct: 1.1, impressions: 40000 } } };
-    expect(check({ goal_cost_per_result_cents: 1200, goal_cost_basis: "account_delivery" }, withDelivery)).toEqual([]);
-    // Cited to the category estimate, it has to be what that estimate says.
-    expect(check({ goal_cost_per_result_cents: 1200, goal_cost_basis: "category_estimate" })[0])
-      .toContain("which says 32.00 to 48.00 per result");
-    expect(check({ goal_cost_per_result_cents: 4400, goal_cost_basis: "category_estimate" })).toEqual([]);
+  it("computes the two numbers itself and never takes a goal from the model", () => {
+    // A goal the model wrote is dropped by the schema: the pair comes from the evidence.
+    const st = strategy({ goal_cost_per_result_cents: 900, goal_cost_basis: "owner_stated" });
+    expect(st).not.toHaveProperty("goal_cost_per_result_cents");
+    const m = computeStrategyMath({ strategy: st, priced, product: BLOT, nowIso: NOW });
+    // Expected is what the market charges; the goal is the good end of the same range.
+    expect(m).toMatchObject({ expected_cost_cents: 4000, goal_cost_cents: 3200, goal_cost_basis: "category_estimate" });
+    // Volume is what the budget buys at the EXPECTED cost, never at the goal.
+    expect(m.results_over_window).toBe(105);
+    expect(m.goal_results_over_window).toBe(131);
+    // An owner's own goal replaces the bar and nothing else.
+    const owned = computeStrategyMath({ strategy: { ...st, owner_goal_cents: 2500 }, priced, product: BLOT, nowIso: NOW });
+    expect(owned).toMatchObject({ expected_cost_cents: 4000, goal_cost_cents: 2500, goal_cost_basis: "owner_stated", results_over_window: 105 });
   });
 
   it("refuses an audience that describes a narrowing the campaign would not have", () => {

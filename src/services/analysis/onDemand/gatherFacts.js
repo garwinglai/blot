@@ -270,9 +270,10 @@ export function buildResultTrend(daily = [], profile = SALES, economics = {}, wi
   // Revenue: up is good. Cost: down is good.
   const tone = trendPct == null ? "flat" : (profile.revenue ? trendPct >= 0 : trendPct <= 0) ? "good" : "bad";
 
+  // The line is the GOAL the owner was told (the plan's commitment), never a ceiling derived here.
   const target = profile.revenue
-    ? economics.breakeven_roas ?? null
-    : economics.target_cpa_cents != null ? economics.target_cpa_cents / 100 : null;
+    ? economics.goal_roas ?? economics.breakeven_roas ?? null
+    : economics.goal_cost_per_result_cents != null ? economics.goal_cost_per_result_cents / 100 : null;
 
   return {
     label: profile.revenue ? "Return on ad spend" : profile.costLabel,
@@ -512,8 +513,11 @@ export function computeEconomics(window, businessContext = {}, profile = SALES) 
 
   const marginPct = businessContext.margin_pct ?? null; // 0..1
   const marginKnown = marginPct != null && marginPct > 0;
-  const targetCpaCents = businessContext.target_cpa_cents ?? null;
-  const targetRoas = businessContext.target_roas ?? null;
+  // The plan's two numbers (planGoal.js, via the commitment). The goal is a bar to report
+  // against, never a stand-in for profit: `beats_goal` and `profitable` are different questions.
+  const goalCostCents = businessContext.goal_cost_per_result_cents ?? null;
+  const goalRoas = businessContext.goal_roas ?? null;
+  const expectedCostCents = businessContext.expected_cost_per_result_cents ?? null;
 
   // Per-order revenue for the dollars-based profit view + the break-even-CPA
   // fallback: basket AOV (preferred) → list price (conservative floor). Margin
@@ -560,9 +564,8 @@ export function computeEconomics(window, businessContext = {}, profile = SALES) 
     breakevenCpaCents =
       marginKnown && revenuePerOrderCents != null ? Math.round(revenuePerOrderCents * marginPct) : null;
 
-    const roasBar = breakevenRoas ?? targetRoas ?? null;
-    if (roas != null && roasBar != null) {
-      profitable = roas >= roasBar;
+    if (roas != null && breakevenRoas != null) {
+      profitable = roas >= breakevenRoas;
     } else if (resultCostCents != null && breakevenCpaCents != null) {
       // ROAS missing/untracked → judge profit on cost per purchase vs the gross
       // profit each purchase earns. This is where AOV/price do their work.
@@ -573,7 +576,7 @@ export function computeEconomics(window, businessContext = {}, profile = SALES) 
     //  1. A confirmed lead-to-sale CLOSE RATE + per-sale gross profit (revenue × margin) gives a
     //     REAL break-even cost per result — e.g. $7 a lead is profitable if a lead is worth $23 of
     //     gross profit at a 30% close rate. This is what the owner's answered close-rate fact unlocks.
-    //  2. Otherwise, a target cost per result if one is set.
+    //  2. Otherwise it is UNPRICED and stays null. Hitting the goal is `beats_goal`, not profit.
     const closeRate = businessContext.lead_close_rate ?? null; // 0..1
     const perSaleRevenueCents = netOfTax(businessContext.aov_cents ?? businessContext.price_cents ?? null, confirmedTax);
     /**
@@ -599,10 +602,13 @@ export function computeEconomics(window, businessContext = {}, profile = SALES) 
       periodsUsed = periods;
       periodsSource = statedPeriods ? "owner_provided" : "assumed_one_period";
       if (resultCostCents != null) profitable = resultCostCents <= breakevenCpaCents;
-    } else if (targetCpaCents != null && resultCostCents != null) {
-      profitable = resultCostCents <= targetCpaCents; // hitting the target cost per result
     }
   }
+
+  // Against the goal: ROAS on a sales campaign that tracks it, cost per result otherwise.
+  const beatsGoal = profile.revenue && roas != null && goalRoas != null ? roas >= goalRoas
+    : resultCostCents != null && goalCostCents != null ? resultCostCents <= goalCostCents
+      : null;
 
   /**
    * The cost of a result on each basis. ⚠️ A RANGE, NOT A CORRECTION — the truth sits between them
@@ -641,8 +647,10 @@ export function computeEconomics(window, businessContext = {}, profile = SALES) 
     retained_periods_source: periodsSource,
     revenue_per_order_cents: revenuePerOrderCents,
     revenue_per_order_source: revenue?.source ?? null,
-    target_cpa_cents: targetCpaCents,
-    target_roas: targetRoas,
+    goal_cost_per_result_cents: goalCostCents,
+    goal_roas: goalRoas,
+    expected_cost_per_result_cents: expectedCostCents,
+    beats_goal: beatsGoal,
     margin_known: marginKnown,
     revenue: profile.revenue,
     profitable,
@@ -1625,7 +1633,7 @@ export function buildTodaySnapshot(today, trailingAvgDailySpendCents, profile = 
  * I/O. The LLM judges over exactly these facts; it never recomputes them.
  *
  * @param {object} fresh   - fetchFreshCampaignData() output (lifetime, last7Days, adSetSummaries, adSummaries, dailyTrend, campaignDetail)
- * @param {object} businessContext - { margin_pct, target_cpa_cents, target_roas, aov_cents, price_cents } (any may be null)
+ * @param {object} businessContext - { margin_pct, goal_cost_per_result_cents, goal_roas, expected_cost_per_result_cents, aov_cents, price_cents } (any may be null)
  * @returns {object} factSheet
  */
 export function gatherFacts(fresh, businessContext = {}) {

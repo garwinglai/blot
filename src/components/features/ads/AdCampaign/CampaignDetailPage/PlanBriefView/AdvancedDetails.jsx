@@ -15,7 +15,7 @@ export default function AdvancedDetails({ vm, v5, auditLog }) {
   // available.
   const useV5 = !!v5 && (Array.isArray(v5.campaigns) && v5.campaigns.length > 0
     || (v5.decisionNotes?.length ?? 0) > 0
-    || v5.targetCpaCents != null);
+    || v5.goalCostCents != null);
 
   return (
     <details className="group rounded-xl border border-slate/15 [&_summary::-webkit-details-marker]:hidden">
@@ -72,6 +72,8 @@ function decisionTitle(entry, currency = "USD") {
     }
     case "target_cpa_cents":
       return `Target cost per sale: ${fmtDollarsFromCents(out, currency)}`;
+    case "sizing_cost_cents":
+      return `Sized on ${fmtDollarsFromCents(out, currency)} per result`;
     case "ad_set_count": {
       const count = out?.count ?? out;
       if (count === 2) return "2 ad sets — prospecting + retention";
@@ -159,6 +161,10 @@ function decisionWhy(entry, vm, currency = "USD") {
       if (parts.length) return `${parts.join(" × ")}. Reserves contribution buffer.`;
       return "Set so each sale clears margin after ad cost.";
     }
+    case "sizing_cost_cents":
+      return entry.reason_code === "expected_cost"
+        ? "What a result is expected to cost, so the budget math matches what it buys."
+        : "No expected cost was given, so this uses the margin target.";
     case "ad_set_count": {
       const count = entry.output?.count ?? entry.output;
       if (count === 2 && cohort.size && cohort.repeatRate != null) {
@@ -549,7 +555,7 @@ function countryLabel(code) {
 // ── Reasoning tab (v5 / strategist) ──────────────────────────────────
 //
 // Strategist plans carry no decision-entries array. They carry:
-//   - target / break-even / expected CPA at the plan root
+//   - the goal, the expected cost and the break-even side check, off the commitment
 //   - decisionNotes : strategist heads-up cards { key, severity, title, detail }
 //   - restraintReasons : { not_doing, reason } pairs
 
@@ -568,14 +574,11 @@ function buildReasoningSummaryV5(v5, currency = "USD") {
 
 function formatCpaMathLine(v5, currency = "USD") {
   const parts = [];
-  if (v5.targetCpaCents != null) parts.push(`target ${fmtDollarsFromCents(v5.targetCpaCents, currency)}`);
-  if (v5.breakEvenCpaCents != null) parts.push(`break-even ${fmtDollarsFromCents(v5.breakEvenCpaCents, currency)}`);
-  if (v5.expectedCpaCents != null) {
-    const conf = v5.expectedCpaConfidence ? ` · ${v5.expectedCpaConfidence} confidence` : "";
-    parts.push(`expected ${fmtDollarsFromCents(v5.expectedCpaCents, currency)}${conf}`);
-  }
+  if (v5.goalCostCents != null) parts.push(`goal ${fmtDollarsFromCents(v5.goalCostCents, currency)}`);
+  if (v5.expectedCostCents != null) parts.push(`expected ${fmtDollarsFromCents(v5.expectedCostCents, currency)}`);
+  if (v5.breakEvenCents != null) parts.push(`break-even ${fmtDollarsFromCents(v5.breakEvenCents, currency)}`);
   if (!parts.length) return null;
-  return `Cost-per-customer math\n  ${parts.join(" · ")}`;
+  return `Cost per result\n  ${parts.join(" · ")}`;
 }
 
 function severityClass(sev) {
@@ -592,14 +595,13 @@ function severityLabel(sev) {
 
 function ReasoningTabV5({ v5 }) {
   const { currency } = useMoney();
-  const hasAny = v5.targetCpaCents != null
-    || v5.breakEvenCpaCents != null
-    || v5.expectedCpaCents != null
+  const hasAny = v5.goalCostCents != null
+    || v5.expectedCostCents != null
+    || v5.breakEvenCents != null
     || (v5.decisionNotes?.length ?? 0) > 0
     || (v5.restraintReasons?.length ?? 0) > 0;
   if (!hasAny) return <p className="text-[12px] text-slate">No reasoning recorded for this plan.</p>;
 
-  const sourceLabel = expectedCpaSourceLabel(v5.expectedCpaSource);
 
   return (
     <div className="space-y-4">
@@ -608,26 +610,24 @@ function ReasoningTabV5({ v5 }) {
         <CopyButton text={buildReasoningSummaryV5(v5, currency)} label="Copy summary" />
       </div>
 
-      {(v5.targetCpaCents != null || v5.breakEvenCpaCents != null || v5.expectedCpaCents != null) && (
+      {(v5.goalCostCents != null || v5.expectedCostCents != null) && (
         <div className="rounded-lg border border-slate/15 bg-paper px-4 py-3 space-y-1.5">
-          <p className="text-[11px] uppercase tracking-wide text-slate">Cost-per-customer math</p>
-          {v5.targetCpaCents != null && (
-            <KV label="Target" value={fmtDollarsFromCents(v5.targetCpaCents, currency)} />
-          )}
-          {v5.breakEvenCpaCents != null && (
-            <KV label="Break-even" value={fmtDollarsFromCents(v5.breakEvenCpaCents, currency)} />
-          )}
-          {v5.expectedCpaCents != null && (
+          <p className="text-[11px] uppercase tracking-wide text-slate">Cost per result</p>
+          {v5.goalCostCents != null && (
             <KV
-              label="Expected"
-              value={
-                v5.expectedCpaConfidence
-                  ? `${fmtDollarsFromCents(v5.expectedCpaCents, currency)} · ${v5.expectedCpaConfidence} confidence`
-                  : fmtDollarsFromCents(v5.expectedCpaCents, currency)
-              }
+              label="Goal"
+              value={`${fmtDollarsFromCents(v5.goalCostCents, currency)}${v5.goalRoas != null ? ` · ${v5.goalRoas}x back per $1` : ""}${basisLabel(v5.goalBasis) ? ` · ${basisLabel(v5.goalBasis)}` : ""}`}
             />
           )}
-          {sourceLabel && <KV label="Source" value={sourceLabel} />}
+          {v5.expectedCostCents != null && (
+            <KV
+              label="Expected"
+              value={`${fmtDollarsFromCents(v5.expectedCostCents, currency)}${basisLabel(v5.expectedBasis) ? ` · ${basisLabel(v5.expectedBasis)}` : ""}`}
+            />
+          )}
+          {v5.breakEvenCents != null && (
+            <KV label="Break-even" value={fmtDollarsFromCents(v5.breakEvenCents, currency)} />
+          )}
         </div>
       )}
 
@@ -673,21 +673,14 @@ function ReasoningTabV5({ v5 }) {
   );
 }
 
-// Plain-English label for the expected-CPA projected_source enum.
-function expectedCpaSourceLabel(source) {
-  if (!source) return null;
-  switch (source) {
-    case "user_stated": return "The numbers you shared";
-    case "layer_0_product_learnings": return "Your past results for this product";
-    case "calibrated_past_campaigns": return "Your past campaign results";
-    case "relevance_matched_funnel": return "Your similar past ad sets";
-    case "relevance_matched_partial": return "Your past ad sets, blended with industry data";
-    case "layer_2_blot_network": return "Blot results from similar businesses";
-    case "funnel_estimator_sourced": return "Your category benchmarks";
-    case "funnel_estimator_grounded": return "Your category benchmarks (current web data)";
-    case "benchmarks_funnel":
-    case "benchmarks_published_cpa": return "Published industry benchmarks";
-    default: return source.replace(/_/g, " ");
+// Where the goal or the expected cost came from, in the owner's words.
+function basisLabel(basis) {
+  switch (basis) {
+    case "past_campaigns": return "from your past campaigns";
+    case "category_estimate": return "from category benchmarks";
+    case "owner_stated": return "your number";
+    case "break_even": return "the most a sale can cost and still profit";
+    default: return null;
   }
 }
 

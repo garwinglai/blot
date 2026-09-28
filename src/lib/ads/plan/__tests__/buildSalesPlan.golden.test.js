@@ -83,3 +83,18 @@ describe("buildSalesPlan — GOLDEN regression (locks SALES math + structure)", 
     ).toMatchSnapshot();
   });
 });
+
+/**
+ * ⚠️ SIZED ON WHAT A SALE IS EXPECTED TO COST. The margin-derived target is what a sale may cost
+ * and still leave a profit, not what the market charges; sizing the learning floor and weekly
+ * volume on it promised the volume of a cheaper market.
+ */
+describe("buildSalesPlan — sizing on the expected cost", () => {
+  it("sizes the learning floor and weekly sales on the expected cost when one is given", () => {
+    const at = (expected) => buildSalesPlan({ ...BASE, expected_cost_per_result_cents: expected }).economics;
+    const target = at(null);
+    const priced = at(target.target_cpa_cents * 2);
+    expect(priced.min_daily_budget_cents).toBeGreaterThan(target.min_daily_budget_cents);
+    expect(priced.projected_weekly_conversions).toBeLessThan(target.projected_weekly_conversions);
+  });
+});

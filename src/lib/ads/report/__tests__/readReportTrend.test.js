@@ -8,7 +8,7 @@ import { readReportTrend, formatTrendValue } from "../readReportTrend";
 const day = (label, value, settling = false) => ({ label, value, settling });
 
 const LEADS = {
-  economics: { target_cpa_cents: 3097 },
+  economics: { goal_cost_per_result_cents: 3097 },
   funnel_over_time: {
     daily: [
       { key: "ctr", label: "Click rate", unit: "%", points: [day("Aug 20", 3.5), day("Aug 21", 4.8)] },
@@ -76,7 +76,7 @@ describe("readReportTrend", () => {
   });
 
   it("scales to the line as well as the bars, so the line is never off the top", () => {
-    const quiet = { economics: { target_cpa_cents: 9000 }, funnel_over_time: { daily: [
+    const quiet = { economics: { goal_cost_per_result_cents: 9000 }, funnel_over_time: { daily: [
       { key: "cpa", label: "Cost per lead", unit: "$", points: [day("a", 10), day("b", 12)] },
     ] } };
     expect(readReportTrend(quiet).max).toBe(90);

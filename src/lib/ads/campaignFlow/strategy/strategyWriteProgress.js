@@ -16,7 +16,6 @@ const THINKING = "Thinking through what the research found";
 const SECTIONS = [
   ["findings", "Picking out the findings the strategy rests on"],
   ["objective", "Choosing the campaign type and budget"],
-  ["goal_cost_per_result_cents", "Setting what a result should cost"],
   ["buyer", "Working out who the ads speak to"],
   ["test_plan", "Deciding what the test compares"],
   ["duration_days", "Choosing the window to watch it over"],

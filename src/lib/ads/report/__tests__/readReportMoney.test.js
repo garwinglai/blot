@@ -13,7 +13,7 @@ const SALES = {
 
 const LEADS = {
   funnel: { stages: [{ key: "impressions", label: "Impressions" }, { key: "leads", label: "Leads" }] },
-  economics: { spend_cents: 34547, results: 1, roas: null, revenue: false, margin_known: true, result_cost_cents: 34547, target_cpa_cents: 3097, break_even_result_cost_cents: null, low_confidence: true },
+  economics: { spend_cents: 34547, results: 1, roas: null, revenue: false, margin_known: true, result_cost_cents: 34547, goal_cost_per_result_cents: 3097, break_even_result_cost_cents: null, low_confidence: true },
 };
 
 describe("readReportMoney", () => {

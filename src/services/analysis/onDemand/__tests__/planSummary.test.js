@@ -9,13 +9,30 @@ describe("buildPlanSummary", () => {
     expect(buildPlanSummary({})).toBeNull(); // no objective = not a real plan
   });
 
-  it("pulls the bar and the projection with its confidence + provenance (v5 shape)", () => {
-    const s = buildPlanSummary(syntheticRawPlan());
-    expect(s.break_even_cpa_cents).toBe(3190); // truth — the profit line
-    expect(s.target_cpa_cents).toBe(2500);
-    expect(s.expected_cpa_cents).toBe(2200);
-    expect(s.expected_cpa_confidence).toBe("low"); // the read must weight the projection by this
-    expect(s.expected_cpa_source).toBe("funnel_estimator_sourced"); // provenance to weight by
+  const committed = (over = {}) => ({
+    ...syntheticRawPlan(),
+    commitment: {
+      goal_cost_per_result_cents: 5000, goal_cost_basis: "category_estimate", goal_results_over_window: 30,
+      expected_cost_per_result_cents: 7000, expected_basis: "category_estimate", expected_results_over_window: 21,
+      duration_days: 30, test: { question: "which pulls?" }, ...over,
+    },
+  });
+
+  it("hands the read the plan's two numbers from the commitment, and no rival bar", () => {
+    const s = buildPlanSummary(committed());
+    expect(s).toMatchObject({
+      goal_cost_per_result_cents: 5000, goal_cost_basis: "category_estimate",
+      expected_cost_per_result_cents: 7000, expected_basis: "category_estimate", side_check: null,
+    });
+    // The pipeline's own target, break-even and projection sit on the raw plan and never reach the read.
+    for (const rival of ["target_cpa_cents", "break_even_cpa_cents", "expected_cpa_cents"]) expect(s).not.toHaveProperty(rival);
+    expect(s.forecast).toMatchObject({ goal_results_over_window: 30, expected_results_over_window: 21, window_days: 30 });
+  });
+
+  it("carries break-even only as the side check, and only when something priced it", () => {
+    const s = buildPlanSummary(committed({ side_check: { break_even_per_result_cents: 2212, value_source: "owner_close_rate" } }));
+    expect(s.side_check).toEqual({ break_even_per_result_cents: 2212, value_source: "owner_close_rate" });
+    expect(s.goal_cost_per_result_cents).toBe(5000);
   });
 
   it("builds a plain budget display and carries the thesis", () => {
@@ -45,7 +62,7 @@ describe("buildPlanSummary", () => {
     expect(s.flagged_risks.map((r) => r.severity).every((v) => typeof v === "string")).toBe(true);
   });
 
-  it("reads the legacy v4 shape too (CPA under economics, top-level ad_sets)", () => {
+  it("reads the legacy v4 shape too (top-level ad_sets)", () => {
     const v4 = {
       objective: "OUTCOME_SALES",
       economics: { target_cpa_cents: 1733, expected_cpa_cents: 1900, min_daily_budget_cents: 50000 },
@@ -55,57 +72,22 @@ describe("buildPlanSummary", () => {
       ],
     };
     const s = buildPlanSummary(v4);
-    expect(s.target_cpa_cents).toBe(1733);
-    expect(s.expected_cpa_cents).toBe(1900);
     expect(s.budget).toBe("$500/day");
     expect(s.product.name).toBe("Blackthorn Candle");
     expect(s.product.landing_url).toBe("https://acme.com/x");
     expect(s.audience).toEqual([{ role: "cold", age: "18-65", geo: ["US"] }]);
   });
 
-  it("degrades to nulls when strategic fields are absent (a bare plan)", () => {
-    const s = buildPlanSummary({ objective: "OUTCOME_SALES" });
+  it("has no goal at all, rather than a borrowed one, when nothing was committed", () => {
+    const s = buildPlanSummary({ objective: "OUTCOME_SALES", target_cpa_cents: 2500, break_even_cpa_cents: 3190 });
     expect(s).not.toBeNull();
-    expect(s.break_even_cpa_cents).toBeNull();
-    expect(s.expected_cpa_cents).toBeNull();
+    expect(s.goal_cost_per_result_cents).toBeNull();
+    expect(s.expected_cost_per_result_cents).toBeNull();
+    expect(s.side_check).toBeNull();
+    expect(s.forecast).toBeNull();
     expect(s.audience).toBeNull();
     expect(s.flagged_risks).toBeNull();
     expect(s.angle).toBeNull();
-  });
-
-  // Upper-funnel objectives have no sale, so the ledger must never carry a
-  // purchase CPA — future Blot would grade reach against a sale bar. The bar is
-  // cost-per-result, which may be null until a test grounds it (honest baseline).
-  describe("upper-funnel objectives — no phantom CPA reaches the ledger", () => {
-    const awareness = (econ = {}) => ({
-      objective: "OUTCOME_AWARENESS",
-      daily_budget_cents: 5000,
-      economics: { expected_cost_per_result_cents: 800, projected_weekly_results: 43750, ...econ },
-      campaigns: [{ ad_sets: [{ role: "cold", targeting: { countries: ["US"] } }] }],
-    });
-
-    it("nulls the whole CPA trio regardless of what the plan carries", () => {
-      // Even if a stray CPA leaked onto plan_data, the summary must not surface it.
-      const s = buildPlanSummary({ ...awareness(), break_even_cpa_cents: 3190, target_cpa_cents: 2500, expected_cpa_cents: 2200 });
-      expect(s.break_even_cpa_cents).toBeNull();
-      expect(s.target_cpa_cents).toBeNull();
-      expect(s.expected_cpa_cents).toBeNull();
-      expect(s.expected_cpa_confidence).toBeNull();
-      expect(s.expected_cpa_source).toBeNull();
-    });
-
-    it("carries the cost-per-result bar + projected volume when grounded", () => {
-      const s = buildPlanSummary(awareness());
-      expect(s.expected_cost_per_result_cents).toBe(800);
-      expect(s.projected_weekly_results).toBe(43750);
-    });
-
-    it("leaves the bar null when no test has grounded a cost yet (honest baseline)", () => {
-      const s = buildPlanSummary(awareness({ expected_cost_per_result_cents: null, projected_weekly_results: null }));
-      expect(s.expected_cost_per_result_cents).toBeNull();
-      expect(s.projected_weekly_results).toBeNull();
-      expect(s.target_cpa_cents).toBeNull();
-    });
   });
 
   describe("the offer (the deal) as a revisitable lever", () => {

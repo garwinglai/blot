@@ -81,10 +81,13 @@ export function renderPlanPromise(planData, { isLive = false, currency = "USD" }
      * as what this campaign launched with", on a draft that had never launched. A block describing
      * a record as immutable will be read as forbidding the tool that changes it.
      */
-    `⚠️ NOTHING HERE HAS LAUNCHED OR BEEN GRADED YET, so the goal is still the owner's to re-set — revise_goal does it, on their yes, and refuses by itself once a read has graded this campaign. Do not tell them a draft's goal is locked in.`,
+    `The goal moves only when the owner explicitly asks for a different one: revise_goal sets theirs, on their word. Never move it on your own read, and never tell them a draft's goal is locked in.`,
     "",
-    `GOAL: ${money(c.goal_cost_per_result_cents)} per ${noun}${c.goal_cost_basis ? `, resting on ${c.goal_cost_basis.replace(/_/g, " ")}` : ""}.`,
+    `GOAL: ${money(c.goal_cost_per_result_cents)} per ${noun}${c.goal_roas ? ` (${c.goal_roas}x return on ad spend)` : ""}${c.goal_cost_basis ? `, resting on ${c.goal_cost_basis.replace(/_/g, " ")}` : ""}. What you aim for and are graded against.`,
     c.goal_cost_why ? `  Why: ${c.goal_cost_why}` : null,
+    c.expected_cost_per_result_cents
+      ? `EXPECTED: ${money(c.expected_cost_per_result_cents)} per ${noun}${c.expected_roas ? ` (${c.expected_roas}x)` : ""}${c.expected_basis ? `, from ${c.expected_basis.replace(/_/g, " ")}` : ""}. What the budget realistically buys at; every volume below is sized on it.`
+      : null,
     /**
      * ⚠️ IT IS THE FIGURE AT BUILD AND IT IS LABELLED THAT WAY, BECAUSE IT GOES STALE FIRST. The
      * commitment stores break-even as the STRATEGY computed it, on the margin, price and close rate
@@ -93,14 +96,14 @@ export function renderPlanPromise(planData, { isLive = false, currency = "USD" }
      * the very number the owner had just replaced, and sounding certain about it.
      */
     c.break_even_per_result_cents
-      ? `BREAK-EVEN AT BUILD: ${money(c.break_even_per_result_cents)} per ${noun}, on the margin, price and conversion the strategy had then. ⚠️ A MARGIN, PRICE, CLOSE RATE OR ${noun.toUpperCase()} VALUE THE OWNER CORRECTS SUPERSEDES THIS FIGURE — it is then history, and quoting it as the bar is stating a number you know is out of date. Re-derive it (see the step below) and say which inputs you used.`
+      ? `BREAK-EVEN AT BUILD (a side check, never the goal): ${money(c.break_even_per_result_cents)} per ${noun}, on the margin, price and conversion the strategy had then. ⚠️ A MARGIN, PRICE, CLOSE RATE OR ${noun.toUpperCase()} VALUE THE OWNER CORRECTS SUPERSEDES THIS FIGURE — it is then history, and quoting it as the bar is stating a number you know is out of date. Re-derive it (see the step below) and say which inputs you used.`
       : `BREAK-EVEN: not computed — nobody has said what share convert or what one is worth. A number for either is the most valuable thing the owner can still give you.`,
     c.test?.question ? `THE TEST ASKS: ${c.test.question}${c.test.compares ? ` (comparing ${c.test.compares})` : ""}` : null,
     c.test?.results_per_side_expected
       ? `  ${c.test.results_per_side_expected} per side over the window, against the ${c.test.results_to_call || "n"} a side needs before it can be called.`
       : null,
     c.duration_days
-      ? `THE WINDOW: ${c.duration_days} days${c.expected_results_over_window ? `, about ${c.expected_results_over_window} ${noun}s over it` : ""}. ⚠️ A BUDGET OR WINDOW CHANGE MOVES THIS AND NOTHING ELSE — cost per ${noun} is a market price and does not fall because someone spent less. Re-derive the volume; leave the goal where it is.`
+      ? `THE WINDOW: ${c.duration_days} days${c.expected_results_over_window ? `, about ${c.expected_results_over_window} ${noun}s expected over it` : ""}${c.goal_results_over_window && c.goal_results_over_window !== c.expected_results_over_window ? `, about ${c.goal_results_over_window} at the goal` : ""}. ⚠️ A BUDGET OR WINDOW CHANGE MOVES THIS AND NOTHING ELSE — cost per ${noun} is a market price and does not fall because someone spent less. Re-derive the volume; leave the goal where it is.`
       : null,
     sizedOn(c.settings, noun, money),
   ];
