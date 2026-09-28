@@ -123,6 +123,29 @@ describe("the first thing Blot says about a campaign", () => {
   });
 
   /**
+   * ⚠️ EVERY LATER STEP SAYS IT HEARD THE LAST ANSWER. Live 2026-09-28 "No offer running" was
+   * followed by "Two numbers would sharpen the plan before I build it." — nothing to show the
+   * answer landed. The first turn has [OPENING] instead, so never both.
+   */
+  it("acknowledges the last answer on every later step, and never alongside the opening", () => {
+    for (const phase of [PHASES.PRODUCT, PHASES.OFFER, PHASES.GAPS, PHASES.ASSETS]) {
+      expect(opens(phase, { firstFlowTurn: false }), phase).toContain("[THEIR LAST ANSWER]");
+    }
+    expect(opens(PHASES.OFFER)).not.toContain("[THEIR LAST ANSWER]");
+    expect(opens(PHASES.OFFER, { firstFlowTurn: false })).toContain('no stock opener like "Got it"');
+    // Assembled messages discard reply text, so the line would ask for words nobody reads.
+    expect(opens(PHASES.ANGLE_PICK, { firstFlowTurn: false })).not.toContain("[THEIR LAST ANSWER]");
+  });
+
+  // "It sharpens the plan" names no use for the number. The asks say what each answer decides.
+  it("makes the gaps and product asks say what each answer is for", () => {
+    const gaps = opens(PHASES.GAPS, { firstFlowTurn: false });
+    expect(gaps).toContain("SAY WHAT EACH ANSWER IS FOR, EXPLICITLY");
+    expect(gaps).toContain("what these answers are FOR on this campaign");
+    expect(gaps).not.toContain("One line of context");
+  });
+
+  /**
    * ⚠️ INTAKE OWNS ITS OWN. That step can be asked twice — an answer that comes back
    * unreadable reopens it — and it has nothing saved to tell the two turns apart, so the
    * flow-level flag would print the acknowledgement again on the second ask.
@@ -218,6 +241,9 @@ describe("renderCampaignTail", () => {
   it("asks only for what intake still needs, with nothing read yet", () => {
     const tail = renderCampaignTail({ phase: PHASES.INTAKE, productTitle: "Blot", intake: { daily_budget_cents: 30000 } });
     expect(tail).toContain("They've said a daily budget of $300");
+    // Live 2026-09-28 "$50/day" got back a bare question with no sign the budget landed.
+    expect(tail).toContain("say back what they have already given you");
+    expect(tail).toContain("The goal decides what Meta is told to go and find");
     expect(tail).toContain("what they want more of");
     expect(tail).not.toContain("which product");
     expect(tail).not.toContain("[RESEARCH]");

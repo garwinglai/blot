@@ -75,7 +75,7 @@ export function createProposeAngleOptionsTool(ctx) {
       + "Call it again with a different set when they want to see other options. Returns what was recorded, or "
       + "fix_these when the set does not hold up.",
     inputSchema: angleOptionsInputSchema,
-    execute: async ({ options, buyer_read: buyerRead, change_summary: changeSummary }) => {
+    execute: async ({ options, buyer_read: buyerRead, heard, change_summary: changeSummary }) => {
       const productId = ctx.mentionScope?.activeProductId || null;
       if (!ctx.supabase || !ctx.userId || !productId) {
         return JSON.stringify({ recorded: false, fix_these: ["No product is in focus for this campaign."] });
@@ -92,6 +92,7 @@ export function createProposeAngleOptionsTool(ctx) {
           productId,
           options,
           buyerRead,
+          heard,
           changeSummary,
         });
       } catch (err) {

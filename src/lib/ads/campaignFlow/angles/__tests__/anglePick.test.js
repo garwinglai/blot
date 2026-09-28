@@ -164,6 +164,17 @@ describe("the message the owner reads", () => {
     expect(doc.indexOf("Here's the buyer")).toBeLessThan(doc.indexOf("Founders running their own Meta ads."));
   });
 
+  // The menu is assembled, so what they just said can only be acknowledged from the record.
+  it("opens on what they just said, and says what an angle is for before the list", () => {
+    const base = record();
+    base.versions[0].heard = "No images, so I'll make every picture myself.";
+    const doc = renderAngleOptionsDocument({ anglePick: base, research: research(2) });
+    expect(doc.indexOf("No images, so I'll make")).toBe(0);
+    expect(doc).toContain("An angle is the reason an ad gives this buyer to act");
+    expect(doc).toContain("Each ad needs enough spend behind it for its results to mean something");
+    expect(doc.indexOf("An angle is the reason")).toBeLessThan(doc.indexOf("1. **Money out**"));
+  });
+
   it("never asks for more angles than there are options", () => {
     expect(angleCount(null, 2)).toBeLessThanOrEqual(2);
     expect(angleCount(null, 5)).toBeGreaterThanOrEqual(1);

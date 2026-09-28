@@ -12,11 +12,13 @@ export const SUGGESTIVE_PROMPTS = [
   {
     text: "Create a campaign",
     description: "Strategy, budget, audience, and creative",
+    // Ends in " @" so the product picker opens the moment it lands in the input.
+    suffix: " for my product @",
   },
   {
     text: "Generate an ad",
     description: "From a product, or copy a competitor's ad or post",
-    suffix: " @",
+    suffix: " for my product @",
   },
   {
     text: "Research competitors",

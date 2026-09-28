@@ -96,7 +96,8 @@ export const anglesInputSchema = z.object({
    * Written straight to the owner and shown verbatim.
    */
   opening: z.string().describe(
-    "Two or three sentences to the owner, before the ads: who they sell to and what those buyers are "
+    "Two or three sentences to the owner, before the ads: first a clause saying back the angles they "
+    + "chose, in a few words and not as a list; then who they sell to and what those buyers are "
     + "actually trying to get done, then the one thing this set is built to find out. Their facts, from "
     + "[RESEARCH], in their words where you have them. Concrete and short. Not a summary of the research, "
     + "not a compliment about their brand, and never a fourth sentence.",

@@ -74,6 +74,29 @@ function readSources(research) {
   ].filter(Boolean).slice(0, 3);
 }
 
+/**
+ * The line that joins this turn to the owner's last answer, on every step after the opening.
+ *
+ * ⚠️ WITHOUT IT EVERY STEP OPENS COLD. Live 2026-09-28 the owner answered "No offer running"
+ * and the next message began "Two numbers would sharpen the plan before I build it." — no
+ * sign the answer landed, and a reason for the question that named no reason. A chat that
+ * never says it heard you reads as a form being filled in.
+ *
+ * ⚠️ AND A CONTINUITY RULE INVITES A TEMPLATE (the old beat ladder got "Got it. Next up:" six
+ * turns running), so the stock openers are named as the thing not to write.
+ */
+const HEARD_THEM = "[THEIR LAST ANSWER] If their last message answered what you asked, open with ONE short sentence showing it landed: their answer in your own words, and what you will do with it. If they skipped a question, say plainly what you will use instead. Then a blank line, then the step's message. Write it fresh each time: no stock opener like \"Got it\" or \"Great\", and never the same opening two turns running. If their last message was a question, answer it instead.";
+
+/**
+ * Why each ask is being made, said so an owner can see the use of the answer.
+ *
+ * ⚠️ "IT SHARPENS THE PLAN" IS NOT A REASON. It is the shape the model reaches for when told
+ * to give "one line of context", and it tells the owner nothing about what their number is
+ * for. Owner call 2026-09-28: every ask says what the answer is used to work out and what
+ * that decides for their campaign.
+ */
+const SAY_WHAT_ITS_FOR = "SAY WHAT EACH ANSWER IS FOR, EXPLICITLY. For every ask, name what you will work out from their answer and what that decides for THIS campaign, in plain words and their terms (their product, their goal, their budget). A vague reason like \"it sharpens the plan\" or \"it helps me build a better campaign\" tells them nothing: if the reason would fit any question, it is not the reason.";
+
 function openingBrief({ productTitle, intake, research }) {
   const sources = readSources(research);
   return [
@@ -142,6 +165,12 @@ function intakeBrief({ productTitle, productType, intake, intakeUnread = false }
     opening
       ? `Open with one short line saying what you're doing${productTitle ? `, naming ${productTitle}` : ""}, then ask. No tour of the steps, no list of what happens next, nothing about Meta or spending: they asked for a campaign, so the reply is the question, not a briefing on the product.`
       : null,
+    // ⚠️ WHAT THEY ALREADY GAVE IS SAID BACK, not just held. Live 2026-09-28 "Create a campaign
+    // for @Blot i have $50/day" got back a bare "What do you want more of?", with nothing to
+    // show the budget had been heard. Skipped on a re-ask, where saying it again is a loop.
+    known.length && !intakeUnread
+      ? "Before the question, say back what they have already given you in a short clause, in your own words, so they know it landed. Not a receipt of fields."
+      : null,
     `Ask for ${needed.join(", and ")}.`,
     /**
      * ⚠️ ONE ASK PER LINE. This used to read "One question, answerable in a sentence",
@@ -150,7 +179,7 @@ function intakeBrief({ productTitle, productType, intake, intakeUnread = false }
      * two separate decisions in one sentence, with a list inside the second half. The
      * owner has to take it apart before they can answer either.
      */
-    `ONE ASK PER LINE, IN BOLD, AND NOTHING ELSE IN BOLD. Each thing you need is its own short question in the second person, ending in a question mark, on its own line — never two of them joined by "and". After each, at most one plain sentence making it easy to answer. ${needed.length > 1 ? `You are asking for ${needed.length} things, so that is ${needed.length} bold lines.` : "There is one thing to ask for, so there is one bold line."}`,
+    `ONE ASK PER LINE, IN BOLD, AND NOTHING ELSE IN BOLD. Each thing you need is its own short question in the second person, ending in a question mark, on its own line — never two of them joined by "and". After each, at most two plain sentences: what the answer decides for the campaign, and what makes it easy to answer. The budget decides how many ads can be tested fairly and how quickly each one shows a result. The goal decides what Meta is told to go and find, and what every result is judged against. ${needed.length > 1 ? `You are asking for ${needed.length} things, so that is ${needed.length} bold lines.` : "There is one thing to ask for, so there is one bold line."}`,
     needsGoal && kind
       ? `The goal is its own line. Ask what they want more of, then in the sentence under it say what you can see ${productTitle || "this"} is (${kind.is}) and give the results that apply to one: ${kind.examples}. Naming what they sell is what makes it a conversation rather than a form, so it belongs under that question — not folded into the budget one, and not as a separate observation of its own.`
       : needsGoal
@@ -214,7 +243,8 @@ function productBrief({ productCheck, closedGaps }) {
     closedGaps?.length ? `Just fixed: ${closedGaps.join(", ")}. Say so briefly.` : null,
     "Before researching, these product details are missing, and they are the whole of what is missing:",
     ...gaps.map((g) => `- ${g.label}: ${g.why}.`),
-    "Write one short message. Ask for them straight: you need these product details to price the campaign. Then one line per detail, saying what you do with it and what it decides.",
+    "Write one short message. Open by saying plainly what these details are for: together they tell you what one sale is worth to them, and that sets the most the ads can pay for a result before the campaign loses money. Then one line per detail, saying exactly what you work out from it and what it decides.",
+    SAY_WHAT_ITS_FOR,
     "⚠️ Ask for THESE AND ONLY THESE. Every other product detail is already on file, so naming one they have filled in reads as you not having looked. Nothing has been researched yet either, so every other question comes later.",
     missingUrl ? "The website link is the one that is optional. With one, the ads send people to it. Without one, a lead campaign runs a form inside Facebook and Instagram instead, and you build either way, so offer it rather than demanding it." : null,
     onProduct ? "Above the buttons, on its own line, one sentence telling them what to do: set them on the product, then tell you when they're done and you'll carry on. Say they can just type the numbers here instead if that's quicker. Nothing about why you need telling." : null,
@@ -239,7 +269,8 @@ function gapsBrief({ research, closedGaps }) {
     closedGaps?.length ? `Just fixed: ${closedGaps.join(", ")}. Say so briefly.` : null,
     "Research is done. These are the only things still missing that would change what you build:",
     ...asked.map(gapLine),
-    "Write one short message, and make THE ASKS the part that stands out. One line of context, then one section per item: the ask on its own line in bold, and under it a sentence or two on what it changes for THEM — what a lead can cost, what a customer is worth, what you'd otherwise have to assume. A number they type in chat is saved on its own. Nothing else is asked: everything else you found goes in the handoff at the end, not here.",
+    "Write one short message, and make THE ASKS the part that stands out. Open with one or two sentences saying what these answers are FOR on this campaign: what they let you work out (for a number, usually what one result is worth to them; for a connection, what you cannot see without it) and what that decides (the most a result can cost and still pay, which the goal and the budget are set against). Then one section per item: the ask on its own line in bold, and under it a sentence or two on what it changes for THEM — what a lead can cost, what a customer is worth, what you'd otherwise have to assume. A number they type in chat is saved on its own. Nothing else is asked: everything else you found goes in the handoff at the end, not here.",
+    SAY_WHAT_ITS_FOR,
     /**
      * ⚠️ THE REASONING EARNS THE QUESTION, IT DOES NOT REPLACE IT. Live 2026-09-21: four
      * paragraphs of genuinely good arithmetic — a $94 lead against a $59/month
@@ -251,7 +282,8 @@ function gapsBrief({ research, closedGaps }) {
     "⚠️ THE BOLD LINE IS THE ASK ITSELF AND NOTHING ELSE IS BOLD. Where they answer in chat it is a real question, ending in a question mark, written from what THIS business is and answerable in a few words. Where a button or picker does it, it is the plain line saying what to open. Bolding the reasoning too flattens the message back into prose and leaves nothing to scan.",
     "⚠️ A COST YOU QUOTE HERE IS THE FIRST NUMBER THEY HAVE EVER SEEN YOU PUT ON THEIR BUSINESS, so it cannot arrive bare. [RESEARCH] gives each projected cost as a sentence that already says where it came from and how much to trust it. Use that sentence, don't lift the figure out of it. A number with no origin reads as invented, and the owner is right to read it that way.",
     typed
-      ? "Before the button, one line saying a rough answer is enough, and show one — half a sentence in the words this owner would actually use, not a number to fill in. A precision they do not have is a question they cannot answer."
+      // ⚠️ ONCE. Live 2026-09-28 it was said under each ask and again before the button.
+      ? "Before the button, one line saying a rough answer is enough, and show one — half a sentence in the words this owner would actually use, not a number to fill in. Say it there and only there, not again under each ask. A precision they do not have is a question they cannot answer."
       : null,
     `End with ${say("Continue without these", CONTINUE_WITHOUT_TEXT)} on its own line as the last thing in the message. Going ahead is a real answer: you build on category benchmarks and say so.`,
     "You work out the ads with them the moment they answer or go ahead.",
@@ -393,6 +425,9 @@ ${offerLines("have")}
      */
     `Then ask, in bold and on its own line, whether there is anything they want the picture itself to show — and say in that same line that if they have an image in mind they can just describe it to you. Under it, one line: whatever they describe is followed exactly, from a whole layout down to a single detail, and nothing in mind is a real answer — the shot gets designed from the angle. Offer no example of a picture: a shot you describe here is one you have not made, and agreeing to it is agreeing to nothing.`,
 
+    // Live 2026-09-28 this step opened on the bare question, so the owner was never told why
+    // images mattered or why now, one step before the ads.
+    `Before the first bold question, one sentence on why you are asking now: the ads are written next, and what they hand you decides what each ad is built from — their own ad run as it is, a layout rebuilt for their product, or a picture you make from scratch. Asked after the ads, it would come too late to shape them.`,
     `⚠️ ASK, DO NOT DESCRIBE. A list of what is possible is not a question, and an owner reading one has to work out for themselves that a reply is wanted. Put the question to them in the second person, in bold, on its own line. Naming the image is only so they know which one you mean, so keep it to a few words and never open with it as though the message were about the picture.`,
     `⚠️ AD IMAGES, NOT PHOTOS. What is being asked for is the thing that runs in the ad, whoever made it: one of theirs, an ad already working for them, an ad of someone else's they like. "Photo" makes it sound like you want a snapshot of the product, which is a different and much smaller question.`,
     `⚠️ ASK, THEN STOP. Their answer is read off their reply before your next turn starts, and the ads are written on that turn with everything you need for them. There is nothing to call and nothing to record here: end the message with the question. If you are seeing this step at all, they have not answered yet — so do not thank them for an answer, and never say you are writing the ads now, because this turn cannot.`,
@@ -464,7 +499,7 @@ Call propose_ad_angles with the whole set. It returns what doesn't hold up; fix 
 
 const SHOW_ADS = `⚠️ YOU DO NOT WRITE THE MESSAGE THE OWNER READS, AND THAT IS DELIBERATE. It is assembled from the set propose_ad_angles records: the angles in order, each with its ads under it, every line of copy exactly as recorded, the words going on each picture, the prompt that makes it, a thumbnail for any picture of theirs, what this budget can realistically test, and the button that approves them. You cannot lay it out wrong, and you cannot show them a line that is not on file.
 
-So write the set, and write ONE thing for the message: \`opening\`, in the tool call. Two or three sentences straight to the owner, before any ad — who they sell to and what those buyers are actually trying to get done, then the one thing this set is built to find out. Their facts, from [RESEARCH], in their words where you have them. Concrete and short, no heading, no compliment about their brand, never a fourth sentence.
+So write the set, and write ONE thing for the message: \`opening\`, in the tool call. Two or three sentences straight to the owner, before any ad — first a clause saying back the angles they chose, in a few words and not as a list, so the ads read as the answer to their pick; then who they sell to and what those buyers are actually trying to get done, then the one thing this set is built to find out. Their facts, from [RESEARCH], in their words where you have them. Concrete and short, no heading, no compliment about their brand, never a fourth sentence.
 
 ⚠️ EVERYTHING ELSE YOU TYPE ON THIS TURN IS DISCARDED. Writing the ads out in the reply costs the owner nothing and costs you the turn. Do not describe the pictures either: what you would write is not what gets made, and the real instruction is already in the message.
 
@@ -501,6 +536,8 @@ function anglePickBrief({ anglePick }) {
       "Reach WIDE. Each option takes a different motivation, so the set is a real choice rather than one"
       + " case written five ways. What the business does, what its page says, who the owner says they sell to,"
       + " and what has already been tested are all in [RESEARCH]; the arguments are yours to make from them.",
+      "Fill `heard` with one short sentence saying back what they just told you and what you will do with it."
+      + " It is printed first, and it is the only place an acknowledgement can go.",
       "Say nothing else in your reply. The message the owner reads is assembled from what you record —"
       + " writing the list out as well would print it twice.",
     ].join("\n\n");
@@ -573,7 +610,7 @@ const HANDOFF = `When build_campaign returns, hand it over in one message.
 
 SHAPE, AND IT IS THE HALF THAT KEEPS GETTING LOST. Two or three sentences of plain prose, then short bullets. ONE LINE PER BULLET. No headings, no nested bullets, no paragraph hanging under a bullet, and never more than eight bullets in total. A bullet that needs two sentences is either two bullets or it is not important enough to keep. An owner decides from this in under a minute or the message failed, however true every line of it is.
 
-The opening prose: what you built and the one thing it tests. Then the bullets, in this order, and only the ones that actually apply:
+The opening prose: a short clause taking their approval of the ads as the go (never "Got it"), then what you built and the one thing it tests. Then the bullets, in this order, and only the ones that actually apply:
 - What decided it. The two or three findings that chose the objective, the budget or the targeting, one bullet each, with the number and where it came from.
 - What you could not see, and what you used instead. Name it rather than implying you looked.
 - What to fix before launch, most important first, one bullet each, each naming what it changes. A missing website link on a campaign that needs one belongs here: the ads are marked unfinished until a link is entered in their Destination, and that is the owner is to add.
@@ -737,6 +774,16 @@ function buildBrief({ strategy, research }) {
  */
 const opensTheCampaign = (phase, ctx) => Boolean(ctx.firstFlowTurn) && phase !== PHASES.INTAKE;
 
+/**
+ * The steps whose reply the model writes itself, after an answer from the owner.
+ *
+ * ⚠️ NOT INTAKE, ANGLE_PICK, ANGLES, BUILD OR REVIEW. Intake says back what it has in its own
+ * brief. The angle and ads messages are assembled from the record, so a line typed in the
+ * reply is discarded: their acknowledgement is a record field (`heard`, `opening`). BUILD's
+ * handoff carries its own, and REVIEW answers whatever was asked.
+ */
+const HEARS_AN_ANSWER = new Set([PHASES.PRODUCT, PHASES.OFFER, PHASES.GAPS, PHASES.ASSETS]);
+
 export function renderPhaseBrief(phase, ctx = {}) {
   const body = phase === PHASES.INTAKE ? intakeBrief(ctx)
     : phase === PHASES.PRODUCT ? productBrief(ctx)
@@ -751,5 +798,7 @@ export function renderPhaseBrief(phase, ctx = {}) {
             : null;
   if (!body) return "";
   // The opening first, so the step's own job is still the last thing read.
-  return [opensTheCampaign(phase, ctx) ? openingBrief(ctx) : "", `[THIS STEP: ${phase}]\n${body}`].filter(Boolean).join("\n\n");
+  const opens = opensTheCampaign(phase, ctx);
+  const heard = !opens && HEARS_AN_ANSWER.has(phase) ? HEARD_THEM : "";
+  return [opens ? openingBrief(ctx) : heard, `[THIS STEP: ${phase}]\n${body}`].filter(Boolean).join("\n\n");
 }

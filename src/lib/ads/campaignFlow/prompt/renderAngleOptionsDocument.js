@@ -52,6 +52,7 @@ export function renderAngleOptionsDocument({ anglePick, research = null } = {}) 
   const n = angleCount(research, options.length);
   const buyerRead = String(version.buyer_read || "").trim();
   const changed = String(version.change_summary || "").trim();
+  const heard = String(version.heard || "").trim();
 
   const plural = n === 1 ? "one angle" : `${n} angles`;
   /**
@@ -76,12 +77,20 @@ export function renderAngleOptionsDocument({ anglePick, research = null } = {}) 
   const split = maxAds > n
     ? `enough for **${plural}**, with room for more than one ad each`
     : `**${plural}**, one ad each`;
+  /**
+   * ⚠️ SAY WHAT THE NUMBER IS AND WHY IT IS THE NUMBER. "Your budget reads about 2 ads
+   * cleanly" was true and meant nothing to an owner who does not know an ad needs its own
+   * share of spend before its results say anything. Owner call 2026-09-28: every step says
+   * what it is asking and why, explicitly.
+   */
   const budgetLine = adsWord
-    ? `Your budget reads about **${adsWord}** cleanly — ${split}. Fewer angles means more executions of the ones you keep. Here are the arguments I'd test for this buyer, strongest first.`
-    : `Your budget reads **${plural}** cleanly. Here are the arguments I'd test for this buyer, strongest first.`;
+    ? `Your budget reads about **${adsWord}** cleanly — ${split}. Each ad needs enough spend behind it for its results to mean something, so more ads than that and none of them get a clear answer. Fewer angles means more executions of the ones you keep.`
+    : `Your budget reads **${plural}** cleanly. Each ad needs enough spend behind it for its results to mean something, so this is as many as it can test fairly.`;
+  const whyPick = "An angle is the reason an ad gives this buyer to act. Testing them side by side tells you which reason actually moves your buyer, and the next campaign builds on the winner. Here are the ones I'd test, strongest first.";
 
   return [
-    changed || null,
+    // A revision's change_summary already answers what they just said, so heard is the first set's.
+    changed || heard || null,
     /**
      * ⚠️ IT HAS TO SAY WHAT IT IS. `buyer_read` was printed as a bare paragraph, so the
      * message opened with an unattributed description of a founder and the owner had to
@@ -90,6 +99,7 @@ export function renderAngleOptionsDocument({ anglePick, research = null } = {}) 
      */
     buyerRead ? `Here's the buyer I'm writing these for.\n\n${buyerRead}` : null,
     budgetLine,
+    whyPick,
     options.map(bullet).join("\n"),
     `Pick ${n === 1 ? "the one" : `${n}`} you want to test, tell me what you'd rather see, or hand it back to me.`,
     say(blotPicksLabel(n), blotPicksLabel(n)),

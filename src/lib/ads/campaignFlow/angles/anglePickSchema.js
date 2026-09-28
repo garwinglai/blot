@@ -62,6 +62,16 @@ export const angleOptionsInputSchema = z.object({
     + "strongest first. The owner may hand the choice back, and when they do the top ones are "
     + "what runs, so the order is a real recommendation and not a list you happened to write.",
   ),
+  /**
+   * ⚠️ THE MENU IS ASSEMBLED, SO THE ACKNOWLEDGEMENT HAS TO BE A FIELD. Anything typed in the
+   * reply is discarded, and live 2026-09-28 the owner said "Generate for me, I have no images
+   * to share" and the next thing they read was "Here's the buyer I'm writing these for."
+   */
+  heard: z.string().nullable().describe(
+    "One short sentence to the owner, printed first: their last answer (usually what they want done "
+    + "about pictures) said back in your own words, and what you will do with it. No stock opener like "
+    + "\"Got it\". Null on a second set, where change_summary says what moved.",
+  ),
   change_summary: z.string().nullable().describe("On a second set: what you changed and why. Null the first time."),
 });
 

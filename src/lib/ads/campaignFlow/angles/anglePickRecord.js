@@ -76,7 +76,7 @@ export function optionsByLabel(record) {
 }
 
 export async function persistAngleOptions({
-  supabase, userId, conversationId, conversation, productId, options, buyerRead = null, changeSummary = null, nowIso,
+  supabase, userId, conversationId, conversation, productId, options, buyerRead = null, heard = null, changeSummary = null, nowIso,
 }) {
   const at = nowIso || new Date().toISOString();
   return mergeConversationKey({
@@ -88,7 +88,7 @@ export async function persistAngleOptions({
         version: ANGLE_PICK_RECORD_VERSION,
         product_id: productId,
         current: n,
-        versions: [...(prior?.versions || []), { n, at, options, buyer_read: buyerRead, change_summary: changeSummary }].slice(-KEEP_VERSIONS),
+        versions: [...(prior?.versions || []), { n, at, options, buyer_read: buyerRead, heard, change_summary: changeSummary }].slice(-KEEP_VERSIONS),
         // A new set of options is a new question, so any earlier answer stops counting.
         chosen_at: null,
         chosen_version: null,
