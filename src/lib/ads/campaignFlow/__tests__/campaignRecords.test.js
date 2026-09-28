@@ -1,7 +1,7 @@
 /**
  * The records a campaign turn saved have to survive the trip to the turn that uses them.
  *
- * ⚠️ THE BUG THIS REPLACES A GREP FOR. The angles record was added and three of its six
+ * ⚠️ THE BUG THIS REPLACES A GREP FOR. A campaign record was added and three of its six
  * hand-written call sites in runBlot were missed. Nothing threw and every unit test passed,
  * because a dropped record arrives as `undefined` and every consumer reads that as "nothing
  * saved yet" — which is exactly what a fresh conversation looks like. The visible symptom
@@ -12,21 +12,17 @@
  * naming it differently on either side, fails here.
  */
 import { describe, it, expect, vi } from "vitest";
-import { BUILD_ESTIMATE_PHRASE } from "../buildEstimate";
 import { CAMPAIGN_RECORD_KEYS, readCampaignRecords, mergeCampaignRecords, noCampaignRecordsYet } from "../campaignRecords";
 import { advanceCampaignFlow } from "../advanceCampaignFlow";
 import { resolveCampaignPhase, phaseSettings, hasCampaignIntent, PHASES } from "../phase";
 import { renderCampaignTail } from "../prompt/renderCampaignTail";
 
-const ads = [{
-  angle: "Hands off", angle_strategy: "time_effort", buyer_reason: "no time", awareness: "solution_aware",
-  hook: "Your ads shouldn't need you", primary_text: "Blot runs them.", headline: "Ads that run themselves",
-  creative_source: "generate", asset_id: null, from_owner: false, picture_direction: "",
-}];
-const agreedAngles = {
-  version: 1, product_id: "p1", current: 1,
-  versions: [{ n: 1, at: "2026-09-20T00:00:00Z", ads }], agreed_at: "t", agreed_version: 1,
+const concept = { id: "1a", angle: "Money out, no read back", hook: "Your ads shouldn't need you", idea: "i", angle_index: 0 };
+const chosenConcepts = {
+  version: 1, product_id: "p1", current: 1, versions: [{ n: 1, concepts: [concept] }],
+  chosen_at: "t", chosen_version: 1, chosen: [concept], chosen_by: "owner",
 };
+const answeredImages = { version: 1, product_id: "p1", asked_at: "t", concept_ids: ["1a"], choices: [{ concept_id: "1a", source: "generate" }] };
 const research = { product_id: "p1", gathered_at: "t", intake: {}, sections: { product: { title: "Blot" } }, gaps: [] };
 
 describe("one list, one reader, one merge", () => {
@@ -36,12 +32,12 @@ describe("one list, one reader, one merge", () => {
   });
 
   it("the merge keeps a record the step did not touch and takes one it did", () => {
-    const saved = { productCheck: { a: 1 }, research, offer: null, angles: null, strategy: null };
-    const merged = mergeCampaignRecords(saved, { research: null, angles: agreedAngles });
+    const saved = { productCheck: { a: 1 }, research, offer: null, concepts: null, strategy: null };
+    const merged = mergeCampaignRecords(saved, { research: null, concepts: chosenConcepts });
     expect(merged.productCheck).toEqual({ a: 1 });
     // null means "not moved", so the saved one stands. Only a real record replaces it.
     expect(merged.research).toBe(research);
-    expect(merged.angles).toBe(agreedAngles);
+    expect(merged.concepts).toBe(chosenConcepts);
     expect(Object.keys(merged).sort()).toEqual([...CAMPAIGN_RECORD_KEYS].sort());
   });
 });
@@ -69,7 +65,6 @@ describe("the flow step hands back every record, on every path", () => {
  * are the names each consumer actually destructures.
  */
 describe("every consumer reads the records by the names the reader produces", () => {
-  const settledCreatives = { version: 1, product_id: "p1", at: "2026-09-21T00:00:00Z", images: [] };
   // Settled, because these assertions are about the steps AFTER the offer. An unanswered
   // one correctly holds every one of them, which is the offer step's own test.
   const settledOffer = { version: 1, product_id: "p1", at: "2026-09-22T00:00:00Z", offer: null };
@@ -78,59 +73,34 @@ describe("every consumer reads the records by the names the reader produces", ()
     versions: [{ n: 1, options: [{ label: "Money out, no read back" }] }],
     chosen_at: "2026-09-23T00:00:00Z", chosen_version: 1, chosen: [{ label: "Money out, no read back" }],
   };
-  const records = { productCheck: null, research, offer: settledOffer, creatives: settledCreatives, anglePick: settledAnglePick, angles: agreedAngles, strategy: null };
+  const records = { productCheck: null, research, offer: settledOffer, anglePick: settledAnglePick, concepts: chosenConcepts, images: answeredImages, strategy: null };
+  const base = { campaignIntent: true, activeProductId: "p1" };
 
-  it("hasCampaignIntent sees the research and the angles", () => {
+  it("hasCampaignIntent sees the research and the concepts", () => {
     expect(hasCampaignIntent({ ...records })).toBe(true);
     expect(hasCampaignIntent({ ...records, research: null })).toBe(true);
-    expect(hasCampaignIntent({ productCheck: null, research: null, angles: null, strategy: null })).toBe(false);
-  });
-
-  it("resolveCampaignPhase sees the angles, so an agreed set moves it to the build", () => {
-    const base = { campaignIntent: true, activeProductId: "p1" };
-    expect(resolveCampaignPhase({ ...base, ...records })).toBe(PHASES.BUILD);
-    expect(resolveCampaignPhase({ ...base, ...records, angles: null })).toBe(PHASES.ANGLES);
-  });
-
-  it("resolveCampaignPhase sees the angle pick, so an unchosen menu holds the ads step", () => {
-    const base = { campaignIntent: true, activeProductId: "p1" };
-    expect(resolveCampaignPhase({ ...base, ...records, angles: null, anglePick: null })).toBe(PHASES.ANGLE_PICK);
-    expect(resolveCampaignPhase({ ...base, ...records, angles: null })).toBe(PHASES.ANGLES);
+    expect(hasCampaignIntent({ productCheck: null, research: null, concepts: null, strategy: null })).toBe(false);
   });
 
   // The whole point of this file: a record the reader produces and a consumer never
   // destructures fails silently, because an absent record reads as "nothing saved yet".
-  it("resolveCampaignPhase sees the creatives, so an unanswered one holds the assets step", () => {
-    const base = { campaignIntent: true, activeProductId: "p1" };
-    expect(resolveCampaignPhase({ ...base, ...records, creatives: null, angles: null })).toBe(PHASES.ASSETS);
-    expect(resolveCampaignPhase({ ...base, ...records, angles: null })).toBe(PHASES.ANGLES);
+  it("resolveCampaignPhase sees every choice, so each unsettled one holds its step", () => {
+    expect(resolveCampaignPhase({ ...base, ...records })).toBe(PHASES.BUILD);
+    expect(resolveCampaignPhase({ ...base, ...records, images: null })).toBe(PHASES.IMAGES);
+    expect(resolveCampaignPhase({ ...base, ...records, concepts: null, images: null })).toBe(PHASES.CONCEPTS);
+    expect(resolveCampaignPhase({ ...base, ...records, anglePick: null, concepts: null, images: null })).toBe(PHASES.ANGLE_PICK);
   });
 
-  /**
-   * ⚠️ A CONVERSATION THAT WAS MID-FLIGHT WHEN THIS STEP SHIPPED MUST NOT WALK BACKWARDS.
-   * Its ads are already written and it has no creatives record, so an unguarded check
-   * would send it back to a step that did not exist when it started — and ask what to
-   * build ads out of after they were built.
-   */
-  it("never reopens the assets step once a set of ads exists", () => {
-    const base = { campaignIntent: true, activeProductId: "p1" };
-    const written = { ...agreedAngles, agreed_at: null, agreed_version: null };
-    expect(resolveCampaignPhase({ ...base, ...records, creatives: null, angles: written })).toBe(PHASES.ANGLES);
-    expect(resolveCampaignPhase({ ...base, ...records, creatives: null })).toBe(PHASES.BUILD);
+  it("phaseSettings sees the concepts, so the picture question is assembled only once", () => {
+    expect(phaseSettings(PHASES.IMAGES, { ...records, images: null }).assembles).toBe(true);
+    expect(phaseSettings(PHASES.IMAGES, records).assembles).toBe(false);
   });
 
-  it("phaseSettings sees the angles, so a written set drops the wait it promised", () => {
-    expect(phaseSettings(PHASES.ANGLES, records).restingStatus).not.toContain(BUILD_ESTIMATE_PHRASE);
-    expect(phaseSettings(PHASES.ANGLES, { ...records, angles: null }).restingStatus).toContain(BUILD_ESTIMATE_PHRASE);
-  });
-
-  // ⚠️ Asserted on the block's CONTENT, not the string "[ADS]": the build brief names the
-  // block, so a tail with no block at all still mentions it. The hook only exists if the
-  // record was actually rendered, which is the thing being checked.
-  it("renderCampaignTail sees the angles, so the ads reach the prompt", () => {
-    const withAds = renderCampaignTail({ phase: PHASES.BUILD, ...records });
-    expect(withAds).toContain("Your ads shouldn't need you");
-    expect(renderCampaignTail({ phase: PHASES.BUILD, ...records, angles: null })).not.toContain("Your ads shouldn't need you");
+  // ⚠️ Asserted on the block's CONTENT, not the string "[CONCEPTS]": the build brief names
+  // the block, so a tail with no block at all still mentions it.
+  it("renderCampaignTail sees the concepts, so the ads reach the build", () => {
+    expect(renderCampaignTail({ phase: PHASES.BUILD, ...records })).toContain("Your ads shouldn't need you");
+    expect(renderCampaignTail({ phase: PHASES.BUILD, ...records, concepts: null })).not.toContain("Your ads shouldn't need you");
   });
 
   /**

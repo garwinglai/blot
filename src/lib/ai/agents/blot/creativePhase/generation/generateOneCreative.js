@@ -31,6 +31,7 @@ import { buildAdInstruction } from "@/lib/ads/creative/buildAdInstruction";
 import { buildAngleBrief, techniqueForAdIndex } from "@/lib/ads/creative/angleDirection";
 import { layoutForAdIndex } from "@/lib/ads/creative/adLayouts";
 import { artDirectAd } from "./artDirectAd";
+import { pictureFaults, termsFromCreativeCtx } from "@/lib/ads/campaignFlow/angles/pictureFaults";
 import { brandIdentityTail } from "@/lib/ads/creative/brandIdentityTail";
 import { renderCreativeChecked } from "./renderCreativeChecked";
 import { registerForAdIndex, hexes } from "./buildArtDirectorPrompt";
@@ -697,9 +698,7 @@ async function generateOneCreativeImpl({
     : null;
 
   const approvedText = typeof approvedScene?.scene === "string" ? approvedScene.scene.trim() : "";
-  const directed = approvedText
-    ? { prompt: approvedText, summary: null }
-    : await artDirectAd({
+  const artDirection = {
     // ⚠️ `products` is derived from the seed PHOTO, so on the productless path it is
     // EMPTY and this used to pass product:null — the art director was never told
     // what was being advertised, only the industry and an angle label. That is why a
@@ -786,7 +785,35 @@ async function generateOneCreativeImpl({
     // Both halves of the PROOF gate, same shape. `allowProof` rides in personOpts above so
     // the rotation and the menu filter identically; the words come through here.
     proofPoints: printableProofPoints,
-  });
+  };
+  let directed = approvedText
+    ? { prompt: approvedText, summary: null }
+    : await artDirectAd(artDirection);
+
+  /**
+   * ⚠️ ONE REDRAW FOR A FRAME THAT DOES NOT WORK ON A STRANGER: words only an insider reads,
+   * an address that is not theirs, only a question, or nothing that says what is sold (see
+   * pictureFaults). Kept only when it is better, so a worse redraw leaves the first standing.
+   * Never on an approved scene, which is the owner's and not ours to redraw.
+   */
+  if (!approvedText && directed?.prompt) {
+    const owned = [resolvedCtx?.product?.product_url, resolvedCtx?.business?.source_url].filter(Boolean);
+    const terms = termsFromCreativeCtx(resolvedCtx);
+    const faultsOf = (prompt) => pictureFaults({ prompt, overlay: artDirection.headline, owned, terms });
+    const faults = faultsOf(directed.prompt);
+    if (faults.length) {
+      const retry = await artDirectAd({ ...artDirection, replacingDirection: directed.summary || null, replacingFaults: faults }).catch(() => null);
+      const retryFaults = retry?.prompt ? faultsOf(retry.prompt) : null;
+      const kept = retryFaults && retryFaults.length < faults.length;
+      if (kept) directed = retry;
+      logEvent({
+        level: "info", source: "creative-generation", eventType: "art_director.redrawn_for_faults",
+        message: kept ? "Frame redrawn and the redraw kept" : "Frame redrawn and the first kept",
+        context: { plan_id: plan?.id || null, ad_index: adIndex ?? null, faults, retry_faults: retryFaults },
+        userId,
+      }).catch(() => {});
+    }
+  }
 
   // The art director failing is a QUALITY degrade, not an error: the ad still
   // builds, off the old template, and looks visibly plainer than its siblings.

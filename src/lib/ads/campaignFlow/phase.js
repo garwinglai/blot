@@ -2,8 +2,9 @@
  * Where a campaign conversation stands, read from what is saved on it.
  *
  * The steps an owner walks: say what they want (intake), fill in the product's details
- * (product), answer the few things only they know (gaps), say what they already have to
- * work with (assets), agree the ads themselves (angles), and then Blot builds. Each step closes on a saved artifact, never on a guess
+ * (product), answer the few things only they know (gaps), pick the angles to test
+ * (angle_pick), pick a concept per ad (concepts), say where each picture comes from
+ * (images), and then Blot builds. Each step closes on a saved artifact, never on a guess
  * about the latest message, so a misread word can't skip a step or reopen one. Pure.
  *
  * ⚠️ THE BUILD IS ONE SHOT, AND THE STEPS BEFORE IT ARE THE ONLY QUESTIONS. Owner call
@@ -15,20 +16,20 @@
  * What replaces them is the handoff Blot writes once the draft exists: what it found,
  * what it assumed, what still needs fixing.
  *
- * ⚠️ ONE APPROVAL SURVIVED, AND IT IS THE CREATIVE ONE (owner call 2026-09-18). The ads —
- * angles, hooks, copy, and which picture each runs — are worked out WITH the owner before
- * anything is planned, because that is the half only they can judge. The media plan is
- * then built around ads that are already settled. What was removed was approving the
- * MEDIA PLAN and approving image prompts; approving the ads is the point.
+ * ⚠️ THE CREATIVE CHOICES ARE THE OWNER'S, THE MEDIA PLAN IS BLOT'S. The angles, one
+ * concept per ad, and where each picture comes from are chosen WITH the owner, because
+ * that is the half only they can judge. Owner call 2026-09-28: three short picks, each
+ * with a one-tap "go with Blot" answer, instead of approving finished ads, which cost a
+ * full copy and art-direction pass per ad before the owner had agreed to anything.
  */
 import { EFFORT_TIERS } from "@/lib/ai/shared/chatThinking";
 import { BUILD_ESTIMATE_PHRASE } from "./buildEstimate";
 import { hasOpenGaps } from "./research/researchRecord";
 import { productCheckOpen } from "./research/productCheck";
 import { currentStrategy } from "./strategy/strategyRecord";
-import { anglesAgreed, currentAngles } from "./angles/anglesRecord";
 import { anglePickSettled, currentAngleOptions } from "./angles/anglePickRecord";
-import { creativesSettled } from "./creatives/creativesRecord";
+import { conceptsSettled, currentConcepts, chosenConcepts } from "./concepts/conceptsRecord";
+import { imagesSettled, imagesAsked } from "./images/imagesRecord";
 import { offerSettled } from "./offer/offerRecord";
 
 export const PHASES = Object.freeze({
@@ -47,7 +48,6 @@ export const PHASES = Object.freeze({
    * because an offer costs margin, and margin is what the gaps step prices everything on.
    */
   OFFER: "offer",
-  ASSETS: "assets",
   /**
    * ⚠️ THE ARGUMENT, BEFORE THE EXECUTION. Owner call 2026-09-23: the ads step was deciding
    * what to argue and how to argue it in the same call, so the owner only ever judged
@@ -56,22 +56,31 @@ export const PHASES = Object.freeze({
    * here first, as a list of one-line cases with nothing drafted behind them.
    */
   ANGLE_PICK: "angle_pick",
-  ANGLES: "angles",
+  /**
+   * One short idea per ad under each chosen angle: the line it opens on and how it makes
+   * the case. The owner keeps the ones to run; the full copy is written at the build.
+   */
+  CONCEPTS: "concepts",
+  /**
+   * Where each kept concept's picture comes from: their own ad, a reference, their
+   * description, or Blot. Asked per ad, which is only possible once the ads exist.
+   */
+  IMAGES: "images",
   BUILD: "build",
   REVIEW: "review",
   MANAGING: "managing",
 });
 
 /** The steps Blot walks while building a campaign, as opposed to reviewing or managing one. */
-const FLOW = new Set([PHASES.INTAKE, PHASES.PRODUCT, PHASES.OFFER, PHASES.GAPS, PHASES.ASSETS, PHASES.ANGLE_PICK, PHASES.ANGLES, PHASES.BUILD]);
+const FLOW = new Set([PHASES.INTAKE, PHASES.PRODUCT, PHASES.OFFER, PHASES.GAPS, PHASES.ANGLE_PICK, PHASES.CONCEPTS, PHASES.IMAGES, PHASES.BUILD]);
 export const inCampaignFlow = (phase) => FLOW.has(phase);
 
 /**
  * Has anyone asked for a campaign? Artifacts only: an @-mention points at a product,
  * it doesn't ask for a campaign, and the classifier's label is a guess.
  */
-export function hasCampaignIntent({ conversation = null, activePlanId = null, hasCampaignContext = false, research = null, strategy = null, angles = null, scenes = [] } = {}) {
-  if (activePlanId || hasCampaignContext || research || strategy || angles || scenes?.length) return true;
+export function hasCampaignIntent({ conversation = null, activePlanId = null, hasCampaignContext = false, research = null, strategy = null, concepts = null, scenes = [] } = {}) {
+  if (activePlanId || hasCampaignContext || research || strategy || concepts || scenes?.length) return true;
   const buildMethod = conversation?.metadata?.build_method;
   return Boolean(buildMethod?.asked_at || buildMethod?.choice);
 }
@@ -84,13 +93,16 @@ export function adsNeedingCreative(strategyRecord) {
 
 export function resolveCampaignPhase({
   hasCampaignContext = false, activePlanId = null, activeProductId = null, campaignIntent = false,
-  productCheck = null, research = null, angles = null, creatives = null, offer = null, anglePick = null,
+  productCheck = null, research = null, offer = null, anglePick = null, concepts = null, images = null, strategy = null,
 } = {}) {
   if (hasCampaignContext) return PHASES.MANAGING;
   if (activePlanId) return PHASES.REVIEW;
   if (!campaignIntent) return activeProductId ? PHASES.CREATIVE : null;
   if (!activeProductId) return PHASES.INTAKE;
   if (!research) return productCheckOpen(productCheck) ? PHASES.PRODUCT : PHASES.INTAKE;
+  // A strategy on record is a build that was cut short: finish it, never walk back into
+  // the choices. Only a gap that stops the build still holds it.
+  if (currentStrategy(strategy)) return hasOpenGaps(research) ? PHASES.GAPS : PHASES.BUILD;
   /**
    * ⚠️ AFTER THE BUDGET AND GOAL, BEFORE THE NUMBERS ARE PRICED. An offer costs margin, so
    * it moves break-even, which moves the cost per result the whole plan is judged against
@@ -104,32 +116,11 @@ export function resolveCampaignPhase({
    * what keeps a conversation that was mid-flight when this shipped from walking backwards
    * into a step that did not exist when it started.
    */
-  if (!offerSettled(offer) && !currentAngles(angles)) return PHASES.OFFER;
+  if (!offerSettled(offer) && !currentConcepts(concepts)) return PHASES.OFFER;
   if (hasOpenGaps(research)) return PHASES.GAPS;
-  /**
-   * ⚠️ BEFORE THE ADS, BECAUSE IT DECIDES WHAT THE ADS ARE MADE OF. An image the owner
-   * shared says nothing about whether it should run untouched, be rebuilt around their
-   * product, or just lend its idea — three different ads. Asked after the angles were
-   * written, the answer would arrive too late to have shaped them.
-   *
-   * It closes on a saved record either way, including "I have nothing", which is an
-   * answer and has to be storable or the step asks forever.
-   *
-   * ⚠️ ONLY WHILE NO ADS ARE WRITTEN YET. Once a set exists the question is moot — the
-   * ads are decided, and asking what to make them out of afterwards is a step out of
-   * order. It is also what keeps every conversation that was mid-flight when this shipped
-   * from walking backwards into a step that did not exist when it started.
-   */
-  if (!creativesSettled(creatives) && !currentAngles(angles)) return PHASES.ASSETS;
-  /**
-   * ⚠️ ONLY WHILE NO ADS ARE WRITTEN YET, same rule as the offer and the assets. Once a set
-   * exists the arguments are decided and asking which to test afterwards is a step out of
-   * order — and it is what keeps a conversation that was mid-flight when this shipped from
-   * walking backwards into a step that did not exist when it started.
-   */
-  if (!anglePickSettled(anglePick) && !currentAngles(angles)) return PHASES.ANGLE_PICK;
-  // A revision after their go reopens this: they agreed ads that have since been rewritten.
-  if (!anglesAgreed(angles)) return PHASES.ANGLES;
+  if (!anglePickSettled(anglePick)) return PHASES.ANGLE_PICK;
+  if (!conceptsSettled(concepts)) return PHASES.CONCEPTS;
+  if (!imagesSettled(images, chosenConcepts(concepts))) return PHASES.IMAGES;
   return PHASES.BUILD;
 }
 
@@ -140,9 +131,9 @@ const STATUS = {
   [PHASES.PRODUCT]: "Going over your product details...",
   [PHASES.OFFER]: "Checking what you're running...",
   [PHASES.GAPS]: "Going over what's missing...",
-  [PHASES.ASSETS]: "Looking at what you've shared...",
   [PHASES.ANGLE_PICK]: "Working out your angles...",
-  [PHASES.ANGLES]: "Working out your ads...",
+  [PHASES.CONCEPTS]: "Working out your concepts...",
+  [PHASES.IMAGES]: "Looking at your pictures...",
   [PHASES.REVIEW]: "Going over your plan...",
 };
 
@@ -158,21 +149,6 @@ const STATUS = {
 const BUILDING = `Building your campaign ${BUILD_ESTIMATE_PHRASE}`;
 const BUILDING_RESUMED = "Building your campaign draft...";
 
-/**
- * Writing a set of ads from scratch is the other turn that runs longer than a beat.
- *
- * ⚠️ IT HAS TO FIT ON ONE LINE. This is the thinking indicator's header, which shares its
- * row with a clock and a chevron and truncates — live 2026-09-22 it read "Writing your
- * angles, hooks and copy, and drawing up the pictur…", so the sentence naming the wait
- * lost the part that named it. The parenthetical says the same thing in four characters.
- *
- * ⚠️ IT GOT SLOWER ON PURPOSE (owner call 2026-09-21). The step now writes the copy AND
- * art-directs every picture before the owner sees anything, so they approve or change the
- * real prompt before a single image is paid for. That is a cohort copy pass plus one art
- * direction call per ad on top of the ads themselves. Promising a minute for work that
- * takes two is how a spinner starts looking hung, so the number says what it now costs.
- */
-const WRITING_ADS = `Writing your ads and copy ${BUILD_ESTIMATE_PHRASE}`;
 
 /**
  * How hard a turn reasons, and on which model.
@@ -204,70 +180,62 @@ const WRITING_ADS = `Writing your ads and copy ${BUILD_ESTIMATE_PHRASE}`;
  * still OPEN — once the ads are written, a revision or a question is a normal turn, and
  * forcing a tool there would answer "what's a hook?" by rewriting the ads.
  */
-export function phaseSettings(phase, { strategy = null, angles = null, anglePick = null } = {}) {
+export function phaseSettings(phase, { strategy = null, anglePick = null, concepts = null, images = null } = {}) {
+  const base = { writesStrategy: false, buildsCampaign: false, mustCall: null, composes: false, assembles: false };
   /**
-   * The angle menu runs on the strongest model and composes its own message: choosing what
-   * to argue IS the strategic call this step exists for, and the list the owner picks from
-   * has to be the list the ads step executes. It is cheap despite the model — a few lines
-   * per option, nothing drafted — which is the whole point of splitting it out.
+   * The angles run on the strongest model, and at HIGH effort while the menu is being
+   * written: coming up with the ideas is the whole job, the reply is a few lines, and the
+   * thinking is where the ideas come from. Once the menu is up, a pick or a question is
+   * ordinary work.
    *
-   * ⚠️ `composesAds` ONLY RENDERS A MENU THAT THIS TURN PUT UP. A turn that answers a
-   * question records no new version, the document comes back empty, and runBlot falls back
-   * to what Blot actually said — so asking "what does cost_value mean?" gets an answer
-   * rather than the same five bullets again.
+   * ⚠️ `composes` ONLY RENDERS A MENU THAT THIS TURN PUT UP (see runBlot's composedDocument).
+   * A turn that answers a question records nothing new and falls back to what Blot said.
    */
   if (phase === PHASES.ANGLE_PICK) {
+    const up = Boolean(currentAngleOptions(anglePick));
     return {
-      effortTier: EFFORT_TIERS.MID,
+      ...base,
+      effortTier: up ? EFFORT_TIERS.MID : EFFORT_TIERS.HIGH,
       forcedModel: "claude-opus",
       restingStatus: STATUS[PHASES.ANGLE_PICK],
-      writesStrategy: false,
-      buildsCampaign: false,
-      mustCall: currentAngleOptions(anglePick) ? null : "propose_angle_options",
-      composesAds: true,
+      mustCall: up ? null : "propose_angle_options",
+      composes: true,
+    };
+  }
+  /** The concepts are the ads' ideas, so the same model writes them. Short, so MID. */
+  if (phase === PHASES.CONCEPTS) {
+    return {
+      ...base,
+      effortTier: EFFORT_TIERS.MID,
+      forcedModel: "claude-opus",
+      restingStatus: STATUS[PHASES.CONCEPTS],
+      mustCall: currentConcepts(concepts) ? null : "propose_concepts",
+      composes: true,
     };
   }
   /**
-   * The ads run on the strongest model too. They are the half of the campaign the owner
-   * actually judges, and a weaker model writing the copy is the whole product being worse
-   * to save a fraction of one turn. Writing the first set is the long part; answering a
-   * question about it or changing one ad comes back quickly and promises no minutes.
+   * ⚠️ THE FIRST IMAGES MESSAGE IS ASSEMBLED, WITH NO MODEL CALL. It is the same question
+   * every time (the kept concepts, then four ways to answer), so a model would only be
+   * paid to retype it. Later turns in the step are a question about the options, which a
+   * small model answers.
    */
-  if (phase === PHASES.ANGLES) {
-    const written = Boolean(currentAngles(angles));
-    return {
-      effortTier: EFFORT_TIERS.MID,
-      forcedModel: "claude-opus",
-      restingStatus: written ? STATUS[PHASES.ANGLES] : WRITING_ADS,
-      writesStrategy: false,
-      buildsCampaign: false,
-      mustCall: written ? null : "propose_ad_angles",
-      /**
-       * ⚠️ THE ADS MESSAGE IS ASSEMBLED IN CODE FROM THE SET ON RECORD. This is the last
-       * thing the owner approves before a campaign is built, so what they read has to be
-       * what gets built — see renderAdsDocument for the turn where it was not.
-       *
-       * On EVERY turn of this step, not only the first: a revision records a new version
-       * and the owner has to read that one, not a retelling of it. A turn that records
-       * nothing (a question about a hook) falls back to what Blot actually said, so the
-       * cost of holding is that such a turn arrives at once instead of typing out.
-       */
-      composesAds: true,
-    };
+  if (phase === PHASES.IMAGES) {
+    const asked = imagesAsked(images, chosenConcepts(concepts));
+    return { ...base, effortTier: EFFORT_TIERS.BASE, forcedModel: null, restingStatus: STATUS[PHASES.IMAGES], assembles: !asked };
   }
   if (phase === PHASES.BUILD) {
     const resumed = Boolean(currentStrategy(strategy));
     return {
+      ...base,
       effortTier: EFFORT_TIERS.MID,
       forcedModel: "claude-opus",
       restingStatus: resumed ? BUILDING_RESUMED : BUILDING,
       writesStrategy: !resumed,
       buildsCampaign: true,
       mustCall: resumed ? "build_campaign" : "propose_strategy",
-      composesAds: false,
     };
   }
-  const effortTier = phase === PHASES.INTAKE || phase === PHASES.PRODUCT || phase === PHASES.ASSETS
+  const effortTier = phase === PHASES.INTAKE || phase === PHASES.PRODUCT
     || phase === PHASES.OFFER || phase === PHASES.MANAGING || !phase ? EFFORT_TIERS.BASE : EFFORT_TIERS.MID;
-  return { effortTier, forcedModel: null, restingStatus: STATUS[phase] || null, writesStrategy: false, buildsCampaign: false, mustCall: null, composesAds: false };
+  return { ...base, effortTier, forcedModel: null, restingStatus: STATUS[phase] || null };
 }

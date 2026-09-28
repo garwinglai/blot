@@ -152,10 +152,15 @@ describe("checkStrategy", () => {
     expect(errors[0]).toMatch(/cited to page/);
   });
 
-  it("refuses an image the owner never shared", () => {
+  /**
+   * ⚠️ THE PICTURES ARE NOT BLOT'S TO FIX HERE. Each ad's picture is what the owner said at
+   * the images step, held there to what they really shared (verifyImageChoices). An error
+   * on one now would send Blot round a loop it has no field to break.
+   */
+  it("leaves the picture sources to the images step", () => {
     const s = strategy({ test_plan: { question: "q", compares: "nothing" }, findings: [{ claim: "x", source: "owner" }], ads: [ad({ creative_source: "owner_asset", asset_id: "zzz" })] });
     const { errors } = checkStrategy({ strategy: s, sections, math: computeStrategyMath({ strategy: s, priced, product: BLOT, nowIso: NOW }), priced });
-    expect(errors).toEqual(["Ad 1 uses asset zzz, which the owner never shared in this conversation."]);
+    expect(errors).toEqual([]);
   });
 
   it("refuses an event the objective can't optimize for, and anything but LEAD on an Instant Form", () => {
@@ -212,14 +217,6 @@ describe("checkStrategy", () => {
     });
   });
 
-  it("refuses one finished ad of theirs run as two ads", () => {
-    const withAd = { ...sections, creatives: { shared: [{ asset_id: "a1", kind: "finished_ad" }] } };
-    const ads = [ad({ creative_source: "owner_asset", asset_id: "a1" }), ad({ angle: "B", creative_source: "owner_asset", asset_id: "a1" })];
-    const s = strategy({ findings: [{ claim: "x", source: "owner" }], ads });
-    const { errors } = checkStrategy({ strategy: s, sections: withAd, math: computeStrategyMath({ strategy: s, priced, product: BLOT, nowIso: NOW }), priced });
-    expect(errors).toEqual(["Ad 2 runs asset a1 as it is, and so does Ad 1. One image runs as one ad."]);
-  });
-
   it("holds the goal cost to evidence the research actually has", () => {
     const check = (over, sec = sections, p = priced) => {
       const st = strategy({ ...over, findings: [{ claim: "x", source: "owner" }] });
@@ -251,7 +248,7 @@ describe("checkStrategy", () => {
     expect(check({ mode: "interest_bound", interests: ["Yoga"], reason: "Niche." })).toEqual([]);
   });
 
-  it("refuses a raw photo run as a finished ad, a city campaign with no city, and an offer pinned past the set", () => {
+  it("refuses a city campaign with no city, and an offer pinned past the set", () => {
     const withPhoto = { ...sections, creatives: { shared: [{ asset_id: "a1", kind: "photo" }], references: [] } };
     const s = strategy({
       test_plan: { question: "q", compares: "nothing" }, 
@@ -262,7 +259,6 @@ describe("checkStrategy", () => {
     });
     const { errors } = checkStrategy({ strategy: s, sections: withPhoto, math: computeStrategyMath({ strategy: s, priced, product: BLOT, nowIso: NOW }), priced });
     expect(errors).toEqual([
-      "Ad 1 would run asset a1 as it is, but it is a photo, not a finished ad. Run it as it is only when the owner asked (from_owner); otherwise make an ad from it with owner_reference.",
       "A city campaign needs its cities.",
       "The offer is pinned to ad index 3, but there are only 1 ads.",
     ]);
@@ -358,7 +354,9 @@ describe("checkStrategy", () => {
     const withPrice = strategy({ findings: [{ claim: "x", source: "owner" }], ads: [ad({ primary_text: "$50/month after a 7-day free trial." }), ad({ angle: "B", headline: "Just $59 a month" })] });
     const product = { found: true, type: "subscription", title: "Blot", price_display: "$59" };
     const { errors } = checkStrategy({ strategy: withPrice, sections: { ...sections, product }, math: computeStrategyMath({ strategy: withPrice, priced, product: BLOT, nowIso: NOW }), priced });
-    expect(errors).toEqual(["Ad 1's copy says $50 a month, but Blot is $59 a month. Use that price or leave the price out."]);
+    expect(errors).toContain("Ad 1's copy says $50 a month, but Blot is $59 a month. Use that price or leave the price out.");
+    // The copy is Blot's at the build now, so the rest of the words are checked here too.
+    expect(errors.join(" ")).toContain("never names Blot");
   });
 
   /** Live 2026-09-14 (a474751b): benchmark costs were argued as "you won't profit from this run". */

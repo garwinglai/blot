@@ -86,6 +86,29 @@ export const defaultReaders = {
     };
   },
 
+  /**
+   * The angles this product's past campaigns ran, from campaigns Blot actually built (launched
+   * or not). Campaigns only: a conversation that never built one says nothing here.
+   */
+  async loadPastCampaignAngles({ supabase, userId, productId }) {
+    const { data: plans } = await supabase.from("campaign_plans").select("id, created_at, status")
+      .eq("user_id", userId).eq("plan_data->product_focus->>product_id", productId)
+      .order("created_at", { ascending: false }).limit(8);
+    if (!plans?.length) return null;
+    const { data: drafts } = await supabase.from("creative_cohort_drafts").select("plan_id, creatives")
+      .eq("user_id", userId).in("plan_id", plans.map((p) => p.id));
+    const byPlan = new Map((drafts || []).map((d) => [d.plan_id, Array.isArray(d.creatives) ? d.creatives : []]));
+    const campaigns = plans.map((p) => {
+      const angles = new Map();
+      for (const box of byPlan.get(p.id) || []) {
+        const a = box?.angle;
+        if (a?.label && !angles.has(a.label)) angles.set(a.label, { angle: a.label, hook: a.hook || null, motivation: a.angle_strategy || null });
+      }
+      return { built_on: String(p.created_at).slice(0, 10), status: p.status, angles: [...angles.values()] };
+    }).filter((c) => c.angles.length);
+    return campaigns.length ? campaigns : null;
+  },
+
   /** Their uploaded customer lists and the Meta audiences made from them. Null when none. */
   loadCustomerLists: ({ supabase, userId }) => loadAudiences({ supabase, userId }),
 

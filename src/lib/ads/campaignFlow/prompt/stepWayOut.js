@@ -28,7 +28,9 @@
  */
 import { PHASES } from "../phase";
 import { NO_OFFER_TEXT } from "../offer/offerRecord";
-import { NO_CREATIVES_TEXT, SKIP_CREATIVES_TEXT } from "../creatives/creativesRecord";
+import { BLOT_PICKS_TEXT } from "../angles/anglePickRecord";
+import { BLOT_PICKS_CONCEPTS_TEXT } from "../concepts/conceptsRecord";
+import { GENERATE_ALL_TEXT } from "../images/imagesRecord";
 import { CONTINUE_WITHOUT_TEXT } from "../research/researchRecord";
 
 /** A say-tab. The label and the text are the same string on every one of these steps. */
@@ -37,18 +39,20 @@ export const sayTab = (text) => `[${text}](/action/say?text=${encodeURIComponent
 /**
  * The one answer this step hands the owner as a button, or null for a step that has none.
  *
- * ⚠️ THE ASSETS STEP HAS TWO, AND WHICH ONE DEPENDS ON WHAT THEY SHARED. With pictures on
- * the table the way out is "generate all of them for me instead"; with none it is "I have
- * no images to share". Offering the wrong one puts a sentence in their transcript they did
- * not mean — see the renderCampaignTail test that holds these apart.
+ * The choice steps assemble their tab into the message they put up. This keeps it under
+ * the replies in between too, so a question answered mid-step never strands the owner
+ * without the one-tap answer.
  */
-export function stepWayOut(phase, { sharedImages = [] } = {}) {
-  if (phase === PHASES.OFFER) return NO_OFFER_TEXT;
-  if (phase === PHASES.GAPS) return CONTINUE_WITHOUT_TEXT;
-  if (phase === PHASES.ASSETS) {
-    return (sharedImages || []).some((i) => i?.asset_id) ? SKIP_CREATIVES_TEXT : NO_CREATIVES_TEXT;
-  }
-  return null;
+const WAY_OUT = {
+  [PHASES.OFFER]: NO_OFFER_TEXT,
+  [PHASES.GAPS]: CONTINUE_WITHOUT_TEXT,
+  [PHASES.ANGLE_PICK]: BLOT_PICKS_TEXT,
+  [PHASES.CONCEPTS]: BLOT_PICKS_CONCEPTS_TEXT,
+  [PHASES.IMAGES]: GENERATE_ALL_TEXT,
+};
+
+export function stepWayOut(phase) {
+  return WAY_OUT[phase] || null;
 }
 
 /**

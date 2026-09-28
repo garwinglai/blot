@@ -12,7 +12,7 @@
  * testing. Letting the model say the number would let it say a different one each turn.
  * Pure.
  */
-import { blotPicksLabel } from "../angles/anglePickRecord";
+import { BLOT_PICKS_TEXT } from "../angles/anglePickRecord";
 import { deriveAdCapacity } from "../angles/adCapacity";
 
 const say = (label, text) => `[${label}](/action/say?text=${encodeURIComponent(text)})`;
@@ -32,7 +32,7 @@ export function angleCount(research, optionCount) {
 const bullet = (option, i) => {
   const label = String(option?.label || "").trim();
   const argument = String(option?.argument || "").trim();
-  return `${i + 1}. **${label}**${argument ? ` — ${argument}` : ""}`;
+  return `${i + 1}. **${label}**${argument ? `: ${argument}` : ""}`;
 };
 
 /**
@@ -84,13 +84,19 @@ export function renderAngleOptionsDocument({ anglePick, research = null } = {}) 
    * what it is asking and why, explicitly.
    */
   const budgetLine = adsWord
-    ? `Your budget reads about **${adsWord}** cleanly — ${split}. Each ad needs enough spend behind it for its results to mean something, so more ads than that and none of them get a clear answer. Fewer angles means more executions of the ones you keep.`
+    ? `Your budget reads about **${adsWord}** cleanly, ${split}. Each ad needs enough spend behind it for its results to mean something, so more ads than that and none of them get a clear answer. Fewer angles means more executions of the ones you keep.`
     : `Your budget reads **${plural}** cleanly. Each ad needs enough spend behind it for its results to mean something, so this is as many as it can test fairly.`;
   const whyPick = "An angle is the reason an ad gives this buyer to act. Testing them side by side tells you which reason actually moves your buyer, and the next campaign builds on the winner. Here are the ones I'd test, strongest first.";
 
+  /**
+   * ⚠️ THE COUNT OPENS THE MESSAGE. Owner call 2026-09-28: the first thing the angle step
+   * says is how many ads the budget can test, because that number decides how many of the
+   * options below are worth keeping. Their own angle is invited as an equal answer.
+   */
   return [
     // A revision's change_summary already answers what they just said, so heard is the first set's.
     changed || heard || null,
+    budgetLine,
     /**
      * ⚠️ IT HAS TO SAY WHAT IT IS. `buyer_read` was printed as a bare paragraph, so the
      * message opened with an unattributed description of a founder and the owner had to
@@ -98,10 +104,9 @@ export function renderAngleOptionsDocument({ anglePick, research = null } = {}) 
      * it randomly without prefacing it".
      */
     buyerRead ? `Here's the buyer I'm writing these for.\n\n${buyerRead}` : null,
-    budgetLine,
     whyPick,
     options.map(bullet).join("\n"),
-    `Pick ${n === 1 ? "the one" : `${n}`} you want to test, tell me what you'd rather see, or hand it back to me.`,
-    say(blotPicksLabel(n), blotPicksLabel(n)),
+    `Pick ${n === 1 ? "the one" : `${n}`} you want to test, type an angle of your own, or go with mine.`,
+    say(BLOT_PICKS_TEXT, BLOT_PICKS_TEXT),
   ].filter(Boolean).join("\n\n");
 }

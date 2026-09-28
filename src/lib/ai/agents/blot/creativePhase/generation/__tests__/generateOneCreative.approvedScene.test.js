@@ -22,6 +22,13 @@ vi.mock("@/services/fal", () => ({
 const artDirectAd = vi.fn(async () => ({ prompt: "A SCENE THE ART DIRECTOR INVENTED", summary: null }));
 vi.mock("../artDirectAd", () => ({ artDirectAd: (...a) => artDirectAd(...a) }));
 
+// A frame that passes, unless a test says otherwise: the redraw has its own tests below.
+const pictureFaults = vi.fn(() => []);
+vi.mock("@/lib/ads/campaignFlow/angles/pictureFaults", () => ({
+  pictureFaults: (...a) => pictureFaults(...a),
+  termsFromCreativeCtx: () => new Set(),
+}));
+
 const buildAdInstruction = vi.fn(() => "A TEMPLATE INSTRUCTION");
 vi.mock("@/lib/ads/creative/buildAdInstruction", () => ({
   buildAdInstruction: (...a) => buildAdInstruction(...a),
@@ -69,6 +76,39 @@ beforeEach(() => {
   editImage.mockResolvedValue({ ok: true, url: "https://cdn/out.png", width: 1024, height: 1024 });
   generateImage.mockResolvedValue({ ok: true, url: "https://cdn/t2i.png", width: 1024, height: 1024 });
   artDirectAd.mockResolvedValue({ prompt: "A SCENE THE ART DIRECTOR INVENTED", summary: null });
+  pictureFaults.mockReturnValue([]);
+});
+
+/**
+ * ⚠️ ONE REDRAW FOR A FRAME THAT DOES NOT WORK ON A STRANGER, moved here from the chat-side
+ * drafting pass that no longer exists. Told what was wrong, kept only when it is better.
+ */
+describe("a frame whose words fail a stranger", () => {
+  it("is redrawn once with its faults, and the better one kept", async () => {
+    artDirectAd
+      .mockResolvedValueOnce({ prompt: "FIRST", summary: "a status panel" })
+      .mockResolvedValueOnce({ prompt: "SECOND", summary: "a founder at a desk" });
+    pictureFaults.mockImplementation(({ prompt }) => (prompt === "FIRST" ? ['"ROAS" is trade jargon the reader would not use'] : []));
+    await run();
+    expect(artDirectAd).toHaveBeenCalledTimes(2);
+    expect(artDirectAd.mock.calls[1][0]).toMatchObject({ replacingDirection: "a status panel", replacingFaults: ['"ROAS" is trade jargon the reader would not use'] });
+    expect(generateImage.mock.calls[0][0].instruction).toBe("SECOND");
+  });
+
+  it("keeps the first when the redraw is no better", async () => {
+    artDirectAd
+      .mockResolvedValueOnce({ prompt: "FIRST", summary: null })
+      .mockResolvedValueOnce({ prompt: "SECOND", summary: null });
+    pictureFaults.mockReturnValue(["every word in the frame was a question"]);
+    await run();
+    expect(generateImage.mock.calls[0][0].instruction).toBe("FIRST");
+  });
+
+  it("never redraws a scene the owner approved", async () => {
+    pictureFaults.mockReturnValue(["anything"]);
+    await run({ approvedScene: { scene: APPROVED, angle_hash: "abc", approved_at: "t", source: "blot" } });
+    expect(artDirectAd).not.toHaveBeenCalled();
+  });
 });
 
 describe("with an approved scene on the box", () => {

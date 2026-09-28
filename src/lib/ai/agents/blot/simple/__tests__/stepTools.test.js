@@ -34,12 +34,22 @@ describe("every step can actually build its tools", () => {
 });
 
 describe("the steps hold the tools their own work needs, and no more", () => {
-  it("gives the ads step its own tool and nothing that could skip the approval", () => {
-    const names = Object.keys(toolsFor(PHASES.ANGLES));
-    expect(names).toContain("propose_ad_angles");
-    // build_campaign here would let one turn skip the one approval left — the ads the
-    // owner is still reading.
-    expect(names).not.toContain("build_campaign");
+  /**
+   * The angle step also puts the concepts up, on the turn the owner picks, so they never
+   * wait a turn to see what comes next. Neither choice step can build: a build tool there
+   * would let a turn skip the owner's pick.
+   */
+  it("gives each choice step its own tools and nothing that could skip the pick", () => {
+    const pick = Object.keys(toolsFor(PHASES.ANGLE_PICK));
+    expect(pick).toEqual(expect.arrayContaining(["propose_angle_options", "record_angle_choice", "propose_concepts"]));
+    expect(pick).not.toContain("record_concept_choice");
+    const concepts = Object.keys(toolsFor(PHASES.CONCEPTS));
+    expect(concepts).toEqual(expect.arrayContaining(["propose_concepts", "record_concept_choice"]));
+    expect(concepts).not.toContain("propose_angle_options");
+    for (const phase of [PHASES.ANGLE_PICK, PHASES.CONCEPTS]) {
+      expect(Object.keys(toolsFor(phase)), phase).not.toContain("build_campaign");
+      expect(Object.keys(toolsFor(phase)), phase).not.toContain("propose_strategy");
+    }
   });
 
   // Owner call 2026-09-18 removed the approval between writing the strategy and building
@@ -51,17 +61,17 @@ describe("the steps hold the tools their own work needs, and no more", () => {
 
   /**
    * ⚠️ A STEP THAT CLOSES ON THE SERVER HAS NO TOOL AT ALL. Intake, product, gaps and
-   * assets all close in advanceCampaignFlow, before the turn's prompt exists — a tool
+   * images all close in advanceCampaignFlow, before the turn's prompt exists — a tool
    * cannot close them, because the phase and the tool set are both fixed before the model
    * runs. The assets step learned that the hard way twice: once by closing too late, and
    * once by leaving a dead name behind when its tool was removed.
    */
-  it.each([PHASES.INTAKE, PHASES.PRODUCT, PHASES.GAPS, PHASES.ASSETS])(
+  it.each([PHASES.INTAKE, PHASES.PRODUCT, PHASES.GAPS, PHASES.IMAGES])(
     "hands the %s step no step tool to close itself with",
     (phase) => {
       const names = Object.keys(toolsFor(phase));
       expect(names).not.toContain("save_creative_choices");
-      expect(names).not.toContain("propose_ad_angles");
+      expect(names).not.toContain("propose_concepts");
       expect(names).not.toContain("propose_strategy");
       expect(names).not.toContain("build_campaign");
     },

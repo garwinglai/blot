@@ -4,7 +4,6 @@ import { renderCampaignTail } from "../renderCampaignTail";
 import { renderResearchBlock } from "../renderResearchBlock";
 import { renderPhaseBrief } from "../phaseBrief";
 import { PHASES } from "../../phase";
-import { NO_CREATIVES_TEXT, SKIP_CREATIVES_TEXT } from "../../creatives/creativesRecord";
 
 const research = {
   product_id: "p1", gathered_at: "2026-09-14T12:00:00Z",
@@ -75,7 +74,7 @@ describe("the first thing Blot says about a campaign", () => {
   });
 
   it("names the sources it read, on whichever step inherits the turn", () => {
-    for (const phase of [PHASES.OFFER, PHASES.GAPS, PHASES.ASSETS]) {
+    for (const phase of [PHASES.OFFER, PHASES.GAPS, PHASES.ANGLE_PICK]) {
       const tail = opens(phase);
       expect(tail).toContain("their landing page");
       expect(tail).toContain("their ad account");
@@ -119,7 +118,7 @@ describe("the first thing Blot says about a campaign", () => {
   // worse than one printed never.
   it("opens once and never again", () => {
     expect(opens(PHASES.OFFER, { firstFlowTurn: false })).not.toContain("[OPENING]");
-    expect(opens(PHASES.ASSETS, { firstFlowTurn: false })).not.toContain("[OPENING]");
+    expect(opens(PHASES.GAPS, { firstFlowTurn: false })).not.toContain("[OPENING]");
   });
 
   /**
@@ -128,13 +127,15 @@ describe("the first thing Blot says about a campaign", () => {
    * answer landed. The first turn has [OPENING] instead, so never both.
    */
   it("acknowledges the last answer on every later step, and never alongside the opening", () => {
-    for (const phase of [PHASES.PRODUCT, PHASES.OFFER, PHASES.GAPS, PHASES.ASSETS]) {
+    for (const phase of [PHASES.PRODUCT, PHASES.OFFER, PHASES.GAPS]) {
       expect(opens(phase, { firstFlowTurn: false }), phase).toContain("[THEIR LAST ANSWER]");
     }
     expect(opens(PHASES.OFFER)).not.toContain("[THEIR LAST ANSWER]");
     expect(opens(PHASES.OFFER, { firstFlowTurn: false })).toContain('no stock opener like "Got it"');
     // Assembled messages discard reply text, so the line would ask for words nobody reads.
-    expect(opens(PHASES.ANGLE_PICK, { firstFlowTurn: false })).not.toContain("[THEIR LAST ANSWER]");
+    for (const phase of [PHASES.ANGLE_PICK, PHASES.CONCEPTS, PHASES.IMAGES]) {
+      expect(opens(phase, { firstFlowTurn: false }), phase).not.toContain("[THEIR LAST ANSWER]");
+    }
   });
 
   // "It sharpens the plan" names no use for the number. The asks say what each answer decides.
@@ -229,13 +230,10 @@ describe("what the offer step is shown", () => {
   });
 });
 
-const AD = {
-  angle: "Hands off", angle_strategy: "time_effort", buyer_reason: "no time to run it", awareness: "solution_aware",
-  hook: "Your ads shouldn't need you", primary_text: "Blot runs them.", headline: "Ads that run themselves",
-  creative_source: "generate", asset_id: null, from_owner: false, picture_direction: "",
-};
-const WRITTEN_ANGLES = { version: 1, product_id: "p1", current: 1, versions: [{ n: 1, at: "2026-09-18T00:00:00Z", ads: [AD] }] };
-const AGREED_ANGLES = { ...WRITTEN_ANGLES, agreed_at: "t", agreed_version: 1, agreed_owner_said: "Looks good" };
+const CONCEPT = { id: "1a", angle: "Hands off", hook: "Your ads shouldn't need you", idea: "A founder closes the laptop.", angle_index: 0 };
+const CHOSEN_CONCEPTS = { version: 1, product_id: "p1", current: 1, versions: [{ n: 1, concepts: [CONCEPT] }], chosen_at: "t", chosen_version: 1, chosen: [CONCEPT], chosen_by: "owner" };
+const ANSWERED_IMAGES = { version: 1, product_id: "p1", asked_at: "t", concept_ids: ["1a"], choices: [{ concept_id: "1a", source: "describe", description: "a laptop closing" }] };
+const settled = { concepts: CHOSEN_CONCEPTS, images: ANSWERED_IMAGES };
 
 describe("renderCampaignTail", () => {
   it("asks only for what intake still needs, with nothing read yet", () => {
@@ -411,14 +409,16 @@ describe("renderCampaignTail", () => {
   });
 
   /**
-   * ⚠️ THE ADS ARE THE OWNER'S WORDS. They read and agreed them one step earlier, so the
-   * strategy has to carry them through unchanged — a rewrite here ships an ad nobody saw.
+   * ⚠️ THE HOOK, THE ANGLE AND THE PICTURE ARE THE OWNER'S CHOICES. The build writes the
+   * copy around them and nothing else of the ad, so what they picked is what runs.
    */
-  it("carries the agreed ads into the strategy rather than writing new ones", () => {
-    const tail = renderCampaignTail({ phase: PHASES.BUILD, research: { ...research, gaps: [] }, angles: AGREED_ANGLES });
-    expect(tail).toContain("[ADS]");
-    expect(tail).toContain("propose_strategy adds it from the record, so do not write the ads into the call");
-    expect(tail.indexOf("[ADS]")).toBeLessThan(tail.indexOf("[THIS STEP: build]"));
+  it("writes only the copy for the concepts they chose", () => {
+    const tail = renderCampaignTail({ phase: PHASES.BUILD, research: { ...research, gaps: [] }, ...settled });
+    expect(tail).toContain("[CONCEPTS]");
+    expect(tail).toContain('hook: "Your ads shouldn\'t need you"');
+    expect(tail).toContain('made to their description: "a laptop closing"');
+    expect(tail).toContain("write only its copy under its concept_id");
+    expect(tail.indexOf("[CONCEPTS]")).toBeLessThan(tail.indexOf("[THIS STEP: build]"));
   });
 
   /**
@@ -455,455 +455,7 @@ describe("renderCampaignTail", () => {
     });
   });
 
-  describe("the assets step", () => {
-    const withImage = [{ asset_id: "a1", url: "https://x/a1.png" }];
-
-    it("asks what each shared image is for, in the owner's words not the code's", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ASSETS, research, sharedImages: withImage });
-      expect(tail).toContain("[THIS STEP: assets]");
-      expect(tail).toContain("**Run it as it is**");
-      expect(tail).toContain("**Copy it exactly for your product**");
-      expect(tail).toContain("**Use it as a reference**");
-      // The internal keys are what the build reads and must never reach the owner.
-      expect(tail).not.toContain("run_as_is");
-      expect(tail).not.toContain("remake_for_product");
-      expect(tail).not.toContain("owner_reference");
-    });
-
-    /**
-     * ⚠️ ASK DIRECTLY. Live 2026-09-21, the whole of a message on this step: "A finished
-     * Blot ad with headline copy and the approve/deny UI. Three options: run it as it is,
-     * use the same layout with fresh copy and a different angle, or just take the idea
-     * and build something new from scratch." It names what they are looking at and what
-     * is possible, and never once asks them anything.
-     */
-    it("puts the question to them, rather than describing what is possible", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ASSETS, research, sharedImages: withImage });
-      expect(tail).toContain("**How do you want me to use this one?**");
-      expect(tail).toContain("ASK, DO NOT DESCRIBE");
-    });
-
-    /**
-     * ⚠️ "IT" NEEDS SOMETHING TO POINT AT. Beside an image on screen, "run it as it is"
-     * is exact — the owner can see what "it" is. Put to someone who has shared NOTHING,
-     * the same words name no object at all. Live 2026-09-21, the middle of that message:
-     * "Run it as it is. Rebuild it for your product. Take the idea." — three instructions
-     * about a picture that does not exist yet, which never says what would count as an
-     * answer. Owner call: name what they would be handing over, and who made it.
-     */
-    it("names what they would hand over when there is no picture to point at", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ASSETS, research });
-      expect(tail).toContain("**Use an ad you created**");
-      expect(tail).toContain("**Copy a competitor's ad exactly**");
-      expect(tail).toContain("**A reference ad for me to work from**");
-      // Pointing words with nothing to point at.
-      expect(tail).not.toContain("**Run it as it is**");
-    });
-
-    /**
-     * Only the lead-in changes between the two questions. What each one DOES is one
-     * string in one table, in CREATIVE_USES order — two lists of three that have to line
-     * up are one list waiting to be wrong, and this one fails silently: the owner agrees
-     * to the second thing and the build makes the third.
-     */
-    it("means the same three things in both, in the same order", () => {
-      const MEANS = [
-        "it goes out as its own ad, exactly as you see it",
-        "same layout, same structure, rebuilt with your product",
-        "something new that borrows what makes it work",
-      ];
-      for (const sharedImages of [withImage, []]) {
-        const tail = renderCampaignTail({ phase: PHASES.ASSETS, research, sharedImages });
-        const at = MEANS.map((m) => tail.indexOf(m));
-        expect(at.every((i) => i > -1), `all three present (shared: ${sharedImages.length})`).toBe(true);
-        expect(at, "in CREATIVE_USES order").toEqual([...at].sort((a, b) => a - b));
-      }
-    });
-
-    /**
-     * ⚠️ IT ASKED WHAT THEY HAVE AND NEVER WHAT THEY WANT, and that left the strongest
-     * channel in the creative path unused. `picture_direction` carries the owner's words
-     * verbatim into the art director's [THE USER ASKED FOR THIS — NON-NEGOTIABLE] block,
-     * which outranks the register, the craft floor and the composition rule.
-     *
-     * Owner, 2026-09-24, having tested it by hand: "on the right, generate an ad for a
-     * coffee bean for me, on the left say 123" produced exactly that. "It's just blot
-     * doesn't come up with these on its own." It was never asked for.
-     */
-    it("also asks what they want the picture to show", () => {
-      for (const sharedImages of [withImage, []]) {
-        const tail = renderCampaignTail({ phase: PHASES.ASSETS, research, sharedImages });
-        expect(tail, `shared: ${sharedImages.length}`).toContain("anything they want the picture itself to show");
-      }
-    });
-
-    /**
-     * ⚠️ THEIR WORDS BIND, AND THEY HAVE TO BE TOLD SO. An owner who thinks this is a
-     * preference answers vaguely or skips it; one who knows it is followed exactly spends
-     * a sentence on it. The same line has to make "nothing in mind" a real answer, or the
-     * question reads as a requirement and gets a made-up answer.
-     */
-    /**
-     * ⚠ IT INVITES A DESCRIPTION, NOT JUST A FILE. The first wording asked what they wanted
-     * the picture to show without saying they could simply describe one, so it read as a
-     * follow-up to the images question above it. Owner, 2026-09-25: ask "more specifically
-     * like: if you have an image in mind, you can describe it to me as well".
-     */
-    it("tells them they can describe an image they have in mind", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ASSETS, research });
-      expect(tail).toContain("if they have an image in mind they can just describe it");
-    });
-
-    it("says their words are followed exactly, and that no answer is a real answer", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ASSETS, research });
-      expect(tail).toContain("followed exactly");
-      expect(tail).toContain("nothing in mind is a real answer");
-    });
-
-    /**
-     * ⚠️⚠️ NO EXAMPLE SHOT, AND THIS IS THE LOAD-BEARING HALF. An example is a picture
-     * Blot described; an owner answering "yes, that one" turns Blot's idea into their own
-     * words and the quote gate in checkAngles waves it through. That is precisely the bug
-     * `propose_ad_scenes` was deleted for — agreement collected for an ad nobody made.
-     *
-     * Asking is safe because the answer is THEIRS. Illustrating is not.
-     */
-    it("offers no example picture, so the answer stays the owner's own", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ASSETS, research });
-      expect(tail).toContain("Offer no example of a picture");
-      expect(tail).toMatch(/agreeing to it is agreeing to nothing/);
-    });
-
-    /**
-     * The step's own doctrine, unchanged: a list of what is possible is not a question.
-     * A second question must not turn the message into a menu, so it is bold and on its
-     * own line like the first, and the step still writes no angles, hooks or copy.
-     */
-    it("keeps the second question a question, and the step still writes no copy", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ASSETS, research });
-      expect(tail).toContain("ASK, DO NOT DESCRIBE");
-      expect(tail).toMatch(/in bold and on its own line/);
-      expect(tail).toContain("Do not write angles, hooks or copy in this message");
-    });
-
-    // A clip cannot be remade by any image model, so offering it promises an ad that
-    // cannot exist — the owner finds out when it arrives unchanged.
-    it("offers a video only as it is", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ASSETS, research, sharedImages: withImage });
-      expect(tail).toContain("a clip can only run as it is");
-    });
-
-    /**
-     * Nothing shared is the common case and still gets asked, once. "No" used to be an
-     * answer they had to type; it is a button now, and the button settles the step
-     * without a model read — see saidNoCreatives.
-     */
-    it("asks once when they have shared nothing, and hands them the answer as a button", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ASSETS, research });
-      expect(tail).toContain("**Do you have any ad images you'd like me to use?**");
-      expect(tail).toContain(`(/action/say?text=${encodeURIComponent(NO_CREATIVES_TEXT)})`);
-      expect(tail).not.toContain('"no" is a complete answer');
-    });
-
-    it("hands the same way out to someone who shared images they do not want used", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ASSETS, research, sharedImages: withImage });
-      expect(tail).toContain(`(/action/say?text=${encodeURIComponent(SKIP_CREATIVES_TEXT)})`);
-      // Their own transcript must not end up holding a sentence they did not say.
-      expect(tail).not.toContain(NO_CREATIVES_TEXT);
-    });
-
-    /**
-     * ⚠️ AD IMAGES, NOT PHOTOS. Owner call 2026-09-21. What is being asked for is the
-     * thing that runs in the ad, whoever made it; "photo" makes it sound like a snapshot
-     * of the product, which is a different and much smaller question.
-     */
-    it("asks for ad images, never photos", () => {
-      for (const sharedImages of [withImage, []]) {
-        const tail = renderCampaignTail({ phase: PHASES.ASSETS, research, sharedImages });
-        const step = tail.slice(tail.indexOf("[THIS STEP: assets]"));
-        expect(step, "photo").not.toMatch(/product photo|a photo/i);
-      }
-    });
-
-    /**
-     * ⚠️ THIS TURN CANNOT WRITE THE ADS, so it must not say it is about to. The answer is
-     * read off their reply before the NEXT turn's prompt exists, which is what lets that
-     * turn write the ads with the full angles brief and tool. Live 2026-09-21, while this
-     * step closed through a tool instead: the owner answered "run as is" and got back
-     * "Writing those now." followed by nothing at all.
-     */
-    it("asks and stops, with nothing to call and no promise it cannot keep", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ASSETS, research, sharedImages: withImage });
-      expect(tail).toContain("ASK, THEN STOP");
-      expect(tail).toContain("never say you are writing the ads now, because this turn cannot");
-      // The tool it used to call is gone; nothing should invite one.
-      expect(tail).not.toContain("save_creative_choices");
-    });
-
-    /**
-     * ⚠️ "REBUILD IT" IS THE IDEA AND THE LAYOUT, NEVER THE BRAND. On a competitor's ad
-     * that means the structure carrying THEIR product and logo. Another company's name or
-     * claims surviving into the picture is not a rebuild, it is that company's ad with a
-     * different caption.
-     */
-    it("says what rebuilding someone else's ad does and does not carry over", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ASSETS, research, sharedImages: withImage });
-      expect(tail).toContain("NEVER THE BRAND");
-      expect(tail).toContain("their ad with a different caption");
-    });
-
-    // It is one question. Writing the ads in the same breath is the step not happening.
-    it("writes no ads in this message", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ASSETS, research, sharedImages: withImage });
-      expect(tail).toContain("Do not write angles, hooks or copy in this message");
-    });
-  });
-
-  describe("the ads step", () => {
-    it("writes the set, and does not lay the message out itself", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ANGLES, research, sharedImages: [{ asset_id: "a1", url: "https://x/a1.png" }] });
-      expect(tail).toContain("[THIS STEP: angles]");
-      expect(tail).toContain("Call propose_ad_angles with the whole set");
-      // Nothing is planned yet, so nothing here may price or build.
-      expect(tail).not.toContain("propose_strategy");
-      expect(tail).not.toContain("build_campaign");
-    });
-
-    /**
-     * ⚠️ THE LAYOUT LEFT THIS BRIEF AND BECAME CODE (renderAdsDocument), because an
-     * instruction is followed as far as the model feels like it. Live 2026-09-21: the
-     * brief asked for angle sections, the copy verbatim and the image prompt in full, and
-     * the message came back as flat prose with different copy and no prompt at all. What
-     * the owner reads is now assembled from the record; these assert the brief no longer
-     * pretends otherwise, so nobody re-adds a second, drifting spec for the same message.
-     */
-    it("tells Blot the message is assembled from the record, not written", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ANGLES, research });
-      expect(tail).toContain("YOU DO NOT WRITE THE MESSAGE THE OWNER READS");
-      expect(tail).toContain("EVERYTHING ELSE YOU TYPE ON THIS TURN IS DISCARDED");
-      // The one piece of prose it still writes, and it is a recorded field.
-      expect(tail).toContain("`opening`, in the tool call");
-    });
-
-    // Copy that reads better in chat than on Meta is copy the owner approves and never
-    // gets. There is no way to print it differently now, so the rule is about writing it.
-    it("tells Blot to fix the ad rather than the way it prints", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ANGLES, research });
-      expect(tail).toContain("IF THE COPY LOOKS TOO LONG WHEN YOU WRITE IT, IT IS TOO LONG");
-    });
-
-    /**
-     * ⚠️ A PICTURE BLOT IS MAKING STILL GETS NO DESCRIPTION IN PROSE. What it would write
-     * is not what gets made, so describing it collects agreement for an ad that will not
-     * exist — the scar `propose_ad_scenes` was deleted over. The real prompt is in the
-     * message now, which is the honest version of the same thing.
-     */
-    it("still refuses to describe a shot in the reply", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ANGLES, research });
-      expect(tail).toContain("Do not describe the pictures");
-      expect(tail).toContain("what you would write is not what gets made");
-      expect(tail).not.toContain("remake_for_product");
-    });
-
-    /**
-     * ⚠️ THE REAL FIX IS THAT IT CANNOT SEE THEM. Telling a model not to mention a pricing
-     * table sitting in its own context is one instruction against every other instruction.
-     * These assert the data is absent, which is the thing that actually holds.
-     *
-     * ⚠️ THE DAILY BUDGET IS THE ONE EXCEPTION, AND ONLY INSIDE THE AD COUNT. It used to be
-     * absent outright, which was right while the ad count was decided elsewhere and became
-     * wrong the moment this step chose it — a $50/day set shipped with six ads in it. So
-     * the figure may appear in the sentence saying how many ads it funds, and nowhere else:
-     * the assertion below is per LINE, because "the budget is absent" and "the budget is
-     * only ever a count" are different rules and only the second one is true now.
-     */
-    it("is not handed the costs, the account or the page's own problems", () => {
-      const full = { ...research, sections: { ...research.sections,
-        account: { meta: { connected: true } },
-        page: { read: true, url: "https://blot.dev", summary: "A subscription for ads", speed: "slow: 3.8s to show the main content on a phone", findings: [{ issue: "Slow on phones", fix: "Trim scripts" }], site_copy: [{ url: "https://blot.dev", text: "Ads that run themselves" }] },
-      } };
-      const tail = renderCampaignTail({ phase: PHASES.ANGLES, research: full });
-
-      expect(tail).not.toContain("PRICING");
-      expect(tail).not.toContain("META ACCOUNT");
-      expect(tail).not.toContain("3.8s");
-      expect(tail).not.toContain("Slow on phones");
-      // The daily figure survives only where it says how many ads it buys.
-      const budgetLines = tail.split("\n").filter((l) => l.includes("$300"));
-      expect(budgetLines).toHaveLength(1);
-      expect(budgetLines[0]).toContain("realistically funds");
-
-      // What writes an ad is all still there.
-      expect(tail).toContain("A subscription for ads");
-      expect(tail).toContain("Ads that run themselves");
-      expect(tail).toContain("PRODUCT");
-    });
-
-    // The build and the handoff get all of it, which is where the owner finally hears it.
-    it("hands the build everything the ads step was spared", () => {
-      const full = { ...research, sections: { ...research.sections,
-        account: { meta: { connected: true } },
-        page: { read: true, url: "https://blot.dev", speed: "slow: 3.8s to show the main content on a phone", findings: [{ issue: "Slow on phones", fix: "Trim scripts" }] },
-      } };
-      const tail = renderCampaignTail({ phase: PHASES.BUILD, research: full, angles: AGREED_ANGLES });
-      expect(tail).toContain("PRICING");
-      expect(tail).toContain("META ACCOUNT");
-      expect(tail).toContain("3.8s");
-      expect(tail).toContain("Slow on phones");
-    });
-
-    /**
-     * ⚠️ THE LEVERS REACHED THE MODEL AS FOURTEEN BARE TOKENS. ANGLE_STRATEGIES was a
-     * zod enum and nothing else at this step, and ANGLE_STRATEGY_GUIDANCE — which says
-     * what each lever is — was rendered only inside generation, which reads an angle
-     * already chosen. So the lever an ad pulled was decided by how self-evident its NAME
-     * was, and dogfood after dogfood came back pain / urgency / social_proof.
-     */
-    it("says what each buyer motivation actually is", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ANGLES, research });
-      expect(tail).toContain("objection: Corrects a belief");
-      expect(tail).toContain("comparison: Sells the switch");
-      // Retired ids must still READ on a stored cohort and must never be OFFERED here.
-      expect(tail).not.toContain("desire: Ignites aspiration");
-    });
-
-    // The motivations several of these rest on are facts, not options: an angle whose
-    // fact is missing from the research is not available to write.
-    it("names the motivations that need a fact behind them", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ANGLES, research });
-      expect(tail).toContain("social_proof needs real reviews or sales");
-    });
-
-    /**
-     * ⚠️ AN ANGLE IS AN ARGUMENT, AND IT CAN CARRY SEVERAL ADS. The step used to be one
-     * ad per angle, so "test this argument two ways" was not expressible.
-     */
-    it("lets Blot decide how many ads an angle takes", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ANGLES, research });
-      expect(tail).toContain("AN ANGLE IS AN ARGUMENT, AND YOU DECIDE HOW MANY ADS IT TAKES");
-      expect(tail).toContain("an angle's ads sit together in the list");
-    });
-
-    // The one decision being asked for has to arrive with the reasoning behind it.
-    // The business read is now a RECORDED field (`opening`), so it is shown verbatim and
-    // cannot be skipped by a model that would rather get to the ads.
-    it("asks for the business read as a field, not as a layout instruction", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ANGLES, research });
-      expect(tail).toContain("who they sell to and what those buyers are actually trying to get done");
-      expect(tail).toContain("never a fourth sentence");
-    });
-
-    /**
-     * ⚠️ WITHDRAWN WITH THE COSTS, AND IT SHOULD NOT HAVE BEEN. Scoping this step to the
-     * creative half correctly took the pricing and the account out, and took the record
-     * of which angles had already won or lost out with them — so the one step that picks
-     * angles was the one step blind to how the last ones did. The economics half of that
-     * record stays with the build.
-     */
-    it("sees which angles this product already won and lost on, without their costs", () => {
-      const withHistory = { ...research, sections: { ...research.sections, history: {
-        campaign_count: 2, last_run_date: "2026-08-01",
-        economics: { cpa_cents: { low: 3000, mid: 4000, high: 5000 } },
-        creative: { proven: [{ angle: "Hands off", won_campaigns: 2, confidence: "high" }], meta_favored: [], weak: [{ angle: "Cheapest option", lost_campaigns: 1 }] },
-      } } };
-      const tail = renderCampaignTail({ phase: PHASES.ANGLES, research: withHistory });
-
-      expect(tail).toContain("ANGLES THIS PRODUCT HAS ALREADY BEEN TESTED ON");
-      expect(tail).toContain("Hands off");
-      expect(tail).toContain("Cheapest option");
-      // Evidence, never a rule — repeating last quarter's winner forever is how a set
-      // stops testing anything.
-      expect(tail).toContain("keep bringing arguments it has never run");
-      // The cost band is media-buying evidence and belongs to the build.
-      expect(tail).not.toContain("$40");
-    });
-
-    it("renders nothing for a product with no angle history", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ANGLES, research: { ...research, sections: { ...research.sections, history: { campaign_count: 0, creative: { proven: [], meta_favored: [], weak: [] } } } } });
-      expect(tail).not.toContain("ANGLES THIS PRODUCT HAS ALREADY BEEN TESTED ON");
-    });
-
-    /**
-     * ⚠️ THE STEP THAT PICKS THE AD COUNT HAS TO KNOW WHAT THE BUDGET READS. Dogfooded
-     * 2026-09-21 (conv 80ca628e): $50 a day, six ads, $8.33 a day each against a $94
-     * category estimate per lead — every ad eleven days from its first result, so the set
-     * only looked like a test. The budget was withheld here on purpose, from back when the
-     * ad count was decided elsewhere; letting Blot choose the count without it is what
-     * turned a good rule into this.
-     */
-    it("says how many ads the budget can actually read", () => {
-      const priced = { ...research, intake: { ...research.intake, daily_budget_cents: 5000, goal: "free signups" }, sections: { ...research.sections,
-        economics: { priced: true, leads_likely: true, options: [{ priced: true, objective: "LEADS", result_noun: "lead", projected: { cents: 9400 } }] },
-      } };
-      const tail = renderCampaignTail({ phase: PHASES.ANGLES, research: priced });
-
-      expect(tail).toContain("WHAT THIS BUDGET CAN TEST");
-      expect(tail).toContain("$50 a day realistically funds about 2 ads");
-      // A ceiling on ADS is not a ceiling on angles — two angles where one carries two
-      // ads and three angles of one each are the same size.
-      expect(tail).toContain("ceiling on ADS, not on angles");
-      expect(tail).toContain("Size the whole set to that ceiling first");
-    });
-
-    /**
-     * ⚠️ THE COUNT ONLY. The pricing table is still withheld: one sentence about how many
-     * ads the money buys is the decision this step is making, and the projected cost, the
-     * learning floor and the weekly-results maths are still the handoff's. Letting the
-     * whole table back in to deliver one number is how the angles got buried the first time.
-     */
-    it("still withholds the pricing table it derived that number from", () => {
-      const priced = { ...research, intake: { ...research.intake, daily_budget_cents: 5000 }, sections: { ...research.sections,
-        economics: { priced: true, leads_likely: true, options: [{ priced: true, objective: "LEADS", result_noun: "lead", projected: { cents: 9400 }, projected_cost_display: "$94", learning_floor_display: "$470", what_this_budget_can_learn: "brings in about 3.7 leads a week" }] },
-      } };
-      const tail = renderCampaignTail({ phase: PHASES.ANGLES, research: priced });
-
-      expect(tail).not.toContain("PRICING");
-      expect(tail).not.toContain("learning floor");
-      expect(tail).not.toContain("3.7 leads a week");
-      // And the daily figure never returns as a number to reason from in the intake line.
-      expect(tail).not.toContain("daily budget $50");
-    });
-
-    /**
-     * ⚠️ THE KIT IS EVIDENCE, NOT A MENU. Six live dogfoods on the same product (2026-09-19
-     * to 09-21) proposed the wasted-spend pain angle every single time, three of them with
-     * near-identical hooks, while five other pain points in the same kit were never used
-     * once. The cause was not memory — it was that `pain points:` renders as a list of
-     * eight, and a model asked for two or three angles maps item to angle. That is
-     * transcription, and transcription is what a strategist is hired not to do.
-     */
-    it("forbids lifting an angle off the brand kit's own list", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ANGLES, research });
-      expect(tail).toContain("THE BRAND KIT IS EVIDENCE, NOT A MENU OF ANGLES");
-      expect(tail).toContain("every one of them is a TOPIC, not an argument");
-      // The self-check that makes the rule usable rather than merely stated.
-      expect(tail).toContain("pasted back into their brand kit and nobody would notice");
-    });
-
-    // Synthesis is the job: two facts that are one fear are one angle, and the best
-    // argument is often the one the list adds up to and never states.
-    it("asks for the argument underneath the list, not the list", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ANGLES, research });
-      expect(tail).toContain("the same fear wearing different clothes");
-      expect(tail).toContain("an argument you had to build rather than pick");
-    });
-
-    /**
-     * ⚠️ A WORKED EXAMPLE IN A PROMPT IS A PHRASE THE MODEL WILL REACH FOR. Live
-     * 2026-09-21, three minutes after the first version of this brief shipped: it carried
-     * the illustration "nobody is minding the store", and the very next dogfood proposed
-     * an angle called "Nobody's minding the account". Trading transcription of the brand
-     * kit for transcription of the instructions is not progress — it is worse, because
-     * the instructions were written without knowing what the business sells.
-     */
-    it("says its own examples are the shape, never the wording", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ANGLES, research });
-      expect(tail).toContain("NOT A PHRASE TO REACH FOR");
-      expect(tail).toContain("An angle you lifted from these instructions is the same failure");
-      // The illustration that got lifted is gone; the method it taught is not.
-      expect(tail).not.toContain("minding the store");
-    });
-
+  describe("the creative steps", () => {
     const withKit = { ...research, sections: { ...research.sections,
       brand: {
         found: true,
@@ -913,131 +465,153 @@ describe("renderCampaignTail", () => {
     } };
 
     /**
-     * ⚠️ THE INSTRUCTION AND THE MENU WERE TWO LINES APART. The header said "evidence to
-     * reason from and never a list of angles to pick off" and six finished problem
-     * statements sat directly beneath it. An instruction competing with its own context
-     * loses: across twelve real runs `pain_points` items 2 and 4 became the angles in 12
-     * of 12, and `pain` carried 17 of 33 ads.
-     *
-     * Measured across four variants before shipping — rewriting the list as prose barely
-     * moved it, which is the finding that mattered. The format was never the problem; a
-     * written conclusion is a menu whatever shape it is printed in. So the conclusions
-     * come out of the step that writes the arguments, and everything they were drawn FROM
-     * stays.
+     * ⚠️ THE ANGLE STEP GOT NO RESEARCH AT ALL until 2026-09-28: its scope entry existed and
+     * nothing read it, so the angles were written from the brand kit alone and came back the
+     * same every time. The research is the context the ideas come from.
      */
-    it("keeps the kit's conclusions out of the step that writes the arguments", () => {
-      const angles = renderCampaignTail({ phase: PHASES.ANGLES, research: withKit });
-      expect(angles).not.toContain("$500 spent, no conversions");
-      expect(angles).not.toContain("creative fatigue in 5 days");
-      expect(angles).not.toContain("building a campaign from scratch");
-      expect(angles).not.toContain("Agency-level recommendations at 10x the speed");
-      // What they were drawn FROM is exactly what this step needs, and it stays.
-      expect(angles).toContain("founders running their own ads");
-      expect(angles).toContain("An AI agent that runs Meta ads.");
-    });
-
-    /** Every other scope reads those fields as facts, for pricing and the handoff. */
-    it("leaves the full kit where it is being read rather than argued from", () => {
-      const build = renderCampaignTail({ phase: PHASES.BUILD, research: withKit, angles: AGREED_ANGLES });
-      expect(build).toContain("$500 spent, no conversions");
-      expect(build).toContain("Agency-level recommendations at 10x the speed");
-      expect(build).not.toContain("never a list of angles to pick off");
+    it("hands the angle, concept and picture steps the research", () => {
+      for (const phase of [PHASES.ANGLE_PICK, PHASES.CONCEPTS, PHASES.IMAGES]) {
+        expect(renderCampaignTail({ phase, research: withKit }), phase).toContain("An AI agent that runs Meta ads.");
+      }
     });
 
     /**
-     * ⚠️ THE BUYER IS THE OWNER'S OWN ANSWER AND IS NOT BLOT'S TO REPLACE. The label used
-     * to read "check the buyer against the product and page before leaning on it", which
-     * invited exactly what happened live 2026-09-22: the kit said "founders of product and
-     * service businesses who run their own Meta ads, want to save time, and are interested
-     * in an AI agent to run them", and Blot opened with "founders who are quietly bleeding
-     * money" — a different buyer, invented, in the one field the owner filled in himself.
+     * ⚠️ THE REAL FIX IS THAT IT CANNOT SEE THEM. Telling a model not to mention a pricing
+     * table sitting in its own context is one instruction against every other one. The
+     * daily figure survives only in the sentence saying how many ads it funds.
      */
-    it("holds the buyer as the owner's answer while the rest stays evidence", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ANGLES, research: withKit });
-      expect(tail).toContain("WHO THE BUYER IS is the owner's own answer and stands");
-      expect(tail).toContain("sharpen what moves them rather than deciding they are somebody else");
-      // And the brief no longer licenses overruling them along with the stale facts.
-      expect(tail).toContain("NOT YOURS TO OVERRULE");
-      expect(tail).not.toContain("check the buyer against the product and page");
+    it("is not handed the costs, the account or the page's own problems", () => {
+      const full = { ...research, sections: { ...research.sections,
+        account: { meta: { connected: true } },
+        page: { read: true, url: "https://blot.dev", summary: "A subscription for ads", speed: "slow: 3.8s to show the main content on a phone", findings: [{ issue: "Slow on phones", fix: "Trim scripts" }], site_copy: [{ url: "https://blot.dev", text: "Ads that run themselves" }] },
+      } };
+      const tail = renderCampaignTail({ phase: PHASES.ANGLE_PICK, research: full });
+      expect(tail).not.toContain("PRICING");
+      expect(tail).not.toContain("META ACCOUNT");
+      expect(tail).not.toContain("3.8s");
+      expect(tail).not.toContain("Slow on phones");
+      const budgetLines = tail.split("\n").filter((l) => l.includes("$300"));
+      expect(budgetLines).toHaveLength(1);
+      expect(budgetLines[0]).toContain("realistically funds");
+      expect(tail).toContain("A subscription for ads");
+      expect(tail).toContain("Ads that run themselves");
+    });
+
+    it("hands the build everything the creative steps were spared", () => {
+      const full = { ...research, sections: { ...research.sections,
+        account: { meta: { connected: true } },
+        page: { read: true, url: "https://blot.dev", speed: "slow: 3.8s to show the main content on a phone", findings: [{ issue: "Slow on phones", fix: "Trim scripts" }] },
+      } };
+      const tail = renderCampaignTail({ phase: PHASES.BUILD, research: full, ...settled });
+      expect(tail).toContain("PRICING");
+      expect(tail).toContain("META ACCOUNT");
+      expect(tail).toContain("Slow on phones");
     });
 
     /**
-     * ⚠️ AN AD A COLD READER CANNOT IDENTIFY IS AN AD THAT SOLD NOTHING. Live 2026-09-22:
-     * three ads, none saying the product was an AI that runs Meta ads, and one that never
-     * named it at all. The 125-character cut is what squeezes the clause out.
+     * ⚠️ CONTEXT, NOT A CHECKLIST. Owner call 2026-09-28: the angles came back the same, in
+     * the same order, because the step was handed a motivation menu to work down. The
+     * motivation is a tag on each option now, never a list to pick from.
      */
-    it("requires every ad to say what the thing actually is", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ANGLES, research: withKit });
-      expect(tail).toContain("EVERY AD HAS TO SAY WHAT THE THING IS");
-      expect(tail).toContain("a pain with no product attached sells nothing");
-      expect(tail).toContain("the reason to write tighter, never the reason to leave out what the thing is");
+    it("hands the angle step no menu of motivations", () => {
+      const tail = renderCampaignTail({ phase: PHASES.ANGLE_PICK, research });
+      expect(tail).not.toContain("objection: Corrects a belief");
+      expect(tail).not.toContain("EACH ANGLE ATTACKS A DIFFERENT BUYER MOTIVATION");
+      expect(tail).toMatch(/the ideas are yours/i);
+    });
+
+    // How the past angles did is evidence, with no instruction attached to it.
+    it("sees which angles this product already won and lost on, without their costs", () => {
+      const withHistory = { ...research, sections: { ...research.sections, history: {
+        campaign_count: 2, last_run_date: "2026-08-01",
+        economics: { cpa_cents: { low: 3000, mid: 4000, high: 5000 } },
+        creative: { proven: [{ angle: "Hands off", won_campaigns: 2, confidence: "high" }], meta_favored: [], weak: [{ angle: "Cheapest option", lost_campaigns: 1 }] },
+      } } };
+      const tail = renderCampaignTail({ phase: PHASES.ANGLE_PICK, research: withHistory });
+      expect(tail).toContain("HOW THIS PRODUCT'S PAST ANGLES PERFORMED");
+      expect(tail).toContain("Hands off");
+      expect(tail).toContain("Cheapest option");
+      expect(tail).not.toContain("$40");
     });
 
     /**
-     * ⚠️ THEIR PIECES AND THE AD COUNT ARE SET BY DIFFERENT THINGS — what they happen to
-     * have, and what the budget can read — so they will often disagree. Silently dropping
-     * one of their ads, or padding the set to use them all, are both decisions taken on
-     * their behalf about their own creative.
+     * ⚠️ MEMORY ACROSS CAMPAIGNS, NEVER ACROSS CHATS. Owner call 2026-09-28: what earlier
+     * campaigns for this product ran is context for new ideas; a chat that built nothing is not.
      */
-    it("reconciles their own pieces against what the budget reads", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ANGLES, research });
-      expect(tail).toContain("WHEN THEIR PIECES AND THE AD COUNT DISAGREE, SAY SO");
-      expect(tail).toContain("never silently drop one or pad to fit");
-      // Fewer: fill the gap and say how many are yours, so a half-theirs set is not
-      // presented as all theirs.
-      expect(tail).toContain("Say in one line how many you are making");
-      // More: their call, with the cost of it said plainly and a recommendation made.
-      expect(tail).toContain("an ad they provided is never cut without them saying so");
+    it("shows the angles each earlier campaign for this product ran", () => {
+      const withPast = { ...research, sections: { ...research.sections, past_campaigns: [{ built_on: "2026-08-01", status: "active", angles: [{ angle: "Hands off", hook: "Close the laptop" }] }] } };
+      const tail = renderCampaignTail({ phase: PHASES.ANGLE_PICK, research: withPast });
+      expect(tail).toContain("CAMPAIGNS BLOT HAS BUILT FOR THIS PRODUCT BEFORE");
+      expect(tail).toContain("Close the laptop");
     });
 
-    // The choices were agreed one step earlier; re-asking or quietly changing one spends
-    // the round trip that step cost and gets nothing for it.
-    it("builds on the uses already agreed rather than deciding them again", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ANGLES, research });
-      expect(tail).toContain("[THEIR CREATIVES] SAYS WHAT EACH PIECE IS FOR");
-      expect(tail).toContain("Do not re-ask what a picture is for and do not quietly change one");
+    it("says how many ads the budget can actually read, and withholds the table behind it", () => {
+      const priced = { ...research, intake: { ...research.intake, daily_budget_cents: 5000, goal: "free signups" }, sections: { ...research.sections,
+        economics: { priced: true, leads_likely: true, options: [{ priced: true, objective: "LEADS", result_noun: "lead", projected: { cents: 9400 }, projected_cost_display: "$94", learning_floor_display: "$470", what_this_budget_can_learn: "brings in about 3.7 leads a week" }] },
+      } };
+      const tail = renderCampaignTail({ phase: PHASES.CONCEPTS, research: priced });
+      expect(tail).toContain("WHAT THIS BUDGET CAN TEST");
+      expect(tail).toContain("$50 a day realistically funds about 2 ads");
+      expect(tail).not.toContain("PRICING");
+      expect(tail).not.toContain("3.7 leads a week");
     });
 
-    // The owner is owed the number, not just Blot's obedience to it.
-    /**
-     * The budget line is rendered by renderAdsDocument from deriveAdCapacity, so there is
-     * nothing for Blot to say and no way for it to say a different number. What the brief
-     * still owes it is the ceiling to SIZE the set against, which is a different job.
-     */
-    it("gives Blot the ad ceiling to size the set against", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ANGLES, research });
-      expect(tail).toContain("THE BUDGET DECIDES HOW MANY ADS");
-      expect(tail).toContain("what this budget can realistically test");
-    });
-
-    // feedback_no_hard_blocks: a ceiling Blot can argue past, never one it cannot cross.
-    it("lets Blot go over the ceiling as long as it says so", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ANGLES, research });
-      expect(tail).toContain("Going over it is a real call you are allowed to make");
-      expect(tail).toContain("Going over it without saying is the one thing that is not allowed");
-    });
-
-    // No budget stated yet: a ceiling nobody can stand behind is worse than none. Asserted
-    // on the sentence, not the heading — the brief names the block to point Blot at it.
     it("renders no ceiling when no budget has been given", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ANGLES, research: { ...research, intake: { goal: "more sales" } } });
+      const tail = renderCampaignTail({ phase: PHASES.ANGLE_PICK, research: { ...research, intake: { goal: "more sales" } } });
       expect(tail).not.toContain("realistically funds");
     });
 
-    // A thumbnail for an ad whose picture does not exist yet is a picture of nothing.
-    // Thumbnails are placed by renderAdsDocument from the asset_id on the ad, so there is
-    // no instruction left to follow or ignore. Covered in renderAdsDocument.test.js.
-    it("leaves the thumbnails to the renderer", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ANGLES, research });
-      expect(tail).toContain("a thumbnail for any picture of theirs");
-      expect(tail).not.toContain("![thumb:<short name>](<thumbnail url>)");
+    /**
+     * ⚠️ THE KIT'S CONCLUSIONS STAY OUT OF THE STEPS THAT WRITE THE ARGUMENTS. Across twelve
+     * real runs the pain points became the angles in 12 of 12. What they were drawn FROM stays.
+     */
+    it("keeps the kit's conclusions out of the steps that write the arguments", () => {
+      for (const phase of [PHASES.ANGLE_PICK, PHASES.CONCEPTS]) {
+        const tail = renderCampaignTail({ phase, research: withKit });
+        expect(tail, phase).not.toContain("$500 spent, no conversions");
+        expect(tail, phase).not.toContain("Agency-level recommendations at 10x the speed");
+        expect(tail, phase).toContain("founders running their own ads");
+      }
+      const build = renderCampaignTail({ phase: PHASES.BUILD, research: withKit, ...settled });
+      expect(build).toContain("$500 spent, no conversions");
     });
 
-    it("does not rewrite a set already on record", () => {
-      const tail = renderCampaignTail({ phase: PHASES.ANGLES, research, angles: WRITTEN_ANGLES });
-      expect(tail).toContain("A QUESTION ABOUT IT IS JUST A QUESTION");
-      expect(tail).toContain("[ADS]");
-      expect(tail).not.toContain("Call propose_ad_angles with the whole set.");
+    // The buyer is the owner's own answer; everything else in the kit is evidence.
+    it("holds the buyer as the owner's answer", () => {
+      const tail = renderCampaignTail({ phase: PHASES.CONCEPTS, research: withKit });
+      expect(tail).toContain("WHO THE BUYER IS is the owner's own answer and stands");
+      expect(tail).toContain("Who the buyer is was the owner's to say");
+    });
+
+    // The hook is the line set on the picture, to a stranger.
+    it("writes each hook for a stranger who has lived it", () => {
+      const tail = renderCampaignTail({ phase: PHASES.CONCEPTS, research });
+      expect(tail).toContain("THE HOOK IS THE LINE SET LARGE ON THE PICTURE");
+      expect(tail).toContain("something they have already lived");
+      expect(tail).toContain("Call propose_concepts.");
+    });
+
+    it("answers a question about the concepts without listing them again", () => {
+      const up = { ...CHOSEN_CONCEPTS, chosen_at: null, chosen_version: null, chosen: [] };
+      const tail = renderCampaignTail({ phase: PHASES.CONCEPTS, research, concepts: up });
+      expect(tail).toContain("record_concept_choice");
+      expect(tail).toContain("do not list the concepts again");
+      expect(tail).not.toContain("Call propose_concepts.");
+    });
+
+    it("tells the picture step what is still open, by id", () => {
+      const open = { ...ANSWERED_IMAGES, choices: [] };
+      const tail = renderCampaignTail({ phase: PHASES.IMAGES, research, concepts: CHOSEN_CONCEPTS, images: open });
+      expect(tail).toContain('1a "Your ads shouldn\'t need you": not answered yet');
+      expect(tail).toContain("Do not list the ads or the four options again");
+    });
+
+    // The build writes the copy the owner never saw, so it carries what a cold reader needs.
+    it("holds the build's copy to what a stranger needs", () => {
+      const tail = renderCampaignTail({ phase: PHASES.BUILD, research: { ...research, gaps: [] }, ...settled });
+      expect(tail).toContain("names the product");
+      expect(tail).toContain("The headline names the thing itself");
+      expect(tail).toContain("within 125 characters");
     });
   });
 

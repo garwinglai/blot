@@ -11,6 +11,7 @@
 import { checkTestPlan } from "./checkTestPlan";
 import { discountIsDerivable } from "@/lib/ads/business/discountImpact";
 import { wrongPrices, repeatedLines } from "./checkCopy";
+import { checkAdCopy } from "./checkAdCopy";
 import { needsPageLink } from "@/lib/ads/plan/pageLinkRule";
 import { optimizationEventOptions } from "@/lib/ads/plan/resolveOptimization";
 import { TARGETING_RESTRICTED } from "@/lib/ads/business/specialAdCategories";
@@ -26,8 +27,6 @@ const HAS_SOURCE = {
   owner: () => true,
 };
 
-const FINISHED = new Set(["finished_ad", "video_ad"]);
-
 const TRADEOFFS = {
   budget_below_learning_floor: "At the goal cost the budget is under the 50 results a week Meta uses to finish learning, so it keeps delivering but costs swing more and settle slower.",
   projected_cost_above_break_even: "The expected cost per result is above break-even, so the test has to bring it down before more budget pays off.",
@@ -42,28 +41,6 @@ const BENCHMARK_TRADEOFFS = {
   budget_below_learning_floor: "At the benchmark cost the budget is under what Meta needs to finish learning, so early costs will swing. The real cost the test finds decides how far off that is.",
   projected_cost_above_break_even: "The benchmark cost per result is above break-even. That is the gap the test has to close, and only real costs show how big it is. Creative, audience and the landing page are how it comes down.",
 };
-
-/**
- * Ads the build cannot make from the images the owner shared, past the plain "which image"
- * checks checkAngles words its own way. Run at the ads step too, where they can be fixed.
- */
-export function runAsIsErrors(ads, sections) {
-  const s = sections || {};
-  const errors = [];
-  const shared = new Map((s.creatives?.shared || []).map((c) => [c.asset_id, c]));
-  const researchRefs = s.creatives?.references?.length || 0;
-  const runAsIs = new Map();
-  ads.forEach((ad, i) => {
-    const image = ad.asset_id ? shared.get(ad.asset_id) : null;
-    if (ad.creative_source === "owner_asset" && ad.asset_id) {
-      if (runAsIs.has(ad.asset_id)) errors.push(`Ad ${i + 1} runs asset ${ad.asset_id} as it is, and so does Ad ${runAsIs.get(ad.asset_id) + 1}. One image runs as one ad.`);
-      else runAsIs.set(ad.asset_id, i);
-    }
-    if (ad.creative_source === "owner_asset" && image && !FINISHED.has(image.kind) && !ad.from_owner) errors.push(`Ad ${i + 1} would run asset ${ad.asset_id} as it is, but it is a ${image.kind}, not a finished ad. Run it as it is only when the owner asked (from_owner); otherwise make an ad from it with owner_reference.`);
-    if (ad.creative_source === "owner_reference" && !ad.asset_id && !researchRefs) errors.push(`Ad ${i + 1} copies a Research ad, but none was shared. Name the asset_id or generate it.`);
-  });
-  return errors;
-}
 
 /**
  * The industry's own categories are a legal floor, and the restricted three rule out what
@@ -101,20 +78,13 @@ function structureErrors(structure, customers) {
   return [];
 }
 
-function assetErrors(ads, s) {
-  const shared = new Set((s.creatives?.shared || []).map((c) => c.asset_id));
-  return ads.flatMap((ad, i) => [
-    ad.asset_id && !shared.has(ad.asset_id) ? `Ad ${i + 1} uses asset ${ad.asset_id}, which the owner never shared in this conversation.` : null,
-    ad.creative_source === "owner_asset" && !ad.asset_id ? `Ad ${i + 1} runs the owner's image but names no asset_id.` : null,
-  ].filter(Boolean));
-}
-
 /**
- * @param {boolean} adsAgreed             the ads came from the agreed ads-step record
+ * @param {string|null} offer            the offer the owner agreed, as its text
+ * @param {string} typed                  everything the owner typed, for the figures check
  * @param {string|null} pageUrl           the product's page link as it stands now
  * @param {string|null} ownerDestination  where the owner said leads go, if they did
  */
-export function checkStrategy({ strategy, sections, math, priced, pageUrl = null, ownerDestination = null, adsAgreed = false }) {
+export function checkStrategy({ strategy, sections, math, priced, pageUrl = null, ownerDestination = null, offer = null, typed = "" }) {
   const s = sections || {};
   const errors = [];
   const warnings = [];
@@ -123,10 +93,10 @@ export function checkStrategy({ strategy, sections, math, priced, pageUrl = null
     if (!HAS_SOURCE[f.source]?.(s)) errors.push(`"${f.claim}" is cited to ${f.source}, but the research has nothing from ${f.source}. Remove it or cite what you actually have.`);
   }
 
-  // ⚠️ AGREED ADS ARE NOT BLOT'S TO FIX HERE. They come from the ads step's record and were
-  // checked there (checkAngles runs runAsIsErrors and wrongPrices too), so an error on one
-  // now would send Blot round a loop it has no field to break.
-  if (!adsAgreed) errors.push(...assetErrors(strategy.ads, s), ...runAsIsErrors(strategy.ads, s), ...wrongPrices(strategy, s.product), ...repeatedLines(strategy));
+  // The copy is Blot's, written this turn, so every check on words that will run is here.
+  // The pictures are not: each ad's source is what the owner said at the images step, which
+  // verifyImageChoices already held to the pictures they really shared.
+  errors.push(...wrongPrices(strategy, s.product), ...repeatedLines(strategy), ...checkAdCopy(strategy.ads, { sections: s }, { offer, typed }));
 
   errors.push(...structureErrors(strategy.structure, s.account?.customers), ...eventErrors(strategy), ...categoryErrors(strategy, s.brand));
 

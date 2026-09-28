@@ -7,8 +7,6 @@ import { BUILD_ESTIMATE_PHRASE } from "../buildEstimate";
 const research = (over = {}) => ({ product_id: "p1", gaps: [], continued_without_at: null, ...over });
 const ads = [{ creative_source: "owner_asset", asset_id: "a1" }, { creative_source: "generate" }];
 const strategy = (over = {}) => ({ version: 2, product_id: "p1", current: 1, versions: [{ n: 1, strategy: { ads } }], ...over });
-const angles = (over = {}) => ({ version: 1, product_id: "p1", current: 1, versions: [{ n: 1, ads }], ...over });
-const agreedAngles = () => angles({ agreed_at: "t", agreed_version: 1 });
 /**
  * ⚠️ A SETTLED OFFER, BECAUSE THE OFFER STEP SITS BETWEEN THE BUDGET AND THE GAPS. These
  * fixtures are about the steps AFTER it, and an unanswered offer correctly holds every one
@@ -16,16 +14,22 @@ const agreedAngles = () => angles({ agreed_at: "t", agreed_version: 1 });
  */
 const settledOffer = { version: 1, product_id: "p1", at: "2026-09-22T00:00:00Z", offer: null };
 /**
- * ⚠️ A SETTLED ANGLE PICK, BECAUSE THE ANGLE MENU SITS BETWEEN THE ASSETS AND THE ADS.
- * These fixtures are about the steps after it; an unchosen menu correctly holds every one
- * of them, which is the angle menu's own test below.
+ * ⚠️ SETTLED CHOICES, BECAUSE THE ANGLES, CONCEPTS AND PICTURES SIT BETWEEN THE GAPS AND THE
+ * BUILD. Fixtures about other steps carry all three settled; each choice's own test below
+ * opens one up.
  */
 const settledAnglePick = {
   version: 1, product_id: "p1", current: 1,
   versions: [{ n: 1, options: [{ label: "Money out, no read back" }, { label: "Agency bill" }] }],
   chosen_at: "2026-09-23T00:00:00Z", chosen_version: 1, chosen: [{ label: "Money out, no read back" }],
 };
-const base = { campaignIntent: true, activeProductId: "p1", angles: agreedAngles(), offer: settledOffer, anglePick: settledAnglePick };
+const concept = (id, angleIndex = 0) => ({ id, angle: "Money out, no read back", hook: `hook ${id}`, idea: "i", angle_index: angleIndex });
+const settledConcepts = {
+  version: 1, product_id: "p1", current: 1, versions: [{ n: 1, concepts: [concept("1a"), concept("1b")] }],
+  chosen_at: "t", chosen_version: 1, chosen: [concept("1a")], chosen_by: "owner",
+};
+const settledImages = { version: 1, product_id: "p1", asked_at: "t", concept_ids: ["1a"], choices: [{ concept_id: "1a", source: "generate" }] };
+const base = { campaignIntent: true, activeProductId: "p1", offer: settledOffer, anglePick: settledAnglePick, concepts: settledConcepts, images: settledImages };
 
 describe("resolveCampaignPhase", () => {
   it("walks intake, product, gaps, build on saved artifacts", () => {
@@ -39,65 +43,38 @@ describe("resolveCampaignPhase", () => {
   });
 
   /**
-   * ⚠️ THE ONE APPROVAL LEFT. The ads are the half the owner can actually judge, so the
-   * build waits on their go — and a revision after it reopens the step, because they
-   * agreed ads that have since been rewritten.
+   * ⚠️ THE ARGUMENT, THEN ONE IDEA PER AD, THEN THE PICTURES. Owner call 2026-09-28: three
+   * short picks before the build, each closed by a saved record, never by a guess.
    */
-  /**
-   * ⚠️ THE ASSETS STEP SITS BETWEEN THE GAPS AND THE ADS, so every case below carries a
-   * settled one. What the owner already has decides what the ads are MADE of, and asked
-   * after the ads were written the answer would arrive too late to have shaped them.
-   */
-  const settledCreatives = { version: 1, product_id: "p1", at: "2026-09-21T00:00:00Z", images: [] };
-
-  it("asks what they already have before writing a single ad", () => {
+  it("agrees the angles, then the concepts, then the pictures", () => {
     const afterGaps = { ...base, research: research() };
-    expect(resolveCampaignPhase({ ...afterGaps, angles: null, creatives: null })).toBe(PHASES.ASSETS);
-    // "I have nothing" is a real answer and closes the step, rather than asking forever.
-    expect(resolveCampaignPhase({ ...afterGaps, angles: null, creatives: settledCreatives })).toBe(PHASES.ANGLES);
-  });
-
-  // A conversation that was mid-flight when this step shipped must not walk backwards
-  // into it: its ads exist, so what to build them out of is already settled in practice.
-  it("never reopens it once a set of ads exists", () => {
-    const afterGaps = { ...base, research: research() };
-    expect(resolveCampaignPhase({ ...afterGaps, angles: angles(), creatives: null })).toBe(PHASES.ANGLES);
-    expect(resolveCampaignPhase({ ...afterGaps, angles: agreedAngles(), creatives: null })).toBe(PHASES.BUILD);
-  });
-
-  /**
-   * ⚠️ THE ARGUMENT IS AGREED BEFORE THE EXECUTION IS WRITTEN. Owner call 2026-09-23: the
-   * ads step was choosing what to argue and how to argue it in one call, so a set rejected
-   * on its argument alone still cost a copy pass and an art-direction call per ad.
-   */
-  it("agrees the angles before a single ad is written", () => {
-    const afterAssets = { ...base, research: research(), creatives: settledCreatives };
-    expect(resolveCampaignPhase({ ...afterAssets, angles: null, anglePick: null })).toBe(PHASES.ANGLE_PICK);
-    // Options put up but nothing chosen yet is still the menu's turn.
+    expect(resolveCampaignPhase({ ...afterGaps, anglePick: null, concepts: null, images: null })).toBe(PHASES.ANGLE_PICK);
     const unchosen = { ...settledAnglePick, chosen_at: null, chosen_version: null, chosen: [] };
-    expect(resolveCampaignPhase({ ...afterAssets, angles: null, anglePick: unchosen })).toBe(PHASES.ANGLE_PICK);
-    // Chosen from a set that has since been replaced does not count, same rule as the ads.
+    expect(resolveCampaignPhase({ ...afterGaps, anglePick: unchosen, concepts: null, images: null })).toBe(PHASES.ANGLE_PICK);
+    // Chosen from a menu that has since been replaced does not count.
     const stale = { ...settledAnglePick, current: 2, versions: [...settledAnglePick.versions, { n: 2, options: [] }] };
-    expect(resolveCampaignPhase({ ...afterAssets, angles: null, anglePick: stale })).toBe(PHASES.ANGLE_PICK);
-    expect(resolveCampaignPhase({ ...afterAssets, angles: null })).toBe(PHASES.ANGLES);
+    expect(resolveCampaignPhase({ ...afterGaps, anglePick: stale, concepts: null, images: null })).toBe(PHASES.ANGLE_PICK);
+
+    expect(resolveCampaignPhase({ ...afterGaps, concepts: null, images: null })).toBe(PHASES.CONCEPTS);
+    const conceptsUp = { ...settledConcepts, chosen_at: null, chosen_version: null, chosen: [] };
+    expect(resolveCampaignPhase({ ...afterGaps, concepts: conceptsUp, images: null })).toBe(PHASES.CONCEPTS);
+
+    expect(resolveCampaignPhase({ ...afterGaps, images: null })).toBe(PHASES.IMAGES);
+    expect(resolveCampaignPhase({ ...afterGaps, images: { ...settledImages, choices: [] } })).toBe(PHASES.IMAGES);
+    expect(resolveCampaignPhase({ ...afterGaps })).toBe(PHASES.BUILD);
   });
 
-  // A conversation mid-flight when this step shipped must not walk backwards into it:
-  // its ads exist, so the arguments behind them are already settled in practice.
-  it("never reopens the angle menu once a set of ads exists", () => {
-    const afterAssets = { ...base, research: research(), creatives: settledCreatives, anglePick: null };
-    expect(resolveCampaignPhase({ ...afterAssets, angles: angles() })).toBe(PHASES.ANGLES);
-    expect(resolveCampaignPhase({ ...afterAssets, angles: agreedAngles() })).toBe(PHASES.BUILD);
+  // A new pick is a new question: pictures answered for other concepts do not carry over.
+  it("asks about the pictures again when the concepts change", () => {
+    const repicked = { ...settledConcepts, chosen: [concept("1b")] };
+    expect(resolveCampaignPhase({ ...base, research: research(), concepts: repicked })).toBe(PHASES.IMAGES);
   });
 
-  it("works out the ads with them before anything is planned", () => {
-    const afterGaps = { ...base, research: research(), creatives: settledCreatives };
-    expect(resolveCampaignPhase({ ...afterGaps, angles: null })).toBe(PHASES.ANGLES);
-    expect(resolveCampaignPhase({ ...afterGaps, angles: angles() })).toBe(PHASES.ANGLES);
-    expect(resolveCampaignPhase({ ...afterGaps, angles: agreedAngles() })).toBe(PHASES.BUILD);
-
-    const revised = angles({ current: 2, versions: [{ n: 1, ads }, { n: 2, ads }], agreed_at: "t", agreed_version: 1 });
-    expect(resolveCampaignPhase({ ...afterGaps, angles: revised })).toBe(PHASES.ANGLES);
+  // The offer is asked only while nothing creative exists, so a conversation already into
+  // its concepts never walks backwards into it.
+  it("never reopens the offer once concepts exist", () => {
+    expect(resolveCampaignPhase({ ...base, research: research(), offer: null })).toBe(PHASES.BUILD);
+    expect(resolveCampaignPhase({ ...base, research: research(), offer: null, concepts: null })).toBe(PHASES.OFFER);
   });
 
   // ⚠️ THE WHOLE POINT OF THE ONE-SHOT. Research finds plenty that would improve the plan;
@@ -112,6 +89,8 @@ describe("resolveCampaignPhase", () => {
   // move the step. It is the same BUILD turn, resumed.
   it("stays on the build with a strategy already recorded", () => {
     expect(resolveCampaignPhase({ ...base, research: research(), strategy: strategy() })).toBe(PHASES.BUILD);
+    // Even with nothing chosen: a build cut short is finished, never walked back.
+    expect(resolveCampaignPhase({ ...base, research: research(), strategy: strategy(), anglePick: null, concepts: null, images: null })).toBe(PHASES.BUILD);
   });
 
   it("leaves a live campaign, a plan, and a picture request alone", () => {
@@ -141,7 +120,7 @@ describe("phaseSettings", () => {
   // The panel opens on this flag the moment the turn starts, so a question step must
   // never carry it: it would put a building spinner up over a turn that is asking.
   it("only the build claims to be building", () => {
-    for (const phase of [PHASES.INTAKE, PHASES.PRODUCT, PHASES.GAPS, PHASES.ANGLES, PHASES.REVIEW, PHASES.MANAGING, PHASES.CREATIVE]) {
+    for (const phase of [PHASES.INTAKE, PHASES.PRODUCT, PHASES.GAPS, PHASES.ANGLE_PICK, PHASES.CONCEPTS, PHASES.IMAGES, PHASES.REVIEW, PHASES.MANAGING, PHASES.CREATIVE]) {
       expect(phaseSettings(phase).buildsCampaign, phase).toBe(false);
     }
   });
@@ -154,12 +133,18 @@ describe("phaseSettings", () => {
     expect(phaseSettings(PHASES.BUILD, { strategy: strategy() }).restingStatus).not.toContain(BUILD_ESTIMATE_PHRASE);
   });
 
-  // The copy is the product, so the ads are written on the strongest model too. Writing
-  // the first set is the long part; answering a question about it is not.
-  it("puts the ads on Opus and only promises the wait while they are being written", () => {
-    expect(phaseSettings(PHASES.ANGLES)).toMatchObject({ forcedModel: "claude-opus", buildsCampaign: false });
-    expect(phaseSettings(PHASES.ANGLES).restingStatus).toContain(BUILD_ESTIMATE_PHRASE);
-    expect(phaseSettings(PHASES.ANGLES, { angles: angles() }).restingStatus).not.toContain(BUILD_ESTIMATE_PHRASE);
+  // Coming up with the angles is the whole job, so it thinks hardest while the menu is
+  // being written. A pick or a question once it is up is ordinary work.
+  it("thinks hardest while the angles are being come up with", () => {
+    expect(phaseSettings(PHASES.ANGLE_PICK, {})).toMatchObject({ forcedModel: "claude-opus", effortTier: EFFORT_TIERS.HIGH, composes: true });
+    expect(phaseSettings(PHASES.ANGLE_PICK, { anglePick: settledAnglePick }).effortTier).toBe(EFFORT_TIERS.MID);
+    expect(phaseSettings(PHASES.CONCEPTS, {})).toMatchObject({ forcedModel: "claude-opus", effortTier: EFFORT_TIERS.MID, composes: true });
+  });
+
+  // The picture question is the same every time, so its first message needs no model.
+  it("assembles the picture question without a model, once", () => {
+    expect(phaseSettings(PHASES.IMAGES, { concepts: settledConcepts, images: null }).assembles).toBe(true);
+    expect(phaseSettings(PHASES.IMAGES, { concepts: settledConcepts, images: { ...settledImages, choices: [] } }).assembles).toBe(false);
   });
 });
 
@@ -175,20 +160,20 @@ describe("phaseSettings", () => {
  * a campaign it had no tools to build. No strategy, no plan, no error anywhere.
  */
 describe("the tool a step cannot end without", () => {
-  const written = { versions: [{ n: 1, ads: [{ angle: "A" }] }], current: 1 };
   const strategy = { versions: [{ n: 1, strategy: {} }], current: 1 };
 
-  it("forces the ads tool on the turn the ads step opens", () => {
-    expect(phaseSettings(PHASES.ANGLES, { angles: null }).mustCall).toBe("propose_ad_angles");
+  it("forces the menu, then the concepts, on the turn each opens", () => {
+    expect(phaseSettings(PHASES.ANGLE_PICK, {}).mustCall).toBe("propose_angle_options");
+    expect(phaseSettings(PHASES.CONCEPTS, {}).mustCall).toBe("propose_concepts");
   });
 
   /**
-   * ⚠️ ONLY WHILE THE STEP IS OPEN. Once the ads are written, a revision or a plain
-   * question is an ordinary turn — forcing the tool there would answer "what's a hook?"
-   * by rewriting the whole set.
+   * ⚠️ ONLY WHILE THE STEP IS OPEN. Once the list is up, a pick or a question is an ordinary
+   * turn, and forcing the tool would answer "what does 1b mean?" by rewriting the set.
    */
-  it("lets go once the ads exist, so a question stays a question", () => {
-    expect(phaseSettings(PHASES.ANGLES, { angles: written }).mustCall).toBeNull();
+  it("lets go once the list is up, so a question stays a question", () => {
+    expect(phaseSettings(PHASES.ANGLE_PICK, { anglePick: settledAnglePick }).mustCall).toBeNull();
+    expect(phaseSettings(PHASES.CONCEPTS, { concepts: settledConcepts }).mustCall).toBeNull();
   });
 
   // The build step writes the strategy and builds it in one turn, so the tool it must
@@ -200,7 +185,7 @@ describe("the tool a step cannot end without", () => {
 
   // Every other step closes on the server, so there is no tool to force and forcing one
   // would take the turn away from the question it is supposed to be asking.
-  it.each([PHASES.INTAKE, PHASES.PRODUCT, PHASES.GAPS, PHASES.ASSETS, PHASES.MANAGING, PHASES.REVIEW])(
+  it.each([PHASES.INTAKE, PHASES.PRODUCT, PHASES.GAPS, PHASES.IMAGES, PHASES.MANAGING, PHASES.REVIEW])(
     "forces nothing in the %s step",
     (phase) => expect(phaseSettings(phase, {}).mustCall).toBeNull(),
   );
@@ -208,7 +193,7 @@ describe("the tool a step cannot end without", () => {
   // Named, not spelled: a forced name with no tool behind it is a provider error, and
   // buildSimpleTools is where the names live. See stepTools.test.js.
   it("only ever names a tool that step is actually given", () => {
-    for (const [phase, records] of [[PHASES.ANGLES, { angles: null }], [PHASES.BUILD, {}], [PHASES.BUILD, { strategy }]]) {
+    for (const [phase, records] of [[PHASES.ANGLE_PICK, {}], [PHASES.CONCEPTS, {}], [PHASES.BUILD, {}], [PHASES.BUILD, { strategy }]]) {
       const { mustCall } = phaseSettings(phase, records);
       expect(Object.keys(buildSimpleTools({ campaignPhase: phase })), `${phase} → ${mustCall}`).toContain(mustCall);
     }
@@ -223,7 +208,7 @@ describe("the tool a step cannot end without", () => {
  * ads hold up..." for three minutes is the thing this replaced.
  */
 describe("what the owner is told they are waiting for", () => {
-  const every = [PHASES.INTAKE, PHASES.PRODUCT, PHASES.GAPS, PHASES.ASSETS, PHASES.ANGLES, PHASES.BUILD, PHASES.REVIEW, PHASES.CREATIVE];
+  const every = [PHASES.INTAKE, PHASES.PRODUCT, PHASES.GAPS, PHASES.ANGLE_PICK, PHASES.CONCEPTS, PHASES.IMAGES, PHASES.BUILD, PHASES.REVIEW, PHASES.CREATIVE];
 
   it.each(every)("names the work in the %s step, in the owner's terms", (phase) => {
     const { restingStatus } = phaseSettings(phase, {});
@@ -248,27 +233,13 @@ describe("what the owner is told they are waiting for", () => {
   });
 
   /**
-   * ⚠️ THE TWO TURNS THAT RUN FOR MINUTES SAY SO, and only those two. Everything else
-   * answers in a beat, where a time estimate would be noise — but a three-minute wait
-   * with no number on it is how a spinner starts looking hung.
+   * ⚠️ THE BUILD RUNS FOR MINUTES AND SAYS SO, and only the build. Everything else answers
+   * in a beat, where a time estimate would be noise.
    */
   it("promises a duration exactly where there is one worth naming", () => {
-    expect(phaseSettings(PHASES.ANGLES, { angles: null }).restingStatus).toContain(BUILD_ESTIMATE_PHRASE);
     expect(phaseSettings(PHASES.BUILD, {}).restingStatus).toContain(BUILD_ESTIMATE_PHRASE);
-    for (const phase of [PHASES.INTAKE, PHASES.PRODUCT, PHASES.GAPS, PHASES.ASSETS, PHASES.REVIEW]) {
+    for (const phase of [PHASES.INTAKE, PHASES.PRODUCT, PHASES.GAPS, PHASES.ANGLE_PICK, PHASES.CONCEPTS, PHASES.IMAGES, PHASES.REVIEW]) {
       expect(phaseSettings(phase, {}).restingStatus, phase).not.toContain(BUILD_ESTIMATE_PHRASE);
     }
-  });
-
-  /**
-   * ⚠️ THE ADS STEP HAS TWO, AND THE DIFFERENCE IS THE WHOLE POINT. Writing a set from
-   * scratch is minutes of work; answering a question about one already on screen is not,
-   * and promising minutes for it would be a lie in the other direction.
-   */
-  it("says what the ads turn is actually doing, either way", () => {
-    const writing = phaseSettings(PHASES.ANGLES, { angles: null }).restingStatus;
-    expect(writing).toContain("ads");
-    expect(phaseSettings(PHASES.ANGLES, { angles: { versions: [{ n: 1, ads: [{ angle: "A" }] }], current: 1 } }).restingStatus)
-      .toBe("Working out your ads...");
   });
 });

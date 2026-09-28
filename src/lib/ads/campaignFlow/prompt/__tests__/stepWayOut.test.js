@@ -14,10 +14,10 @@ import { describe, it, expect } from "vitest";
 import { stepWayOut, offersWayOut, withStepWayOut, sayTab } from "../stepWayOut";
 import { PHASES } from "../../phase";
 import { NO_OFFER_TEXT } from "../../offer/offerRecord";
-import { NO_CREATIVES_TEXT, SKIP_CREATIVES_TEXT } from "../../creatives/creativesRecord";
 import { CONTINUE_WITHOUT_TEXT } from "../../research/researchRecord";
-
-const withImage = [{ asset_id: "a1", url: "https://x/a1.png" }];
+import { BLOT_PICKS_TEXT } from "../../angles/anglePickRecord";
+import { BLOT_PICKS_CONCEPTS_TEXT } from "../../concepts/conceptsRecord";
+import { GENERATE_ALL_TEXT } from "../../images/imagesRecord";
 
 describe("which way out a step offers", () => {
   it("names one for each step that has one", () => {
@@ -26,18 +26,17 @@ describe("which way out a step offers", () => {
   });
 
   /**
-   * ⚠️ THE ASSETS STEP HAS TWO AND THE SHARED PICTURES DECIDE. Offering "I have no images
-   * to share" to someone who just shared three puts a sentence in their own transcript that
-   * they did not mean.
+   * The choice steps assemble their tab into the message they put up; this keeps it under
+   * the replies in between, so a question answered mid-step never strands the owner.
    */
-  it("picks the assets tab from what they shared", () => {
-    expect(stepWayOut(PHASES.ASSETS, { sharedImages: [] })).toBe(NO_CREATIVES_TEXT);
-    expect(stepWayOut(PHASES.ASSETS, { sharedImages: withImage })).toBe(SKIP_CREATIVES_TEXT);
+  it("keeps each choice step's one-tap answer", () => {
+    expect(stepWayOut(PHASES.ANGLE_PICK)).toBe(BLOT_PICKS_TEXT);
+    expect(stepWayOut(PHASES.CONCEPTS)).toBe(BLOT_PICKS_CONCEPTS_TEXT);
+    expect(stepWayOut(PHASES.IMAGES)).toBe(GENERATE_ALL_TEXT);
   });
 
-  it("has none for a step that assembles its own message", () => {
-    expect(stepWayOut(PHASES.ANGLES)).toBe(null);
-    expect(stepWayOut(PHASES.ANGLE_PICK)).toBe(null);
+  it("has none for a step with no one-tap answer", () => {
+    expect(stepWayOut(PHASES.BUILD)).toBe(null);
     expect(stepWayOut(null)).toBe(null);
   });
 });
@@ -76,14 +75,14 @@ describe("appending it", () => {
     expect(withStepWayOut(null, PHASES.OFFER)).toBe(null);
   });
 
-  // The assembled steps must pass through untouched: their tab is part of the document.
   it("does not touch a step that has no way out", () => {
-    expect(withStepWayOut(asked, PHASES.ANGLES)).toBe(asked);
+    expect(withStepWayOut(asked, PHASES.BUILD)).toBe(asked);
   });
 
-  it("offers the assets tab that matches what they shared", () => {
-    expect(withStepWayOut(asked, PHASES.ASSETS, { sharedImages: withImage })).toContain(sayTab(SKIP_CREATIVES_TEXT));
-    expect(withStepWayOut(asked, PHASES.ASSETS, { sharedImages: [] })).toContain(sayTab(NO_CREATIVES_TEXT));
+  // An assembled message already carries its tab, so a second is never added.
+  it("leaves an assembled message's own tab alone", () => {
+    const doc = `Pick by number.\n\n${sayTab(BLOT_PICKS_CONCEPTS_TEXT)}`;
+    expect(withStepWayOut(doc, PHASES.CONCEPTS)).toBe(doc);
   });
 });
 

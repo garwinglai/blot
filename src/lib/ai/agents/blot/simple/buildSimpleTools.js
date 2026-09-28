@@ -29,8 +29,8 @@ import { createCreateLeadFormTool } from "@/lib/ai/shared/createLeadForm";
 import { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
 import { createBuildCampaignTool } from "./buildCampaign";
 import { createProposeStrategyTool } from "./proposeStrategy";
-import { createProposeAdAnglesTool } from "./proposeAdAngles";
 import { createProposeAngleOptionsTool, createRecordAngleChoiceTool } from "./proposeAngleOptions";
+import { createProposeConceptsTool, createRecordConceptChoiceTool } from "./proposeConcepts";
 import { PHASES, inCampaignFlow } from "@/lib/ads/campaignFlow/phase";
 import { createGenerateRemainingCreativesTool } from "@/lib/ai/agents/blot/creativePhase/tools/generateRemainingCreatives";
 import { createAddAdTool } from "@/lib/ai/agents/blot/creativePhase/tools/addAd";
@@ -256,7 +256,7 @@ export function buildSimpleTools(ctx = {}) {
  * campaignRecords.js — two lists that must agree are one list waiting to be wrong.
  *
  * ⚠️ A STEP WITH NO TOOLS IS ABSENT FROM THIS TABLE, NOT PRESENT AND EMPTY. Intake,
- * product, gaps and assets all close in advanceCampaignFlow, on the server, before the
+ * product, gaps and images all close in advanceCampaignFlow, on the server, before the
  * turn's prompt exists — a tool cannot close them, because the phase and the tool set are
  * both fixed before the model runs.
  *
@@ -264,18 +264,22 @@ export function buildSimpleTools(ctx = {}) {
  * strategy and building it used to be two steps with the owner's approval between them;
  * owner call 2026-09-18 removed the approval, so Blot calls them back to back.
  *
- * ⚠️ THE ANGLES STEP HOLDS ONLY ITS OWN TOOL, and must. Giving it build_campaign would
- * let a turn skip the one approval left — the ads the owner is still reading.
+ * ⚠️ NO CHOICE STEP HOLDS build_campaign. The angle and concept steps each end on the
+ * owner's pick; a build tool there would let a turn skip it.
  */
 const STEP_TOOLS = {
   /**
-   * ⚠️ BOTH HALVES OF THE CHOICE, AND NEITHER WRITES AN AD. Putting the options up and
-   * recording which were kept are two turns apart — the owner reads, asks, changes their
-   * mind — so the step holds both. It deliberately does NOT hold propose_ad_angles: letting
-   * one turn choose the angles and execute them is the step this one was split out of.
+   * The angle step also holds propose_concepts: once the owner picks, the same turn records
+   * the pick and puts the concepts up, so they never wait a turn to see what comes next.
+   * mergeConversationKey updates the in-memory conversation, so the second tool reads the
+   * pick the first one wrote.
    */
-  [PHASES.ANGLE_PICK]: { propose_angle_options: createProposeAngleOptionsTool, record_angle_choice: createRecordAngleChoiceTool },
-  [PHASES.ANGLES]: { propose_ad_angles: createProposeAdAnglesTool },
+  [PHASES.ANGLE_PICK]: {
+    propose_angle_options: createProposeAngleOptionsTool,
+    record_angle_choice: createRecordAngleChoiceTool,
+    propose_concepts: createProposeConceptsTool,
+  },
+  [PHASES.CONCEPTS]: { propose_concepts: createProposeConceptsTool, record_concept_choice: createRecordConceptChoiceTool },
   [PHASES.BUILD]: { propose_strategy: createProposeStrategyTool, build_campaign: createBuildCampaignTool },
 };
 

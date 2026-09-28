@@ -165,8 +165,8 @@ describe("where it sits in the flow", () => {
    * conversation that was mid-flight when this shipped from walking backwards into a step
    * that did not exist when it started.
    */
-  it("never reopens once the ads are written", () => {
-    const angles = { version: 1, product_id: "p1", current: 1, versions: [{ n: 1, ads: [{ angle: "a" }] }] };
-    expect(resolveCampaignPhase({ ...base, offer: null, angles })).not.toBe(PHASES.OFFER);
+  it("never reopens once concepts are written", () => {
+    const concepts = { version: 1, product_id: "p1", current: 1, versions: [{ n: 1, concepts: [{ id: "1a", angle: "a", hook: "h", idea: "i", angle_index: 0 }] }] };
+    expect(resolveCampaignPhase({ ...base, offer: null, concepts })).not.toBe(PHASES.OFFER);
   });
 });

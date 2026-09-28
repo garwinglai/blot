@@ -53,12 +53,13 @@ export async function gatherResearch({
   const creatives = buildCreativesSection({ sharedImages, referenceUrls });
   if (creatives.shared.length) { progress.start("creatives", L.creatives.start()); progress.done("creatives", L.creatives.found(creatives.shared.length)); }
 
-  const [pageRes, pixel, past, priorKnowledge, customerLists] = await Promise.all([
+  const [pageRes, pixel, past, priorKnowledge, customerLists, pastCampaigns] = await Promise.all([
     url ? tracked(progress, { key: "page", label: L.page.start(url), found: (r) => L.page.found(url, r), missed: L.page.missed(url) }, () => readers.readPage({ ...io, url, productId, objective })) : null,
     integration ? tracked(progress, { key: "pixel", label: L.pixel.start(), found: L.pixel.found }, () => readers.readPixel({ ...io, integration })) : null,
     integration ? tracked(progress, { key: "past", label: L.past.start(integration.metadata?.ad_account_name) }, () => readPastCampaigns({ readers, ...io, ...cacheIo, integration, product: productRow, productId, objective, industry })) : null,
     readers.loadPriorKnowledge({ ...io, productId, objective }).catch(() => null),
     integration && readers.loadCustomerLists ? readers.loadCustomerLists(io).catch(() => null) : null,
+    readers.loadPastCampaignAngles ? readers.loadPastCampaignAngles({ ...io, productId }).catch(() => null) : null,
   ]);
 
   const objectives = productRow ? candidateObjectives(objective, productRow.product_type) : [];
@@ -99,6 +100,7 @@ export async function gatherResearch({
     page: buildPageSection({ url, audit: pageRes?.audit || null, reused: Boolean(pageRes?.reused), scrapedPages: brandKit?.scraped_pages, priceCents: productRow?.price_cents, currency }),
     account: accountSection,
     economics,
+    past_campaigns: pastCampaigns,
     history: priorKnowledge ? { campaign_count: priorKnowledge.campaign_count, last_run_date: priorKnowledge.last_run_date, economics: priorKnowledge.economics, creative: priorKnowledge.creative } : null,
     creatives,
   };

@@ -26,7 +26,7 @@ export function createProposeStrategyTool(ctx) {
       try {
         const result = await recordStrategy({
           supabase: ctx.supabase, userId: ctx.userId, conversationId: ctx.conversationId, conversation: ctx.conversation,
-          productId, strategy, industry: ctx.brandKit?.industry || null, currency: ctx.adCurrency || "USD",
+          productId, strategy, industry: ctx.brandKit?.industry || null, currency: ctx.adCurrency || "USD", transcript: ctx.history || [],
         });
         if (result?.recorded === false && result.fix_these?.length) {
           await recordCheckRejection({ supabase: ctx.supabase, userId: ctx.userId, conversationId: ctx.conversationId, conversation: ctx.conversation, tool: "propose_strategy", errors: result.fix_these });

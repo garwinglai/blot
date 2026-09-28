@@ -24,16 +24,17 @@ export function refuseBuild(record) {
 }
 
 /**
- * A Research ad has no library row, so an ad copying one is bound by url. References are
- * handed out in ad order, and the first one covers any ad past the end of the list.
+ * A Research ad has no library row, so an ad copying one is bound by url. The owner named
+ * which one at the images step (reference_index); an ad with none takes the next in order.
  */
 function researchReferenceMapping(ads, referenceUrls) {
   let next = 0;
   return ads
     .map((ad, i) => {
       if (ad.creative_source !== "owner_reference" || ad.asset_id) return null;
-      const url = referenceUrls[next++] || referenceUrls[0];
-      return url ? { ad_index: i, source: "reference", asset_id: null, url, use: "like_this" } : null;
+      const url = (Number.isInteger(ad.reference_index) && referenceUrls[ad.reference_index]) || referenceUrls[next++] || referenceUrls[0];
+      const use = ad.reference_use === "remake_for_product" ? "replicate" : "like_this";
+      return url ? { ad_index: i, source: "reference", asset_id: null, url, use } : null;
     })
     .filter(Boolean);
 }
@@ -46,40 +47,13 @@ function researchReferenceMapping(ads, referenceUrls) {
  * carried here. The image bindings still apply, so an ad built on the owner's own image
  * gets it. Every box carries the copy the strategy recorded.
  */
-export function seedStrategyBoxes({ record, angles, assetMapping, referenceUrls = [], planLandingUrl = null, drafts = {} }) {
+export function seedStrategyBoxes({ record, angles, assetMapping, referenceUrls = [], planLandingUrl = null }) {
   const ads = currentStrategy(record).strategy.ads;
   const mapping = [...assetMapping, ...researchReferenceMapping(ads, referenceUrls)];
   const { boxes: bound } = applyAssetMapping(seedCreativesFromAngles({ angles, planLandingUrl }), mapping);
 
   const boxes = bound.map((box) => ({
     ...box,
-    /**
-     * ⚠️ THE PICTURE THE OWNER ACTUALLY READ. Drafted at the ads step by the real art
-     * director and approved there, so it is written on as `approved_scene` —
-     * `generateOneCreative` uses that text as the prompt and skips art direction
-     * entirely. Without this the approved prompt would be shown, agreed, and then
-     * thrown away for a fresh one at render time, which is the exact scar
-     * `propose_ad_scenes` was deleted over, rebuilt.
-     *
-     * Absent for an ad whose draft did not come back, and for one running the owner's
-     * own finished picture — both of which art-direct (or don't) as they do today.
-     */
-    ...(drafts[box.ad_index]?.image_prompt
-      ? {
-        approved_scene: {
-          scene: drafts[box.ad_index].image_prompt,
-          /**
-           * ⚠️ AND THE WORDS, OR THE BOX RECORDS THE WRONG ONES. This carried only the
-           * scene, so `approved_scene.on_image_text` was null, `pictureWordsForBox` fell
-           * back to the ad's HOOK, and the box recorded the hook as what the picture says
-           * while the picture said the drafted line. Harmless to what rendered (an
-           * approved scene is its own authority) and wrong on every redraw after.
-           */
-          on_image_text: drafts[box.ad_index].overlay_text || null,
-          drafted_at: new Date().toISOString(),
-        },
-      }
-      : {}),
     agreed_copy: {
       primary_text: ads[box.ad_index].primary_text,
       headline: ads[box.ad_index].headline,

@@ -9,8 +9,9 @@
  *
  * Ads are listed one per ad, in order. Their position is their identity (Ad 1 is index
  * 0) and ads sharing an angle label are the same angle executed differently — they carry
- * identical angle, angle_strategy and buyer_reason, and sit together. The ads step agreed
- * the grouping with the owner; this passes it through unchanged.
+ * identical angle, angle_strategy and buyer_reason, and sit together. One ad per concept
+ * the owner chose: Blot writes the copy, and everything else on the ad is filled from the
+ * records (see adsFromConcepts).
  *
  * Fields are in the order a media buyer decides them, because the model commits in the
  * order it writes: what the research shows, the objective and buyer, what the test has to
@@ -37,6 +38,24 @@ export const adSchema = z.object({
   creative_source: z.enum(CREATIVE_SOURCES).describe("owner_asset: a finished ad they shared runs as it is. owner_reference: a new picture is made from an image they shared or a Research ad. generate: a new picture from the product and the angle."),
   asset_id: z.string().nullable().describe("The [asset <id>] of the shared image this ad uses. Null when generated, or when the reference is a Research ad."),
   from_owner: z.boolean().describe("True when the owner wrote this angle, hook or copy earlier in the conversation."),
+  // Filled from the records, never written by the model (adCopySchema is what it writes),
+  // and absent on strategies recorded before the concepts step existed.
+  concept_id: z.string().nullable().optional().describe("The chosen concept this ad runs (1a, 2b)."),
+  reference_use: z.enum(["remake_for_product", "inspiration"]).nullable().optional().describe("For owner_reference: rebuild the reference around the product, or borrow its idea."),
+  reference_index: z.number().int().nullable().optional().describe("For owner_reference from a Research ad: which one."),
+  picture_direction: z.string().nullable().optional().describe("What the owner said the picture should show, in their words."),
+});
+
+/**
+ * What Blot writes for each ad at the build: the copy, and nothing it could get wrong by
+ * retyping. The hook is the concept's, word for word, and the angle, its motivation, the
+ * picture and where it comes from are filled from the angle, concept and images records.
+ */
+export const adCopySchema = z.object({
+  concept_id: z.string().describe("The chosen concept this ad runs, by its id in [CONCEPTS] (1a, 2b). One ad per chosen concept."),
+  primary_text: z.string().describe("The ad's primary text as it will run. It opens where the concept's hook leaves off."),
+  headline: z.string().describe("The headline under the picture. It names what is being sold."),
+  description: z.string().describe("The support line under the headline: a short, concrete reinforcement, never a restatement of the headline."),
 });
 
 const placeSchema = z.object({
@@ -157,9 +176,11 @@ export const strategySchema = z.object({
 });
 
 /**
- * What Blot writes: the strategy without its ads. The ads were agreed word for word at the
- * ads step and recordStrategy fills them in from that record, so Opus is not asked to
- * retype every line of copy (the slowest part of the build turn) and cannot drift from
- * what the owner read.
+ * What Blot writes: the strategy, with only the copy of each ad (adCopySchema). Built key by
+ * key rather than omit-and-extend so `ads` keeps its place in the order the model commits
+ * to things: after the test it has to answer, before structure_why that argues about it.
  */
-export const strategyInputSchema = strategySchema.omit({ ads: true });
+export const strategyInputSchema = z.object(Object.fromEntries(Object.entries(strategySchema.shape).map(([key, value]) => [
+  key,
+  key === "ads" ? z.array(adCopySchema).min(1).max(12).describe("One entry per chosen concept in [CONCEPTS], in that order: the copy that runs with its hook.") : value,
+])));

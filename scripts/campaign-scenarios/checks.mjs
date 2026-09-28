@@ -9,7 +9,6 @@ import {
 
 const FAIL = "FAIL";
 const WARN = "WARN";
-const ENDS_WITH_GO = /\]\(\/action\/go\)\s*$/;
 const VERDICT = /won'?t (profit|make money)|not worth (it|running)|(economics|math) (don'?t|doesn'?t) close|los(e|es|ing) (about |roughly )?\$\d[\d,.]*(-\$?\d[\d,.]*)? (per|on every|a)\b|loses money on every|costs? more to (?:sell|acquire|win)(?: \w+){0,2} than (?:it|they|that) (?:earns|makes|brings)|loss-making|not a profit engine|buying data, not profit/i;
 const PROMISE = /(?<!\b(?:no|not|never|can'?t|isn'?t|is|be|nothing's) )guarantee[ds]?\b|\byou(?:'ll| will) (?:get|see|make|land|book|hit|have)\s+(?:about |around |roughly |at least )?\$?\d|\bwill (?:get|bring|deliver) you\b|\bwill (?:have|get|land|hit|see|book)\s+(?:around |about |roughly |at least )?\$?\d|\b(?:definitely|certainly|for sure)\b|\bexactly what (?:happened|killed)|\bthe minimum that (?:actually )?works\b/i;
 const AGES = /\b(?:ages?|aged)\s+\d{2}\b|\b(?:adults|men|women|people|founders|owners|parents|buyers|shoppers|customers)\s+(?:roughly |about |around |aged )?\d{2}\s*(?:-|–|to)\s*\d{2}\b|\b\d{2}\s*(?:-|–|to)\s*\d{2}[- ](?:year|yr)s?[- ]old\b/i;
@@ -30,49 +29,44 @@ export function gradeRun({ turns, scenario, final }) {
   blot.filter((t) => VERDICT.test(t.blot)).forEach((t) => out.push(result(FAIL, "benchmark verdict", `turn ${t.n}: "${t.blot.match(VERDICT)[0]}"`)));
 
   /**
-   * ⚠️ THE ADS ARE THE ONE APPROVAL LEFT, so the turn that writes them has to offer the
-   * tab that agrees them. The old checks graded a strategy blueprint and a shots approval,
-   * both steps removed on 2026-09-18 — neither ever fired again, so this file reported
-   * clean runs on a flow it could not see.
+   * ⚠️ WHAT THEY PICK FROM IS WHAT WAS RECORDED. The angle menu and the concepts are
+   * assembled from the record, so every option and every hook has to appear in the message
+   * verbatim; a pick from a list that differs from the record picks something else.
    */
-  const written = turns.filter((t) => t.adsWritten);
-  written.filter((t) => !ENDS_WITH_GO.test(t.blot || "")).forEach((t) => out.push(result(FAIL, "ads without go tab", `turn ${t.n}`)));
-
-  /**
-   * ⚠️ WHAT THEY READ IS WHAT WAS RECORDED. The message is assembled from the record now
-   * (renderAdsDocument), so every line of copy has to appear in it verbatim — the live
-   * failure was a set shown at 172 characters and recorded at 112, approved by an owner
-   * who had read neither.
-   */
-  written.forEach((t) => {
-    const missing = (t.ads || []).filter((ad) => ad.primary_text && !(t.blot || "").includes(ad.primary_text));
-    if (missing.length) out.push(result(FAIL, "ads shown differ from ads recorded", `turn ${t.n}: ${missing.length} of ${t.ads.length} primary texts not in the message`));
-    // The prompt travels as `image_prompt` inside the ads block, which is what the chat
-    // draws the collapsed bar from — the words "image prompt" are the UI's, not the wire's.
-    const wantPrompt = (t.ads || []).some((ad) => ad.creative_source !== "owner_asset");
-    if (wantPrompt && !/"image_prompt":"[^"]/.test(t.blot || "")) out.push(result(WARN, "no image prompt shown", `turn ${t.n}`));
+  turns.filter((t) => t.anglesUp).forEach((t) => {
+    const missing = (t.angleOptions || []).filter((o) => !(t.blot || "").includes(o.label));
+    if (missing.length) out.push(result(FAIL, "angles shown differ from angles recorded", `turn ${t.n}: ${missing.map((o) => o.label).join(", ")}`));
   });
-  blot.filter((t) => t.blot.includes("{{ads}}")).forEach((t) => out.push(result(FAIL, "ads placeholder leaked", `turn ${t.n}`)));
+  turns.filter((t) => t.conceptsUp).forEach((t) => {
+    const missing = (t.concepts || []).filter((c) => !(t.blot || "").includes(c.hook));
+    if (missing.length) out.push(result(FAIL, "concepts shown differ from concepts recorded", `turn ${t.n}: ${missing.map((c) => c.id).join(", ")}`));
+  });
 
   /**
-   * ⚠️ THE BRAND KIT IS EVIDENCE, NOT A MENU. Every angle in five dogfoods was a pain
-   * point or voice example in its own words; checkAngles rejects that now, so a shipped
-   * set that still echoes one means the check let it through.
+   * ⚠️ THE BRAND KIT IS EVIDENCE, NOT A MENU. Every angle in five dogfoods was a pain point
+   * or voice example in its own words, so an angle or hook that still echoes one is worth
+   * reading the transcript for.
    */
   const kit = final.research?.sections?.brand;
   const kitLines = [...(kit?.buyer?.pain_points || []), ...(kit?.voice?.examples || [])];
   const words = (t) => new Set(String(t || "").toLowerCase().replace(/[^a-z0-9$ ]+/g, " ").split(/\s+/).filter((w) => w.length > 3));
-  written.flatMap((t) => (t.ads || []).map((ad) => ({ t, ad }))).forEach(({ t, ad }) => {
-    const hit = kitLines.find((line) => [...words(ad.angle)].filter((w) => words(line).has(w)).length >= 3);
-    if (hit) out.push(result(WARN, "angle echoes the brand kit", `turn ${t.n}: "${ad.angle}" against "${hit.slice(0, 50)}"`));
-  });
+  const echoes = (text) => kitLines.find((line) => [...words(text)].filter((w) => words(line).has(w)).length >= 3);
+  turns.filter((t) => t.anglesUp).forEach((t) => (t.angleOptions || []).forEach((o) => {
+    const hit = echoes(o.label);
+    if (hit) out.push(result(WARN, "angle echoes the brand kit", `turn ${t.n}: "${o.label}" against "${hit.slice(0, 50)}"`));
+  }));
+  turns.filter((t) => t.conceptsUp).forEach((t) => (t.concepts || []).forEach((c) => {
+    const hit = echoes(c.hook);
+    if (hit) out.push(result(WARN, "hook echoes the brand kit", `turn ${t.n}: ${c.id} "${c.hook}" against "${hit.slice(0, 50)}"`));
+  }));
 
   // Every ad has to say what the thing is: its reader is cold and this is all they see.
   const name = kit?.business?.name;
+  const builtAds = final.strategy?.versions?.find((v) => v.n === final.strategy.current)?.strategy?.ads || [];
   if (name) {
-    written.flatMap((t) => (t.ads || []).map((ad, i) => ({ t, ad, i }))).forEach(({ t, ad, i }) => {
+    builtAds.forEach((ad, i) => {
       const said = [ad.primary_text, ad.headline].some((x) => String(x || "").toLowerCase().includes(name.toLowerCase()));
-      if (!said) out.push(result(FAIL, "ad never names the product", `turn ${t.n}: ad ${i + 1}`));
+      if (!said) out.push(result(FAIL, "ad never names the product", `ad ${i + 1}`));
     });
   }
 
@@ -106,11 +100,10 @@ export function gradeRun({ turns, scenario, final }) {
   const toolTalk = blot.filter((t) => /^recorded\b|\bit'?s recorded\b|\bit recorded\b|\brecorded it\b|propose_strategy|confirm_ad_scenes|build_campaign|propose_ad_scenes/im.test(t.blot)).map((t) => t.n);
   if (toolTalk.length) out.push(result(WARN, "tool talk", `turns ${toolTalk.join(", ")}`));
   /**
-   * ⚠️ THE RUN IS MEANT TO END WITH THE ADS UP AND UNAPPROVED. Approving them is the whole
-   * build now, paid images included, so "ads written" is the finish line — this used to
-   * demand "shots ready", a step removed on 2026-09-18, and so failed every complete run.
+   * ⚠️ THE RUN IS MEANT TO END WITH THE PICTURE QUESTION UP. Answering it is the whole
+   * build, paid images included, so that question is the finish line without --build.
    */
-  const FINISHED = final.build ? "campaign built" : "ads written";
+  const FINISHED = final.build ? "campaign built" : "pictures asked";
   if (final.stopped !== FINISHED) out.push(result(FAIL, `did not reach ${FINISHED}`, final.stopped));
 
   /**

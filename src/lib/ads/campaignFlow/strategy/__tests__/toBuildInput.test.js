@@ -145,8 +145,9 @@ describe("toBuildInput angles and asset mapping", () => {
   });
 
   const REF = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-  const creativesSaying = (use) => ({ version: 1, product_id: PRODUCT, at: "t", images: [{ asset_id: REF, use, note: null }] });
-  const mapWith = (creatives) => toBuildInput({ strategy: strategy({ ads }), research: research(), productId: PRODUCT, creatives }).assetMapping;
+  const mapWith = (use) => toBuildInput({
+    strategy: strategy({ ads: ads.map((a) => (a.asset_id === REF ? { ...a, reference_use: use } : a)) }), research: research(), productId: PRODUCT,
+  }).assetMapping;
 
   /**
    * ⚠️ AN owner_reference WITH AN asset_id USED TO BIND NOTHING AT ALL. Only owner_asset
@@ -168,15 +169,14 @@ describe("toBuildInput angles and asset mapping", () => {
   });
 
   /**
-   * The fidelity is what the owner agreed about that PICTURE at the assets step, so it
-   * comes off that record and not off the ad. "Rebuild it for my product" keeps the
-   * layout; anything else restages the idea, because copying a layout is the stronger
-   * claim and has to have been asked for.
+   * The use is what the owner said about that picture at the images step, carried on the
+   * ad. "Rebuild it for my product" keeps the layout; anything else restages the idea,
+   * because copying a layout is the stronger claim and has to have been asked for.
    */
   it("replicates a layout only when the owner asked for that picture to be rebuilt", () => {
-    expect(mapWith(creativesSaying("remake_for_product"))[1].use).toBe("replicate");
-    expect(mapWith(creativesSaying("inspiration"))[1].use).toBe("like_this");
-    // No record at all (an older conversation) restages rather than copies.
+    expect(mapWith("remake_for_product")[1].use).toBe("replicate");
+    expect(mapWith("inspiration")[1].use).toBe("like_this");
+    // Nothing said (an older strategy) restages rather than copies.
     expect(mapWith(null)[1].use).toBe("like_this");
   });
 });

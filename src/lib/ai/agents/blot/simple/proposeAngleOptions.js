@@ -28,43 +28,35 @@ import {
 } from "@/lib/ads/campaignFlow/angles/anglePickRecord";
 import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
 import { angleCount } from "@/lib/ads/campaignFlow/prompt/renderAngleOptionsDocument";
-import { ANGLE_LABELS } from "@/lib/ads/plan/naming";
 
 const norm = (v) => String(v || "").trim().toLowerCase().replace(/\s+/g, " ");
 
 /**
- * Are these actually different arguments?
+ * Can the owner tell these apart? They pick by the label, so two identical ones cannot be
+ * answered. That is the only thing checked.
  *
- * Two options sharing a motivation are the same case made twice, which is the one failure
- * that makes the whole step pointless — the owner is choosing between arguments, so the
- * arguments have to differ. Duplicate labels are caught for the same reason: the owner
- * picks BY the label, and two identical ones cannot be told apart in a reply.
+ * ⚠️ NOT WHETHER THEY ARGUE DIFFERENT MOTIVATIONS, AND IT USED TO. Refusing any two options
+ * that shared a tag from ANGLE_STRATEGIES turned the menu into a walk down that list: nine
+ * menus for one product opened time_saving, cost_value, pain in the same order seven times.
+ * Which ideas are worth putting up is Blot's call; the tag is only how results are read.
  */
 export function checkAngleOptions(options) {
   const errors = [];
-  const byStrategy = new Map();
   const seenLabels = new Set();
-
   (options || []).forEach((option, i) => {
-    const strategy = option?.angle_strategy;
-    if (strategy) {
-      if (byStrategy.has(strategy)) {
-        errors.push(
-          `Option ${i + 1} and option ${byStrategy.get(strategy) + 1} both argue ${(ANGLE_LABELS[strategy] || strategy).toLowerCase()}, `
-          + "so they are one argument written twice. The owner is choosing between arguments, so each one has to reach for a different motivation.",
-        );
-      } else {
-        byStrategy.set(strategy, i);
-      }
-    }
     const label = norm(option?.label);
     if (label && seenLabels.has(label)) {
       errors.push(`Option ${i + 1} repeats an earlier option's wording. The owner picks by the label, so no two can read the same.`);
     }
     seenLabels.add(label);
   });
-
   return errors;
+}
+
+/** What a tool says when its write did not land, so Blot tries again instead of describing work that is not on record. */
+export function notSaved(what, saved) {
+  console.error(`[campaign pick] the ${what} did not save:`, saved?.skipped || "unknown");
+  return JSON.stringify({ recorded: false, fix_these: [`The ${what} did not save (${saved?.skipped || "unknown"}). Call the tool again with the same input.`] });
 }
 
 export function createProposeAngleOptionsTool(ctx) {
@@ -83,8 +75,9 @@ export function createProposeAngleOptionsTool(ctx) {
       const fixThese = checkAngleOptions(options);
       if (fixThese.length) return JSON.stringify({ recorded: false, fix_these: fixThese });
 
+      let saved;
       try {
-        await persistAngleOptions({
+        saved = await persistAngleOptions({
           supabase: ctx.supabase,
           userId: ctx.userId,
           conversationId: ctx.conversationId,
@@ -98,13 +91,17 @@ export function createProposeAngleOptionsTool(ctx) {
       } catch (err) {
         return JSON.stringify({ recorded: false, fix_these: [`The options could not be saved: ${err?.message || "unknown error"}`] });
       }
+      // ⚠️ A SAVE THAT DID NOT LAND IS NOT A SAVE. Live 2026-09-28 (71f947e3) this returned
+      // recorded: true over a write that failed, so the menu never rendered and the owner's
+      // tap next turn found nothing to pick from.
+      if (!saved?.persisted) return notSaved("options", saved);
 
       const research = readResearch(ctx.conversation, { productId });
       /**
        * ⚠️ THE MESSAGE IS ASSEMBLED FROM THE RECORD, so what comes back here is only what
        * the model needs to know it succeeded. Handing it the rendered list would invite it
-       * to retell the list, and a retold list is one the owner picks from and the ads step
-       * never sees. See renderAngleOptionsDocument.
+       * to retell the list, and a retold list is one the owner picks from and the concepts
+       * step never sees. See renderAngleOptionsDocument.
        */
       return JSON.stringify({
         recorded: true,
@@ -123,7 +120,7 @@ export function createRecordAngleChoiceTool(ctx) {
       + "Only once they have actually named them — if the reply is a question or a request for different "
       + "options, answer it instead. Returns what was recorded, or fix_these when a label is not on the list.",
     inputSchema: angleChoiceInputSchema,
-    execute: async ({ chosen_labels: chosenLabels, owner_said: ownerSaid }) => {
+    execute: async ({ chosen_labels: chosenLabels = [], their_own: theirOwn = [], owner_said: ownerSaid }) => {
       const productId = ctx.mentionScope?.activeProductId || null;
       if (!ctx.supabase || !ctx.userId || !productId) {
         return JSON.stringify({ recorded: false, fix_these: ["No product is in focus for this campaign."] });
@@ -145,6 +142,11 @@ export function createRecordAngleChoiceTool(ctx) {
         const option = byLabel.get(norm(label));
         if (option) chosen.push(option); else missing.push(label);
       }
+      // Their own angles, in their words, run alongside any they picked from the list.
+      chosen.push(...(theirOwn || []).map((own) => ({ ...own, from_owner: true })));
+      if (!chosen.length && !missing.length) {
+        return JSON.stringify({ recorded: false, fix_these: ["Name at least one angle: a label from the list, or their own as their_own."] });
+      }
       if (missing.length) {
         return JSON.stringify({
           recorded: false,
@@ -155,8 +157,9 @@ export function createRecordAngleChoiceTool(ctx) {
         });
       }
 
+      let saved;
       try {
-        await markAnglesChosen({
+        saved = await markAnglesChosen({
           supabase: ctx.supabase,
           userId: ctx.userId,
           conversationId: ctx.conversationId,
@@ -168,8 +171,10 @@ export function createRecordAngleChoiceTool(ctx) {
       } catch (err) {
         return JSON.stringify({ recorded: false, fix_these: [`The choice could not be saved: ${err?.message || "unknown error"}`] });
       }
+      if (!saved?.persisted) return notSaved("choice", saved);
 
-      return JSON.stringify({ recorded: true, chosen: chosen.map((o) => o.label) });
+      // The concepts go up on this same turn, so the owner never waits a turn to see what comes next.
+      return JSON.stringify({ recorded: true, chosen: chosen.map((o) => o.label), next: "Put the concepts up for these angles with propose_concepts now, in this turn." });
     },
   });
 }

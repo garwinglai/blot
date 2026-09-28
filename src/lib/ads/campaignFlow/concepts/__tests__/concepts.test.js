@@ -1,0 +1,130 @@
+/**
+ * The concepts step: one idea per ad, numbered in code so "1a" means the same thing to the
+ * owner, the tab and the build.
+ */
+import { describe, it, expect } from "vitest";
+import {
+  numberConcepts, idsOnlyReply, blotConceptPicks, conceptsSettled, chosenConcepts, saidBlotPicksConcepts, BLOT_PICKS_CONCEPTS_TEXT,
+} from "../conceptsRecord";
+import { renderConceptsDocument } from "../../prompt/renderConceptsDocument";
+import { checkHooks } from "../../strategy/checkAdCopy";
+
+const raw = (angle, hook) => ({ angle, hook, idea: "An idea." });
+
+describe("numbering", () => {
+  it("numbers by the chosen angles' order, not the order written", () => {
+    const { concepts } = numberConcepts([raw("Two", "b"), raw("One", "a"), raw("two", "c")], ["One", "Two"]);
+    expect(concepts.map((c) => c.id)).toEqual(["1a", "2a", "2b"]);
+    expect(concepts.map((c) => c.angle_index)).toEqual([0, 1, 1]);
+  });
+
+  it("names an angle nobody chose instead of numbering it", () => {
+    expect(numberConcepts([raw("One", "a"), raw("Invented", "b")], ["One"])).toEqual({ unknown: ["Invented"] });
+  });
+});
+
+describe("a reply that is only a pick", () => {
+  const concepts = [{ id: "1a" }, { id: "1b" }, { id: "2a" }];
+
+  it("reads ids, however they are joined", () => {
+    expect(idsOnlyReply("1a and 2a", concepts)).toEqual(["1a", "2a"]);
+    expect(idsOnlyReply("1b, 2a.", concepts)).toEqual(["1b", "2a"]);
+    expect(idsOnlyReply("Let's go 1a", concepts)).toEqual(["1a"]);
+  });
+
+  // Anything more is a sentence, and a sentence goes to the model.
+  it("leaves a sentence, or an id that was never put up, to the model", () => {
+    expect(idsOnlyReply("1a but funnier", concepts)).toBe(null);
+    expect(idsOnlyReply("1a and 3c", concepts)).toBe(null);
+    expect(idsOnlyReply("what is 1a?", concepts)).toBe(null);
+  });
+});
+
+describe("the hand-it-back tab", () => {
+  it("is matched exactly", () => {
+    expect(saidBlotPicksConcepts(BLOT_PICKS_CONCEPTS_TEXT)).toBe(true);
+    expect(saidBlotPicksConcepts("can blot pick one of these")).toBe(false);
+  });
+
+  // Every chosen angle is tested before any gets a second ad.
+  it("takes the strongest of each angle first, in turn", () => {
+    const c = (id, i) => ({ id, angle_index: i });
+    const picks = blotConceptPicks([c("1a", 0), c("1b", 0), c("1c", 0), c("2a", 1), c("2b", 1)], 3);
+    expect(picks.map((p) => p.id)).toEqual(["1a", "2a", "1b"]);
+  });
+});
+
+describe("the record", () => {
+  const record = { current: 2, versions: [{ n: 1 }, { n: 2 }], chosen_at: "t", chosen_version: 1, chosen: [{ id: "1a" }] };
+
+  // A new set reopens the choice, same rule as the angle menu.
+  it("is settled only by a pick from the current set", () => {
+    expect(conceptsSettled(record)).toBe(false);
+    expect(chosenConcepts(record)).toEqual([]);
+    expect(conceptsSettled({ ...record, chosen_version: 2 })).toBe(true);
+  });
+});
+
+describe("the message the owner reads", () => {
+  const concepts = [
+    { id: "1a", angle: "Money out", hook: "You paid for clicks.", idea: "a receipt", angle_index: 0 },
+    { id: "2a", angle: "Agency bill", hook: "Your retainer ate the budget.", idea: "an invoice", angle_index: 1 },
+  ];
+  const record = { versions: [{ n: 1, concepts, heard: "Testing money out and the agency bill." }], current: 1 };
+  const research = { intake: { daily_budget_cents: 5000 }, sections: {} };
+
+  it("opens on what they picked, groups under each angle, and ends on the tab", () => {
+    const doc = renderConceptsDocument({ concepts: record, research });
+    expect(doc.indexOf("Testing money out")).toBe(0);
+    expect(doc).toContain("**1. Money out**");
+    expect(doc).toContain('**1a** "You paid for clicks."');
+    expect(doc).toContain("**2. Agency bill**");
+    expect(doc.trim().endsWith(`(/action/say?text=${encodeURIComponent(BLOT_PICKS_CONCEPTS_TEXT)})`)).toBe(true);
+    expect(doc).not.toMatch(/[—;]/);
+  });
+
+  it("says nothing when no concepts are on record", () => {
+    expect(renderConceptsDocument({ concepts: null })).toBe("");
+  });
+});
+
+describe("the hooks", () => {
+  const research = { sections: { brand: { voice: { words_to_avoid: ["guesswork"] } }, product: { title: "Blot" } } };
+  const hook = (h, angle = "Money out") => ({ id: "1a", angle, hook: h });
+
+  it("names each problem by concept id", () => {
+    expect(checkHooks([hook("No more guesswork.")], research)[0]).toContain("1a uses \"guesswork\"");
+    expect(checkHooks([hook("Money out")], research)[0]).toContain("1a's hook is its angle word for word");
+    expect(checkHooks([hook("Save $3,000 a month")], research)[0]).toContain("1a puts \"$3,000\"");
+    expect(checkHooks([hook("x".repeat(95))], research)[0]).toContain("cannot be read at a glance");
+  });
+
+  it("passes a hook that holds up", () => {
+    expect(checkHooks([hook("You paid for clicks that never bought.")], research)).toEqual([]);
+  });
+});
+
+/**
+ * ⚠️ A SAVE THAT DID NOT LAND IS NOT A SAVE. Live 2026-09-28 (71f947e3): the angle menu's
+ * write failed, the tool said recorded anyway, and the owner was told "here are six angles"
+ * over a menu that did not exist, so their tap next turn had nothing to pick from.
+ */
+describe("a write that fails", () => {
+  it("is reported to Blot as not recorded, so it tries again", async () => {
+    const { createProposeConceptsTool } = await import("@/lib/ai/agents/blot/simple/proposeConcepts");
+    const option = (label) => ({ label, argument: "a", buyer_reason: "b", angle_strategy: "pain", awareness: "problem_aware" });
+    const metadata = { campaign_angle_pick: { version: 1, product_id: "p1", current: 1, versions: [{ n: 1, options: [option("One")] }], chosen_at: "t", chosen_version: 1, chosen: [option("One")] } };
+    const chain = {
+      select: () => chain, eq: () => chain,
+      maybeSingle: async () => ({ data: { metadata }, error: null }),
+      update: () => ({ eq: () => ({ eq: async () => ({ error: { message: "boom" } }) }) }),
+    };
+    const ctx = { supabase: { from: () => chain }, userId: "u1", conversationId: "c1", conversation: { metadata }, mentionScope: { activeProductId: "p1" }, history: [] };
+    const out = JSON.parse(await createProposeConceptsTool(ctx).execute({
+      heard: null, change_summary: null,
+      concepts: [{ angle: "One", hook: "You paid for clicks.", idea: "i" }, { angle: "One", hook: "Nobody bought.", idea: "i" }],
+    }));
+    expect(out.recorded).toBe(false);
+    expect(out.fix_these[0]).toContain("did not save (write_failed)");
+  });
+});

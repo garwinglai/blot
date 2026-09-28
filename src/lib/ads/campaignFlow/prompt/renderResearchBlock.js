@@ -105,12 +105,8 @@ function creativeHistory(history) {
 }
 
 /**
- * How many ads this budget can carry, for the step that decides how many to write.
- *
- * ⚠️ THE ADS STEP DECIDES THE COUNT NOW, so it is the step that needs the ceiling. It
- * shipped without one for a day: a $50/day dogfood produced 6 ads at $8.33 a day each,
- * every one of them short of a single result in a week. The figures behind it stay where
- * they were — this is the count and its reason, nothing else.
+ * How many ads this budget can carry. The owner is told this number at the angle and concept
+ * steps and picks against it, so Blot sees the same figure and its reason, nothing else.
  */
 function capacitySection(research) {
   const capacity = deriveAdCapacity(research);
@@ -118,8 +114,7 @@ function capacitySection(research) {
   return [
     "WHAT THIS BUDGET CAN TEST",
     `  ${capacity.sentence}`,
-    "  This is a ceiling on ADS, not on angles: three angles with one ad each and two angles where one carries two both fit inside the same number.",
-    "  It is a fact to size the set against, not a rule you cannot break. Write more when you have a reason and say the reason out loud; what you cannot do is write more without saying so.",
+    "  This is a ceiling on ADS, not on angles: three angles with one ad each and two angles where one carries two both fit inside the same number. The owner is shown it and picks against it.",
   ].join("\n");
 }
 
@@ -232,12 +227,11 @@ export function renderResearchBlock(research, { productTitle = null, sharedImage
     creativeOnly ? null : section("PRICING, one option per campaign type this product could run", { options: s.economics?.options }),
     creativeOnly
       ? section(
-        "ANGLES THIS PRODUCT HAS ALREADY BEEN TESTED ON (its own past campaigns). Evidence, not a rule: "
-        + "lead with what won a fair test, re-test what only Meta favored, drop or re-argue what lost one, "
-        + "and keep bringing arguments it has never run",
+        "HOW THIS PRODUCT'S PAST ANGLES PERFORMED",
         creativeHistory(s.history),
       )
       : section("THIS PRODUCT'S PAST CAMPAIGNS IN BLOT", s.history),
+    creativeOnly ? section("CAMPAIGNS BLOT HAS BUILT FOR THIS PRODUCT BEFORE, and the angles each ran", { campaigns: s.past_campaigns }) : null,
     section("CREATIVES THEY SHARED", creatives),
     creativeOnly ? capacitySection(research) : null,
   ];

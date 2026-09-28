@@ -28,18 +28,23 @@ const KEEP_VERSIONS = 5;
  * The tab that hands the choice back to Blot.
  *
  * ⚠️ MATCHED, NEVER INTERPRETED — the same rule `creativesRecord` learned. A button whose
- * effect depends on a model read is a button that can silently fail and re-ask. The count
- * rides in the label because the owner is being told how many their budget carries, so the
- * match is a shape rather than one frozen string.
+ * effect depends on a model read is a button that can silently fail and re-ask. How many
+ * it takes is the budget's count (angleCount), worked out where the tap is read.
  */
-export const blotPicksLabel = (n) => `Have Blot select ${n}`;
-const BLOT_PICKS_RE = /^have blot (?:select|pick|choose) (\d+)$/;
+export const BLOT_PICKS_TEXT = "Go with Blot's recommendation";
+// The count-bearing tab older chats still show ("Have Blot select 2").
+const OLD_BLOT_PICKS_RE = /^have blot (?:select|pick|choose) (\d+)$/;
 
 const normalize = (text) => String(text || "").trim().toLowerCase().replace(/[.!,]+$/, "");
 
-/** Did they tap the hand-it-back tab? Returns how many to pick, or null. Pure. */
+/**
+ * Did they tap the hand-it-back tab? Returns `true` for the current tab, the count for an
+ * older one, or null. Pure.
+ */
 export function saidBlotPicks(text) {
-  const match = normalize(text).match(BLOT_PICKS_RE);
+  const said = normalize(text);
+  if (said === normalize(BLOT_PICKS_TEXT)) return true;
+  const match = said.match(OLD_BLOT_PICKS_RE);
   if (!match) return null;
   const n = Number.parseInt(match[1], 10);
   return Number.isInteger(n) && n > 0 ? n : null;

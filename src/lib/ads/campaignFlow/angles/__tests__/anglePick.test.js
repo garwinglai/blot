@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  saidBlotPicks, anglePickSettled, chosenAngles, currentAngleOptions, optionsByLabel, blotPicksLabel,
+  saidBlotPicks, anglePickSettled, chosenAngles, currentAngleOptions, optionsByLabel, BLOT_PICKS_TEXT,
 } from "../anglePickRecord";
 import { renderAngleOptionsDocument, angleCount } from "../../prompt/renderAngleOptionsDocument";
 import { checkAngleOptions } from "@/lib/ai/agents/blot/simple/proposeAngleOptions";
@@ -24,9 +24,9 @@ describe("the hand-it-back tab", () => {
    * ⚠️ MATCHED, NEVER INTERPRETED. The one answer an owner gives with a tap is the one that
    * must not depend on a model noticing it — the loop creativesRecord was written about.
    */
-  it("reads the count off the label it prints", () => {
-    expect(saidBlotPicks(blotPicksLabel(2))).toBe(2);
-    expect(saidBlotPicks(blotPicksLabel(1))).toBe(1);
+  it("matches the tab it prints, and the count-bearing tab older chats still show", () => {
+    expect(saidBlotPicks(BLOT_PICKS_TEXT)).toBe(true);
+    expect(saidBlotPicks("go with blot's recommendation.")).toBe(true);
     expect(saidBlotPicks("have blot select 3")).toBe(3);
     expect(saidBlotPicks("Have Blot pick 2.")).toBe(2);
   });
@@ -71,18 +71,12 @@ describe("the record", () => {
 
 describe("the options themselves", () => {
   /**
-   * ⚠️ THE ONE CHECK, DELIBERATELY. Owner call 2026-09-23: the flow is over-gated, and the
-   * step whose whole purpose is "show me options" must not grow another eleven of them.
-   * Two options arguing the same motivation is the single failure that makes the step
-   * pointless, because then there was never a choice to make.
+   * ⚠️ THE MOTIVATION IS A TAG, NOT A CHECKLIST. Owner call 2026-09-28: a rule that every
+   * option take a different motivation made the menu a form to fill in, and the angles came
+   * back the same each time. Two ideas working on the same motivation can be two ideas.
    */
-  it("passes a set that reaches for different motivations", () => {
-    expect(checkAngleOptions([option("a", "pain"), option("b", "cost_value"), option("c", "mechanism")])).toEqual([]);
-  });
-
-  it("sends back a set that argues one thing twice", () => {
-    const [err] = checkAngleOptions([option("a", "pain"), option("b", "pain")]);
-    expect(err).toContain("one argument written twice");
+  it("passes options that share a motivation", () => {
+    expect(checkAngleOptions([option("a", "pain"), option("b", "pain"), option("c", "mechanism")])).toEqual([]);
   });
 
   it("sends back two options the owner could not tell apart", () => {
@@ -105,7 +99,7 @@ describe("the message the owner reads", () => {
     expect(doc).toContain("1. **Money out**");
     expect(doc).toContain("2. **Agency bill**");
     expect(doc).toContain("/action/say?text=");
-    expect(doc).toContain("Have Blot select");
+    expect(doc).toContain(encodeURIComponent(BLOT_PICKS_TEXT));
   });
 
   /**
@@ -170,6 +164,8 @@ describe("the message the owner reads", () => {
     base.versions[0].heard = "No images, so I'll make every picture myself.";
     const doc = renderAngleOptionsDocument({ anglePick: base, research: research(2) });
     expect(doc.indexOf("No images, so I'll make")).toBe(0);
+    // The budget's count opens the step, before the buyer and the list.
+    expect(doc.indexOf("Your budget reads")).toBeLessThan(doc.indexOf("Here's the buyer"));
     expect(doc).toContain("An angle is the reason an ad gives this buyer to act");
     expect(doc).toContain("Each ad needs enough spend behind it for its results to mean something");
     expect(doc.indexOf("An angle is the reason")).toBeLessThan(doc.indexOf("1. **Money out**"));
@@ -186,7 +182,7 @@ describe("the step's own brief", () => {
   it("asks for the menu before any options exist, and forces the tool", () => {
     const brief = renderPhaseBrief(PHASES.ANGLE_PICK, { anglePick: null });
     expect(brief).toContain("propose_angle_options");
-    expect(brief).toMatch(/no hooks/i);
+    expect(brief).toMatch(/the ideas are yours/i);
     expect(phaseSettings(PHASES.ANGLE_PICK, { anglePick: null }).mustCall).toBe("propose_angle_options");
   });
 
@@ -202,30 +198,22 @@ describe("the step's own brief", () => {
   });
 });
 
-describe("what the ads step is handed", () => {
+describe("what the concepts step is handed", () => {
   /**
-   * ⚠️ WITHOUT THIS THE MENU IS DECORATION. The owner picks two arguments and the ads step,
-   * which has always invented its own, writes something else. This is the link that makes
-   * the new step mean anything.
+   * ⚠️ WITHOUT THIS THE MENU IS DECORATION. The owner picks two arguments, and the concepts
+   * are written against exactly those.
    */
-  it("carries every chosen angle into the ads step's brief", () => {
-    const brief = renderPhaseBrief(PHASES.ANGLES, { angles: null, anglePick: settled() });
+  it("carries every chosen angle into the concepts brief", () => {
+    const brief = renderPhaseBrief(PHASES.CONCEPTS, { concepts: null, anglePick: settled() });
     expect(brief).toContain("THE ANGLES THE OWNER CHOSE");
     expect(brief).toContain("Money out");
-    expect(brief).toContain("pain");
     expect(brief).toContain("because they feel it");
+    expect(brief).toContain("propose_concepts");
   });
 
-  it("says nothing extra when no angles were chosen", () => {
-    const brief = renderPhaseBrief(PHASES.ANGLES, { angles: null, anglePick: null });
-    expect(brief).not.toContain("THE ANGLES THE OWNER CHOSE");
-    expect(brief.length).toBeGreaterThan(0);
-  });
-
-  // It is context, not a gate: a revision turn is about the ads on record, and repeating
-  // the agreed arguments there would compete with the set being revised.
-  it("drops out once a set of ads exists", () => {
-    const brief = renderPhaseBrief(PHASES.ANGLES, { angles: { version: 1, product_id: "p1", current: 1, versions: [{ n: 1, ads: [] }] }, anglePick: settled() });
-    expect(brief).not.toContain("THE ANGLES THE OWNER CHOSE");
+  // Recording a pick and putting the concepts up happen on the same turn, so the angle
+  // step's brief carries how a concept is written.
+  it("tells the angle step how to write the concepts it puts up after a pick", () => {
+    expect(renderPhaseBrief(PHASES.ANGLE_PICK, { anglePick: record() })).toContain("WRITING THE CONCEPTS");
   });
 });

@@ -24,8 +24,6 @@ import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 import { collectReferenceImageUrls } from "@/lib/ai/shared/referenceImages";
 import { getPlanLandingUrl, getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/planAccessors";
 import { readStrategyRecord, currentStrategy, markStrategyBuilt } from "@/lib/ads/campaignFlow/strategy/strategyRecord";
-import { readAnglesRecord, pictureDirections, creativeDrafts } from "@/lib/ads/campaignFlow/angles/anglesRecord";
-import { readCreativesRecord } from "@/lib/ads/campaignFlow/creatives/creativesRecord";
 import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
 import { toBuildInput } from "@/lib/ads/campaignFlow/strategy/toBuildInput";
 import { choiceFromStrategy } from "@/lib/ads/campaignFlow/strategy/strategyChoice";
@@ -146,14 +144,9 @@ export function createBuildCampaignTool(context) {
 
       const strategy = currentStrategy(record).strategy;
       const research = readResearch(context.conversation, { productId });
-      // What the owner said each of their own pictures was for, agreed at the assets step:
-      // it decides whether a reference is rebuilt around their product or just restaged.
-      const creatives = readCreativesRecord(context.conversation, { productId });
-      const { planArgs, angles: planAngles, assetMapping } = toBuildInput({ strategy, research, productId, creatives });
-      // What the owner said each picture should show, agreed on the ads step and kept
-      // there rather than on the strategy, which is the media plan. Merged by position.
-      const directions = pictureDirections(readAnglesRecord(context.conversation, { productId }));
-      const angles = planAngles.map((angle, i) => (directions[i] ? { ...angle, picture_direction: directions[i] } : angle));
+      const { planArgs, angles: planAngles, assetMapping } = toBuildInput({ strategy, research, productId });
+      // What the owner said a picture should show, at the images step, honored literally at render.
+      const angles = planAngles.map((angle, i) => (strategy.ads[i]?.picture_direction ? { ...angle, picture_direction: strategy.ads[i].picture_direction } : angle));
 
       // The strategy is the one decision. The pipeline builds it rather than choosing again.
       const emitStr = await runCampaignPlanEmit({ args: planArgs, context, decidedChoice: choiceFromStrategy(strategy) });
@@ -272,9 +265,6 @@ export function createBuildCampaignTool(context) {
           record,
           angles,
           assetMapping,
-          // The prompts the owner read and approved one step ago. They become
-          // approved_scene, which generation uses verbatim instead of art-directing again.
-          drafts: creativeDrafts(readAnglesRecord(context.conversation, { productId })),
           referenceUrls: collectReferenceImageUrls({
             history: context.history,
             referenceImageUrls: context.referenceImageUrls,

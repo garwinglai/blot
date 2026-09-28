@@ -76,6 +76,8 @@ const CHAT_THINKING = process.env.CHAT_THINKING !== "0";
 // classifier flags. Reserving "max" for those is the whole point of the middle tier.
 const BASE_EFFORT = process.env.CHAT_EFFORT || "low";
 const MID_EFFORT = process.env.CHAT_EFFORT_MID || "medium";
+// Coming up with ideas: a short reply whose value is all in the thinking behind it.
+const HIGH_EFFORT = process.env.CHAT_EFFORT_HIGH || "high";
 const DEEP_EFFORT = process.env.CHAT_EFFORT_DEEP || "max";
 
 /**
@@ -83,11 +85,12 @@ const DEEP_EFFORT = process.env.CHAT_EFFORT_DEEP || "max";
  * file maps a tier to a provider effort value. That is what lets phaseSettings say
  * "a strategy is mid" without knowing or caring what the provider's enum looks like.
  */
-export const EFFORT_TIERS = Object.freeze({ BASE: "base", MID: "mid", DEEP: "deep" });
+export const EFFORT_TIERS = Object.freeze({ BASE: "base", MID: "mid", HIGH: "high", DEEP: "deep" });
 
 const EFFORT_BY_TIER = {
   [EFFORT_TIERS.BASE]: () => BASE_EFFORT,
   [EFFORT_TIERS.MID]: () => MID_EFFORT,
+  [EFFORT_TIERS.HIGH]: () => HIGH_EFFORT,
   [EFFORT_TIERS.DEEP]: () => DEEP_EFFORT,
 };
 
@@ -156,6 +159,7 @@ export function resolveEffortTier({
    * the reply was a question.
    */
   if (mode === "analyze" && hasCampaignContext) return EFFORT_TIERS.DEEP;
+  if (tier === EFFORT_TIERS.HIGH) return EFFORT_TIERS.HIGH;
   if (tier === EFFORT_TIERS.MID) return EFFORT_TIERS.MID;
   // Unpriced by the caller: the classifier's judgment is the only signal there is.
   if (needsExtendedThinking) return tier ? EFFORT_TIERS.MID : EFFORT_TIERS.DEEP;
@@ -184,5 +188,5 @@ export function chatThinkingProviderOptions(turn = {}) {
 }
 
 export const __test__ = {
-  CHAT_THINKING, BASE_EFFORT, MID_EFFORT, DEEP_EFFORT, ANTHROPIC_CHAT_MODELS,
+  CHAT_THINKING, BASE_EFFORT, MID_EFFORT, HIGH_EFFORT, DEEP_EFFORT, ANTHROPIC_CHAT_MODELS,
 };

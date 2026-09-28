@@ -17,7 +17,10 @@ export const TOOL_THINKING_STEPS = {
   consult_campaign_summary: "Pulling campaign overview...",
   consult_brand_context: "Loading your brand kit...",
 
-  propose_ad_angles: "Checking the ads hold up...",
+  propose_angle_options: "Checking the angles...",
+  record_angle_choice: "Noting your angles...",
+  propose_concepts: "Checking the hooks hold up...",
+  record_concept_choice: "Noting your picks...",
   propose_strategy: "Checking the strategy's numbers...",
   build_campaign: "Building your campaign...",
   generate_remaining_creatives: "Finishing the ads that are still empty...",
@@ -51,8 +54,8 @@ export const TOOL_REPEAT_STEPS = {
  * without an entry hands the line back to the turn's resting status.
  */
 export const TOOL_RESULT_STEPS = {
-  propose_ad_angles: (r) => (r?.recorded === false ? "Reworking what the check caught..."
-    : r?.version > 1 ? "Writing up what changed..." : "Writing up the ads..."),
+  propose_angle_options: (r) => (r?.recorded === false ? "Reworking what the check caught..." : "Writing up the angles..."),
+  propose_concepts: (r) => (r?.recorded === false ? "Reworking what the check caught..." : "Writing up the concepts..."),
   propose_strategy: (r) => (r?.recorded === false ? "Fixing what the numbers check caught..."
     : r?.version > 1 ? "Writing up what changed..." : "Writing up your strategy..."),
   build_campaign: (r) => (r?.error ? "Working out what the build needs..." : "Writing up what you're getting..."),

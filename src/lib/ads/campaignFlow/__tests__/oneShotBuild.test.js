@@ -49,7 +49,7 @@ describe("the panel opens when the work starts", () => {
   // something during the minutes the turn takes, not once it is over.
   it("is announced by the build turn itself", () => {
     expect(RUN_BLOT).toContain('if (phaseRun.buildsCampaign) emitSSE({ type: "plan_pending"');
-    expect(RUN_BLOT.indexOf('type: "plan_pending"')).toBeLessThan(RUN_BLOT.indexOf("const stream = chatStreamUnified("));
+    expect(RUN_BLOT.indexOf('type: "plan_pending"')).toBeLessThan(RUN_BLOT.indexOf("const stream = assembles ? assembledTurn() : chatStreamUnified("));
   });
 
   it("only the build turn claims it", () => {
@@ -86,8 +86,9 @@ describe("the panel opens when the work starts", () => {
 
 describe("what the owner is asked", () => {
   const research = (gaps) => ({ product_id: "p1", gaps, continued_without_at: null });
-  const agreed = { version: 1, product_id: "p1", current: 1, versions: [{ n: 1, ads: [] }], agreed_at: "t", agreed_version: 1 };
-  const at = (gaps) => resolveCampaignPhase({ campaignIntent: true, activeProductId: "p1", research: research(gaps), angles: agreed });
+  // A strategy on record skips the choices, so only the gaps are left to decide the step.
+  const strategy = { version: 2, product_id: "p1", current: 1, versions: [{ n: 1, strategy: { ads: [] } }] };
+  const at = (gaps) => resolveCampaignPhase({ campaignIntent: true, activeProductId: "p1", research: research(gaps), strategy });
 
   // Product, budget and goal, then anything that would leave nothing real to plan from.
   // Every other question is answered in the handoff instead.

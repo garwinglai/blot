@@ -39,8 +39,7 @@ export const angleOptionSchema = z.object({
     + "does, who the owner says they sell to, and what their page says. One sentence.",
   ),
   angle_strategy: z.enum(ANGLE_STRATEGIES).describe(
-    "The buyer motivation this argument attacks. No two options may share one — a list where "
-    + "three bullets are all `pain` is one angle written three ways, which is not a choice.",
+    "The buyer motivation this argument works on. A tag the results are read by, nothing more.",
   ),
   awareness: z.enum(AWARENESS_STAGES).describe("What the reader of this ad already knows."),
 });
@@ -68,17 +67,18 @@ export const angleOptionsInputSchema = z.object({
    * to share" and the next thing they read was "Here's the buyer I'm writing these for."
    */
   heard: z.string().nullable().describe(
-    "One short sentence to the owner, printed first: their last answer (usually what they want done "
-    + "about pictures) said back in your own words, and what you will do with it. No stock opener like "
+    "One short sentence to the owner, printed first: their last answer said back in your own words, "
+    + "and what you will do with it. No stock opener like "
     + "\"Got it\". Null on a second set, where change_summary says what moved.",
   ),
   change_summary: z.string().nullable().describe("On a second set: what you changed and why. Null the first time."),
 });
 
 export const angleChoiceInputSchema = z.object({
-  chosen_labels: z.array(z.string()).min(1).describe(
+  chosen_labels: z.array(z.string()).describe(
     "The `label` of each angle the owner chose, word for word as it was put up. Only what they "
     + "actually picked — if they were unclear about one of them, ask rather than guessing.",
   ),
+  their_own: z.array(angleOptionSchema).describe("Angles the owner described themselves, written up the same way, in their words. Empty when they only picked from the list."),
   owner_said: z.string().describe("The owner's own words choosing them, quoted from their message."),
 });

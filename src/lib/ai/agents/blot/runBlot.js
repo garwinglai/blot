@@ -53,15 +53,11 @@ import {
 } from "@/lib/ads/campaignFlow/phase";
 import { advanceCampaignFlow } from "@/lib/ads/campaignFlow/advanceCampaignFlow";
 import { currentStrategy } from "@/lib/ads/campaignFlow/strategy/strategyRecord";
-import { setAwareness } from "@/lib/ads/campaignFlow/angles/anglesRecord";
 import { readCampaignRecords, mergeCampaignRecords, noCampaignRecordsYet } from "@/lib/ads/campaignFlow/campaignRecords";
 import { renderCampaignTail } from "@/lib/ads/campaignFlow/prompt/renderCampaignTail";
-import { renderAdsDocument } from "@/lib/ads/campaignFlow/prompt/renderAdsDocument";
-import { renderAngleOptionsDocument } from "@/lib/ads/campaignFlow/prompt/renderAngleOptionsDocument";
+import { composeStepDocument, stepSnapshot } from "@/lib/ads/campaignFlow/prompt/composeStepDocument";
 import { withStepWayOut } from "@/lib/ads/campaignFlow/prompt/stepWayOut";
-import { readAnglePickRecord } from "@/lib/ads/campaignFlow/angles/anglePickRecord";
 import { renderTradeoffs } from "@/lib/ads/campaignFlow/prompt/renderTradeoffs";
-import { readAnglesRecord } from "@/lib/ads/campaignFlow/angles/anglesRecord";
 import { gapPickerCard } from "@/lib/ads/campaignFlow/gapPicker";
 import { splitAskedGaps } from "@/lib/ads/campaignFlow/research/gaps";
 import { collectReferenceImageUrls } from "@/lib/ai/shared/referenceImages";
@@ -85,6 +81,11 @@ import {
  * Returns Map<id, title>. Empty map on error or empty input — callers
  * fall through to a null title rather than failing the turn.
  */
+/** A turn whose message is assembled in code: it ends at once, having called no model. */
+async function* assembledTurn() {
+  yield { done: true, content: "" };
+}
+
 async function fetchProductTitles(supabase, userId, productIds) {
   if (!productIds || productIds.length === 0) return new Map();
   const { data: rows, error } = await supabase
@@ -642,10 +643,8 @@ async function runBlotImpl(args) {
     sharedImages, currency: adCurrency, firstFlowTurn,
   });
   // The awareness stage the set is written for, so the shot menu sorts toward what this
-  // buyer already knows. Read off the ADS first: the strategy carries the same field but
-  // is now written after them, which would leave the menu unsorted for the whole creative
-  // step — the one step where the shots are actually being chosen.
-  const agreedAwareness = setAwareness(records.angles) || currentStrategy(records.strategy)?.strategy?.awareness || null;
+  // buyer already knows.
+  const agreedAwareness = currentStrategy(records.strategy)?.strategy?.awareness || null;
 
   // Chat image prompts shown to the user and not yet approved. Same reason as above:
   // the draft_id lived in a tool result, which the next turn never sees.
@@ -1048,39 +1047,21 @@ async function runBlotImpl(args) {
   if (phaseRun.restingStatus) emitSSE({ type: "thinking_headline", step: phaseRun.restingStatus });
 
   /**
-   * ⚠️ THE ADS MESSAGE IS ASSEMBLED FROM THE SET ON RECORD, NOT WRITTEN BY THE MODEL. The
-   * ads are the last thing the owner approves before a campaign is built, so what they
-   * read has to be what gets built. What Blot streams on this step is held back and only
-   * goes out if nothing got recorded, so a turn that just answers a question still
-   * answers. See renderAdsDocument for the live turn that made this necessary.
+   * ⚠️ A CHOICE STEP'S MESSAGE IS ASSEMBLED FROM THE RECORD, NOT WRITTEN BY THE MODEL. What
+   * the owner picks from has to be what gets built. What Blot streams on these steps is
+   * held back and only goes out if nothing got recorded, so a turn that just answers a
+   * question still answers. See composeStepDocument.
    *
-   * Read AFTER the stream: propose_ad_angles writes through mergeConversationKey, which
-   * updates the in-memory conversation, so this sees the version the turn just recorded.
+   * ⚠️ AND THE PICTURE QUESTION NEEDS NO MODEL AT ALL. When the concepts were settled by a
+   * tap or a list of ids, the next message is fixed, so the turn skips the model: no wait,
+   * no charge.
    */
-  const composesAds = Boolean(phaseRun.composesAds);
-  /**
-   * ⚠️ ONLY A MENU THIS TURN PUT UP. The ads document renders whatever is on record, which
-   * is right for a step whose every turn is about the current set. The angle menu is not:
-   * the owner asks what an option means, changes their mind, thinks out loud — and printing
-   * the same five bullets back at each of those would be a step that cannot be talked to.
-   * So the version is noted before the stream and the list only renders when it moved.
-   */
-  const anglePickVersionBefore = records.anglePick?.current || 0;
-  const readAdsDocument = () => {
-    if (phase === PHASES.ANGLE_PICK) {
-      const anglePick = readAnglePickRecord(conversation, { productId: activeProductId });
-      if ((anglePick?.current || 0) <= anglePickVersionBefore) return "";
-      return renderAngleOptionsDocument({ anglePick, research: records.research });
-    }
-    return renderAdsDocument({
-      angles: readAnglesRecord(conversation, { productId: activeProductId }),
-      research: records.research,
-      sharedImages,
-    });
-  };
+  const assembles = Boolean(phaseRun.assembles);
+  const composes = assembles || Boolean(phaseRun.composes);
+  const stepBefore = stepSnapshot(records);
 
   try {
-    const stream = chatStreamUnified({
+    const stream = assembles ? assembledTurn() : chatStreamUnified({
       message: annotateReferenceableImages(
         annotateMessageWithImages(userMessageContent, imageUrls, productImages),
         referenceableAnnotation,
@@ -1185,7 +1166,7 @@ async function runBlotImpl(args) {
         streamedSoFar += chunk.content;
         // What goes ON THE WIRE is filtered, so a URL the model parroted back
         // never types itself across the bubble before the card replaces it.
-        const visible = composesAds ? "" : imageFilter.feed(chunk.content);
+        const visible = composes ? "" : imageFilter.feed(chunk.content);
         if (visible) {
           safeEnqueue(
             encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: visible })}\n\n`),
@@ -1194,7 +1175,7 @@ async function runBlotImpl(args) {
       }
     }
     // Release anything the filters were still holding (an "![" that never closed).
-    const tail = composesAds ? "" : imageFilter.flush();
+    const tail = composes ? "" : imageFilter.flush();
     if (tail) {
       safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: tail })}\n\n`));
     }
@@ -1230,7 +1211,7 @@ async function runBlotImpl(args) {
   // walks its chain on a 529 or a rate limit without telling the caller, so an
   // Opus turn quietly answered by Sonnet was being priced at Opus rates ($5/$25
   // against $3/$15) — and the reverse undercharges us.
-  if (userId) {
+  if (userId && !assembles) {
     const billedModel = servedByModel || resolvedModel;
     await debitLLM({
       userId,
@@ -1295,10 +1276,14 @@ async function runBlotImpl(args) {
     }
   }
 
-  // The ads, drawn from the record. Empty when nothing was recorded, and then the held
-  // text goes out instead so the turn still says something.
-  const adsDocument = composesAds ? readAdsDocument() : "";
-  if (composesAds) {
+  // The step's message, drawn from the record. Empty when nothing was recorded, and then
+  // the held text goes out instead so the turn still says something.
+  const adsDocument = composes
+    ? await composeStepDocument({
+      io: { supabase, userId, conversationId, conversation }, productId: activeProductId, before: stepBefore, assembles,
+    }).catch((err) => { console.error("[runBlot] step document failed:", err?.message || err); return ""; })
+    : "";
+  if (composes) {
     const shown = adsDocument || (streamThrew ? "" : imageFilter.feed(streamedSoFar) + imageFilter.flush());
     if (shown) safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: shown })}\n\n`));
   }

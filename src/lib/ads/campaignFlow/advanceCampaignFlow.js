@@ -22,12 +22,14 @@ import { readProductCheck, productCheckOpen } from "./research/productCheck";
 import { checkProduct } from "./productStep";
 import { readResearch, hasOpenGaps, mergeIntake, settleLeadDestination, persistResearch, markContinuedWithout, refreshSharedCreatives, CONTINUE_WITHOUT_TEXT } from "./research/researchRecord";
 import { readStrategyRecord } from "./strategy/strategyRecord";
-import { readAnglesRecord, currentAngles, anglesAgreed, markAnglesAgreed, ANGLES_GO_LABEL } from "./angles/anglesRecord";
 import { readAnglePickRecord, currentAngleOptions, anglePickSettled, markAnglesChosen, saidBlotPicks } from "./angles/anglePickRecord";
 import { readOfferRecord, offerSettled, persistOffer, saidNoOffer, NO_OFFER_TEXTS } from "./offer/offerRecord";
 import { extractOffer } from "./offer/extractOffer";
-import { readCreativesRecord, creativesSettled, persistCreatives, saidNoCreatives, NO_CREATIVES_TEXT, SKIP_CREATIVES_TEXT } from "./creatives/creativesRecord";
-import { extractCreativeUses } from "./creatives/extractCreativeUses";
+import { readConceptsRecord, currentConcepts, conceptsSettled, chosenConcepts, markConceptsChosen, saidBlotPicksConcepts, idsOnlyReply, blotConceptPicks, BLOT_PICKS_CONCEPTS_TEXT } from "./concepts/conceptsRecord";
+import { readImagesRecord, imagesAsked, imagesSettled, imageChoiceFor, persistImageChoices, saidGenerateAll, GENERATE_ALL_TEXT } from "./images/imagesRecord";
+import { extractImageChoices } from "./images/extractImageChoices";
+import { deriveAdCapacity } from "./angles/adCapacity";
+import { angleCount } from "./prompt/renderAngleOptionsDocument";
 import { readCampaignRecords, CAMPAIGN_RECORD_KEYS } from "./campaignRecords";
 import { ownerToldUsSomething, ownerClaimsAFix, factsThatMoved, withLifetimeGap } from "./research/ownerUpdate";
 import { PHASES } from "./phase";
@@ -43,7 +45,7 @@ const GO_AHEAD = /\b(continue|carry on|keep going|go ahead|proceed|move on|skip 
  * only the second means "skip what you asked me". So other steps are excluded by their own
  * constants rather than by how their words look.
  */
-const ELSEWHERE = new Set([...NO_OFFER_TEXTS, NO_CREATIVES_TEXT, SKIP_CREATIVES_TEXT].map(normalizeSaid));
+const ELSEWHERE = new Set([...NO_OFFER_TEXTS, BLOT_PICKS_CONCEPTS_TEXT, GENERATE_ALL_TEXT].map(normalizeSaid));
 
 /**
  * Their reply is another step's answer, word for word.
@@ -289,35 +291,23 @@ async function reviewOwnerUpdate(args) {
 const skippedAQuestion = (research) => Boolean(research?.continued_without_at) && (research.gaps || []).some((g) => g.fix?.kind === "ask");
 
 /**
- * The assets step, closed on the owner's own words.
- *
- * ⚠️ IT RUNS AFTER the branch above, not as one of them, so it can also close on the
- * SAME turn the questions did. An owner who said "use this one as is" in their first
- * message has already answered; asking them again is the step failing at the one job it
- * has. Nothing to close on leaves the record unwritten, which is what puts the question
- * up.
- *
- * Only while no ads exist: once a set is written the question is moot, and a conversation
- * that was mid-flight when this step shipped must not walk backwards into it.
- */
-/**
  * The offer step: whether this campaign runs a promotion.
  *
- * ⚠️ LAST AND NOT AN ELSE, exactly like the assets step, so it can close on the SAME turn
+ * ⚠️ LAST AND NOT AN ELSE, so it can close on the SAME turn
  * the budget and goal did — an owner whose first message was "run 20% off for me" is never
  * asked. Its own guards keep it inert on every turn that is not its own.
  *
  * ⚠️ AND IT CLOSES HERE, NEVER IN A TOOL. The phase and the tool set are both resolved once
  * at the top of a turn, so a tool that closes a step runs after the turn has already
- * decided what it can do. That is the assets beat's scar and it is not worth having twice.
+ * decided what it can do.
  */
 async function advanceOffer({ io, productId, transcript, meter, extractTheOffer, nowIso }) {
   const research = readResearch(io.conversation, { productId });
   if (!research) return;
   if (offerSettled(readOfferRecord(io.conversation, { productId }))) return;
-  // Once the ads exist the copy is decided; a promotion arriving now would sit in the plan
-  // with no ad mentioning it.
-  if (currentAngles(readAnglesRecord(io.conversation, { productId }))) return;
+  // Once concepts exist the hooks are written; a promotion arriving now would sit in the
+  // plan with no ad built around it. Same guard as resolveCampaignPhase.
+  if (currentConcepts(readConceptsRecord(io.conversation, { productId }))) return;
 
   // The tap is matched, never interpreted — see NO_OFFER_TEXT. It settles the step with no
   // model call, so the one answer given with a finger is the one that cannot be misread.
@@ -332,41 +322,68 @@ async function advanceOffer({ io, productId, transcript, meter, extractTheOffer,
   return () => persistOffer({ ...io, productId, offer, nowIso });
 }
 
-async function advanceCreatives({ io, productId, transcript, meter, extractUses, gatherArgs = {}, nowIso }) {
-  const research = readResearch(io.conversation, { productId });
-  if (!research || hasOpenGaps(research)) return;
-  if (creativesSettled(readCreativesRecord(io.conversation, { productId }))) return;
-  if (currentAngles(readAnglesRecord(io.conversation, { productId }))) return;
+/**
+ * The images step: where each kept concept's picture comes from, closed on the owner's words.
+ *
+ * Only once the question has been put for these concepts (runBlot records that when it
+ * shows the message). The tap is matched, never read; a written answer goes to a fast
+ * reader, and a reply covering some concepts is kept while the rest are asked about.
+ * Hands back its write, like the offer step, so the two reads can run together.
+ */
+async function advanceImages({ io, productId, transcript, meter, extractImages, gatherArgs = {}, nowIso }) {
+  const concepts = chosenConcepts(readConceptsRecord(io.conversation, { productId }));
+  if (!concepts.length) return;
+  const record = readImagesRecord(io.conversation, { productId });
+  if (!imagesAsked(record, concepts) || imagesSettled(record, concepts)) return;
+
+  if (saidGenerateAll(lastUserText(transcript))) {
+    const rest = concepts.filter((c) => !imageChoiceFor(record, c.id)).map((c) => ({ concept_id: c.id, source: "generate" }));
+    return () => persistImageChoices({ ...io, choices: rest, nowIso });
+  }
 
   /**
-   * ⚠️ NOT research.sections.creatives.shared — THAT IS A SNAPSHOT AND THIS STEP IS ABOUT
-   * PICTURES THAT ARRIVE LATER. Research runs once, at the gaps step; an owner drops an ad
-   * in whenever they feel like it, and the whole point of this step is to ask about one.
-   * Reading the snapshot meant a picture shared after research had no id this step knew,
-   * so the answer was dropped and the step never closed. See refreshSharedCreatives.
-   *
-   * The live list comes off gatherArgs, which is where research already gets it, so the
-   * two cannot disagree about what the owner has shared.
+   * ⚠️ THE LIVE LIST, NOT research's SNAPSHOT: an owner drops a picture in whenever they
+   * like, and this step is exactly where they do. See refreshSharedCreatives.
    */
+  const research = readResearch(io.conversation, { productId });
   const shared = await refreshSharedCreatives({
     ...io, productId,
     sharedImages: gatherArgs.sharedImages, referenceUrls: gatherArgs.referenceUrls,
-  }).catch(() => research.sections?.creatives?.shared || []);
+  }).catch(() => research?.sections?.creatives?.shared || []);
+  const choices = await extractImages({
+    transcript, concepts, shared, references: research?.sections?.creatives?.references || [], meter,
+  });
+  if (!choices) return;
+  return () => persistImageChoices({ ...io, choices, nowIso });
+}
 
-  // ⚠️ THE BUTTON IS MATCHED, NOT INTERPRETED. Everything else on this step closes on a
-  // fast model reading the reply, and that is right for an answer written in their own
-  // words. It is wrong for a tap: a button whose effect depends on a model read is a
-  // button that can silently fail and ask again, which is the loop the intake step
-  // already paid for. Pressing it settles the step outright, and costs no call.
-  if (saidNoCreatives(lastUserText(transcript))) {
-    return () => persistCreatives({ ...io, productId, images: [], nowIso });
+/**
+ * The concepts step, closed by the tab or by a reply that is only ids ("1a and 2b").
+ *
+ * Neither needs a model, so neither waits for one; a pick written in words, or a concept of
+ * their own, goes through record_concept_choice. The tab takes as many as the budget can
+ * read, the strongest of each angle first and in turn across the angles, so every angle
+ * the owner chose is tested. Blot's order within an angle IS its recommendation.
+ */
+async function advanceConcepts({ io, productId, transcript, nowIso }) {
+  const record = readConceptsRecord(io.conversation, { productId });
+  if (!record || conceptsSettled(record)) return;
+  const concepts = currentConcepts(record)?.concepts || [];
+  if (!concepts.length) return;
+
+  const said = lastUserText(transcript);
+  if (saidBlotPicksConcepts(said)) {
+    const angles = new Set(concepts.map((c) => c.angle_index)).size;
+    const max = deriveAdCapacity(readResearch(io.conversation, { productId }))?.max_ads || angles;
+    const chosen = blotConceptPicks(concepts, Math.max(max, angles));
+    await markConceptsChosen({ ...io, chosen, chosenBy: "blot", ownerSaid: said, nowIso });
+    return;
   }
-
-  const images = await extractUses({ transcript, shared, meter });
-  // null is "they have not answered", [] is "they have nothing" — and only the second one
-  // closes the step. Collapsing them is how a step starts building on silence.
-  if (images === null) return;
-  return () => persistCreatives({ ...io, productId, images, nowIso });
+  const ids = idsOnlyReply(said, concepts);
+  if (ids) {
+    const chosen = ids.map((id) => concepts.find((c) => c.id === id));
+    await markConceptsChosen({ ...io, chosen, chosenBy: "owner", ownerSaid: said, nowIso });
+  }
 }
 
 /** Every record, explicitly empty. Built from the one list so it cannot fall behind it. */
@@ -375,10 +392,10 @@ const NO_RECORDS = Object.freeze(Object.fromEntries(CAMPAIGN_RECORD_KEYS.map((k)
 /**
  * The owner handing the angle choice back to Blot.
  *
- * ⚠️ CLOSED HERE, NOT BY A TOOL, AND FOR THE SAME REASON THE ASSETS STEP IS. The phase is
+ * ⚠️ CLOSED HERE, NOT BY A TOOL, AND FOR THE SAME REASON THE IMAGES STEP IS. The phase is
  * resolved once at the top of a turn, so a tool that settles the step runs after the tool
- * set is already fixed — the turn that recorded the answer would have no way to write the
- * ads it just unblocked. The tap closes it before the model is even picked.
+ * set is already fixed — the turn that recorded the answer would have no way to put up the
+ * concepts it just unblocked. The tap closes it before the model is even picked.
  *
  * ⚠️ AND IT IS MATCHED, NEVER READ. The one answer an owner gives with a tap is the one
  * answer that must not depend on a model noticing it. Typing a choice goes the other way,
@@ -396,8 +413,10 @@ async function advanceAnglePick({ io, productId, transcript, nowIso }) {
   if (!options.length) return;
 
   const said = lastUserText(transcript);
-  const n = saidBlotPicks(said);
-  if (!n) return;
+  const tapped = saidBlotPicks(said);
+  if (!tapped) return;
+  // The count the menu told them their budget carries, so the tab takes exactly that many.
+  const n = tapped === true ? angleCount(readResearch(io.conversation, { productId }), options.length) : tapped;
 
   await markAnglesChosen({ ...io, chosen: options.slice(0, n), chosenBy: "blot", ownerSaid: said, nowIso });
 }
@@ -406,7 +425,7 @@ export async function advanceCampaignFlow({
   supabase, userId, conversationId, conversation, productId, productTitle = null, transcript,
   currency = "USD", gatherArgs = {}, emitSSE = null, meter, phase = null,
   extract = extractIntake, gather = gatherResearch, loadProduct = defaultReaders.loadProduct, saveFacts = saveProductFacts,
-  extractUses = extractCreativeUses, extractTheOffer = extractOffer, nowIso,
+  extractImages = extractImageChoices, extractTheOffer = extractOffer, nowIso,
 }) {
   const io = { supabase, userId, conversationId, conversation };
   // No product yet: nothing to research, but what they said about budget and goal still
@@ -418,22 +437,15 @@ export async function advanceCampaignFlow({
     return { gathered: false, intake: mergeIntake(null, verified, { currency }), ...NO_RECORDS };
   }
   const saved = readResearch(conversation, { productId });
-  const args = { io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, loadProduct, saveFacts, extractUses, extractTheOffer, nowIso };
+  const args = { io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, loadProduct, saveFacts, extractImages, extractTheOffer, nowIso };
   // Past the build, the only step left is reading what the owner has come back with.
   if (phase === PHASES.REVIEW) {
     return { ...(await reviewOwnerUpdate(args)), ...readCampaignRecords(conversation, { productId }) };
   }
   let step = { gathered: false };
 
-  const angles = readAnglesRecord(conversation, { productId });
-
   if (!saved || hasOpenGaps(saved)) {
     step = await advanceResearch(args);
-  } else if (currentAngles(angles) && !anglesAgreed(angles) && ownerSaidGo(transcript, { buttonLabel: ANGLES_GO_LABEL })) {
-    // ⚠️ RECORDED HERE, NOT BY A TOOL. The owner's go is the one thing the model must not
-    // be trusted to notice: a missed "looks good" puts the same ads up again, and a turn
-    // that mistakes a question for a go builds ads nobody agreed to. Their word closes it.
-    await markAnglesAgreed({ ...io, ownerSaid: lastUserText(transcript), nowIso });
   } else if (skippedAQuestion(saved) && !readStrategyRecord(conversation, { productId })?.current) {
     // A number they went ahead without, typed before the build runs ("my margin is 40%").
     // Saved and read again, so the strategy this turn writes is priced on it.
@@ -441,29 +453,25 @@ export async function advanceCampaignFlow({
   }
 
   /**
-   * ⚠️ LAST, AND NOT AN ELSE. The assets step closes on the owner's words whenever they
-   * say them — including in the same message that closed the questions, which is the only
-   * way "don't ask if they already told you" can work. Its own guards keep it inert on
-   * every turn that is not its own.
-   *
-   * It must close HERE and not in a tool: the phase is resolved once, at the top of a
-   * turn, so a tool closing the step runs after the tool set is already fixed. Live
-   * 2026-09-21, when it was a tool: the owner answered "run as is" and got "Writing those
-   * now." and nothing, because the turn that recorded the answer had no way to write ads.
+   * ⚠️ LAST, AND NOT AN ELSE. These steps close on the owner's words whenever they say them.
+   * Each one's own guards keep it inert on every turn that is not its own. They close HERE
+   * and not in a tool: the phase is resolved once, at the top of a turn, so a tool closing a
+   * step runs after the tool set is already fixed.
    */
   const failed = (step) => (err) => { console.error(`[advanceCampaignFlow] ${step} step failed:`, err?.message || err); };
   // The two reads run together, since each is a model call the reply waits on. Their writes
   // go one at a time: two mergeConversationKey writes in flight lose a key. Each step hands
-  // back its write rather than making it; the assets read's own refresh is the only write
+  // back its write rather than making it; the images read's own refresh is the only write
   // before this point, and the offer read makes none.
   const writes = await Promise.all([
     advanceOffer(args).catch(failed("offer")),
-    advanceCreatives(args).catch(failed("assets")),
+    advanceImages(args).catch(failed("images")),
   ]);
   for (const [i, write] of writes.entries()) {
-    if (write) await write().catch(failed(i === 0 ? "offer" : "assets"));
+    if (write) await write().catch(failed(i === 0 ? "offer" : "images"));
   }
-  await advanceAnglePick(args).catch((err) => console.error("[advanceCampaignFlow] angle pick step failed:", err?.message || err));
+  await advanceAnglePick(args).catch(failed("angle pick"));
+  await advanceConcepts(args).catch(failed("concepts"));
 
   // ⚠️ READ BACK THROUGH THE SHARED READER, so what this returns and what runBlot reads
   // are the same four keys by construction. They used to be two hand-written lists, which

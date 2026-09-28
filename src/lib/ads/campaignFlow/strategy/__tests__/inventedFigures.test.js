@@ -18,7 +18,10 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { checkAngles } from "../proposeAdAngles";
+import { checkAdCopy } from "../checkAdCopy";
+import { ownerTyped } from "@/lib/ai/agents/blot/simple/ownerQuote";
+
+const checkAngles = ({ ads, research, transcript = [], offer = null }) => checkAdCopy(ads, research, { offer, typed: ownerTyped(transcript) });
 import { figureValue } from "@/lib/ads/creative/figures";
 
 const ad = (over = {}) => ({
