@@ -219,3 +219,27 @@ describe("buildPlanEditPayload — semantic field translation (chat ⇄ brief pa
     expect(added.targeting.advantage_audience).toBe(false);
   });
 });
+
+/**
+ * ⚠️ A BUDGET CHANGE MOVES THE DAILY FIGURE. Live 2026-09-28: $50 → $500/day was approved
+ * in chat, only budget_cents was written, and the regen kept the old daily_budget_cents,
+ * so the display said $500/day while the draft and the math ran on $50.
+ */
+describe("buildPlanEditPayload — the budget", () => {
+  const change = (v) => [{ field: "budget_cents", new_value: v }];
+
+  it("writes the daily figure on a daily plan", () => {
+    const { updates } = buildPlanEditPayload({ changes: change(50000), planData: { budget_period: "daily", budget_cents: 5000, daily_budget_cents: 5000, schedule: { duration_days: 30 } } });
+    expect(updates).toMatchObject({ budget_cents: 50000, daily_budget_cents: 50000 });
+  });
+
+  it("keeps the run total where the plan holds one", () => {
+    const { updates } = buildPlanEditPayload({ changes: change(50000), planData: { budget_period: "daily", budget_cents: 150000, daily_budget_cents: 5000, schedule: { duration_days: 30 } } });
+    expect(updates).toMatchObject({ budget_cents: 1500000, daily_budget_cents: 50000 });
+  });
+
+  it("spreads a lifetime budget over the run", () => {
+    const { updates } = buildPlanEditPayload({ changes: change(300000), planData: { budget_period: "lifetime", budget_cents: 150000, schedule: { duration_days: 30 } } });
+    expect(updates).toMatchObject({ budget_cents: 300000, lifetime_budget_cents: 300000, daily_budget_cents: 10000 });
+  });
+});

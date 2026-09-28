@@ -1,54 +1,51 @@
 "use client";
 
-import { CheckIcon } from "@heroicons/react/24/outline";
+import { CheckIcon } from "@heroicons/react/20/solid";
 
 /**
- * One row in the plan-edit checklist.
+ * One change in the plan-edit card: what it is on the left, from → to on the right.
  *
- *  - "pending"  → empty circle
- *  - "spinning" → animated spinner
- *  - "done"     → check icon
- *  - "muted"    → faded empty circle (used in stale / kept-as-is final states)
- *
- * When `selectable` is set the left indicator becomes a pre-checked checkbox the
- * user can deselect to skip that change. A skipped row dims. When Blot suggests a
- * different value (`swapLabel` + `onToggleBlot`), the row shows a one-tap
- * swap between the user's value and Blot's.
+ * The indicator only appears when it says something: a checkbox when the row can be
+ * dropped, a spinner while it applies, a check once it has. A lone pending change needs
+ * none. `note` is the one line of why under a row (Blot's recommendations carry one), and
+ * `swapLabel` offers Blot's value in place of the owner's.
  */
 export default function DiffRow({
   status, label, fromDisplay, toDisplay, faded, indent = false,
   selectable = false, included = true, onToggle, disabledToggle = false,
-  usingBlot = false, swapLabel, onToggleBlot,
+  usingBlot = false, swapLabel, onToggleBlot, note = null, tag = null,
 }) {
   const dim = faded || (selectable && !included);
+  const indicator = selectable
+    ? <Checkbox checked={included} onToggle={onToggle} disabled={disabledToggle} label={label} />
+    : status === "spinning" || status === "done" ? <Indicator status={status} /> : null;
   return (
-    <div className={`flex items-center gap-3 py-1 ${indent ? "pl-6" : ""} ${dim ? "opacity-50" : ""}`}>
-      {selectable ? (
-        <Checkbox checked={included} onToggle={onToggle} disabled={disabledToggle} />
-      ) : (
-        <Indicator status={status} />
-      )}
-      <div className="flex-1 min-w-0 text-[12px] text-ink flex items-baseline gap-2 flex-wrap">
-        <span className="font-medium">{label}</span>
-        {fromDisplay ? <span className="text-slate">{fromDisplay}</span> : null}
-        {fromDisplay ? <span className="text-slate/35">→</span> : null}
-        <span className="text-ink">{toDisplay}</span>
-        {usingBlot ? <span className="text-plum/70 text-[10.5px]">(Blot's pick)</span> : null}
-        {swapLabel && onToggleBlot ? (
-          <button
-            type="button"
-            onClick={onToggleBlot}
-            className="text-plum/80 hover:text-plum text-[11px] underline decoration-plum/30 underline-offset-2"
-          >
+    <div className={`flex items-start gap-2.5 py-2 ${indent ? "pl-6" : ""} ${dim ? "opacity-50" : ""}`}>
+      {indicator && <span className="mt-[3px] shrink-0">{indicator}</span>}
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-[13px] leading-snug">
+          <span className="text-slate">
+            {label}
+            {tag && <span className="ml-1.5 text-[11px] font-medium text-plum">{tag}</span>}
+          </span>
+          <span className="text-ink">
+            {fromDisplay ? <><span className="text-slate">{fromDisplay}</span><span className="mx-1.5 text-slate/60">→</span></> : null}
+            <span className="font-medium">{toDisplay}</span>
+            {usingBlot && <span className="ml-1.5 text-[11px] font-medium text-plum">Blot&apos;s pick</span>}
+          </span>
+        </div>
+        {note && <p className="mt-1 text-[12px] leading-snug text-slate">{note}</p>}
+        {swapLabel && onToggleBlot && (
+          <button type="button" onClick={onToggleBlot} className="mt-1 text-[12px] font-medium text-plum hover:underline underline-offset-2">
             {swapLabel}
           </button>
-        ) : null}
+        )}
       </div>
     </div>
   );
 }
 
-function Checkbox({ checked, onToggle, disabled = false }) {
+function Checkbox({ checked, onToggle, disabled = false, label }) {
   return (
     <button
       type="button"
@@ -56,27 +53,19 @@ function Checkbox({ checked, onToggle, disabled = false }) {
       disabled={disabled}
       role="checkbox"
       aria-checked={checked}
-      className={`flex-shrink-0 w-4 h-4 rounded flex items-center justify-center border transition-colors ${
-        disabled ? "cursor-not-allowed" : ""
-      } ${
-        checked
-          ? "bg-plum border-plum text-on-plum hover:bg-plum/90"
-          : "bg-transparent border-slate/40 hover:border-slate/60"
-      }`}
+      aria-label={label}
+      className={`flex h-4 w-4 items-center justify-center rounded-[4px] border transition-colors ${
+        disabled ? "cursor-not-allowed" : "cursor-pointer"
+      } ${checked ? "border-plum bg-plum text-on-plum" : "border-slate/40 bg-transparent hover:border-slate/70"}`}
     >
-      {checked ? <CheckIcon className="w-3 h-3" strokeWidth={3} /> : null}
+      {checked ? <CheckIcon className="h-3 w-3" /> : null}
     </button>
   );
 }
 
 function Indicator({ status }) {
   if (status === "spinning") {
-    return (
-      <div className="flex-shrink-0 w-3.5 h-3.5 border-2 border-slate/30 border-t-ink rounded-full animate-spin" />
-    );
+    return <span className="block h-3.5 w-3.5 animate-spin rounded-full border-2 border-plum/25 border-t-plum" />;
   }
-  if (status === "done") {
-    return <CheckIcon className="flex-shrink-0 w-3.5 h-3.5 text-ink" strokeWidth={2.5} />;
-  }
-  return <div className="flex-shrink-0 w-3 h-3 border border-slate/35 rounded-full" />;
+  return <CheckIcon aria-hidden="true" className="h-4 w-4 text-plum" />;
 }

@@ -26,8 +26,10 @@ import {
   buildBudgetLevelUpdate,
   buildBidStrategyUpdate,
   buildDestinationUpdate,
+  buildBudgetUpdate,
   deepMergePlanData,
 } from "@/lib/ads/plan/planEditTransforms";
+import { toDailyCents } from "@/lib/utils/budget";
 import {
   buildAddAdSet,
   buildSetAdSetCount,
@@ -117,6 +119,7 @@ const PER_AD_SET_REGEN = ["decision_whys"];
 // structural partial (fan-out across ad-sets, nested economics) computed
 // against the current plan_data.
 const SEMANTIC_FIELDS = new Set([
+  "budget_cents",
   "region",
   "optimization_event",
   "objective",
@@ -135,8 +138,31 @@ const SEMANTIC_FIELDS = new Set([
 // stands AFTER prior changes in the same batch (so multi-field edits compose —
 // e.g. "leads in Canada" fans optimization over ad-sets that already carry the
 // new geo).
+/**
+ * A budget change, written to every field that carries the budget.
+ *
+ * ⚠️ IT WAS A FLAT FIELD, AND THE DAILY FIGURE NEVER MOVED. Live 2026-09-28: the owner
+ * approved $50 → $500/day in chat, the card wrote `budget_cents: 50000` and nothing else,
+ * and the plan route's regen read `daily_budget_cents` first (planDailyCents), found the
+ * old 5000 and kept it. The display said $500/day while the draft, the math and the Meta
+ * push all ran on $50.
+ *
+ * On a daily plan `budget_cents` holds the day's figure on some plans and the run total on
+ * others (see planDailyCents), so this keeps whichever this plan already holds.
+ */
+function budgetCentsPartial(plan, cents) {
+  const period = plan?.budget_period || "daily";
+  if (period === "lifetime" || period === "total") return buildBudgetUpdate(plan, { period: "lifetime", cents });
+  if (period !== "daily") return { budget_cents: cents, daily_budget_cents: toDailyCents(cents, period) };
+  const days = plan?.schedule?.duration_days;
+  const holdsRunTotal = days > 1 && plan?.daily_budget_cents > 0 && plan?.budget_cents === plan.daily_budget_cents * days;
+  return { budget_cents: holdsRunTotal ? cents * days : cents, daily_budget_cents: cents };
+}
+
 function semanticPartial(field, value, mergedPlan) {
   switch (field) {
+    case "budget_cents":
+      return budgetCentsPartial(mergedPlan, value);
     case "region":
       return buildRegionUpdate(mergedPlan, value);
     case "optimization_event":

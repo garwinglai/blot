@@ -113,7 +113,11 @@ export async function PATCH(request, { params }) {
 
         // ⚠️ formatBudgetDisplay's third parameter is `currency`, not duration.
         // Passing durationDays here would feed a number to Intl as a currency code.
-        pd.budget_display = formatBudgetDisplay(pd.budget_cents, pd.budget_period);
+        // ⚠️ From the daily figure on a daily plan: there budget_cents is the run total on some
+        // plans, so reading it here printed the run as one day's spend.
+        pd.budget_display = !pd.budget_period || pd.budget_period === "daily"
+          ? formatBudgetDisplay(dailyCents, "daily")
+          : formatBudgetDisplay(pd.budget_cents, pd.budget_period);
 
         // Recompute refresh_cadence from the new tier
         const tierDef = BUDGET_TIERS[pd.budget_tier] || BUDGET_TIERS.tier_0;

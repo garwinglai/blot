@@ -55,7 +55,10 @@ export function useChat(conversationId) {
     displayed: revealedContent,
     setTarget: setRevealTarget,
     reset: resetReveal,
+    whenCaughtUp: whenRevealCaughtUp,
   } = useStreamReveal();
+  // A finished turn waiting for its typing to end before the saved message swaps in.
+  const finalizeRef = useRef(null);
   const [thinkingStep, setThinkingStep] = useState(null);
   /**
    * What this whole turn is doing, as opposed to what it is doing right now.
@@ -139,6 +142,7 @@ export function useChat(conversationId) {
 
       // Reset all per-conversation state — always clear messages on switch
       // so stale messages from the previous conversation don't block SWR sync
+      finalizeRef.current = null;
       setMessages([]);
       resetReveal();
       setIsLoading(false);
@@ -284,6 +288,8 @@ export function useChat(conversationId) {
         metadata: { mentions, ...(imageUrlsForMeta?.length > 0 && { image_urls: imageUrlsForMeta }), ...extraMetadata },
         created_at: new Date().toISOString(),
       };
+      // A reply still typing lands first, so the thread stays in order.
+      finalizeRef.current?.();
       setMessages((prev) => [...prev, optimisticUserMessage]);
 
       setIsLoading(true);
@@ -541,82 +547,96 @@ export function useChat(conversationId) {
             setThinkingStep(null);
             cancelPipelineDwell();
             setPipelineSteps([]);
-            // Clear streaming text BEFORE adding final message — React 18 batches
-            // both state updates into one render, so the streaming ghost
-            // disappears and the final message appears atomically (no blink)
-            resetReveal();
-            setAckContent("");
-            setStreamingPromptForChoice(null);
-            setStreamingPlanData(null);
-            setStreamingPlanPending(false);
-            setMessages((prev) => [...prev, message]);
-            // Track latest plan message for PlanCard display
-            if (message.metadata?.plan_id && message.metadata?.plan_data) {
-              setLatestPlanMessageId(message.id);
-              setPlanRevising(false);
-              /**
-               * ⚠️ This is the instant a campaign_plans row exists, as far as the
-               * browser is concerned. The row is written server-side mid-stream
-               * (see api/chat/stream), so no client fetch knows about it until
-               * something asks — and the welcome tutorial's "Draft a campaign"
-               * item is derived from exactly that row.
-               */
-              globalMutate("tutorial");
-            }
             /**
-             * ⚠️ The analysis signal is recorded server-side, inside a tool, so
-             * nothing in this tree would otherwise learn it happened.
-             * analyze_ad_performance writes it (see lib/tutorial/taskSignals) and
-             * this is the first moment the browser is back in the loop.
-             *
-             * ⚠️ Campaign-pinned threads only. That tool exists only on the
-             * analyst persona, which only runs when the conversation carries a
-             * campaign_id, so revalidating on every finished turn everywhere would
-             * spend a request per turn to learn nothing in most of them.
+             * ⚠️ THE SWAP WAITS FOR THE TYPING. Resetting the reveal here cut it off, so a
+             * reply that landed in one piece (every assembled message: the angle menu, the
+             * concepts, the picture question) printed instantly, and a streamed one lost its
+             * last seconds. Held in finalizeRef so a new send can run it first and the thread
+             * stays in order.
              */
-            if (conversationMetaRef.current?.campaign_id) {
-              globalMutate("tutorial");
-            }
-            // Optimistically update SWR cache so sync effect doesn't overwrite with stale data.
-            //
-            // ⚠️ Only if it is not already there. A revalidation that lands
-            // between the stream finishing and this running already has the
-            // persisted row, and appending on top of it would put the same id in
-            // the cache twice — which the sync effect below then copies into
-            // `messages` wholesale, and React renders as two children with the
-            // same key.
-            mutateRef.current(
-              (prev) => {
-                if (!prev) return prev;
-                const existing = prev.messages || [];
-                if (existing.some((m) => m.id === message.id)) return prev;
-                return { ...prev, messages: [...existing, message] };
-              },
-              { revalidate: false }
-            );
-            // Revalidate to fetch updated conversation metadata (e.g. hasNoImages, hasProductImages)
-            mutateRef.current();
-            // No reconciliation loop here on purpose. `done` arrives only after
-            // the row is committed, so `message` is the real row and the
-            // revalidation above cannot race it.
-            // If this turn saved a business address to the Brand Kit (address card,
-            // "Save as default"), the server committed the write before streaming.
-            // Revalidate the shared brand-kit cache so a persistently-mounted
-            // BrandKitPanel shows the address live — no reload. Gated so ordinary
-            // turns don't pay an extra fetch.
-            if (extraBody?.save_to_brand_kit) {
-              globalMutate("brand-kit");
-            }
-            // Let the desktop-notification hook know a reply landed. It fires an
-            // OS notification only when the tab/window isn't visible. Decoupled
-            // event keeps this hook free of any notification concerns.
-            if (typeof window !== "undefined") {
-              window.dispatchEvent(
-                new CustomEvent("blot:assistant-response-done", {
-                  detail: { message, conversationId: conversationIdRef.current },
-                })
+            const finalize = () => {
+              if (finalizeRef.current !== finalize) return;
+              finalizeRef.current = null;
+              if (isStale()) return;
+              // Clear streaming text BEFORE adding final message — React 18 batches
+              // both state updates into one render, so the streaming ghost
+              // disappears and the final message appears atomically (no blink)
+              resetReveal();
+              setAckContent("");
+              setStreamingPromptForChoice(null);
+              setStreamingPlanData(null);
+              setStreamingPlanPending(false);
+              setMessages((prev) => [...prev, message]);
+              // Track latest plan message for PlanCard display
+              if (message.metadata?.plan_id && message.metadata?.plan_data) {
+                setLatestPlanMessageId(message.id);
+                setPlanRevising(false);
+                /**
+                 * ⚠️ This is the instant a campaign_plans row exists, as far as the
+                 * browser is concerned. The row is written server-side mid-stream
+                 * (see api/chat/stream), so no client fetch knows about it until
+                 * something asks — and the welcome tutorial's "Draft a campaign"
+                 * item is derived from exactly that row.
+                 */
+                globalMutate("tutorial");
+              }
+              /**
+               * ⚠️ The analysis signal is recorded server-side, inside a tool, so
+               * nothing in this tree would otherwise learn it happened.
+               * analyze_ad_performance writes it (see lib/tutorial/taskSignals) and
+               * this is the first moment the browser is back in the loop.
+               *
+               * ⚠️ Campaign-pinned threads only. That tool exists only on the
+               * analyst persona, which only runs when the conversation carries a
+               * campaign_id, so revalidating on every finished turn everywhere would
+               * spend a request per turn to learn nothing in most of them.
+               */
+              if (conversationMetaRef.current?.campaign_id) {
+                globalMutate("tutorial");
+              }
+              // Optimistically update SWR cache so sync effect doesn't overwrite with stale data.
+              //
+              // ⚠️ Only if it is not already there. A revalidation that lands
+              // between the stream finishing and this running already has the
+              // persisted row, and appending on top of it would put the same id in
+              // the cache twice — which the sync effect below then copies into
+              // `messages` wholesale, and React renders as two children with the
+              // same key.
+              mutateRef.current(
+                (prev) => {
+                  if (!prev) return prev;
+                  const existing = prev.messages || [];
+                  if (existing.some((m) => m.id === message.id)) return prev;
+                  return { ...prev, messages: [...existing, message] };
+                },
+                { revalidate: false }
               );
-            }
+              // Revalidate to fetch updated conversation metadata (e.g. hasNoImages, hasProductImages)
+              mutateRef.current();
+              // No reconciliation loop here on purpose. `done` arrives only after
+              // the row is committed, so `message` is the real row and the
+              // revalidation above cannot race it.
+              // If this turn saved a business address to the Brand Kit (address card,
+              // "Save as default"), the server committed the write before streaming.
+              // Revalidate the shared brand-kit cache so a persistently-mounted
+              // BrandKitPanel shows the address live — no reload. Gated so ordinary
+              // turns don't pay an extra fetch.
+              if (extraBody?.save_to_brand_kit) {
+                globalMutate("brand-kit");
+              }
+              // Let the desktop-notification hook know a reply landed. It fires an
+              // OS notification only when the tab/window isn't visible. Decoupled
+              // event keeps this hook free of any notification concerns.
+              if (typeof window !== "undefined") {
+                window.dispatchEvent(
+                  new CustomEvent("blot:assistant-response-done", {
+                    detail: { message, conversationId: conversationIdRef.current },
+                  })
+                );
+              }
+            };
+            finalizeRef.current = finalize;
+            whenRevealCaughtUp().then(finalize);
           },
         });
 
@@ -697,7 +717,7 @@ export function useChat(conversationId) {
     // sendMessage keeps a stable identity across renders. The reveal helpers and
     // cancelPipelineDwell are all stable useCallbacks, so listing them doesn't
     // change that.
-    [resetReveal, setRevealTarget, cancelPipelineDwell]
+    [resetReveal, setRevealTarget, whenRevealCaughtUp, cancelPipelineDwell]
   );
 
   const updateMessagePlanData = useCallback((planId, newPlanData) => {

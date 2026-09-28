@@ -4,6 +4,7 @@ import { useState, useRef, useMemo, useEffect } from "react";
 import { Button } from "@/components/ui/Button";
 import DiffRow from "./DiffRow";
 import CascadeWarning from "./CascadeWarning";
+import { eventLabel, fieldLabel } from "./labels";
 import { useMoney } from "@/contexts/CurrencyContext";
 
 // Cross-tree signal: the plan's "Launch to Meta" button lives in the campaign
@@ -96,7 +97,7 @@ export default function PlanEditApprovalCard({
   if (appliedStatus === "applied") {
     const rows = buildDisplayRows(appliedChanges?.length ? appliedChanges : proposedChanges, payload, money);
     return (
-      <Shell summary={summary} tone={tone}>
+      <Shell summary={summary} tone={tone} after={<Status text="Applied" />}>
         {rows.map((r) => (
           <DiffRow key={r.key} status="done" indent={r.indent} label={r.label} fromDisplay={r.from} toDisplay={r.to} />
         ))}
@@ -106,14 +107,13 @@ export default function PlanEditApprovalCard({
 
   // ── Render: kept-as-is or stale (final no-op) ──────────────────────────────
   if (isFinalNoOp || isPersistedDone) {
-    const labelText = appliedStatus === "kept_as_is" ? "kept as is" : "no action taken";
+    const labelText = appliedStatus === "kept_as_is" ? "Kept as is" : "No change made";
     const rows = buildDisplayRows(proposedChanges, payload, money);
     return (
-      <Shell summary={summary} tone={tone}>
+      <Shell summary={summary} tone={tone} after={<Status text={labelText} muted />}>
         {rows.map((r) => (
           <DiffRow key={r.key} status="muted" indent={r.indent} label={r.label} fromDisplay={r.from} toDisplay={r.to} faded />
         ))}
-        <p className="mt-2 text-[11px] italic text-slate">{labelText}</p>
       </Shell>
     );
   }
@@ -200,12 +200,15 @@ export default function PlanEditApprovalCard({
     const applyingPlanId = payload.plan_id || null;
     emitPlanApply(applyingPlanId, true);
     try {
-      setActiveChanges(userChanges);
+      // Recommendations ride in the same apply, so they are shown and recorded with the rest:
+      // live 2026-09-28 a checked "optimize for sign-ups" applied, and the finished card
+      // listed only the budget, so nothing ever told the owner it changed.
+      setActiveChanges(changesToSend);
       setPhase("applying-user");
       setErrorMessage(null);
       requestSettledRef.current = false;
 
-      const applyRows = buildDisplayRows(userChanges, payload, money);
+      const applyRows = buildDisplayRows(changesToSend, payload, money);
       setRowStatuses(applyRows.map((_, i) => (i === 0 ? "spinning" : "pending")));
 
       const applyPromise = (async () => {
@@ -255,7 +258,7 @@ export default function PlanEditApprovalCard({
 
       if (onPersistStatus) {
         try {
-          await onPersistStatus({ status: "applied", appliedChanges: userChanges });
+          await onPersistStatus({ status: "applied", appliedChanges: changesToSend });
         } catch (_) {
           // non-fatal
         }
@@ -281,7 +284,7 @@ export default function PlanEditApprovalCard({
   if (phase === "done" && !isPersistedDone) {
     const rows = buildDisplayRows(activeChanges, payload, money);
     return (
-      <Shell summary={summary} tone={tone}>
+      <Shell summary={summary} tone={tone} after={<Status text="Applied" />}>
         {rows.map((r) => (
           <DiffRow key={r.key} status="done" indent={r.indent} label={r.label} fromDisplay={r.from} toDisplay={r.to} />
         ))}
@@ -291,19 +294,53 @@ export default function PlanEditApprovalCard({
 
   // ── Active state: pending or applying ──────────────────────────────────────
   const rows = isApplying ? buildDisplayRows(activeChanges, payload, money) : pendingRows;
+  // Blot's applyable recommendations, as rows the owner can see and drop, checked by default.
+  const recommendationRows = isApplying ? [] : rethinkSuggestions
+    .map((sg, i) => ({ sg, i }))
+    .filter(({ sg }) => !!sg.apply)
+    .map(({ sg, i }) => ({
+      key: `r${i}`, index: i, label: fieldLabel(sg.field),
+      from: formatValue(sg.field, sg.from, money), to: formatValue(sg.field, sg.to, money), note: sg.reason || null,
+    }));
   return (
-    <Shell summary={summary} tone={tone}>
+    <Shell
+      summary={summary}
+      tone={tone}
+      after={(
+        <>
+          {/* The guardrail is a hard blocker (it disables Apply), so it stays its own line. */}
+          {guardrailViolation && <p className="mt-2 text-[12.5px] text-apricot-deep">{guardrailViolation.message}</p>}
+          <CascadeWarning
+            reasoning={!isApplying && !guardrailViolation ? evaluation.reasoning : null}
+            cascadedChanges={!isApplying ? evaluation.cascadedChanges : null}
+            requiresMetaRecreation={evaluation.requiresMetaRecreation}
+            suggestions={!isApplying ? rethinkSuggestions : null}
+            warnings={!isApplying ? payload.rethink?.warnings : null}
+            tone={tone}
+          />
+          {adSetInvalid && !isApplying && (
+            <p className="mt-2 text-[12.5px] text-apricot-deep">An ad set needs at least one ad. Keep one checked.</p>
+          )}
+          {errorMessage && <p className="mt-2 text-[12.5px] text-apricot-deep">{errorMessage}</p>}
+          <div className="mt-3 flex items-center gap-2">
+            <Button variant="primary" size="sm" onClick={handleApply} disabled={applyDisabled} loading={isApplying}>
+              {anyUnchecked ? "Apply selected" : "Apply"}
+            </Button>
+            <Button variant="ghost" size="sm" onClick={handleKeepAsIs} disabled={isApplying}>
+              Keep as is
+            </Button>
+            {!messageIdReady && !isApplying && <span className="ml-auto text-[12px] text-slate">Saving</span>}
+          </div>
+        </>
+      )}
+    >
       {rows.map((r, i) => {
         const parentChecked = r.kind === "ad" ? checked[`c${r.changeIndex}`] !== false : true;
         const rowChecked = checked[r.key] !== false && parentChecked;
         const hasBlot = !isApplying && r.kind === "field" && !!r.blotSuggestion;
         const rowUsesBlot = hasBlot && useBlot[r.changeIndex];
         const activeTo = rowUsesBlot ? r.blotSuggestion : r.to;
-        const swapLabel = hasBlot
-          ? rowUsesBlot
-            ? `use your ${r.to}`
-            : `use Blot's ${r.blotSuggestion}`
-          : null;
+        const swapLabel = hasBlot ? (rowUsesBlot ? `Use your ${r.to}` : `Use Blot's ${r.blotSuggestion}`) : null;
         return (
           <DiffRow
             key={r.key}
@@ -322,56 +359,20 @@ export default function PlanEditApprovalCard({
           />
         );
       })}
-
-      {/* Guardrail message stays its own line — it's a hard blocker (disables
-          Apply), not just something to know. */}
-      {guardrailViolation && (
-        <p className="mt-2 text-[11px] text-apricot-deep">{guardrailViolation.message}</p>
-      )}
-
-      {/* One consolidated "what you need to know" block + any applyable extras.
-          Reasoning folds into the notes, and is skipped when a guardrail message
-          is already carrying the point. */}
-      <CascadeWarning
-        reasoning={!isApplying && !guardrailViolation ? evaluation.reasoning : null}
-        cascadedChanges={!isApplying ? evaluation.cascadedChanges : null}
-        requiresMetaRecreation={evaluation.requiresMetaRecreation}
-        suggestions={!isApplying ? rethinkSuggestions : null}
-        warnings={!isApplying ? payload.rethink?.warnings : null}
-        rethinkChecked={rethinkChecked}
-        onToggleRethink={!isApplying ? toggleRethink : null}
-        tone={tone}
-      />
-
-      {adSetInvalid && !isApplying && (
-        <p className="mt-2 text-[11px] text-apricot-deep">An ad set needs at least one ad — keep one checked.</p>
-      )}
-      {errorMessage && <p className="mt-2 text-[11px] text-apricot">{errorMessage}</p>}
-
-      <div className="mt-3 flex items-center justify-end gap-2">
-        {!messageIdReady && !isApplying && (
-          <span className="mr-auto text-[10px] text-slate italic">saving</span>
-        )}
-        <Button
-          variant="secondary"
-          size="sm"
-          className="!px-3 !py-1 !text-[11px] !rounded-md"
-          onClick={handleApply}
-          disabled={applyDisabled}
-          loading={phase === "applying-user"}
-        >
-          {anyUnchecked ? "Apply selected" : "Apply"}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="!px-3 !py-1 !text-[11px] !rounded-md"
-          onClick={handleKeepAsIs}
-          disabled={isApplying}
-        >
-          Keep as is
-        </Button>
-      </div>
+      {recommendationRows.map((r) => (
+        <DiffRow
+          key={r.key}
+          status="pending"
+          label={r.label}
+          tag="Recommended"
+          fromDisplay={r.from}
+          toDisplay={r.to}
+          note={r.note}
+          selectable
+          included={rethinkChecked[r.index] !== false}
+          onToggle={() => toggleRethink(r.index)}
+        />
+      ))}
     </Shell>
   );
 }
@@ -428,26 +429,28 @@ function adRowText(ad) {
 }
 
 /**
- * Single shell — a defined paper surface with a plum (or apricot) left accent,
- * a small header label, and the one-line summary of what's changing.
+ * The card: the summary as its title, the changes as one list, then whatever comes after
+ * (the notes and the buttons, or where it landed). Same plum family as the chat's tabs and
+ * working checklist, so it reads as part of the conversation rather than a form dropped in.
  */
-function Shell({ children, summary, tone = "plum" }) {
-  const accent = tone === "apricot" ? "border-l-apricot/50" : "border-l-plum/40";
-  const labelColor = tone === "apricot" ? "text-apricot-deep/80" : "text-plum/70";
+function Shell({ children, summary, tone = "plum", after = null }) {
+  const surface = tone === "apricot" ? "border-apricot/35 bg-apricot/[0.06]" : "border-plum/20 bg-plum/[0.04]";
   return (
-    <div className={`mt-2 rounded-lg border border-slate/15 border-l-2 ${accent} bg-paper px-4 py-3`}>
-      <p className={`text-[10px] font-semibold uppercase tracking-[0.12em] ${labelColor} mb-1`}>
-        Plan update
-      </p>
-      {summary && <p className="text-[12.5px] text-ink leading-snug mb-2.5">{summary}</p>}
-      {children}
+    <div className={`mt-3 rounded-xl border ${surface} px-4 pb-3 pt-3.5`}>
+      <p className="text-[14px] font-semibold leading-snug text-ink">{summary || "A change to your plan"}</p>
+      <div className="mt-1 divide-y divide-ink/[0.07]">{children}</div>
+      {after}
     </div>
   );
 }
 
+function Status({ text, muted = false }) {
+  return <p className={`mt-1.5 text-[12px] font-medium ${muted ? "text-slate" : "text-plum"}`}>{text}</p>;
+}
+
 function renderChangeDisplay(change, payload, money) {
   const isAdSet = change.ad_set_index != null;
-  const baseLabel = humanLabel(change.field);
+  const baseLabel = fieldLabel(change.field);
   const label = isAdSet ? `Ad set ${change.ad_set_index + 1} · ${baseLabel}` : baseLabel;
   const planSnapshot = payload?.plan_snapshot || payload?.planSnapshot || null;
   const evaluation = payload?.evaluation || {};
@@ -455,64 +458,22 @@ function renderChangeDisplay(change, payload, money) {
 
   // Per-ad-set edits have no plan_snapshot "from" (the snapshot only carries
   // plan-level fields), so show just the new value.
-  const from = isAdSet ? "" : planSnapshot ? formatValue(change.field, getNested(planSnapshot, change.field), money) : "";
-  const to = formatValue(change.field, change.new_value, money);
+  const period = planSnapshot?.budget_period || "daily";
+  const from = isAdSet ? "" : planSnapshot ? formatValue(change.field, getNested(planSnapshot, change.field), money, period) : "";
+  const to = formatValue(change.field, change.new_value, money, period);
 
   let blotSuggestion = null;
   if (recommendation?.changes) {
     const subst = recommendation.changes.find((rc) => rc.field === change.field && rc.isBlotSubstitution);
-    if (subst) blotSuggestion = formatValue(change.field, subst.value, money);
+    if (subst) blotSuggestion = formatValue(change.field, subst.value, money, period);
   }
 
   return { label, from, to, blotSuggestion };
 }
 
-const FIELD_LABELS = {
-  budget_cents: "budget",
-  budget_period: "budget period",
-  "schedule.duration_days": "duration",
-  "schedule.start_date": "start date",
-  "schedule.end_date": "end date",
-  objective: "objective",
-  "audience.type": "audience type",
-  "audience.description": "audience",
-  "success_metrics.target_roas": "target ROAS",
-  "success_metrics.target_cpa_cents": "target CPA",
-  "success_metrics.kpis": "KPIs",
-  margin_percent: "profit margin",
-  product_focus: "product focus",
-  campaign_name: "campaign name",
-  price_cents: "unit price",
-  aov_cents: "average order value",
-  region: "region",
-  optimization_event: "optimization event",
-  test_angles: "creative angles",
-  test_ads: "ads tested",
-  add_ad_set: "new ad set",
-  set_ad_set_count: "ad sets",
-  budget_control: "budget control",
-  bid_strategy: "bid strategy",
-  lead_conversion_location: "lead destination",
-  spend_cap_cents: "spend cap",
-  adset_optimization_event: "optimization event",
-  adset_budget: "budget",
-  adset_audience: "audience",
-  adset_interests: "interests",
-  adset_geo: "region",
-  adset_destination: "destination",
-  adset_placements: "placements",
-  adset_languages: "languages",
-  adset_attribution: "attribution window",
-  adset_dayparting: "ad schedule",
-  adset_custom_audiences: "custom audiences",
-  adset_name: "name",
-};
+const PERIOD_SUFFIX = { daily: "/day", weekly: "/week", monthly: "/month", lifetime: " total", total: " total" };
 
-function humanLabel(field) {
-  return FIELD_LABELS[field] || field.replace(/_/g, " ");
-}
-
-function formatValue(field, value, money) {
+function formatValue(field, value, money, period = "daily") {
   // Structural add — new_value is an object; render it as a phrase, and show
   // "—" on the from side (there was no such set before).
   if (field === "add_ad_set") {
@@ -521,8 +482,8 @@ function formatValue(field, value, money) {
     return `New ${role} ad set`;
   }
   // Per-ad-set values (varied shapes) — a short readable summary.
-  if (field === "adset_budget") return value != null ? `${money(value, { precision: "whole" })}/day` : "(unset)";
-  if (field === "adset_optimization_event") return String(value).replace(/_/g, " ").toLowerCase();
+  if (field === "adset_budget") return value != null ? `${money(value, { precision: "whole" })}/day` : "Not set";
+  if (field === "adset_optimization_event") return eventLabel(value);
   if (field === "adset_interests")
     return Array.isArray(value) ? `${value.length} interest${value.length === 1 ? "" : "s"}` : "updated";
   if (field === "adset_destination" || field === "lead_conversion_location")
@@ -531,15 +492,16 @@ function formatValue(field, value, money) {
   if (field === "adset_name") return String(value);
   if (field === "spend_cap_cents") return value ? money(value, { precision: "whole" }) : "no cap";
   if (typeof field === "string" && field.startsWith("adset_")) return "updated";
-  if (value == null || value === "") return "(unset)";
-  if (field === "budget_cents" || field === "success_metrics.target_cpa_cents" || field === "aov_cents") {
+  if (value == null || value === "") return "Not set";
+  if (field === "budget_cents") return `${money(value, { precision: "whole" })}${PERIOD_SUFFIX[period] || "/day"}`;
+  if (field === "success_metrics.target_cpa_cents" || field === "aov_cents") {
     return money(value, { precision: "whole" });
   }
   if (field === "schedule.duration_days") return `${value} days`;
   if (field === "success_metrics.target_roas") return `${Number(value).toFixed(1)}x`;
   if (field === "margin_percent") return `${value}%`;
   if (field === "region") return COUNTRY_LABELS[value] || String(value);
-  if (field === "optimization_event") return String(value).replace(/_/g, " ").toLowerCase();
+  if (field === "optimization_event") return eventLabel(value);
   if (Array.isArray(value)) return value.join(", ");
   return String(value);
 }

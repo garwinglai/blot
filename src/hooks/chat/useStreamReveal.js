@@ -32,6 +32,16 @@ const MIN_CPS = 55; // floor: the gentle pace when the buffer is nearly empty
 const MAX_CPS = 150; // ceiling: ~25 words/sec, the readable body speed
 const LAG_SECONDS = 0.8; // aim to clear the buffer in this long
 const OVERFLOW_CHARS = 400; // past this the ceiling lifts rather than trail further
+/**
+ * Past the overflow, aim to clear the buffer in this long rather than LAG_SECONDS.
+ *
+ * ⚠️ A MESSAGE THAT ARRIVES WHOLE HAS TO TYPE TOO. The angle menu, the concepts and the
+ * picture question are assembled server-side and land as one chunk of 1,000-2,000
+ * characters. At LAG_SECONDS they painted in under a second, which read as printed, not
+ * typed (owner, 2026-09-28). Two seconds types a 1,500-character message in about five
+ * seconds, and still bounds the tail behind a fast live stream to about three and a half.
+ */
+const BURST_SECONDS = 2;
 const GRACE_MS = 2000;
 // A backgrounded tab hands back one enormous delta on return. Capping it keeps
 // that from dumping a whole paragraph in a single frame.
@@ -39,9 +49,8 @@ const MAX_FRAME_S = 0.1;
 
 /** Characters per second to reveal, given how much is waiting. Pure — tested. */
 export function revealRate(remaining) {
-  const proportional = remaining / LAG_SECONDS;
-  if (remaining > OVERFLOW_CHARS) return proportional;
-  return Math.min(MAX_CPS, Math.max(MIN_CPS, proportional));
+  if (remaining > OVERFLOW_CHARS) return Math.max(MAX_CPS, remaining / BURST_SECONDS);
+  return Math.min(MAX_CPS, Math.max(MIN_CPS, remaining / LAG_SECONDS));
 }
 
 export function useStreamReveal() {
@@ -54,12 +63,20 @@ export function useStreamReveal() {
   const rafRef = useRef(null);
   const idleStartRef = useRef(0);
   const lastTsRef = useRef(0);
+  // Waiting for the typing to reach the end of the text (see whenCaughtUp).
+  const caughtUpRef = useRef([]);
+  const settleCaughtUp = useCallback(() => {
+    const waiting = caughtUpRef.current;
+    caughtUpRef.current = [];
+    waiting.forEach((resolve) => resolve());
+  }, []);
 
   const tick = useCallback((now) => {
     const target = targetRef.current;
     const pos = posRef.current;
 
     if (pos >= target.length) {
+      settleCaughtUp();
       lastTsRef.current = now;
       if (!idleStartRef.current) idleStartRef.current = now;
       if (now - idleStartRef.current > GRACE_MS) {
@@ -82,7 +99,7 @@ export function useStreamReveal() {
     setDisplayed(target.slice(0, Math.floor(newPos)));
 
     rafRef.current = requestAnimationFrame(tick);
-  }, []);
+  }, [settleCaughtUp]);
 
   /** Push the full accumulated text so far (not individual chunks). */
   const setTarget = useCallback(
@@ -98,6 +115,19 @@ export function useStreamReveal() {
     [tick]
   );
 
+  /**
+   * Resolves once everything pushed so far is on screen.
+   *
+   * ⚠️ THE TURN'S END USED TO CUT THE TYPING OFF. onDone reset the reveal and swapped in the
+   * saved message at once, so a reply that landed in one piece (every assembled message)
+   * got no typing at all and a streamed one lost its last seconds. The caller awaits this
+   * before the swap.
+   */
+  const whenCaughtUp = useCallback(() => {
+    if (posRef.current >= targetRef.current.length) return Promise.resolve();
+    return new Promise((resolve) => { caughtUpRef.current.push(resolve); });
+  }, []);
+
   const reset = useCallback(() => {
     if (rafRef.current) {
       cancelAnimationFrame(rafRef.current);
@@ -108,7 +138,9 @@ export function useStreamReveal() {
     setDisplayed("");
     idleStartRef.current = 0;
     lastTsRef.current = 0;
-  }, []);
+    // Anything waiting on the typing is released: there is nothing left to type.
+    settleCaughtUp();
+  }, [settleCaughtUp]);
 
   useEffect(() => {
     return () => {
@@ -116,5 +148,5 @@ export function useStreamReveal() {
     };
   }, []);
 
-  return { displayed, setTarget, reset };
+  return { displayed, setTarget, reset, whenCaughtUp };
 }

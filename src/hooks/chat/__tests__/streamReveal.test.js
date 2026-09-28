@@ -28,8 +28,21 @@ describe("revealRate", () => {
   it("lifts the ceiling rather than trailing further than the overflow", () => {
     // Past 400 buffered the cap comes off, so the reveal can never fall
     // arbitrarily far behind a fast model on a long answer.
-    expect(revealRate(401)).toBeGreaterThan(150);
-    expect(revealRate(800)).toBe(1000);
+    expect(revealRate(1000)).toBeGreaterThan(150);
+    expect(revealRate(1500)).toBe(750);
+  });
+
+  /**
+   * ⚠️ A MESSAGE THAT ARRIVES WHOLE STILL TYPES. The assembled steps (angle menu, concepts,
+   * picture question) land as one chunk; clearing it in 0.8s read as printed, not typed.
+   */
+  it("types a 1,500-character message that landed at once over several seconds", () => {
+    let pos = 0;
+    let t = 0;
+    const dt = 1 / 60;
+    while (pos < 1500 && t < 30) { pos += revealRate(1500 - pos) * dt; t += dt; }
+    expect(t).toBeGreaterThan(4);
+    expect(t).toBeLessThan(7);
   });
 });
 
