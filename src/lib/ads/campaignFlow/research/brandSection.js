@@ -6,6 +6,28 @@
  * kit's record, not as truth: the strategy checks them against the product and the
  * page, and a contradiction is a finding worth telling the owner. Pure.
  */
+import { getIndustryByLabel } from "@/playbooks/industriesMeta";
+
+/**
+ * Meta's special ad categories as this industry sees them: the ones it always carries, and
+ * the question that decides whether this campaign adds another (a mortgage offer on a real
+ * estate account, financing at an auto shop). Facts for the strategy to decide from, not a
+ * decision: a job ad or a political message can come from any industry.
+ */
+function specialAdCategoriesFor(industryLabel) {
+  const industry = getIndustryByLabel(industryLabel);
+  if (!industry) return { industry_required: [], question: null };
+  return {
+    industry_required: industry.metaSpecialCategory ? [industry.metaSpecialCategory] : [],
+    question: industry.subNiche
+      ? {
+        ask: industry.subNiche.question,
+        answers: industry.subNiche.options.map((o) => ({ answer: o.label, adds: o.triggers })),
+      }
+      : null,
+  };
+}
+
 const text = (v, max = 500) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
 const list = (v, max = 8) => (Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x : x?.text || x?.topic || null)).filter(Boolean).slice(0, max) : []);
 
@@ -41,5 +63,5 @@ export function buildBrandSection(brandKit) {
   if (!buyer.who && !buyer.pain_points.length) missing.push("buyer");
   if (!voice.examples.length && !voice.tone.length) missing.push("voice");
 
-  return { found: Boolean(brandKit), business, buyer, voice, missing };
+  return { found: Boolean(brandKit), business, buyer, voice, special_ad_categories: specialAdCategoriesFor(business.industry), missing };
 }

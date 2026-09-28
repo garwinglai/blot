@@ -173,7 +173,18 @@ async function advanceResearch({ io, saved, productId, productTitle, transcript,
 
   let product = null;
   if (saved) {
-    await saveFacts({ supabase: io.supabase, userId: io.userId, productId, gaps: saved.gaps, verified });
+    const { saved: wrote = [] } = (await saveFacts({ supabase: io.supabase, userId: io.userId, productId, gaps: saved.gaps, verified })) || {};
+    /**
+     * ⚠️ NOTHING NEW, NO RE-READ. The full research read (Meta reads, the page, a Sonnet
+     * pricing call) used to run on every message in this step, so "what does LTV mean?"
+     * paid seconds of it before Blot could answer. Same gate the review step has: re-read
+     * when a fact was saved, the intake moved, or they say they fixed something or are
+     * done — the last two because a fix made outside the chat (a page link, a pixel) only
+     * shows up through the read.
+     */
+    const nothingNew = !wrote.length && JSON.stringify(intake) === JSON.stringify(saved.intake)
+      && !verified.continue_without && !ownerSaidDone(transcript) && !ownerClaimsAFix(lastUserText(transcript));
+    if (nothingNew) return { gathered: false, intake: saved.intake };
   } else {
     const wentAhead = skippedProduct || Boolean(check && (verified.continue_without || ownerSaidDone(transcript)));
     product = await checkProduct({ io, check, productId, intake, verified, wentAhead, emitSSE, loadProduct, saveFacts, nowIso });
@@ -311,15 +322,14 @@ async function advanceOffer({ io, productId, transcript, meter, extractTheOffer,
   // The tap is matched, never interpreted — see NO_OFFER_TEXT. It settles the step with no
   // model call, so the one answer given with a finger is the one that cannot be misread.
   if (saidNoOffer(lastUserText(transcript))) {
-    await persistOffer({ ...io, productId, offer: null, nowIso });
-    return;
+    return () => persistOffer({ ...io, productId, offer: null, nowIso });
   }
 
   const offer = await extractTheOffer({ transcript, meter });
   // `undefined` is "they have not answered" and leaves the step open. `null` is "there is
   // no promotion", which is a real answer and closes it. Collapsing the two asks forever.
   if (offer === undefined) return;
-  await persistOffer({ ...io, productId, offer, nowIso });
+  return () => persistOffer({ ...io, productId, offer, nowIso });
 }
 
 async function advanceCreatives({ io, productId, transcript, meter, extractUses, gatherArgs = {}, nowIso }) {
@@ -349,15 +359,14 @@ async function advanceCreatives({ io, productId, transcript, meter, extractUses,
   // button that can silently fail and ask again, which is the loop the intake step
   // already paid for. Pressing it settles the step outright, and costs no call.
   if (saidNoCreatives(lastUserText(transcript))) {
-    await persistCreatives({ ...io, productId, images: [], nowIso });
-    return;
+    return () => persistCreatives({ ...io, productId, images: [], nowIso });
   }
 
   const images = await extractUses({ transcript, shared, meter });
   // null is "they have not answered", [] is "they have nothing" — and only the second one
   // closes the step. Collapsing them is how a step starts building on silence.
   if (images === null) return;
-  await persistCreatives({ ...io, productId, images, nowIso });
+  return () => persistCreatives({ ...io, productId, images, nowIso });
 }
 
 /** Every record, explicitly empty. Built from the one list so it cannot fall behind it. */
@@ -442,8 +451,18 @@ export async function advanceCampaignFlow({
    * 2026-09-21, when it was a tool: the owner answered "run as is" and got "Writing those
    * now." and nothing, because the turn that recorded the answer had no way to write ads.
    */
-  await advanceOffer(args).catch((err) => console.error("[advanceCampaignFlow] offer step failed:", err?.message || err));
-  await advanceCreatives(args).catch((err) => console.error("[advanceCampaignFlow] assets step failed:", err?.message || err));
+  const failed = (step) => (err) => { console.error(`[advanceCampaignFlow] ${step} step failed:`, err?.message || err); };
+  // The two reads run together, since each is a model call the reply waits on. Their writes
+  // go one at a time: two mergeConversationKey writes in flight lose a key. Each step hands
+  // back its write rather than making it; the assets read's own refresh is the only write
+  // before this point, and the offer read makes none.
+  const writes = await Promise.all([
+    advanceOffer(args).catch(failed("offer")),
+    advanceCreatives(args).catch(failed("assets")),
+  ]);
+  for (const [i, write] of writes.entries()) {
+    if (write) await write().catch(failed(i === 0 ? "offer" : "assets"));
+  }
   await advanceAnglePick(args).catch((err) => console.error("[advanceCampaignFlow] angle pick step failed:", err?.message || err));
 
   // ⚠️ READ BACK THROUGH THE SHARED READER, so what this returns and what runBlot reads

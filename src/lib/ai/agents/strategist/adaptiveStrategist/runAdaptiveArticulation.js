@@ -113,7 +113,7 @@ function buildAdaptiveDecisionContext({ choice, structure, grounding }) {
  * @param {Function} [args.runStrategist] - injected runAdaptiveStrategist (tests)
  * @returns {Promise<{ workingDraft: Object, ok: boolean, source: string|null }>}
  */
-export async function runAdaptiveArticulation({ workingDraft, contextSnapshot, runStrategist = defaultRunStrategist }) {
+export async function runAdaptiveArticulation({ workingDraft, contextSnapshot, decided = null, runStrategist = defaultRunStrategist }) {
   const { builderInput, economics } = buildAdaptiveStrategistInput({ workingDraft, contextSnapshot });
 
   // The user's explicit ask, captured at plan-start (propose_campaign_start →
@@ -142,7 +142,15 @@ export async function runAdaptiveArticulation({ workingDraft, contextSnapshot, r
 
   let result;
   try {
-    result = await runStrategist({ builderInput, contextSnapshot, economics, statedIntent, priorKnowledge, productName });
+    result = await runStrategist({
+      builderInput, contextSnapshot, economics, statedIntent, priorKnowledge, productName,
+      // A strategy already decided (build_campaign) replaces both model calls: the choice
+      // and the expected cost. See strategyChoice.js.
+      ...(decided && {
+        generateChoice: async () => decided.choice,
+        projectExpectedCost: async () => decided.expectedOutcome ?? null,
+      }),
+    });
   } catch (err) {
     console.warn("[adaptiveStrategist] runAdaptiveStrategist threw, falling back:", err?.message);
     return { workingDraft, ok: false, source: null };

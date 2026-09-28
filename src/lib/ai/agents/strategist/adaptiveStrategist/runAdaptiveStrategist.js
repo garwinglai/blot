@@ -159,6 +159,9 @@ export async function runAdaptiveStrategist({
   const enrichedInput = {
     ...builderInput,
     optimization_event: choice.conversion_event,
+    // buildLeadsPlan reads the event under this name. Without it a Leads campaign could
+    // never optimize for a signup or a subscription, whatever was decided.
+    conversion_event: choice.conversion_event,
     structure_approach: choice.structure_approach,
     // The strategist's cost-per-sale posture sets how much margin the target CPA
     // reserves — overrides the hardcoded balanced default in builderInput. The

@@ -9,7 +9,12 @@
  *
  * Meta special_ad_categories reference:
  *  https://developers.facebook.com/docs/marketing-api/special-ad-category
- *  Values: HOUSING | EMPLOYMENT | CREDIT | ISSUES_ELECTIONS_POLITICS | ONLINE_GAMBLING_AND_GAMING
+ *  Values: HOUSING | EMPLOYMENT | FINANCIAL_PRODUCTS_SERVICES | ISSUES_ELECTIONS_POLITICS
+ *
+ * ⚠️ CREDIT IS RETIRED. Meta replaced it with FINANCIAL_PRODUCTS_SERVICES on 2025-01-14,
+ * and the new category covers insurance, banking and investment as well as credit. And
+ * ONLINE_GAMBLING_AND_GAMING was never a special ad category: gambling needs Meta's written
+ * permission, which is a restricted flag, not a value this array can carry.
  *
  * Sub-niche pattern: some industries need a follow-up question at campaign
  * creation time (stored on plan_data, not brand kit) to resolve the correct
@@ -59,7 +64,7 @@ export const INDUSTRIES = [
     subNiche: {
       question: "Does this campaign promote financing, leasing, or credit-decision terms (e.g. 0% APR, loan offers, \"drive today\" financing)?",
       options: [
-        { id: "financing_terms", label: "Yes — financing, leasing, or credit offers", triggers: ["CREDIT"] },
+        { id: "financing_terms", label: "Yes — financing, leasing, or credit offers", triggers: ["FINANCIAL_PRODUCTS_SERVICES"] },
         { id: "standard_auto_service", label: "No — service, repair, or standard sales", triggers: [] },
       ],
     },
@@ -81,7 +86,7 @@ export const INDUSTRIES = [
     subNiche: {
       question: "Is this campaign for debt-relief or debt-consolidation services?",
       options: [
-        { id: "debt_relief", label: "Yes — debt relief or consolidation", triggers: ["CREDIT"] },
+        { id: "debt_relief", label: "Yes — debt relief or consolidation", triggers: ["FINANCIAL_PRODUCTS_SERVICES"] },
         { id: "standard_legal", label: "No — other legal services", triggers: [] },
       ],
     },
@@ -91,17 +96,12 @@ export const INDUSTRIES = [
     id: "finance_insurance",
     label: "Finance & Insurance",
     businessModel: "service",
-    metaSpecialCategory: null,
+    // Credit, loans, insurance, banking and investment all fall under Meta's Financial
+    // Products and Services category since 2025-01-14, so the industry declares it outright.
+    metaSpecialCategory: "FINANCIAL_PRODUCTS_SERVICES",
     restrictedFlags: [],
-    disclaimer: "Ads that promote credit, loans, or financial services with credit decisions must declare Meta's CREDIT category. Blot detects this based on your answer below.",
-    subNiche: {
-      question: "Does this campaign promote credit, loans, or financial services that involve credit decisions?",
-      options: [
-        { id: "credit_products", label: "Yes — credit, loans, or credit-decision services", triggers: ["CREDIT"] },
-        { id: "insurance_only", label: "No — insurance only (auto, home, life)", triggers: [] },
-        { id: "standard_finance", label: "No — other financial services", triggers: [] },
-      ],
-    },
+    disclaimer: "Ads for credit, loans, insurance, banking or investments must declare Meta's Financial Products and Services category. It fixes age at 18-65+, allows no gender or zip targeting, and needs at least a 15-mile radius.",
+    subNiche: null,
     benchmarksKey: "Finance & Insurance",
   },
   {
@@ -114,7 +114,7 @@ export const INDUSTRIES = [
     subNiche: {
       question: "Does this campaign also promote mortgage products, financing, or other credit-decision terms?",
       options: [
-        { id: "mortgage_financing", label: "Yes — mortgage, financing, or credit offers", triggers: ["CREDIT"] },
+        { id: "mortgage_financing", label: "Yes — mortgage, financing, or credit offers", triggers: ["FINANCIAL_PRODUCTS_SERVICES"] },
         { id: "listing_only", label: "No — listings or general real estate services", triggers: [] },
       ],
     },
@@ -135,7 +135,7 @@ export const INDUSTRIES = [
     subNiche: {
       question: "Does this app include real-money gambling, lottery, or sweepstakes?",
       options: [
-        { id: "real_money_gambling", label: "Yes — real-money gambling or sweepstakes", triggers: ["ONLINE_GAMBLING_AND_GAMING"] },
+        { id: "real_money_gambling", label: "Yes — real-money gambling or sweepstakes", triggers: [] },
         { id: "standard_app", label: "No — standard app or game", triggers: [] },
       ],
     },
@@ -186,7 +186,8 @@ export const INDUSTRIES = [
     id: "gambling_sweepstakes",
     label: "Gambling, Lottery & Sweepstakes",
     businessModel: "service",
-    metaSpecialCategory: "ONLINE_GAMBLING_AND_GAMING",
+    // Not a special ad category (Meta takes no such value). Written permission is the rule.
+    metaSpecialCategory: null,
     restrictedFlags: ["written_permission_required", "licensed_only"],
     disclaimer: "Real-money gambling, lottery, and sweepstakes ads require written permission from Meta and a valid license in each targeted jurisdiction. Blot helps you prepare the application. No budget benchmarks yet for this vertical.",
     subNiche: null,

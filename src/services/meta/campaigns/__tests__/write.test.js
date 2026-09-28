@@ -87,3 +87,15 @@ describe("createCampaign — Advantage+ Shopping (ASC) wiring", () => {
     expect(body.smart_promotion_type).toBe("AUTOMATED_SHOPPING_ADS");
   });
 });
+
+// Meta requires the countries a declared category applies in, alongside the category.
+describe("createCampaign — special ad category country", () => {
+  it("sends the countries with a declared category, and nothing without one", async () => {
+    await createCampaign("token", "act_1", {
+      name: "Test", objective: "OUTCOME_LEADS", specialAdCategories: ["HOUSING"], specialAdCategoryCountry: ["US"],
+    });
+    expect(lastBody().special_ad_category_country).toBe(JSON.stringify(["US"]));
+    await createCampaign("token", "act_1", { name: "Test", objective: "OUTCOME_LEADS", specialAdCategories: [] });
+    expect(lastBody().special_ad_category_country).toBeUndefined();
+  });
+});

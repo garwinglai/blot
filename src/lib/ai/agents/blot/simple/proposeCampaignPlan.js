@@ -28,6 +28,7 @@
 
 import { z } from "zod";
 import { BLOT_TO_META } from "@/lib/ads/business/objectiveMapping";
+import { expectedOutcomeFromPin } from "@/lib/ads/campaignFlow/strategy/strategyChoice";
 import { emptyWorkingDraft } from "@/lib/ai/agents/strategist/schema";
 import { resolveInterestNames } from "@/services/meta/targeting/searchInterests";
 import { loadStrategistContext } from "@/lib/ai/agents/strategist/loadContext";
@@ -520,7 +521,7 @@ export const campaignPlanInputSchema = z.object({
  * payload on success, or an { error, ... } payload on any bail). Extracted so
  * both propose_plan_document and build_campaign drive the identical pipeline.
  */
-export async function runCampaignPlanEmit({ args, context }) {
+export async function runCampaignPlanEmit({ args, context, decidedChoice = null }) {
   // `timeZone` is the browser's IANA zone, threaded from the chat stream. It is the ONLY
   // moment we can know where the owner is — nothing on the account stores it — and the
   // morning agent created below keeps time by it.
@@ -854,6 +855,12 @@ export async function runCampaignPlanEmit({ args, context }) {
         ? readEconomicsPin(conversation, { productId: resolvedProductId, objective: args.objective })
         : null;
 
+      // A strategy already decided with the owner (build_campaign) is built as decided: its
+      // choice, and the cost propose_strategy priced, which it pinned. See strategyChoice.js.
+      const decided = decidedChoice
+        ? { choice: decidedChoice, expectedOutcome: expectedOutcomeFromPin(pinnedProjection) }
+        : null;
+
       // Signal the concurrent build phase now that every gate has passed.
       emitProgress(0);
 
@@ -901,6 +908,7 @@ export async function runCampaignPlanEmit({ args, context }) {
           workingDraft: wd,
           contextSnapshot,
           budgetRec: budgetRecPromise,
+          decided,
         })
           .then(perfTap("strategy articulation"))
           .catch((err) => {
@@ -951,7 +959,7 @@ export async function runCampaignPlanEmit({ args, context }) {
         }
       } else {
         try {
-          articulated = await articulateProposedPlan({ workingDraft: wd, contextSnapshot, budgetRec: null });
+          articulated = await articulateProposedPlan({ workingDraft: wd, contextSnapshot, budgetRec: null, decided });
         } catch (err) {
           return JSON.stringify({ error: `Plan articulation failed: ${err.message}` });
         }

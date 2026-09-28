@@ -30,7 +30,8 @@ import { readOfferRecord, offerText } from "@/lib/ads/campaignFlow/offer/offerRe
 import { distinctiveTerms, carriesWhatItIs } from "@/lib/ads/campaignFlow/angles/saysWhatItIs";
 import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
 import { deriveAdCapacity } from "@/lib/ads/campaignFlow/angles/adCapacity";
-import { repeatedLines } from "@/lib/ads/campaignFlow/strategy/checkCopy";
+import { repeatedLines, wrongPrices } from "@/lib/ads/campaignFlow/strategy/checkCopy";
+import { runAsIsErrors } from "@/lib/ads/campaignFlow/strategy/checkStrategy";
 import { adLabel, adLabelList } from "@/lib/ads/creative/adNumbering";
 import { META_LIMITS } from "@/lib/ai/agents/blot/creativePhase/generation/metaLimits";
 import { ownerWords, ownerTyped, ownerReallySaid } from "./ownerQuote";
@@ -408,7 +409,7 @@ export function checkAngles({ ads, research, transcript, offer = null, overCeili
     );
   }
 
-  return [...errors, ...checkGrouping(ads), ...checkLengths(ads), ...echoesAngle(ads), ...echoesBrandKit(ads, research), ...namesTheProduct(ads, research), ...headlineSaysWhatItIs(ads, research), ...hookFitsThePicture(ads), ...usesBannedWords(ads, research), ...machinePunctuation(ads), ...repeatedLines({ ads }), ...inventedFigures(ads, research, { offer, typed: ownerTyped(transcript) })];
+  return [...errors, ...runAsIsErrors(ads, research?.sections), ...wrongPrices({ ads }, research?.sections?.product), ...checkGrouping(ads), ...checkLengths(ads), ...echoesAngle(ads), ...echoesBrandKit(ads, research), ...namesTheProduct(ads, research), ...headlineSaysWhatItIs(ads, research), ...hookFitsThePicture(ads), ...usesBannedWords(ads, research), ...machinePunctuation(ads), ...repeatedLines({ ads }), ...inventedFigures(ads, research, { offer, typed: ownerTyped(transcript) })];
 }
 
 /**
@@ -514,7 +515,9 @@ function checkLengths(ads) {
 }
 
 /**
- * What the tool hands back to the model — the contract for the message the owner reads.
+ * What the tool hands back to the model. The owner's message is NOT written from this:
+ * runBlot assembles it from the record (renderAdsDocument) and discards the model's text,
+ * so `say_to_user` asks for one sentence rather than a reprint Opus would spend a minute on.
  *
  * ⚠️ A TOOL RESULT IS THE ONLY CHANNEL A TURN HAS TO ITS OWN WORK. [ADS] carries the whole
  * set for every LATER turn, but it is built from the record at the TOP of a turn, before
@@ -567,14 +570,8 @@ export function anglesResult({ record, ads, drafts = {}, research }) {
     // which is the gatekeeping this repo does not do.
     over_capacity: overCapacity(research, ads.length),
     say_to_user:
-      "Put these to the owner now. Open with what you understood about their business and their buyer, "
-      + "then the one line on what their budget can test, then ONE SECTION PER ANGLE with its ads under it, "
-      + "in the order given here. ⚠️ EVERY WORD OF THE COPY COMES FROM THIS RESULT, NOT FROM YOUR DRAFT: "
-      + "hook, primary text, headline and description are printed exactly as they appear above, because what "
-      + "is written here is what gets built and your draft may have been shortened to fit Meta. Print each "
-      + "image_prompt in full in a fenced block — it is the exact text that makes the picture, so a summary of "
-      + "it is a different instruction. Show a thumbnail for any ad running an image of theirs. Then ask what "
-      + "they would change.",
+      "The owner is shown this set as recorded, every ad and picture in full with your opening, so do not "
+      + "print the ads or the image prompts yourself. Reply with one short sentence and end the turn.",
   };
 }
 

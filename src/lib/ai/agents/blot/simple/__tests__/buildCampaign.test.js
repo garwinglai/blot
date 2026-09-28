@@ -12,7 +12,7 @@ vi.mock("@/lib/ads/campaignFlow/strategy/strategyRecord", async (orig) => ({
   markStrategyBuilt: vi.fn(async () => ({ persisted: true })),
 }));
 
-import { createBuildCampaignTool } from "../buildCampaign";
+import { createBuildCampaignTool, structureNoteFor } from "../buildCampaign";
 import { runCampaignPlanEmit } from "../proposeCampaignPlan";
 import { loadDraft, writeDraft, patchPhaseState } from "@/lib/ai/agents/blot/creativePhase/tools/sharedHelpers";
 import { markStrategyBuilt } from "@/lib/ads/campaignFlow/strategy/strategyRecord";
@@ -103,6 +103,20 @@ describe("build_campaign", () => {
       expect(out.build_started).toBe(true);
       expect(runCampaignPlanEmit).toHaveBeenCalled();
     });
+  });
+
+  /** A legal declaration, made in the strategy: written onto the draft as declared, in Meta's current values. */
+  it("writes the strategy's special ad categories onto the draft as a declaration", async () => {
+    vi.mocked(runCampaignPlanEmit).mockResolvedValue(okEmit({ campaigns: [{ ad_sets: [{}] }] }));
+    const writes = [];
+    const chain = { update: (patch) => { writes.push(patch); return chain; }, eq: () => chain, then: (ok) => Promise.resolve({ error: null }).then(ok) };
+    const convo = conversationFor({ ads: THREE_ADS });
+    convo.metadata.campaign_strategy.versions[0].strategy.special_ad_categories = ["HOUSING", "CREDIT"];
+
+    const out = await run(convo, { supabase: { from: () => chain } });
+
+    expect(out.plan_data.campaigns[0]).toMatchObject({ special_ad_categories: ["HOUSING", "FINANCIAL_PRODUCTS_SERVICES"], special_ad_categories_declared: true });
+    expect(writes[0].plan_data.campaigns[0].special_ad_categories_declared).toBe(true);
   });
 
   it("emits the plan from the recorded strategy", async () => {
@@ -209,5 +223,22 @@ describe("build_campaign", () => {
     expect(out).toMatchObject({ plan_id: PLAN, build_started: true });
     expect(seededBoxes()).toHaveLength(3);
     expect(flippedToGenerating()).toBe(true);
+  });
+});
+
+/** The owner read a plan with a retention ad set. When the builder can't make one, Blot says so and why. */
+describe("structureNoteFor", () => {
+  const wants = { structure: { customer_list_id: "l1", retention_ad_set: true, budget_control: "abo", why: "w" } };
+  const plan = (adSets, explanation = null) => ({ campaigns: [{ ad_sets: Array.from({ length: adSets }, () => ({})) }], ad_set_decision: explanation ? { explanation } : null });
+
+  it("names the builder's reason when retention was refused", () => {
+    const note = structureNoteFor({ strategy: wants, planData: plan(1, "Budget can't sustain both ad sets.") });
+    expect(note).toMatch(/ran prospecting only/);
+    expect(note).toContain("Budget can't sustain both ad sets.");
+  });
+
+  it("says nothing when the retention ad set was built, or never asked for", () => {
+    expect(structureNoteFor({ strategy: wants, planData: plan(2) })).toBeNull();
+    expect(structureNoteFor({ strategy: { structure: { ...wants.structure, retention_ad_set: false } }, planData: plan(1) })).toBeNull();
   });
 });

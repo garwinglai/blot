@@ -12,6 +12,8 @@ import { checkTestPlan } from "./checkTestPlan";
 import { discountIsDerivable } from "@/lib/ads/business/discountImpact";
 import { wrongPrices, repeatedLines } from "./checkCopy";
 import { needsPageLink } from "@/lib/ads/plan/pageLinkRule";
+import { optimizationEventOptions } from "@/lib/ads/plan/resolveOptimization";
+import { TARGETING_RESTRICTED } from "@/lib/ads/business/specialAdCategories";
 
 const HAS_SOURCE = {
   product: (s) => Boolean(s.product?.found),
@@ -42,10 +44,77 @@ const BENCHMARK_TRADEOFFS = {
 };
 
 /**
+ * Ads the build cannot make from the images the owner shared, past the plain "which image"
+ * checks checkAngles words its own way. Run at the ads step too, where they can be fixed.
+ */
+export function runAsIsErrors(ads, sections) {
+  const s = sections || {};
+  const errors = [];
+  const shared = new Map((s.creatives?.shared || []).map((c) => [c.asset_id, c]));
+  const researchRefs = s.creatives?.references?.length || 0;
+  const runAsIs = new Map();
+  ads.forEach((ad, i) => {
+    const image = ad.asset_id ? shared.get(ad.asset_id) : null;
+    if (ad.creative_source === "owner_asset" && ad.asset_id) {
+      if (runAsIs.has(ad.asset_id)) errors.push(`Ad ${i + 1} runs asset ${ad.asset_id} as it is, and so does Ad ${runAsIs.get(ad.asset_id) + 1}. One image runs as one ad.`);
+      else runAsIs.set(ad.asset_id, i);
+    }
+    if (ad.creative_source === "owner_asset" && image && !FINISHED.has(image.kind) && !ad.from_owner) errors.push(`Ad ${i + 1} would run asset ${ad.asset_id} as it is, but it is a ${image.kind}, not a finished ad. Run it as it is only when the owner asked (from_owner); otherwise make an ad from it with owner_reference.`);
+    if (ad.creative_source === "owner_reference" && !ad.asset_id && !researchRefs) errors.push(`Ad ${i + 1} copies a Research ad, but none was shared. Name the asset_id or generate it.`);
+  });
+  return errors;
+}
+
+/**
+ * The industry's own categories are a legal floor, and the restricted three rule out what
+ * Meta will not run under them. A strategy recorded before the field existed has none.
+ */
+function categoryErrors(strategy, brand) {
+  const declared = strategy.special_ad_categories;
+  if (!Array.isArray(declared)) return [];
+  const errors = (brand?.special_ad_categories?.industry_required || [])
+    .filter((c) => !declared.includes(c))
+    .map((c) => `The industry requires Meta's ${c} category on every campaign. Add it to special_ad_categories.`);
+  if (!declared.some((c) => TARGETING_RESTRICTED.includes(c))) return errors;
+  if (strategy.audience?.mode === "interest_bound") errors.push("Under this special ad category Meta allows no detailed interest targeting. Use advantage_plus.");
+  if (strategy.geo?.scope === "local" && strategy.geo.radius_miles != null && strategy.geo.radius_miles < 15) errors.push("Under this special ad category Meta needs a radius of at least 15 miles.");
+  return errors;
+}
+
+/** The event has to be one Meta takes for this objective. A strategy recorded before the field existed has none. */
+function eventErrors(strategy) {
+  const event = strategy.optimization_event;
+  if (!event) return [];
+  const legal = optimizationEventOptions(strategy.objective);
+  if (!legal.includes(event)) return [`${event} is not an event a ${strategy.objective} campaign can optimize for. Use one of ${legal.join(", ")}.`];
+  if (strategy.lead_destination === "INSTANT_FORM" && event !== "LEAD") return ["An Instant Form records leads inside Meta, so its event is LEAD."];
+  return [];
+}
+
+/** A customer list the strategy names has to be one research found and Meta can reach. */
+function structureErrors(structure, customers) {
+  if (!structure) return [];
+  const list = structure.customer_list_id ? (customers?.lists || []).find((l) => l.id === structure.customer_list_id) : null;
+  if (structure.customer_list_id && !list) return [`customer_list_id ${structure.customer_list_id} is not one of their lists in META ACCOUNT. Use an id from there, or null.`];
+  if (list && !list.reachable) return [`${list.name} has no Meta audience yet, so it can't be excluded or targeted. Set customer_list_id to null.`];
+  if (structure.retention_ad_set && !list) return ["A retention ad set targets a customer list, so it needs customer_list_id."];
+  return [];
+}
+
+function assetErrors(ads, s) {
+  const shared = new Set((s.creatives?.shared || []).map((c) => c.asset_id));
+  return ads.flatMap((ad, i) => [
+    ad.asset_id && !shared.has(ad.asset_id) ? `Ad ${i + 1} uses asset ${ad.asset_id}, which the owner never shared in this conversation.` : null,
+    ad.creative_source === "owner_asset" && !ad.asset_id ? `Ad ${i + 1} runs the owner's image but names no asset_id.` : null,
+  ].filter(Boolean));
+}
+
+/**
+ * @param {boolean} adsAgreed             the ads came from the agreed ads-step record
  * @param {string|null} pageUrl           the product's page link as it stands now
  * @param {string|null} ownerDestination  where the owner said leads go, if they did
  */
-export function checkStrategy({ strategy, sections, math, priced, pageUrl = null, ownerDestination = null }) {
+export function checkStrategy({ strategy, sections, math, priced, pageUrl = null, ownerDestination = null, adsAgreed = false }) {
   const s = sections || {};
   const errors = [];
   const warnings = [];
@@ -54,26 +123,17 @@ export function checkStrategy({ strategy, sections, math, priced, pageUrl = null
     if (!HAS_SOURCE[f.source]?.(s)) errors.push(`"${f.claim}" is cited to ${f.source}, but the research has nothing from ${f.source}. Remove it or cite what you actually have.`);
   }
 
-  const shared = new Map((s.creatives?.shared || []).map((c) => [c.asset_id, c]));
-  const researchRefs = s.creatives?.references?.length || 0;
-  const runAsIs = new Map();
-  strategy.ads.forEach((ad, i) => {
-    const image = ad.asset_id ? shared.get(ad.asset_id) : null;
-    if (ad.asset_id && !image) errors.push(`Ad ${i + 1} uses asset ${ad.asset_id}, which the owner never shared in this conversation.`);
-    if (ad.creative_source === "owner_asset" && ad.asset_id) {
-      if (runAsIs.has(ad.asset_id)) errors.push(`Ad ${i + 1} runs asset ${ad.asset_id} as it is, and so does Ad ${runAsIs.get(ad.asset_id) + 1}. One image runs as one ad.`);
-      else runAsIs.set(ad.asset_id, i);
-    }
-    if (ad.creative_source === "owner_asset" && !ad.asset_id) errors.push(`Ad ${i + 1} runs the owner's image but names no asset_id.`);
-    if (ad.creative_source === "owner_asset" && image && !FINISHED.has(image.kind) && !ad.from_owner) errors.push(`Ad ${i + 1} would run asset ${ad.asset_id} as it is, but it is a ${image.kind}, not a finished ad. Run it as it is only when the owner asked (from_owner); otherwise make an ad from it with owner_reference.`);
-    if (ad.creative_source === "owner_reference" && !ad.asset_id && !researchRefs) errors.push(`Ad ${i + 1} copies a Research ad, but none was shared. Name the asset_id or generate it.`);
-  });
+  // ⚠️ AGREED ADS ARE NOT BLOT'S TO FIX HERE. They come from the ads step's record and were
+  // checked there (checkAngles runs runAsIsErrors and wrongPrices too), so an error on one
+  // now would send Blot round a loop it has no field to break.
+  if (!adsAgreed) errors.push(...assetErrors(strategy.ads, s), ...runAsIsErrors(strategy.ads, s), ...wrongPrices(strategy, s.product), ...repeatedLines(strategy));
+
+  errors.push(...structureErrors(strategy.structure, s.account?.customers), ...eventErrors(strategy), ...categoryErrors(strategy, s.brand));
 
   const g = strategy.geo;
   if (g.scope === "city" && !g.cities.length) errors.push("A city campaign needs its cities.");
   if (g.scope === "regional" && !g.states.length) errors.push("A regional campaign needs its states.");
   if (g.scope === "international" && !g.countries.length) errors.push("An international campaign needs its countries.");
-  errors.push(...wrongPrices(strategy, s.product), ...repeatedLines(strategy));
 
   // Leads with no page can only go to a form. A campaign that needs a page is the owner's to
   // fix by adding the link, so that one is a tradeoff to say, not an error.

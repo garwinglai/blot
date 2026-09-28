@@ -21,6 +21,7 @@ import { meterForLLM } from "@/lib/billing/credits";
 import { deriveBrandRecognition } from "@/lib/ads/business/deriveBrandRecognition";
 import { fetchPriorKnowledgeForProduct } from "@/services/analysis/fetchPriorKnowledge";
 import { toMetaObjective } from "@/lib/ads/business/objectiveMapping";
+import { loadAudiences } from "@/lib/ai/agents/strategist/loaders/audiencesLoader";
 
 const PRODUCT_COLUMNS = "id, title, product_type, price_cents, aov_cents, margin_percent, product_url, units_sold_30d";
 
@@ -81,8 +82,12 @@ export const defaultReaders = {
         repeatRatePct: econ?.repeat_purchase_rate_pct != null ? Number(econ.repeat_purchase_rate_pct) : null,
       }),
       statedLtvCents: econ?.ltv_cents ?? null,
+      repeatRatePct: econ?.repeat_purchase_rate_pct != null ? Number(econ.repeat_purchase_rate_pct) : null,
     };
   },
+
+  /** Their uploaded customer lists and the Meta audiences made from them. Null when none. */
+  loadCustomerLists: ({ supabase, userId }) => loadAudiences({ supabase, userId }),
 
   loadPriorKnowledge: ({ supabase, userId, productId, objective }) =>
     fetchPriorKnowledgeForProduct({ adminClient: supabase, userId, productId, objective: objective ? toMetaObjective(objective) : null }),

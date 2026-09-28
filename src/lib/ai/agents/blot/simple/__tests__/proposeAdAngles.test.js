@@ -24,7 +24,7 @@ const ad = (over = {}) => ({
   hook: "Your ads shouldn't need you", primary_text: "Blot runs them for you every day.", headline: "Ads that run themselves", description: "Free for 7 days",
   creative_source: "generate", asset_id: null, from_owner: false, picture_direction: "", ...over,
 });
-const research = { sections: { creatives: { shared: [{ asset_id: "a1" }] } } };
+const research = { sections: { creatives: { shared: [{ asset_id: "a1", kind: "finished_ad" }] } } };
 const said = (text) => [{ role: "user", content: text }];
 const check = (ads, transcript = []) => checkAngles({ ads, research, transcript });
 
@@ -346,12 +346,13 @@ describe("what comes back to write the message from", () => {
     ]);
   });
 
-  // The copy on file IS the ad. A message written from memory is a different ad.
-  it("tells Blot the copy comes from here and not from its draft", () => {
+  // The owner reads the set assembled from the record (renderAdsDocument), and runBlot
+  // discards what Blot types on this turn. Asking it to print the ads bought minutes of
+  // Opus output nobody saw.
+  it("tells Blot not to print the set it just recorded", () => {
     const say = out().say_to_user;
-    expect(say).toContain("NOT FROM YOUR DRAFT");
-    expect(say).toContain("ONE SECTION PER ANGLE");
-    expect(say).toContain("in full");
+    expect(say).toContain("do not print the ads");
+    expect(say).not.toMatch(/in full in a fenced block/);
   });
 
   // An ad whose draft failed is art-directed at render time. Saying so is what stops the

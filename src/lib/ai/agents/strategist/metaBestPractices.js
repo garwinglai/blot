@@ -111,7 +111,7 @@ Treat these as "unknown size, likely below 1000" not "1000 matched."
 ### Special Ad Categories (SAC)
 
 Some industries have restricted targeting under Meta's SAC rules:
-- HOUSING / EMPLOYMENT / CREDIT: no age targeting, no detailed targeting,
+- HOUSING / EMPLOYMENT / FINANCIAL_PRODUCTS_SERVICES: no age targeting, no detailed targeting,
   no zip-level geo, no lookalikes from customer lists.
 - POLITICS / ISSUES OF SOCIAL IMPORTANCE: required disclosure + paid for by.
 - GAMBLING / ALCOHOL: country-specific allow lists.

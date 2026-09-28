@@ -16,3 +16,19 @@ import { resolveMetaSpecialCategories } from "@/playbooks/industriesMeta";
 export function resolveSpecialAdCategories(brandKit, subNicheId = null) {
   return resolveMetaSpecialCategories(brandKit?.industry || null, subNicheId);
 }
+
+/** The values Meta takes today (NONE is the empty list). */
+export const META_SPECIAL_AD_CATEGORIES = Object.freeze(["HOUSING", "EMPLOYMENT", "FINANCIAL_PRODUCTS_SERVICES", "ISSUES_ELECTIONS_POLITICS"]);
+
+/** The three that restrict targeting: 18-65+, every gender, a 15-mile radius, no lookalikes, no detailed targeting. */
+export const TARGETING_RESTRICTED = Object.freeze(["HOUSING", "EMPLOYMENT", "FINANCIAL_PRODUCTS_SERVICES"]);
+
+/**
+ * A stored list, in the values Meta takes today. Plans saved before 2025-01-14's change carry
+ * CREDIT, which became FINANCIAL_PRODUCTS_SERVICES, and some carry ONLINE_GAMBLING_AND_GAMING,
+ * which was never a category. One bad value fails the whole campaign create.
+ */
+export function normalizeSpecialAdCategories(list) {
+  const mapped = (Array.isArray(list) ? list : []).map((c) => (c === "CREDIT" ? "FINANCIAL_PRODUCTS_SERVICES" : c));
+  return [...new Set(mapped.filter((c) => META_SPECIAL_AD_CATEGORIES.includes(c)))];
+}

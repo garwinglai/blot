@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { resolveSpecialAdCategories } from "./specialAdCategories";
+import { resolveSpecialAdCategories, normalizeSpecialAdCategories } from "./specialAdCategories";
 
 describe("resolveSpecialAdCategories", () => {
   it("Real Estate → HOUSING (industry-level auto-declaration)", () => {
@@ -14,32 +14,34 @@ describe("resolveSpecialAdCategories", () => {
     expect(resolveSpecialAdCategories({ industry: "Political, Advocacy & Issues" })).toEqual(["ISSUES_ELECTIONS_POLITICS"]);
   });
 
-  it("Gambling → ONLINE_GAMBLING_AND_GAMING", () => {
-    expect(resolveSpecialAdCategories({ industry: "Gambling, Lottery & Sweepstakes" })).toEqual(["ONLINE_GAMBLING_AND_GAMING"]);
+  // Meta has no gambling category; it needs Meta's written permission instead.
+  it("Gambling → no category", () => {
+    expect(resolveSpecialAdCategories({ industry: "Gambling, Lottery & Sweepstakes" })).toEqual([]);
   });
 
   it("Finance & Insurance + credit sub-niche → CREDIT", () => {
-    expect(resolveSpecialAdCategories({ industry: "Finance & Insurance" }, "credit_products")).toEqual(["CREDIT"]);
+    expect(resolveSpecialAdCategories({ industry: "Finance & Insurance" }, "credit_products")).toEqual(["FINANCIAL_PRODUCTS_SERVICES"]);
   });
 
-  it("Finance & Insurance + insurance-only sub-niche → empty", () => {
-    expect(resolveSpecialAdCategories({ industry: "Finance & Insurance" }, "insurance_only")).toEqual([]);
+  // Financial Products and Services covers insurance since 2025-01-14.
+  it("Finance & Insurance, insurance included → FINANCIAL_PRODUCTS_SERVICES", () => {
+    expect(resolveSpecialAdCategories({ industry: "Finance & Insurance" }, "insurance_only")).toEqual(["FINANCIAL_PRODUCTS_SERVICES"]);
   });
 
   it("Legal Services + debt-relief sub-niche → CREDIT", () => {
-    expect(resolveSpecialAdCategories({ industry: "Legal Services" }, "debt_relief")).toEqual(["CREDIT"]);
+    expect(resolveSpecialAdCategories({ industry: "Legal Services" }, "debt_relief")).toEqual(["FINANCIAL_PRODUCTS_SERVICES"]);
   });
 
   it("Legal Services without sub-niche → empty", () => {
     expect(resolveSpecialAdCategories({ industry: "Legal Services" })).toEqual([]);
   });
 
-  it("Mobile Apps + real-money gambling sub-niche → ONLINE_GAMBLING_AND_GAMING", () => {
-    expect(resolveSpecialAdCategories({ industry: "Mobile Apps & Games" }, "real_money_gambling")).toEqual(["ONLINE_GAMBLING_AND_GAMING"]);
+  it("Mobile Apps + real-money gambling sub-niche → no category", () => {
+    expect(resolveSpecialAdCategories({ industry: "Mobile Apps & Games" }, "real_money_gambling")).toEqual([]);
   });
 
   it("Automotive Services + financing sub-niche → CREDIT", () => {
-    expect(resolveSpecialAdCategories({ industry: "Automotive Services" }, "financing_terms")).toEqual(["CREDIT"]);
+    expect(resolveSpecialAdCategories({ industry: "Automotive Services" }, "financing_terms")).toEqual(["FINANCIAL_PRODUCTS_SERVICES"]);
   });
 
   it("Automotive Services without financing → empty", () => {
@@ -51,7 +53,7 @@ describe("resolveSpecialAdCategories", () => {
   });
 
   it("Real Estate + mortgage sub-niche → HOUSING + CREDIT merged", () => {
-    expect(resolveSpecialAdCategories({ industry: "Real Estate" }, "mortgage_financing")).toEqual(["HOUSING", "CREDIT"]);
+    expect(resolveSpecialAdCategories({ industry: "Real Estate" }, "mortgage_financing")).toEqual(["HOUSING", "FINANCIAL_PRODUCTS_SERVICES"]);
   });
 
   it("Real Estate + listing-only sub-niche → HOUSING only", () => {
@@ -85,5 +87,13 @@ describe("resolveSpecialAdCategories", () => {
   it("legacy label aliases still resolve (Automotive → services)", () => {
     // Old picker wrote "Automotive" — no category for services, empty is correct
     expect(resolveSpecialAdCategories({ industry: "Automotive" })).toEqual([]);
+  });
+});
+
+describe("normalizeSpecialAdCategories", () => {
+  // One bad value fails the whole campaign create, and old plans carry both.
+  it("turns the retired CREDIT into FINANCIAL_PRODUCTS_SERVICES and drops what Meta never took", () => {
+    expect(normalizeSpecialAdCategories(["HOUSING", "CREDIT", "ONLINE_GAMBLING_AND_GAMING"])).toEqual(["HOUSING", "FINANCIAL_PRODUCTS_SERVICES"]);
+    expect(normalizeSpecialAdCategories(null)).toEqual([]);
   });
 });

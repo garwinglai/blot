@@ -28,9 +28,12 @@ import { readAnglesRecord, pictureDirections, creativeDrafts } from "@/lib/ads/c
 import { readCreativesRecord } from "@/lib/ads/campaignFlow/creatives/creativesRecord";
 import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
 import { toBuildInput } from "@/lib/ads/campaignFlow/strategy/toBuildInput";
+import { choiceFromStrategy } from "@/lib/ads/campaignFlow/strategy/strategyChoice";
 import { buildCommitment, withCommitment, currentSettings } from "@/lib/ads/plan/planCommitment";
 import { resultValueLevers } from "@/lib/ads/business/resultValueLevers";
 import { resultBasisFor } from "@/lib/ads/business/valuePerResult";
+import { buildSpecialAdCategoriesUpdate } from "@/lib/ads/plan/planEditTransforms";
+import { normalizeSpecialAdCategories } from "@/lib/ads/business/specialAdCategories";
 
 /**
  * Meta requires a privacy policy link to create an Instant Form, so a leads plan on the
@@ -44,6 +47,18 @@ function leadFormNoteFor(planData) {
   return needsForm
     ? "This runs as a Meta Instant Form, so leads fill it in inside the ad with no landing page. One step is left before launch: in the Creatives tab, click Edit on the form under Destination and add a privacy policy link, which Meta requires. Tell the owner."
     : null;
+}
+
+/**
+ * The strategy asked for a retention ad set and the builder could not make one. Its reason
+ * is Meta's arithmetic, not a second opinion, but the owner read a plan with two ad sets.
+ */
+export function structureNoteFor({ strategy, planData }) {
+  if (!strategy.structure?.retention_ad_set) return null;
+  const built = (planData.campaigns || []).reduce((n, c) => n + (c.ad_sets?.length || 0), 0);
+  if (built >= 2) return null;
+  const why = planData.ad_set_decision?.explanation;
+  return `The strategy added a retention ad set for past customers, and the build ran prospecting only.${why ? ` ${why}` : ""} Tell the owner, in plain words, before the build summary.`;
 }
 
 /** Meta sends this campaign to a page and the product has none, so it can't launch until a link is added. */
@@ -140,7 +155,8 @@ export function createBuildCampaignTool(context) {
       const directions = pictureDirections(readAnglesRecord(context.conversation, { productId }));
       const angles = planAngles.map((angle, i) => (directions[i] ? { ...angle, picture_direction: directions[i] } : angle));
 
-      const emitStr = await runCampaignPlanEmit({ args: planArgs, context });
+      // The strategy is the one decision. The pipeline builds it rather than choosing again.
+      const emitStr = await runCampaignPlanEmit({ args: planArgs, context, decidedChoice: choiceFromStrategy(strategy) });
       let emitted;
       try {
         emitted = JSON.parse(emitStr);
@@ -212,15 +228,20 @@ export function createBuildCampaignTool(context) {
         // read report drift on a campaign nobody had touched.
         builtSettings: currentSettings(emitted.plan_data || {}, { adCount: built.adCount, angleCount: built.angleCount }),
       });
-      const planData = withCommitment(emitted.plan_data || {}, commitment);
-      if (commitment && planData !== (emitted.plan_data || {})) {
+      const committed = withCommitment(emitted.plan_data || {}, commitment);
+      // The special ad categories the strategy declared, written as a declaration so push
+      // sends exactly these (an empty list included) and the owner reviews them on the draft.
+      const planData = Array.isArray(strategy.special_ad_categories)
+        ? { ...committed, ...buildSpecialAdCategoriesUpdate(committed, normalizeSpecialAdCategories(strategy.special_ad_categories)) }
+        : committed;
+      if (planData !== (emitted.plan_data || {})) {
         await supabase
           .from("campaign_plans")
           .update({ plan_data: planData })
           .eq("id", planId)
           .eq("user_id", userId)
-          .then(({ error }) => { if (error) console.warn("[build_campaign] commitment write failed:", error.message); })
-          .catch((err) => console.warn("[build_campaign] commitment write failed:", err?.message));
+          .then(({ error }) => { if (error) console.warn("[build_campaign] plan write (commitment + special ad categories) failed:", error.message); })
+          .catch((err) => console.warn("[build_campaign] plan write (commitment + special ad categories) failed:", err?.message));
       }
       const planResult = {
         plan_id: planId,
@@ -237,8 +258,10 @@ export function createBuildCampaignTool(context) {
       const landingPageNote = research?.sections?.page?.read ? null : buildDestinationCheckNote(planData);
       const pageLinkNote = pageLinkNoteFor(planData);
       const viabilityNote = viabilityNoteFor({ strategy, math: currentStrategy(record)?.math || null, planData });
+      const structureNote = structureNoteFor({ strategy, planData });
       const notes = {
         ...(viabilityNote && { viability_note: viabilityNote }),
+        ...(structureNote && { structure_note: structureNote }),
         ...(leadFormNote && { lead_form_note: leadFormNote }),
         ...(pageLinkNote && { page_link_note: pageLinkNote }),
         ...(landingPageNote && { landing_page_note: landingPageNote }),

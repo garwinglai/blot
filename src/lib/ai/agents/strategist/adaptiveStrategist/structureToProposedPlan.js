@@ -94,6 +94,11 @@ function convertAdSet(adSet, { objective, campaignDailyCents }) {
  * @param {Object} choice    - the StrategyChoice (objective, structure_approach, restraint_reasons, ...)
  * @returns {Object|null} PlanOutputSchema-shaped { campaigns:[...], restraint_reasons } or null
  */
+function adSetDecision(structure) {
+  const entry = (structure?.audit?.entries || []).find((e) => e?.key === "ad_set_count");
+  return entry ? { count: entry.output?.count ?? null, reason_code: entry.reason_code || null, explanation: entry.explanation || null } : null;
+}
+
 export function structureToProposedPlan(structure, choice = {}) {
   if (!structure?.campaign || !Array.isArray(structure.ad_sets)) return null;
 
@@ -120,6 +125,10 @@ export function structureToProposedPlan(structure, choice = {}) {
     budget_level: isAbo ? "adset" : "campaign",
     budget_cents: campaignBudgetCents ?? 0,
     budget_period: campaign.budget_period || "daily",
+    // ⚠️ THE BUILDER'S BID DECISION. buildSalesPlan turns a profit_protective posture into a
+    // cost cap at break-even; this entry used to leave it behind, so push found no campaign
+    // bid and launched on highest volume. One bid, stored on the campaign, where push reads it.
+    ...(campaign.bid_strategy ? { bid_strategy: campaign.bid_strategy, bid_amount_cents: campaign.bid_amount_cents ?? null } : {}),
     budget_pct_of_plan: 100,
     special_ad_categories: [],
     ad_sets: structure.ad_sets.map((a) =>
@@ -132,6 +141,10 @@ export function structureToProposedPlan(structure, choice = {}) {
     // brief, getPlanLeadDestination, and push all read one truth instead of
     // defaulting to INSTANT_FORM.
     ...(structure.conversion_location ? { lead_conversion_location: structure.conversion_location } : {}),
+    // How many ad sets the builder made and why, in its own words. A retention ad set the
+    // strategy asked for can be refused here (no reachable audience, too few repeat
+    // customers, a budget that can't carry two), and the build has to be able to say so.
+    ad_set_decision: adSetDecision(structure),
     restraint_reasons: Array.isArray(choice.restraint_reasons)
       ? choice.restraint_reasons.map((r) =>
           typeof r === "string" ? { not_doing: r, reason: r } : r)

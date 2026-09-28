@@ -16,6 +16,21 @@ import { withMoney } from "../prompt/factLines";
 import { computeStrategyMath } from "./strategyMath";
 import { checkStrategy } from "./checkStrategy";
 import { persistStrategyVersion, readStrategyRecord } from "./strategyRecord";
+import { adSchema } from "./strategySchema";
+import { agreedAds, readAnglesRecord } from "../angles/anglesRecord";
+
+const AD_FIELDS = Object.keys(adSchema.shape);
+
+/**
+ * The ads the owner agreed at the ads step, in the strategy's ad shape. Blot no longer
+ * writes them into propose_strategy (see strategyInputSchema), so this is where they come
+ * from. `proposed` only covers a caller that passes ads and has no agreed set on record.
+ */
+function adsFor(conversation, productId, proposed) {
+  const agreed = agreedAds(readAnglesRecord(conversation, { productId }));
+  if (!agreed.length) return { ads: proposed || [], agreed: false };
+  return { ads: agreed.map((ad) => Object.fromEntries(AD_FIELDS.map((k) => [k, ad[k] ?? null]))), agreed: true };
+}
 
 /** Research's projection for this objective, in the shape priceCampaign reuses. */
 function projectionFrom(research, objective) {
@@ -39,7 +54,14 @@ export async function recordStrategy({
   if (!research) return { recorded: false, fix_these: ["Research has not run for this product yet, so there is nothing to argue a strategy from."] };
   // A close rate and a lead's worth are only ever what the owner said. Live 2026-09-14 the
   // strategy passed the $1,800 price as a lead's worth, and every lead was judged as a sale.
-  const strategy = { ...proposed, close_rate_pct: research.intake?.close_rate_pct ?? null, lead_value_cents: research.intake?.lead_value_cents ?? null };
+  const { ads, agreed: adsAgreed } = adsFor(conversation, productId, proposed.ads);
+  const strategy = {
+    ...proposed,
+    ads,
+    close_rate_pct: research.intake?.close_rate_pct ?? null,
+    lead_value_cents: research.intake?.lead_value_cents ?? null,
+  };
+  if (!strategy.ads.length) return { recorded: false, fix_these: ["No ads are agreed for this campaign yet, so there is nothing to build a strategy around."] };
   const chosen = research.intake?.lead_destination;
   if (chosen && strategy.objective === "LEADS" && strategy.lead_destination !== chosen) {
     return { recorded: false, fix_these: [`The owner chose ${chosen === "WEBSITE" ? "their website" : "an Instant Form"} for where leads go, so lead_destination is ${chosen}.`] };
@@ -73,6 +95,7 @@ export async function recordStrategy({
     strategy, sections: research.sections, math, priced,
     pageUrl: product ? product.product_url || null : research.sections?.product?.url || null,
     ownerDestination: research.intake?.lead_destination || null,
+    adsAgreed,
   });
   if (errors.length) return { recorded: false, fix_these: errors };
 

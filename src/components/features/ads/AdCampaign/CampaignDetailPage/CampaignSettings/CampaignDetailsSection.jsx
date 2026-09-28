@@ -34,7 +34,7 @@ const BUYING_TYPES = [
 const SAC_OPTIONS = [
   { value: "HOUSING", label: "Housing", description: "Property listings, rentals, mortgages or home insurance." },
   { value: "EMPLOYMENT", label: "Employment", description: "Jobs, internships, certifications or recruiting." },
-  { value: "CREDIT", label: "Credit", description: "Credit cards, loans or financing offers." },
+  { value: "FINANCIAL_PRODUCTS_SERVICES", label: "Financial products and services", description: "Credit, loans, financing, insurance, banking or investments." },
   { value: "ISSUES_ELECTIONS_POLITICS", label: "Social issues, elections or politics", description: "Anything advocating on a political or social issue." },
 ];
 

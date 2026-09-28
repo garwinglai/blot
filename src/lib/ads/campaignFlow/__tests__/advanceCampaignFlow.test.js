@@ -168,6 +168,35 @@ describe("advanceCampaignFlow", () => {
     expect(out.strategy.agreed_at).toBeUndefined();
   });
 
+  /**
+   * The research read is seconds of Meta reads and a pricing call. A message in the gaps step
+   * that carries no new fact ("what does LTV mean?") used to pay for it before Blot could answer.
+   */
+  describe("re-reading research during the questions", () => {
+    const openGaps = () => fakeSupabase({ campaign_research: {
+      product_id: "p1", intake: mergeIntake(null, { daily_budget_cents: 30000, goal: "trial signups" }, { currency: "USD" }), gaps: [{ id: "customer_lifetime" }],
+    } });
+
+    it("skips it for a question that changes nothing", async () => {
+      const gather = gathered();
+      const out = await advanceCampaignFlow(args(openGaps(), { transcript: t("what does LTV mean?"), extract: async () => ({}), gather }));
+      expect(gather).not.toHaveBeenCalled();
+      expect(out.gathered).toBe(false);
+    });
+
+    it("runs it when the owner says they fixed something outside the chat", async () => {
+      const gather = gathered();
+      await advanceCampaignFlow(args(openGaps(), { transcript: t("I added the link to the product"), extract: async () => ({}), gather }));
+      expect(gather).toHaveBeenCalled();
+    });
+
+    it("runs it when a number moved", async () => {
+      const gather = gathered();
+      await advanceCampaignFlow(args(openGaps(), { transcript: t("make it $500 a day"), extract: async () => ({ daily_budget_cents: 50000 }), gather }));
+      expect(gather).toHaveBeenCalled();
+    });
+  });
+
   it("keeps a wave-through across a re-read that found nothing new", async () => {
     const supabase = fakeSupabase({ campaign_research: { product_id: "p1", intake: { daily_budget_cents: 30000, goal: "x" }, gaps: [{ id: "ad_account_choice" }, { id: "voice" }] } });
     await advanceCampaignFlow(args(supabase, { transcript: t("I added the voice"), extract: async () => ({}), gather: gathered([{ id: "ad_account_choice" }]) }));

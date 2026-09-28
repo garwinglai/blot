@@ -29,6 +29,8 @@ import { runNewCampaignChoiceTrigger } from "@/lib/ai/agents/blot/syntheticTrigg
 import { startsBlotBuild } from "./startsBlotBuild";
 import { onScreenCampaignNote } from "./onScreenCampaignNote";
 import { chatIsBuildingNewCampaign } from "@/lib/ads/campaignFlow/buildingNewCampaign";
+import { hasCampaignIntent } from "@/lib/ads/campaignFlow/phase";
+import { CAMPAIGN_RESEARCH_KEY } from "@/lib/ads/campaignFlow/research/researchRecord";
 import { captureSharedAssets } from "./captureSharedAssets";
 import { loadCreativePhaseContext } from "@/lib/ai/agents/blot/contextBlocks/loadCreativePhase";
 import { classifyMode } from "@/lib/ai/classification/classifyMode";
@@ -417,11 +419,21 @@ export async function POST(request) {
     const mentionedProductsForRouting = Array.isArray(mentions?.products) ? mentions.products : [];
     const hasProductMention = mentionedProductsForRouting.length > 0;
 
+    // midPlanLock reads the old strategist's working_draft, which the campaign flow never
+    // writes. This is the same idea for the flow that replaced it.
+    const buildingBeforePlan = !campaignIdForRouting && !hasPlanInConversation
+      && (hasCampaignIntent({ conversation }) || !!conversation?.metadata?.[CAMPAIGN_RESEARCH_KEY]);
+
     let earlyClassification = null;
     let earlyClassifiedMode;
     if (campaignIdForRouting) {
       earlyClassifiedMode = MODES.ANALYZE;
     } else if (midPlanLock) {
+      earlyClassifiedMode = MODES.PLAN;
+    } else if (buildingBeforePlan) {
+      // A campaign build already under way, before any plan exists. The step runBlot derives
+      // from the records decides the prompt, model and effort here, so the classifier's verdict
+      // changes nothing — and it was a blocking o4-mini call, seconds before every such turn.
       earlyClassifiedMode = MODES.PLAN;
     } else {
       // Perf timing (dogfood-only): classifyMode is a blocking pre-flight LLM

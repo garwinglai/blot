@@ -28,7 +28,8 @@ import { buildAssetFeedSpec } from "@/services/meta/ads/buildAssetFeedSpec";
 import { buildPlacementCustomizedSpec } from "@/services/meta/ads/placementCustomization";
 import { buildTextRotationSpec } from "@/services/meta/ads/textRotation";
 import { resolveTextPlacement } from "@/lib/ads/creative/textPlacement";
-import { resolveSpecialAdCategories } from "@/lib/ads/business/specialAdCategories";
+import { resolveSpecialAdCategories, normalizeSpecialAdCategories } from "@/lib/ads/business/specialAdCategories";
+import { enforceSpecialCategoryTargeting, withoutLookalikes, specialCategoryCountries } from "@/lib/ads/meta/specialCategoryTargeting";
 import { fetchPageInstagram } from "@/services/meta/pages";
 import { resolveUsStateRegionKeys } from "@/services/meta/geo/resolveRegionKeys";
 import { resolveCityKeys } from "@/services/meta/geo/resolveCityKeys";
@@ -251,13 +252,17 @@ async function pushSingleCampaign({
   // account-level compliance problem, silently. Only the explicit
   // `special_ad_categories_declared` flag, written when the owner edits the
   // field, is allowed to send an empty list.
-  const campaignSac = campaignEntry.special_ad_categories_declared
+  // In Meta's current values: a plan saved with the retired CREDIT, or with a value Meta
+  // never took, fails the whole campaign create.
+  const campaignSac = normalizeSpecialAdCategories(campaignEntry.special_ad_categories_declared
     ? (campaignEntry.special_ad_categories || [])
     : (campaignEntry.special_ad_categories?.length
       ? campaignEntry.special_ad_categories
-      : specialAdCategories);
+      : specialAdCategories));
   const campaignParams = {
     name: label, objective: metaObjective, status: "PAUSED", specialAdCategories: campaignSac,
+    // Meta requires the countries a declared category applies in, alongside it.
+    ...(campaignSac.length && { specialAdCategoryCountry: specialCategoryCountries(campaignEntry.ad_sets) }),
   };
   // Optional campaign spend cap (lifetime ceiling on total spend). Stored in
   // cents on plan_data; createCampaign sends it in cents. Per-campaign field for
@@ -366,7 +371,7 @@ async function pushSingleCampaign({
       accessToken, adAccountId, pageId, igUserId, campaignEntry, planData,
       pixelId, ctaType, isLifetime, isCBO, isDCO, bid, metaCampaignId, label,
       experiments, generatedAds,
-      defensiveExclusionAudienceId, log, launchedAt, timeZone,
+      defensiveExclusionAudienceId, log, launchedAt, timeZone, specialAdCategories: campaignSac,
     });
   } catch (innerErr) {
     log("campaign_orphan_archive", { metaCampaignId, reason: innerErr.message });
@@ -408,7 +413,7 @@ async function pushAdSetsAndAds({
   accessToken, adAccountId, pageId, igUserId, campaignEntry, planData,
   pixelId, ctaType, isLifetime, isCBO, isDCO, bid, metaCampaignId, label,
   experiments, generatedAds,
-  defensiveExclusionAudienceId, log = noopPushLog, launchedAt, timeZone,
+  defensiveExclusionAudienceId, log = noopPushLog, launchedAt, timeZone, specialAdCategories = [],
 }) {
   // ── Create ad sets ──
   const adSets = campaignEntry.ad_sets || [];
@@ -463,7 +468,7 @@ async function pushAdSetsAndAds({
     //   - custom_locations: radius targeting around a lat/lng (local businesses)
     //   - regions: specific US states, as resolved Meta region keys
     //   - countries: nationwide or multi-country (the default)
-    const targeting = { geo_locations: {} };
+    let targeting = { geo_locations: {} };
     const t = adSet.targeting || {};
     if (t.custom_locations?.length) {
       targeting.geo_locations.custom_locations = t.custom_locations;
@@ -555,6 +560,12 @@ async function pushAdSetsAndAds({
       if (interests.length) targeting.flexible_spec = [{ interests }];
     }
 
+    // Meta's rules under Housing, Employment or Financial Products and Services: 18-65+,
+    // no gender, no interests, a 15-mile radius. See specialCategoryTargeting.js.
+    const enforced = enforceSpecialCategoryTargeting(targeting, specialAdCategories);
+    if (enforced.changed.length) log("special_category_targeting_enforced", { adSetName, changed: enforced.changed });
+    targeting = enforced.targeting;
+
     // Pull planned exclusions + Advantage+ Audience flag from plan_data. The
     // strategist sets these on each ad_set's targeting object; createAdSet
     // (adsets/write.js) merges them into the Meta API call.
@@ -579,7 +590,7 @@ async function pushAdSetsAndAds({
      * unfiltered ad set, which is why the entry is removed rather than left empty.
      */
     const includedAudiences = await resolveUnresolvedAudiences(
-      Array.isArray(adSet.targeting?.custom_audiences) ? adSet.targeting.custom_audiences : [],
+      withoutLookalikes(Array.isArray(adSet.targeting?.custom_audiences) ? adSet.targeting.custom_audiences : [], specialAdCategories),
       { accessToken, adAccountId },
     );
     const includeIdSet = new Set(includedAudiences.map((a) => a?.id || a));

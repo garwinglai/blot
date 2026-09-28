@@ -69,8 +69,8 @@ const SAC_RESTRICTIONS = {
       { scope: "cost", text: "CPMs typically run 30-50% above non-SAC employment ads." },
     ],
   },
-  CREDIT: {
-    label: "CREDIT",
+  FINANCIAL_PRODUCTS_SERVICES: {
+    label: "FINANCIAL_PRODUCTS_SERVICES",
     restrictions: [
       { scope: "audience", text: "Lookalike audiences blocked. Cold targeting only." },
       { scope: "geo", text: "Minimum 15-mile radius required for radius targeting." },
@@ -113,7 +113,7 @@ const SAC_RESTRICTIONS = {
 const SAC_OPENERS = {
   HOUSING: "Real estate falls under Meta's HOUSING Special Ad Category — fair-housing rules apply, which changes how the campaign can target.",
   EMPLOYMENT: "Job and recruiting ads fall under Meta's EMPLOYMENT Special Ad Category — anti-discrimination rules apply, which changes targeting.",
-  CREDIT: "Credit and loan products fall under Meta's CREDIT Special Ad Category — anti-discrimination rules apply, which changes targeting and creative review.",
+  FINANCIAL_PRODUCTS_SERVICES: "Credit, loans, insurance, banking and investments fall under Meta's Financial Products and Services Special Ad Category — anti-discrimination rules apply, which changes targeting and creative review.",
   ISSUES_ELECTIONS_POLITICS: "Political and issue advocacy falls under Meta's POLITICS Special Ad Category — advertiser verification and disclaimers apply.",
   ONLINE_GAMBLING_AND_GAMING: "Real-money gambling falls under Meta's GAMBLING Special Ad Category — written Meta permission and a gaming license per jurisdiction apply.",
 };

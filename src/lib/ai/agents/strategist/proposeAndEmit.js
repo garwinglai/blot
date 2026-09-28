@@ -34,9 +34,11 @@ import { runAdaptiveArticulation } from "./adaptiveStrategist/runAdaptiveArticul
  *   can hand in a still-in-flight cascade Promise and run the two concurrently;
  *   only the deterministic FALLBACK below awaits it. Awaiting a plain value is a
  *   no-op, so passing a resolved value stays valid.
+ * @param {Object|null} [args.decided] — { choice, expectedOutcome } from a strategy already
+ *   decided (build_campaign). Replaces the strategist's model calls and disables the fallback.
  * @returns {Promise<{ workingDraft: Object, ok: boolean, source: string|null }>}
  */
-export async function articulateProposedPlan({ workingDraft, contextSnapshot, budgetRec }) {
+export async function articulateProposedPlan({ workingDraft, contextSnapshot, budgetRec, decided = null }) {
   // Adaptive Strategist — the live path. The LLM CHOOSES the strategy and
   // routeObjective builds the structure deterministically (no LLM-articulated
   // numbers). On any failure it returns ok:false and we fall through to the
@@ -45,9 +47,16 @@ export async function articulateProposedPlan({ workingDraft, contextSnapshot, bu
   // This branch does NOT touch budgetRec, so when the caller passes an in-flight
   // cascade Promise the adaptive articulation runs fully concurrently with it —
   // the Promise is only awaited if we reach the deterministic fallback.
-  const adaptive = await runAdaptiveArticulation({ workingDraft, contextSnapshot });
+  const adaptive = await runAdaptiveArticulation({ workingDraft, contextSnapshot, decided });
   if (adaptive.ok) {
     return adaptive;
+  }
+  // ⚠️ NO SECOND DECIDER. The fallback below asks a model to articulate a strategy of its
+  // own, which is exactly what a decided strategy must never be built from. A decided
+  // strategy that will not route is a build that bails, and build_campaign logs the bail.
+  if (decided) {
+    console.error("[articulateProposedPlan] the decided strategy did not route (reason logged above)");
+    return { workingDraft, ok: false, source: null };
   }
 
   // Only here does the deterministic path need the budget number. Resolve it now

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { recordStrategy } from "../recordStrategy";
-import { strategyInputSchema } from "../strategySchema";
+import { strategySchema } from "../strategySchema";
 
 function fakeSupabase(metadata) {
   const row = { metadata };
@@ -17,12 +17,13 @@ const ad = (angle) => ({
   hook: "Your ads are tired.", primary_text: "x", headline: "y", description: "z", creative_source: "generate", asset_id: null, from_owner: false,
 });
 
-const leads = (over) => strategyInputSchema.parse({
-  objective: "LEADS", objective_why: "they sell through booked calls", daily_budget_cents: 15000,
+const leads = (over) => strategySchema.parse({
+  objective: "LEADS", optimization_event: "LEAD", special_ad_categories: [], objective_why: "they sell through booked calls", daily_budget_cents: 15000,
   budget_origin: "owner_stated", duration_days: 30, duration_why: "a month buys enough leads to read",
   goal_cost_per_result_cents: 2500, goal_cost_basis: "category_estimate", goal_cost_why: "nothing of their own to price it from yet",
   geo: { scope: "national", cities: [], states: [], countries: [], radius_miles: null },
   lead_destination: "INSTANT_FORM", close_rate_pct: null, lead_value_cents: null,
+  structure: { customer_list_id: null, retention_ad_set: false, budget_control: "cbo", why: "No customer list to use." },
   bid_posture: "neutral", audience: { mode: "advantage_plus", interests: [], reason: "Broad." },
   buyer: { who: "founders", does_today: "hire freelancers", believes: "creative needs a retainer", friction: "trust", trigger: "a tired ad" },
   awareness: "problem_aware", offer: null, ads: [ad("Tired ads"), ad("No retainer")],
@@ -65,6 +66,31 @@ describe("recordStrategy", () => {
     const saved = supabase.row.metadata.campaign_strategy.versions.at(-1);
     expect(saved.strategy).toMatchObject({ close_rate_pct: 25, lead_value_cents: null });
     expect(saved.math.break_even_per_result_cents).toBe(24750);
+  });
+
+  /**
+   * Blot no longer retypes the ads into propose_strategy: they are the agreed set on record,
+   * copied in by the server. So what it proposes cannot reach the build, and an ad the owner
+   * agreed cannot block the strategy either, since Blot has no field left to fix it with.
+   */
+  it("builds the ads the owner agreed, not the ones in the proposal", async () => {
+    const agreedAd = { ...ad("Tired ads"), picture_direction: "", hook: "Agreed hook" };
+    const campaign_angles = {
+      version: 1, product_id: "p1", current: 1, agreed_at: "2026-09-15T00:00:00.000Z", agreed_version: 1,
+      versions: [{ n: 1, ads: [agreedAd, { ...agreedAd, angle: "No retainer", asset_id: "never-shared" }] }],
+    };
+    const research = { product_id: "p1", intake: {}, sections: { product: { found: true } } };
+    const supabase = fakeSupabase({ campaign_research: research, campaign_angles });
+    const out = await recordStrategy({
+      supabase, userId: "u1", conversationId: "c1", conversation: { metadata: supabase.row.metadata }, productId: "p1",
+      strategy: leads({ ads: [ad("Invented")] }), price: vi.fn(async () => priced), nowIso: "2026-09-15T00:00:00.000Z",
+      readers: { loadProduct: async () => ({ id: "p1" }), loadMarket: async () => null, loadPriorKnowledge: async () => null },
+    });
+
+    expect(out.recorded).toBe(true);
+    const { ads } = supabase.row.metadata.campaign_strategy.versions.at(-1).strategy;
+    expect(ads.map((a) => a.hook)).toEqual(["Agreed hook", "Agreed hook"]);
+    expect(ads[0]).not.toHaveProperty("picture_direction");
   });
 });
 

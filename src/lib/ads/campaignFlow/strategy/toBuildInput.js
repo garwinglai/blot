@@ -64,7 +64,11 @@ export function toBuildInput({ strategy, research = null, productId = null, crea
     daily_budget_cents: strategy.daily_budget_cents,
     budget_origin: BUDGET_ORIGIN[strategy.budget_origin],
     duration_days: strategy.duration_days,
-    audience_type: "cold",
+    // The customer list the strategy chose travels as the pipeline's "warm" list: the
+    // builder excludes it from prospecting and, when the strategy asked for one, targets it
+    // with a retention ad set. No list is a real choice too, and stays cold.
+    audience_type: strategy.structure?.customer_list_id ? "warm" : "cold",
+    customer_list_id: strategy.structure?.customer_list_id ?? null,
     ...geoArgs(strategy.geo),
     stated_cpa_cents: intake.objective === strategy.objective ? intake.stated_cost_per_result_cents : null,
     ad_count: ads.length,

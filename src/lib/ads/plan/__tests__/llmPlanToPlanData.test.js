@@ -73,6 +73,14 @@ function makeCtx() {
 }
 
 describe("llmPlanToPlanData", () => {
+  // The campaign's bid is what push reads. A cost cap left behind here launched on highest volume.
+  it("keeps the campaign's bid strategy and cap", () => {
+    const capped = makeLlmPlan();
+    capped.campaigns[0] = { ...capped.campaigns[0], bid_strategy: "COST_CAP", bid_amount_cents: 1800 };
+    expect(llmPlanToPlanData(capped, makeCtx()).campaigns[0]).toMatchObject({ bid_strategy: "COST_CAP", bid_amount_cents: 1800 });
+    expect(llmPlanToPlanData(makeLlmPlan(), makeCtx()).campaigns[0]).not.toHaveProperty("bid_strategy");
+  });
+
   it("returns null for null input", () => {
     expect(llmPlanToPlanData(null)).toBeNull();
     expect(llmPlanToPlanData({ campaigns: null })).toBeNull();

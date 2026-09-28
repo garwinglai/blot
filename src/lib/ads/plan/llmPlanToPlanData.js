@@ -162,6 +162,7 @@ export function llmPlanToPlanData(llmPlan, ctx = {}) {
 
     // Cosmetic v5 fields
     restraint_reasons: llmPlan.restraint_reasons || [],
+    ad_set_decision: llmPlan.ad_set_decision || null,
 
     // Canonical product object (planAccessors) — single home for identity +
     // the ad landing URL. Field names match composePrefilled's product_focus.
@@ -268,6 +269,7 @@ function translateCampaign(campaign, savedGeo, geoUnresolved = false) {
     budget_cents: campaign.budget_cents,
     budget_period: campaign.budget_period,
     budget_level: campaign.budget_level,
+    ...(campaign.bid_strategy ? { bid_strategy: campaign.bid_strategy, bid_amount_cents: campaign.bid_amount_cents ?? null } : {}),
     special_ad_categories: campaign.special_ad_categories || [],
     ad_sets: (campaign.ad_sets || []).map((as, i) => translateAdSet(as, i, savedGeo, geoUnresolved)),
   };

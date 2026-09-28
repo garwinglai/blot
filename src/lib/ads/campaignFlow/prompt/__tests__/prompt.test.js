@@ -417,7 +417,7 @@ describe("renderCampaignTail", () => {
   it("carries the agreed ads into the strategy rather than writing new ones", () => {
     const tail = renderCampaignTail({ phase: PHASES.BUILD, research: { ...research, gaps: [] }, angles: AGREED_ANGLES });
     expect(tail).toContain("[ADS]");
-    expect(tail).toContain("Pass the set in [ADS] into propose_strategy EXACTLY as recorded");
+    expect(tail).toContain("propose_strategy adds it from the record, so do not write the ads into the call");
     expect(tail.indexOf("[ADS]")).toBeLessThan(tail.indexOf("[THIS STEP: build]"));
   });
 

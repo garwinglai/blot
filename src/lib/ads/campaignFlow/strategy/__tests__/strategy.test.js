@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { strategyInputSchema } from "../strategySchema";
+import { strategySchema } from "../strategySchema";
 import { computeStrategyMath } from "../strategyMath";
 import { checkStrategy } from "../checkStrategy";
 import { checkTestPlan } from "../checkTestPlan";
@@ -15,12 +15,13 @@ const ad = (over = {}) => ({
 
 const offer = (over = {}) => ({ type: "discount_percent", description: "20% off", margin_impact_pct_points: 20, aov_impact_pct: null, new_customer_only: false, applies_to_ad_index: null, ...over });
 
-const strategy = (over = {}) => strategyInputSchema.parse({
-  objective: "SALES", objective_why: "purchases are what the pixel records", daily_budget_cents: 30000,
+const strategy = (over = {}) => strategySchema.parse({
+  objective: "SALES", optimization_event: { LEADS: "LEAD", TRAFFIC: "LINK_CLICK" }[over.objective] || "PURCHASE", special_ad_categories: [], objective_why: "purchases are what the pixel records", daily_budget_cents: 30000,
   budget_origin: "owner_stated", duration_days: 14, duration_why: "two weeks buys 50 sales, enough to read each ad",
   goal_cost_per_result_cents: 4000, goal_cost_basis: "category_estimate", goal_cost_why: "the category projection is all this account has yet",
   geo: { scope: "national", cities: [], states: [], countries: [], radius_miles: null },
   lead_destination: null, close_rate_pct: null, lead_value_cents: null,
+  structure: { customer_list_id: null, retention_ad_set: false, budget_control: "cbo", why: "No customer list to use." },
   bid_posture: "neutral", audience: { mode: "advantage_plus", interests: [], reason: "Broad lets Meta find buyers from the creative." },
   buyer: { who: "owners", does_today: "run ads themselves", believes: "agencies are the only upgrade", friction: "trust", trigger: "a bad month" },
   awareness: "solution_aware", offer: null,
@@ -155,6 +156,60 @@ describe("checkStrategy", () => {
     const s = strategy({ test_plan: { question: "q", compares: "nothing" }, findings: [{ claim: "x", source: "owner" }], ads: [ad({ creative_source: "owner_asset", asset_id: "zzz" })] });
     const { errors } = checkStrategy({ strategy: s, sections, math: computeStrategyMath({ strategy: s, priced, product: BLOT, nowIso: NOW }), priced });
     expect(errors).toEqual(["Ad 1 uses asset zzz, which the owner never shared in this conversation."]);
+  });
+
+  it("refuses an event the objective can't optimize for, and anything but LEAD on an Instant Form", () => {
+    const errorsFor = (over) => {
+      const s = strategy({ findings: [{ claim: "x", source: "owner" }], ...over });
+      return checkStrategy({ strategy: s, sections, math: computeStrategyMath({ strategy: s, priced, product: BLOT, nowIso: NOW }), priced }).errors;
+    };
+    expect(errorsFor({ optimization_event: "LEAD" }).join(" ")).toMatch(/not an event a SALES campaign/);
+    expect(errorsFor({ optimization_event: "ADD_TO_CART" }).join(" ")).not.toMatch(/event/);
+  });
+
+  /** A legal declaration: the industry's own category is a floor, and the restricted three rule out what Meta won't run. */
+  describe("special ad categories", () => {
+    const realEstate = { ...sections, brand: { ...(sections.brand || {}), special_ad_categories: { industry_required: ["HOUSING"], question: null } } };
+    const errorsFor = (over, sec = realEstate) => {
+      const s = strategy({ findings: [{ claim: "x", source: "owner" }], ...over });
+      return checkStrategy({ strategy: s, sections: sec, math: computeStrategyMath({ strategy: s, priced, product: BLOT, nowIso: NOW }), priced }).errors;
+    };
+
+    it("refuses a campaign that leaves off the category its industry requires", () => {
+      expect(errorsFor({ special_ad_categories: [] }).join(" ")).toMatch(/requires Meta's HOUSING/);
+      expect(errorsFor({ special_ad_categories: ["HOUSING", "FINANCIAL_PRODUCTS_SERVICES"] })).toEqual([]);
+    });
+
+    it("refuses interests and a radius under 15 miles under a restricted category", () => {
+      const bound = { mode: "interest_bound", interests: ["Homebuyers"], reason: "r" };
+      expect(errorsFor({ special_ad_categories: ["HOUSING"], audience: bound }).join(" ")).toMatch(/no detailed interest targeting/);
+      const near = { scope: "local", cities: [], states: [], countries: [], radius_miles: 5 };
+      expect(errorsFor({ special_ad_categories: ["HOUSING"], geo: near }).join(" ")).toMatch(/at least 15 miles/);
+    });
+
+    it("lets a category the campaign itself makes apply stand on any industry", () => {
+      expect(errorsFor({ special_ad_categories: ["EMPLOYMENT"] }, sections)).toEqual([]);
+    });
+  });
+
+  /** The structure is Blot's call, made from the lists research found. It can't name one that isn't there. */
+  describe("the ad set structure", () => {
+    const lists = (list) => ({ ...sections, account: { ...(sections.account || {}), customers: { lists: [list], repeat_purchase_rate_pct: 30 } } });
+    const reachable = { id: "l1", name: "Shopify customers", reachable: true };
+    const errorsFor = (structure, sec) => {
+      const s = strategy({ findings: [{ claim: "x", source: "owner" }], structure: { budget_control: "cbo", why: "w", ...structure } });
+      return checkStrategy({ strategy: s, sections: sec, math: computeStrategyMath({ strategy: s, priced, product: BLOT, nowIso: NOW }), priced }).errors;
+    };
+
+    it("takes a retention ad set on a list Meta can reach", () => {
+      expect(errorsFor({ customer_list_id: "l1", retention_ad_set: true, budget_control: "abo" }, lists(reachable))).toEqual([]);
+    });
+
+    it("refuses a list research never found, one Meta can't reach, and retention with no list", () => {
+      expect(errorsFor({ customer_list_id: "nope", retention_ad_set: false }, lists(reachable))[0]).toMatch(/not one of their lists/);
+      expect(errorsFor({ customer_list_id: "l1", retention_ad_set: false }, lists({ ...reachable, reachable: false }))[0]).toMatch(/no Meta audience yet/);
+      expect(errorsFor({ customer_list_id: null, retention_ad_set: true }, lists(reachable))[0]).toMatch(/needs customer_list_id/);
+    });
   });
 
   it("refuses one finished ad of theirs run as two ads", () => {

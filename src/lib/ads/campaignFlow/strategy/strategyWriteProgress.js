@@ -21,6 +21,7 @@ const SECTIONS = [
   ["test_plan", "Deciding what the test compares"],
   ["duration_days", "Choosing the window to watch it over"],
   ["audience", "Choosing who Meta shows the ads to"],
+  ["structure", "Deciding how the ad sets split the budget"],
   ["watch_plan", "Planning how to run it once it's live"],
   ["opening", "Writing up the summary"],
   ["fix_before_launch", "Listing what to fix before launch"],

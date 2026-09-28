@@ -12,7 +12,7 @@ const ad = (over = {}) => ({
 });
 
 const strategy = (over = {}) => ({
-  objective: "SALES", objective_why: "purchases are what the pixel records", daily_budget_cents: 30000,
+  objective: "SALES", optimization_event: { LEADS: "LEAD", TRAFFIC: "LINK_CLICK" }[over.objective] || "PURCHASE", special_ad_categories: [], objective_why: "purchases are what the pixel records", daily_budget_cents: 30000,
   budget_origin: "owner_stated", duration_days: 14,
   goal_cost_per_result_cents: 4000, goal_cost_basis: "category_estimate", goal_cost_why: "the category projection is all this account has yet",
   geo: { scope: "national", cities: [], states: [], countries: [], radius_miles: null },
@@ -104,6 +104,17 @@ describe("toBuildInput planArgs", () => {
     const offer = { type: "guarantee", description: "Money back in 60 days", margin_impact_pct_points: 3, aov_impact_pct: null, new_customer_only: true, applies_to_ad_index: 1 };
     expect(build({ offer }).planArgs.offer).toEqual(offer);
     expect(build().planArgs).not.toHaveProperty("offer");
+  });
+
+  /** The list the strategy chose is what the builder excludes from prospecting and, with retention, targets. */
+  it("sends the customer list the strategy chose, and none when it chose none", () => {
+    const LIST = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const { planArgs } = build({ structure: { customer_list_id: LIST, retention_ad_set: true, budget_control: "abo", why: "They reorder." } });
+    expect(planArgs).toMatchObject({ audience_type: "warm", customer_list_id: LIST });
+    const { provided_creative_count: _floor, ...schemaArgs } = planArgs;
+    expect(campaignPlanInputSchema.parse(schemaArgs)).toMatchObject({ audience_type: "warm", customer_list_id: LIST });
+    expect(build({ structure: { customer_list_id: null, retention_ad_set: false, budget_control: "cbo", why: "No list." } }).planArgs)
+      .toMatchObject({ audience_type: "cold" });
   });
 
   it("sends interests only when Blot bound delivery to them", () => {

@@ -102,8 +102,11 @@ export async function extractOffer({ transcript = [], meter } = {}) {
         + "guarantee. A free trial, demo, consultation or quote they offer year-round is not one. Report only "
         + "what they actually said.",
       prompt: recent,
+      temperature: 0,
       meter,
-    });
+      // Haiku, like the other step readers (extractIntake, extractCreativeUses). The fast
+      // chain leads with o4-mini, a reasoning model, and this read blocks the reply.
+    }, "claude-haiku");
     return verifyOffer(object, transcript);
   } catch (err) {
     console.error("[extractOffer] failed:", err?.message || err);

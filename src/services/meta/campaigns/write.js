@@ -43,6 +43,10 @@ export async function createCampaign(accessToken, adAccountId, params) {
     body.spend_cap = String(Math.round(params.spendCapCents));
   }
   body.special_ad_categories = JSON.stringify(params.specialAdCategories || []);
+  // Required by Meta whenever a category is declared: the countries it applies in.
+  if (params.specialAdCategoryCountry?.length) {
+    body.special_ad_category_country = JSON.stringify(params.specialAdCategoryCountry);
+  }
   // ABO (no campaign budget) REQUIRES this field explicitly from v24.0: may an
   // ad set lend up to 20% of its daily budget to a sibling that is doing better?
   // The plan answers it (default no, which is what ABO means to most buyers);

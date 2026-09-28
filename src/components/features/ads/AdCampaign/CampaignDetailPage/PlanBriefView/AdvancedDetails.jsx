@@ -525,7 +525,7 @@ function audienceRoleLabel(r) {
 function sacLabel(s) {
   if (s === "HOUSING") return "Housing";
   if (s === "EMPLOYMENT") return "Employment";
-  if (s === "CREDIT") return "Credit";
+  if (s === "FINANCIAL_PRODUCTS_SERVICES" || s === "CREDIT") return "Financial products and services";
   if (s === "ISSUES_ELECTIONS_POLITICS") return "Social issues, elections, politics";
   return s;
 }

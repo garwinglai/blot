@@ -19,6 +19,7 @@
 import { z } from "zod";
 import { AWARENESS_STAGES, ANGLE_STRATEGIES } from "@/lib/ai/agents/blot/creativePhase/generation/frameworks";
 import { OBJECTIVES } from "../research/researchRecord";
+import { OPTIMIZATION_EVENTS } from "@/lib/ai/agents/strategist/llmPlanGenerator/schema";
 
 export const EVIDENCE_SOURCES = Object.freeze(["product", "brand", "page", "account", "economics", "history", "creatives", "owner"]);
 export const OFFER_TYPES = Object.freeze(["discount_percent", "discount_fixed", "free_shipping_threshold", "bundle", "guarantee", "lead_magnet", "subscribe_and_save"]);
@@ -44,13 +45,14 @@ const placeSchema = z.object({
   country: z.string().nullable().describe("ISO country code. Null means US."),
 });
 
-export const strategyInputSchema = z.object({
+export const strategySchema = z.object({
   findings: z.array(z.object({
     claim: z.string().describe("A finding the strategy rests on, shown to the owner as a bullet under What I found: one sentence of fact with its number, then one on what it means for them. The cost evidence, budget math, ads and settings have their own sections."),
     source: z.enum(EVIDENCE_SOURCES).describe("Which part of the research it comes from, or owner for something they said."),
   })).min(1),
   objective: z.enum(OBJECTIVES),
   objective_why: z.string().describe("Why this objective, from what the research found."),
+  optimization_event: OPTIMIZATION_EVENTS.describe("The event Meta optimizes delivery for, one this objective takes. SALES: PURCHASE, INITIATE_CHECKOUT, ADD_TO_CART, VIEW_CONTENT. LEADS: LEAD, COMPLETE_REGISTRATION, SUBSCRIBE (an Instant Form is LEAD). TRAFFIC: LANDING_PAGE_VIEWS, LINK_CLICK. Meta learns fastest on an event it sees about 50 times a week, so weigh what the pixel records and what this budget buys against how close the event sits to the result the campaign is judged on."),
   daily_budget_cents: z.number().int().positive(),
   budget_origin: z.enum(["owner_stated", "blot_recommended"]).describe("owner_stated when they named the number, blot_recommended when you chose it."),
   goal_cost_per_result_cents: z.number().int().positive().describe("What one result should cost for this test to be worth running, in cents. Everything after it is sized from it: how many results the budget buys, when each ad can be read, when learning finishes. Decide it from the strongest evidence this account has, not from the category estimate by default."),
@@ -95,6 +97,13 @@ export const strategyInputSchema = z.object({
   structure_why: z.string().describe("Two or three sentences on why this many ads and angles: how they answer the test at this budget, and why not fewer or more."),
   duration_days: z.number().int().min(3).max(90).describe("The window you'll watch and steer this campaign over, such as the next 30 days, so the owner knows what they're signing up for. It has no end date and isn't when calls are made: those come when the data supports them, inside the window or after it. The numbers show how much data it brings in."),
   duration_why: z.string().describe("Why this window for this owner: what it gives them time to see at this budget."),
+  /**
+   * ⚠️ A LEGAL DECLARATION, DECIDED HERE. It used to be derived at push from the industry
+   * plus a follow-up only the old flow asked, so a mortgage offer on a real estate account
+   * launched as Housing alone. Research shows what the industry requires and the question
+   * that decides the rest; checkStrategy holds the industry's floor.
+   */
+  special_ad_categories: z.array(z.enum(["HOUSING", "EMPLOYMENT", "FINANCIAL_PRODUCTS_SERVICES", "ISSUES_ELECTIONS_POLITICS"])).describe("Meta's special ad categories this campaign falls under, empty for none. Every category under special_ad_categories in the brand research is required. Add one when the campaign itself makes it apply: HOUSING for property sales, rentals or home loans; EMPLOYMENT for jobs or recruiting; FINANCIAL_PRODUCTS_SERVICES for credit, loans, financing, insurance, banking or investments; ISSUES_ELECTIONS_POLITICS for a political or social issue. The first three fix age at 18-65+, rule out gender, interest and lookalike targeting, and need a radius of at least 15 miles."),
   geo: z.object({
     scope: z.enum(["local", "city", "regional", "national", "international"]).describe("local is a radius around the business address. city needs no address."),
     cities: z.array(placeSchema).describe("For city. Empty otherwise."),
@@ -110,6 +119,19 @@ export const strategyInputSchema = z.object({
     mode: z.enum(["advantage_plus", "interest_bound"]).describe("What decides who sees the ads. advantage_plus: Meta picks them from the creative, the pixel's record and the conversion goal, and no interests are sent. interest_bound: delivery stays inside the interests named here, because Advantage+ expansion is off on that ad set."),
     interests: z.array(z.string()).max(6).describe("Interest names for interest_bound, empty for advantage_plus. Under Advantage+ Meta treats interests as a starting point it delivers past, so sending them there neither holds delivery to them nor reads as a test of them."),
     reason: z.string().describe("The audience call in one sentence, from this account: what its pixel has recorded, what its past campaigns showed, and what this budget can fund."),
+  }),
+  /**
+   * ⚠️ THE AD SET STRUCTURE IS DECIDED HERE, AND ONLY HERE. It used to be decided nowhere:
+   * the build sent no customer list, so the plan builder could never add a retention ad set
+   * or exclude past customers, and the pipeline's own model "chose" a structure the
+   * campaign could not have. Research shows their lists (META ACCOUNT, customers), and the
+   * builder still refuses a second ad set the audience or budget can't carry.
+   */
+  structure: z.object({
+    customer_list_id: z.string().nullable().describe("The id of one of their customer lists under customers in META ACCOUNT, or null to use none. A list you name is excluded from prospecting, so the budget isn't spent on people who already bought, and its lookalike, when it has one, is handed to Meta as a signal. Only a list that is reachable."),
+    retention_ad_set: z.boolean().describe("True adds a second ad set aimed at that list's past customers, with its own share of the budget. It earns its place when they buy again and the list is big enough to spend on; it needs customer_list_id."),
+    budget_control: z.enum(["cbo", "abo"]).describe("cbo: Meta moves the budget to whichever ad set is working. abo: each ad set keeps its share, so prospecting can't starve retention. With one ad set the two are the same thing."),
+    why: z.string().describe("One sentence on this structure, from their lists, how often they buy again, and the budget."),
   }),
   watch_plan: z.array(z.object({
     stretch: z.string().describe("The stretch of time it covers, in plain words: every day, the first few days, the first week, once a winner holds."),
@@ -133,3 +155,11 @@ export const strategyInputSchema = z.object({
   })).describe("What they went ahead without that would change the plan. Empty when nothing is."),
   change_summary: z.string().nullable().describe("On a revision: what changed from the last version and why. Null on the first proposal."),
 });
+
+/**
+ * What Blot writes: the strategy without its ads. The ads were agreed word for word at the
+ * ads step and recordStrategy fills them in from that record, so Opus is not asked to
+ * retype every line of copy (the slowest part of the build turn) and cannot drift from
+ * what the owner read.
+ */
+export const strategyInputSchema = strategySchema.omit({ ads: true });

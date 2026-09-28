@@ -14,6 +14,7 @@ export function buildAccountSection({
   account = null, pixelChoice = null, pixelVolumes = null,
   pastAdSets = null, pastRelevance = null, productId = null, taggedProductNames = null,
   objective = null, dailyBudgetCents = null, pinnedCampaignId = null, currency = "USD", pixelUnmapped = false,
+  customerLists = null, repeatRatePct = null,
 } = {}) {
   const connected = Boolean(account?.integration);
   const choosingAccount = !connected && Boolean(account?.needsChoice);
@@ -55,6 +56,27 @@ export function buildAccountSection({
     return kept.length ? { ...evidence, by_objective: pastObjectives(kept, currency, dailyBudgetCents) } : evidence;
   }
 
+  /**
+   * Their past customers, as Meta can reach them. Facts, never a verdict: whether a list is
+   * worth excluding from prospecting or worth its own retention ad set is the strategy's
+   * call, and it can only make it from what is here. `viability` is Meta's match count in
+   * the tiers the rest of the app uses (skip under 100, marginal under 500, useful, strong
+   * from 10,000).
+   */
+  const customers = connected ? {
+    lists: (customerLists || []).map((l) => ({
+      id: l.id,
+      name: l.name,
+      source: l.source,
+      customers_uploaded: l.row_count,
+      people_matched_on_meta: l.meta_match_count,
+      viability: l.meta_viability || "processing",
+      reachable: Boolean(l.past_customers_audience_id),
+      has_lookalike: Boolean(l.lookalike_audience_id),
+    })),
+    repeat_purchase_rate_pct: repeatRatePct,
+  } : null;
+
   const missing = [];
   if (!connected && !choosingAccount) missing.push("meta_connection");
   if (choosingAccount) missing.push("ad_account_choice");
@@ -62,5 +84,5 @@ export function buildAccountSection({
   if (pixelUnmapped) missing.push("pixel_mapping");
   if (past?.ask_which) missing.push("past_campaign_choice");
 
-  return { meta, pixel, past, delivery, missing };
+  return { meta, pixel, past, delivery, customers, missing };
 }
