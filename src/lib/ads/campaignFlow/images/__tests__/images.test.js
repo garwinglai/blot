@@ -66,18 +66,20 @@ describe("what survives the read", () => {
 describe("the question the owner reads", () => {
   const record = (by) => ({ current: 1, versions: [{ n: 1, concepts }], chosen_at: "t", chosen_version: 1, chosen: concepts, chosen_by: by });
 
-  it("opens on the pick, lists the ads, the four sources, and ends on the tab", () => {
+  // Owner call 2026-09-28: opening on the pick read as the concepts step coming back.
+  it("leads with the pictures, ends on the ads picked, then the tab", () => {
     const doc = renderImagesDocument({ concepts: record("owner"), sharedCount: 2 });
-    expect(doc.indexOf("Going with 1a and 2a.")).toBe(0);
-    expect(doc).toContain('**2a** "Your retainer ate the budget."');
+    expect(doc.indexOf("Now the pictures.")).toBe(0);
     for (const option of ["Use your own image.", "Copy a reference.", "Describe it.", "Let me make it."]) expect(doc).toContain(option);
     expect(doc).toContain("You've already shared 2 pictures");
+    expect(doc.indexOf("The ads you picked:")).toBeGreaterThan(doc.indexOf("Let me make it."));
+    expect(doc).toContain('**2a** "Your retainer ate the budget."');
     expect(doc.trim().endsWith(`(/action/say?text=${encodeURIComponent(GENERATE_ALL_TEXT)})`)).toBe(true);
     expect(doc).not.toMatch(/[—;]/);
   });
 
   it("says Blot picked when it did", () => {
-    expect(renderImagesDocument({ concepts: record("blot") })).toMatch(/^I picked 1a and 2a/);
+    expect(renderImagesDocument({ concepts: record("blot") })).toContain("The ads I picked:");
   });
 });
 
@@ -117,7 +119,7 @@ describe("which message a turn sends", () => {
 
   it("asks about the pictures, and records asking, when this turn recorded the pick", async () => {
     const { doc, row } = await compose(up, chosen);
-    expect(doc).toContain("Each one needs a picture.");
+    expect(doc).toContain("Now the pictures.");
     expect(row.campaign_images).toMatchObject({ product_id: "p1", concept_ids: ["1a"], choices: [] });
   });
 
@@ -128,6 +130,6 @@ describe("which message a turn sends", () => {
   // The picture question is fixed, so a turn that opens the step needs no model at all.
   it("assembles the picture question with no model when the pick came in by tap", async () => {
     const { doc } = await compose(chosen, chosen, true);
-    expect(doc).toContain("Each one needs a picture.");
+    expect(doc).toContain("Now the pictures.");
   });
 });

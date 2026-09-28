@@ -19,15 +19,13 @@ const OPTIONS = [
   "**Let me make it.** I'll design the picture from the concept.",
 ];
 
-const ids = (concepts) => {
-  const all = concepts.map((c) => c.id);
-  return all.length > 1 ? `${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : all[0];
-};
-
-/** What was just picked, said back, so the step opens on the last answer. */
-const heardPick = (record, concepts) => (record?.chosen_by === "blot"
-  ? `I picked ${ids(concepts)}, leading with the strongest concept for each angle.`
-  : `Going with ${ids(concepts)}.`);
+/**
+ * ⚠️ IT LEADS WITH THE PICTURES AND ENDS ON THE PICK. Owner call 2026-09-28: opening on "I
+ * picked 1a and 2a" and then listing those same hooks read as the concepts step coming
+ * back, so a tap that had moved the flow forward looked like it had not. The question is
+ * about pictures, so it says so first, and the ads it is asking about close the message.
+ */
+const pickedHeading = (record) => (record?.chosen_by === "blot" ? "The ads I picked:" : "The ads you picked:");
 
 export function renderImagesDocument({ concepts: record, sharedCount = 0 } = {}) {
   const concepts = chosenConcepts(record);
@@ -38,12 +36,10 @@ export function renderImagesDocument({ concepts: record, sharedCount = 0 } = {})
     : null;
 
   return join(
-    heardPick(record, concepts),
-    `Here are the ${concepts.length === 1 ? "ad" : `${concepts.length} ads`} we're running. Each one needs a picture.`,
-    list,
-    `For each one you can:\n${OPTIONS.map((o) => `- ${o}`).join("\n")}`,
+    `Now the pictures. Each ad needs one, and you choose where each comes from:\n${OPTIONS.map((o) => `- ${o}`).join("\n")}`,
     shared,
     "Mix them however you like, for example \"my photo for 1a, make the rest\". Or I can make all of them.",
+    `${pickedHeading(record)}\n${list}`,
     say(GENERATE_ALL_TEXT, GENERATE_ALL_TEXT),
   );
 }
