@@ -24,6 +24,8 @@ function StepRow({ ps, idx, timings }) {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.15 }}
+      // The row the list keeps in view (see useFollowNewest).
+      data-follow={isActive || undefined}
       // No fill bar on the active row — the spinner + ink label carry it. One
       // accent (plum) throughout: done check, active spinner. Clean, not loud.
       className="flex items-center gap-2.5 min-h-[1.625rem]"
@@ -56,13 +58,15 @@ function StepRow({ ps, idx, timings }) {
 }
 
 /**
- * A window that stays on the newest step, with earlier steps a scroll up. It hugs its
+ * A window that stays on the working step, with earlier steps a scroll up. It hugs its
  * rows until there are four, then holds at four.
  * ⚠️ The cap is four single-line rows (4 × 1.625rem + 3 × the 0.25rem gap), so a wrapped
  * label shows three. No scrollbar: the fade is what says there is more above.
  */
 export default function PipelineProgress({ pipelineSteps, timings }) {
-  const { listProps, contentRef, scrolled } = useFollowNewest();
+  // Changes when a row starts, which moves no height, so the list follows it without a resize.
+  const workingIdx = pipelineSteps.findLastIndex((ps) => ps.status === "active");
+  const { listProps, contentRef, scrolled } = useFollowNewest(workingIdx);
   return (
     <AnimatePresence>
       {pipelineSteps.length > 0 && (
