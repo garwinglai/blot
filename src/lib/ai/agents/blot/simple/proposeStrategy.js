@@ -9,6 +9,7 @@
 import { tool } from "ai";
 import { strategyInputSchema } from "@/lib/ads/campaignFlow/strategy/strategySchema";
 import { recordStrategy } from "@/lib/ads/campaignFlow/strategy/recordStrategy";
+import { recordCheckRejection } from "@/lib/ads/campaignFlow/checkRejections";
 
 export function createProposeStrategyTool(ctx) {
   return tool({
@@ -27,6 +28,9 @@ export function createProposeStrategyTool(ctx) {
           supabase: ctx.supabase, userId: ctx.userId, conversationId: ctx.conversationId, conversation: ctx.conversation,
           productId, strategy, industry: ctx.brandKit?.industry || null, currency: ctx.adCurrency || "USD",
         });
+        if (result?.recorded === false && result.fix_these?.length) {
+          await recordCheckRejection({ supabase: ctx.supabase, userId: ctx.userId, conversationId: ctx.conversationId, conversation: ctx.conversation, tool: "propose_strategy", errors: result.fix_these });
+        }
         return JSON.stringify(result);
       } catch (err) {
         console.error("[proposeStrategy] failed:", err?.message || err);

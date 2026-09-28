@@ -31,6 +31,7 @@ import { distinctiveTerms, carriesWhatItIs } from "@/lib/ads/campaignFlow/angles
 import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
 import { deriveAdCapacity } from "@/lib/ads/campaignFlow/angles/adCapacity";
 import { repeatedLines, wrongPrices } from "@/lib/ads/campaignFlow/strategy/checkCopy";
+import { recordCheckRejection } from "@/lib/ads/campaignFlow/checkRejections";
 import { runAsIsErrors } from "@/lib/ads/campaignFlow/strategy/checkStrategy";
 import { adLabel, adLabelList } from "@/lib/ads/creative/adNumbering";
 import { META_LIMITS } from "@/lib/ai/agents/blot/creativePhase/generation/metaLimits";
@@ -591,7 +592,10 @@ export function createProposeAdAnglesTool(ctx) {
         const research = readResearch(ctx.conversation, { productId });
         const offer = offerText(readOfferRecord(ctx.conversation, { productId }));
         const fixThese = checkAngles({ ads, research, transcript: ctx.history || [], offer, overCeilingReason });
-        if (fixThese.length) return JSON.stringify({ recorded: false, fix_these: fixThese });
+        if (fixThese.length) {
+          await recordCheckRejection({ supabase: ctx.supabase, userId: ctx.userId, conversationId: ctx.conversationId, conversation: ctx.conversation, tool: "propose_ad_angles", errors: fixThese });
+          return JSON.stringify({ recorded: false, fix_these: fixThese });
+        }
 
         /**
          * ⚠️ THE PICTURES ARE DIRECTED NOW, NOT AT RENDER TIME. Owner call 2026-09-21: the
