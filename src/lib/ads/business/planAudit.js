@@ -87,8 +87,8 @@ export function buildStrategicSnapshot(planData) {
     audience_type: planData.audience?.type || "cold",
     ad_set_count: getAdSetsFromPlan(planData).length,
     creative_angles: planData.creative_direction?.angles || [],
-    target_roas: planData.success_metrics?.target_roas || null,
-    target_cpa_cents: planData.success_metrics?.target_cpa_cents || null,
+    goal_roas: planData.commitment?.goal_roas || null,
+    goal_cost_per_result_cents: planData.commitment?.goal_cost_per_result_cents || null,
     current_phase: planData.current_phase || "learning",
   };
 }

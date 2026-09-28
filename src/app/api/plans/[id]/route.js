@@ -19,8 +19,6 @@ import { readCommitment } from "@/lib/ads/plan/planCommitment";
 import { buildCampaignStructure } from "@/lib/ads/draft/buildCampaignStructure";
 import { getCampaignsFromPlan, getAdSetsFromPlan, getAdSetAudienceRole } from "@/lib/ads/draft";
 import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
-import { calculateBreakEvenROAS, calculateBreakEvenCPA } from "@/lib/ads/business/mathHelpers";
-import { computeTargetCpa } from "@/lib/ads/business/computeTargetCpa";
 import { planRevenuePerOrderCents } from "@/lib/ads/business/planRevenue";
 import { getPlanProduct } from "@/lib/ads/plan/planAccessors";
 import { legalOptimizationEvent, mergedAdSetEvent } from "@/lib/ads/plan/resolveOptimization";
@@ -123,39 +121,23 @@ export async function PATCH(request, { params }) {
         const tierDef = BUDGET_TIERS[pd.budget_tier] || BUDGET_TIERS.tier_0;
         pd.refresh_cadence = tierDef.refreshCadence;
 
-        // Recompute success metrics from margin + per-order revenue.
-        // Break-even keys on the per-order revenue, NOT the true basket aov_cents.
-        // Re-DERIVE it here so an edited unit price flows through: unit price by
-        // default; a per-plan/measured override would take precedence. Keep the
-        // persisted revenue_per_order_cents in sync. planRevenuePerOrderCents is
-        // the back-compat fallback for pre-split plans.
+        // ⚠️ A BUDGET, WINDOW OR OBJECTIVE EDIT NEVER RE-PRICES THE CAMPAIGN. The goal and the
+        // expected cost live on the commitment (planGoal.js) and move only when the owner asks for a
+        // new goal. This block used to recompute a target and break-even from unit price on every
+        // budget edit, dropping a stated lifetime value and halving both numbers unseen.
+        // What changes here is volume, so everything below sizes on the EXPECTED cost.
+        const commitment = readCommitment(pd);
         const marginPercent = pd.margin_percent || null;
-        const unitPriceCents =
-          pd.price_cents
+        const aovCents =
+          pd.revenue_per_order_cents
+          ?? pd.price_cents
           ?? pd.source_inputs_snapshot?.price_cents
           ?? getPlanProduct(pd)?.price_cents
-          ?? null;
-        const aovCents =
-          pd.revenue_per_order_override_cents
-          ?? unitPriceCents
           ?? planRevenuePerOrderCents(pd);
-        if (aovCents && aovCents > 0) pd.revenue_per_order_cents = aovCents;
-        if (marginPercent && marginPercent > 0) {
-          pd.success_metrics = pd.success_metrics || {};
-          pd.success_metrics.target_roas = Math.round(calculateBreakEvenROAS(marginPercent) * 10) / 10;
-        }
-        if (aovCents && aovCents > 0 && marginPercent && marginPercent > 0) {
-          pd.success_metrics = pd.success_metrics || {};
-          // target_cpa_cents is the BUFFERED target (the field's canonical meaning);
-          // break_even_cpa_cents is the max-tolerable ceiling. The dashboard and edit
-          // card read target_cpa_cents as the target CPA, so never write break-even into it.
-          pd.success_metrics.target_cpa_cents = computeTargetCpa(aovCents, marginPercent);
-          pd.success_metrics.break_even_cpa_cents = calculateBreakEvenCPA(aovCents, marginPercent);
-        }
-        // Downstream feasibility recompute keys on the max-tolerable break-even
-        // CPA (not the buffered target) — same anchor proposePlanDocument uses.
-        const targetCpaCents = pd.success_metrics?.break_even_cpa_cents
-          || (aovCents && marginPercent ? calculateBreakEvenCPA(aovCents, marginPercent) : null);
+        const targetCpaCents = commitment?.expected_cost_per_result_cents
+          || pd.expected_cpa_cents
+          || pd.success_metrics?.break_even_cpa_cents
+          || null;
 
         /**
          * Recompute the optimization event when the objective changes.
@@ -342,16 +324,14 @@ export async function PATCH(request, { params }) {
           audienceStrategy,
           optimizationEvent,
           hasPixel: false,
-          targetCpaCents,
-          // What one RESULT has to cost, which on a lead campaign is not the line above.
+          // The plan's own numbers, off the commitment: break-even is the side check, the goal and
+          // expected cost are what planGoal.js set. Nothing here is priced afresh.
+          targetCpaCents: commitment?.side_check?.break_even_per_result_cents ?? null,
           breakEvenPerResultCents:
-            pd.hypothesis?.expected_unit_economics?.break_even_per_result_cents ?? null,
-          // And the goal, which anchors the rules when nobody has said what a lead is worth.
-          goalCostPerResultCents:
-            readCommitment(pd)?.goal_cost_per_result_cents
-            ?? pd.strategy?.goal_cost_per_result_cents
-            ?? null,
-          expectedCpaCents: pd.expected_cpa_cents || null,
+            commitment?.side_check?.break_even_per_result_cents
+            ?? pd.hypothesis?.expected_unit_economics?.break_even_per_result_cents ?? null,
+          goalCostPerResultCents: commitment?.goal_cost_per_result_cents ?? null,
+          expectedCpaCents: commitment?.expected_cost_per_result_cents || pd.expected_cpa_cents || null,
           objective: metaObj,
         });
       }

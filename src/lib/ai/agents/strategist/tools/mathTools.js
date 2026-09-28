@@ -18,7 +18,6 @@ import { learningPhaseViabilityCheck } from "@/lib/ads/business/learningPhaseVia
 import { computeProfitabilityCheck } from "@/lib/ads/business/profitabilityCheck";
 import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
 import { computeTestSize } from "@/lib/ads/business/computeTestSize";
-import { computeTargetCpa } from "@/lib/ads/business/computeTargetCpa";
 import { resolveBenchmarks, deriveGeoRegion } from "@/lib/ads/business/resolveBenchmarks";
 import { rollupMetricsFromCampaigns, buildCalibratedMetricsPayload } from "@/lib/ads/business/rollupMetricsFromCampaigns";
 import { getSeasonalMultiplier } from "@/playbooks/seasonalityMultipliers";
@@ -263,37 +262,8 @@ export function createMathTools(ctx) {
       },
     }),
 
-    compute_target_cpa: tool({
-      description: "Compute target CPA. By default reads AOV + margin from " +
-        "working_draft + brand_kit (strategist flow) — but you MAY pass " +
-        "aov_cents + margin_pct explicitly when you have them from " +
-        "consult_product_catalog (the conversational flow has no working_draft " +
-        "snapshot). Explicit values win; omit to read from context. Optional " +
-        "buffer override (default 30% leaves room for contribution profit).",
-      inputSchema: z.object({
-        contribution_buffer_pct: z.number().min(0).max(0.9).default(0.30).optional(),
-        aov_cents: z.number().int().positive().optional()
-          .describe("Average order value in CENTS. Pass when you have it; omit to read from working_draft."),
-        margin_pct: z.number().min(0).max(100).optional()
-          .describe("Gross margin percent 0-100. Pass alongside aov_cents; omit to read from context."),
-      }),
-      execute: async ({ contribution_buffer_pct = 0.30, aov_cents, margin_pct } = {}) => {
-        const ctxAov = effectiveAov(ctx.workingDraft, ctx.contextSnapshot);
-        const ctxMargin = effectiveMargin(ctx.workingDraft, ctx.contextSnapshot);
-        const aovValue = aov_cents != null ? aov_cents : ctxAov.value;
-        const marginValue = margin_pct != null ? margin_pct : ctxMargin.value;
-        const aovSource = aov_cents != null ? "explicit_arg" : ctxAov.source;
-        const marginSource = margin_pct != null ? "explicit_arg" : ctxMargin.source;
-        if (aovValue == null || marginValue == null) {
-          return err("AOV or margin not yet known — pass aov_cents + margin_pct, or set them on the product first.", "missing_economics");
-        }
-        const cpa = computeTargetCpa(aovValue, marginValue, contribution_buffer_pct);
-        return ok({
-          target_cpa_cents: cpa,
-          inputs: { aov_cents: aovValue, margin_pct: marginValue, contribution_buffer_pct, aov_source: aovSource, margin_source: marginSource },
-        });
-      },
-    }),
+    // ⚠️ NO compute_target_cpa. A campaign has one goal, the strategy's (planGoal.js); a
+    // margin-derived "target" priced here was a number Blot could quote beside it as the bar.
 
     project_outcome_at_budget: tool({
       description: "Budget slider: given a daily budget + duration, return projected " +

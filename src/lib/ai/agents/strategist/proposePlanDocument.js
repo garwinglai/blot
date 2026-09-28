@@ -4,7 +4,7 @@
  *
  * Deterministic fields (never AI-guessed):
  * - ad_sets from buildCampaignStructure()
- * - success metrics from calculateBreakEvenROAS/CPA
+ * - break-even as an internal feasibility anchor (never a persisted bar; the goal is the strategy's)
  * - profitability predictions from computeProfitabilityCheck()
  * - creative_capacity, decision_whys, game_plan, learning_phase (Phase 3)
  *
@@ -17,10 +17,9 @@ import { z } from "zod";
 import { runGuardrails } from "@/lib/ads/guardrails";
 import { llmPlanToPlanData } from "@/lib/ads/plan/llmPlanToPlanData";
 import { BUDGET_TIERS, getBudgetTier } from "@/lib/ads/business/tiers";
-import { calculateBreakEvenROAS, calculateBreakEvenCPA, projectCpaFromFunnel, projectPlanEconomics, recommendedLearningDailyCents } from "@/lib/ads/business/mathHelpers";
+import { calculateBreakEvenCPA, projectCpaFromFunnel, projectPlanEconomics, recommendedLearningDailyCents } from "@/lib/ads/business/mathHelpers";
 import { valuePerResult } from "@/lib/ads/business/valuePerResult";
 import { resolveBreakEvenPerResult } from "@/lib/ads/business/resolveBreakEvenPerResult";
-import { computeTargetCpa } from "@/lib/ads/business/computeTargetCpa";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
 import { buildCampaignStructure } from "@/lib/ads/draft/buildCampaignStructure";
 import { getAdSetsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
@@ -291,25 +290,13 @@ export function createProposePlanDocumentTool(context) {
       // Break-even / target CPA multiply the per-order revenue, not the basket AOV.
       const aovCents = revenuePerOrderCents;
       const marginPercent = args.margin_percent || null;
-      let targetRoas = null;
-      // NOTE: `targetCpaCents` here holds the BREAK-EVEN CPA (aov × margin) — it
-      // is the max-tolerable-CPA anchor the internal feasibility fallbacks use
-      // (optimization-event cascade, creative capacity, learning phase). It is
-      // NOT the buffered target. The persisted `success_metrics.target_cpa_cents`
-      // field (the buffered target, aov × margin × 0.70) is computed separately
-      // as `bufferedTargetCpaCents` below, so the field name and its value agree
-      // and match buildSalesPlan + the dashboard's economics.targetCpaCents.
+      // `targetCpaCents` holds the BREAK-EVEN CPA (aov × margin), the most-optimistic anchor the
+      // internal feasibility fallbacks use (optimization-event cascade, creative capacity, learning
+      // phase) when no projection exists. It is never persisted as a bar: the campaign's goal and
+      // expected cost are the strategy's (planGoal.js). Skipped for upper-funnel, which has no sale.
       let targetCpaCents = null;
-      let bufferedTargetCpaCents = null;
-
-      // Skip entirely for upper-funnel — there is no sale to break even on, so
-      // both stay null (the honest value the ledger + brief should show).
-      if (!isUpperFunnel && marginPercent && marginPercent > 0) {
-        targetRoas = Math.round(calculateBreakEvenROAS(marginPercent) * 10) / 10;
-      }
       if (!isUpperFunnel && aovCents && aovCents > 0 && marginPercent && marginPercent > 0) {
         targetCpaCents = calculateBreakEvenCPA(aovCents, marginPercent);
-        bufferedTargetCpaCents = computeTargetCpa(aovCents, marginPercent);
       }
 
       // ── Optimization event — resolved ONCE, LLM-owned ──
@@ -721,15 +708,10 @@ export function createProposePlanDocumentTool(context) {
         optimization_event: optimizationEvent,
         optimization_event_detail: optimizationEventDetail,
         // Success (COMPUTED)
+        // ⚠️ NO TARGET, BREAK-EVEN OR ROAS HERE. The campaign's goal and expected cost are made
+        // once by the strategy (planGoal.js) and live on the commitment; a margin-derived target
+        // persisted beside them was a rival bar the report once drew as the goal.
         success_metrics: {
-          target_roas: targetRoas,
-          // target_cpa_cents = the BUFFERED target (aov × margin × 0.70), the
-          // field's canonical meaning across buildSalesPlan, the dashboard, and
-          // the plan-edit card labeled "target CPA". break_even_cpa_cents is the
-          // separate max-tolerable ceiling. Previously this field held break-even
-          // under a "target" name — the collision this slice fixes.
-          target_cpa_cents: bufferedTargetCpaCents ?? targetCpaCents,
-          break_even_cpa_cents: targetCpaCents,
           kpis: args.kpis,
         },
         decision_framework: args.decision_framework,
@@ -885,7 +867,6 @@ export function createProposePlanDocumentTool(context) {
           // doesn't have a persisted budget_recommendation — buildDecisionNotes
           // degrades gracefully (caveats array empty, seasonality skipped).
           computeBudgetRec: workingDraft?.blot_decisions?.budget_recommendation || {
-            target_cpa_cents: bufferedTargetCpaCents ?? targetCpaCents,
             break_even_cpa_cents: targetCpaCents,
             projected_cpa_cents: predictions?.cpaCents ?? null,
             projected_confidence: predictions?.confidence ?? null,
@@ -910,8 +891,6 @@ export function createProposePlanDocumentTool(context) {
           // any v4-built fallback rather than blanking it). This is what makes the
           // midpoint expected-CPA narration and the seasonality / no-past-buyers
           // notes actually appear on the plan.
-          planData.target_cpa_cents = llmPlanData.target_cpa_cents ?? planData.target_cpa_cents;
-          planData.break_even_cpa_cents = llmPlanData.break_even_cpa_cents ?? planData.break_even_cpa_cents;
           planData.expected_cpa_cents = llmPlanData.expected_cpa_cents ?? planData.expected_cpa_cents;
           planData.expected_cpa_confidence = llmPlanData.expected_cpa_confidence ?? planData.expected_cpa_confidence;
           planData.expected_cpa_source = llmPlanData.expected_cpa_source ?? planData.expected_cpa_source;

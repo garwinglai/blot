@@ -198,7 +198,7 @@ describe("evaluateReviewPrompt — beat_break_even", () => {
       testimonials: { data: null },
       campaign_plans: [
         { data: [pushedPlan] },
-        { data: { plan_data: { break_even_cpa_cents: 5000 } } },
+        { data: { plan_data: { commitment: { side_check: { break_even_per_result_cents: 5000 } } } } },
       ],
       campaigns: { data: { meta_campaign_id: "m1" } },
       campaign_metrics_daily: { data: [{ spend_cents: 10000, conversions: 5 }] },
@@ -211,7 +211,7 @@ describe("evaluateReviewPrompt — beat_break_even", () => {
       testimonials: { data: null },
       campaign_plans: [
         { data: [pushedPlan] },
-        { data: { plan_data: { break_even_cpa_cents: 1000 } } },
+        { data: { plan_data: { commitment: { side_check: { break_even_per_result_cents: 1000 } } } } },
       ],
       campaigns: { data: { meta_campaign_id: "m1" } },
       campaign_metrics_daily: { data: [{ spend_cents: 10000, conversions: 5 }] },
@@ -225,7 +225,7 @@ describe("evaluateReviewPrompt — beat_break_even", () => {
       testimonials: { data: null },
       campaign_plans: [
         { data: [pushedPlan] },
-        { data: { plan_data: { break_even_cpa_cents: 5000 } } },
+        { data: { plan_data: { commitment: { side_check: { break_even_per_result_cents: 5000 } } } } },
       ],
       campaigns: { data: { meta_campaign_id: "m1" } },
       campaign_metrics_daily: { data: [{ spend_cents: 100, conversions: 2 }] },

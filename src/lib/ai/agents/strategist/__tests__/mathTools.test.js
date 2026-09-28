@@ -6,7 +6,7 @@
 import { describe, it, expect } from "vitest";
 import { createMathTools } from "../tools/mathTools";
 
-// compute_break_even and compute_target_cpa read economics from resolvers,
+// compute_break_even reads economics from resolvers,
 // which now SOURCE-COUPLE AOV + margin to a single layer (product OR user
 // override — never split across product/business). Test ctx must therefore
 // pick a product with both fields set; account-level business_economics is

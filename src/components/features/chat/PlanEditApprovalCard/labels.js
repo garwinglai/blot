@@ -30,8 +30,6 @@ export const FIELD_LABELS = {
   objective: "Objective",
   "audience.type": "Audience type",
   "audience.description": "Audience",
-  "success_metrics.target_roas": "Target ROAS",
-  "success_metrics.target_cpa_cents": "Target cost per result",
   "success_metrics.kpis": "KPIs",
   margin_percent: "Profit margin",
   product_focus: "Product",

@@ -158,8 +158,8 @@ describe("llmPlanToPlanData", () => {
     expect(plan.projected_weekly_results).toBe(3500);
     // And NO phantom sale CPA leaks onto the traffic plan, even though
     // computeBudgetRec carries 3465/4950/6250 (the exact dogfood values).
-    expect(plan.target_cpa_cents).toBeNull();
-    expect(plan.break_even_cpa_cents).toBeNull();
+    expect(plan).not.toHaveProperty("target_cpa_cents");
+    expect(plan).not.toHaveProperty("break_even_cpa_cents");
     expect(plan.expected_cpa_cents).toBeNull();
     expect(plan.expected_cpa_confidence).toBeNull();
     expect(plan.expected_cpa_source).toBeNull();
@@ -198,10 +198,10 @@ describe("llmPlanToPlanData", () => {
     expect(plan.campaigns[0].ad_sets[0].exclude_existing_customers).toBe(false);
   });
 
-  it("populates target_cpa, break_even_cpa, expected_cpa from decisionContext", () => {
+  it("carries the projection from decisionContext, and no target or break-even (the goal is the strategy's)", () => {
     const plan = llmPlanToPlanData(makeLlmPlan(), makeCtx());
-    expect(plan.target_cpa_cents).toBe(1260);
-    expect(plan.break_even_cpa_cents).toBe(1800);
+    expect(plan).not.toHaveProperty("target_cpa_cents");
+    expect(plan).not.toHaveProperty("break_even_cpa_cents");
     expect(plan.expected_cpa_cents).toBe(1500);
     expect(plan.expected_cpa_confidence).toBe("moderate");
     expect(plan.expected_cpa_source).toBe("layer_1_past_meta_ad_sets");
@@ -211,7 +211,6 @@ describe("llmPlanToPlanData", () => {
     const ctx = makeCtx();
     delete ctx.decisionContext;
     const plan = llmPlanToPlanData(makeLlmPlan(), ctx);
-    expect(plan.target_cpa_cents).toBe(1260);
     expect(plan.expected_cpa_cents).toBe(1500);
   });
 

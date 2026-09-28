@@ -1,6 +1,6 @@
 /**
  * save_product_details — persist product economics the user states in chat to
- * the products row, so the deterministic math tools (compute_target_cpa,
+ * the products row, so the deterministic math tools (compute_break_even,
  * propose_plan_document, consult_budget_assessment) read real numbers instead
  * of the 0%/null placeholders a freshly-imported catalog ships with.
  *

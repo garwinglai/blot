@@ -46,7 +46,9 @@ function computeRethinkGuardrail(planData, structure) {
     const metaObj = obj.startsWith("OUTCOME_") ? obj : `OUTCOME_${obj}`;
     const via = learningPhaseViabilityCheck({
       dailyBudgetCents: dailyCents,
-      targetCpaCents: structure?.economics?.target_cpa_cents ?? pd.success_metrics?.target_cpa_cents ?? null,
+      // Sized on what a result is expected to cost (the commitment), the same basis the build used.
+      targetCpaCents: pd.commitment?.expected_cost_per_result_cents
+        ?? structure?.economics?.target_cpa_cents ?? pd.success_metrics?.target_cpa_cents ?? null,
       adSetCount: (structure?.ad_sets || []).length || 1,
       metaObjective: metaObj,
       industryCategory: pd.industry || null,

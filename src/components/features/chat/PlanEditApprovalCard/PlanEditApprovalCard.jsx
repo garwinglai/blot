@@ -494,11 +494,10 @@ function formatValue(field, value, money, period = "daily") {
   if (typeof field === "string" && field.startsWith("adset_")) return "updated";
   if (value == null || value === "") return "Not set";
   if (field === "budget_cents") return `${money(value, { precision: "whole" })}${PERIOD_SUFFIX[period] || "/day"}`;
-  if (field === "success_metrics.target_cpa_cents" || field === "aov_cents") {
+  if (field === "aov_cents") {
     return money(value, { precision: "whole" });
   }
   if (field === "schedule.duration_days") return `${value} days`;
-  if (field === "success_metrics.target_roas") return `${Number(value).toFixed(1)}x`;
   if (field === "margin_percent") return `${value}%`;
   if (field === "region") return COUNTRY_LABELS[value] || String(value);
   if (field === "optimization_event") return eventLabel(value);

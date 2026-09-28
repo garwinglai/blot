@@ -77,8 +77,6 @@ const REGEN_RULES = {
   "creative_direction.angles": ["decision_whys"],
   "creative_direction.tone": [],
   "creative_direction.key_messages": [],
-  "success_metrics.target_roas": ["budget", "decision_whys"],
-  "success_metrics.target_cpa_cents": ["budget", "decision_whys"],
   "success_metrics.kpis": [],
   margin_percent: ["budget", "decision_whys"],
   product_focus: [],

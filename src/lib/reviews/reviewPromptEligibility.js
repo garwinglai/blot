@@ -188,9 +188,10 @@ async function beatBreakEven({ userId, plans, supabase }) {
     .eq("id", pushed.id)
     .maybeSingle();
 
-  // Written to either spot depending on which builder produced the plan.
+  // Break-even is the plan's side check (planGoal.js), present only when a margin or the owner's
+  // close rate priced a result. Without one there is no profit to ask a review on.
   const pd = planRow?.plan_data || {};
-  const breakEven = pd.break_even_cpa_cents ?? pd.success_metrics?.break_even_cpa_cents;
+  const breakEven = pd.commitment?.side_check?.break_even_per_result_cents ?? pd.commitment?.break_even_per_result_cents;
   if (!breakEven) return false;
 
   return spend / conversions < breakEven;

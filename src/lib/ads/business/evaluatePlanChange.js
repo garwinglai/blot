@@ -34,8 +34,6 @@ const FIELD_LABELS = {
   objective: "campaign objective",
   "audience.type": "audience type",
   "audience.description": "audience description",
-  "success_metrics.target_roas": "target ROAS",
-  "success_metrics.target_cpa_cents": "target CPA",
   margin_percent: "profit margin",
   price_cents: "unit price",
   aov_cents: "average order value",
@@ -173,9 +171,6 @@ function evaluateField(field, newValue, plan, hypothetical, brandKit) {
     case "audience.type":
     case "audience.description":
       return { field, ...handleAudience(field, newValue) };
-    case "success_metrics.target_roas":
-    case "success_metrics.target_cpa_cents":
-      return { field, ...handleTargetMetric(field, newValue, hypothetical, brandKit) };
     case "margin_percent":
       return { field, ...handleMargin(newValue) };
     case "aov_cents":
@@ -221,7 +216,8 @@ function handleBudgetOrDuration(field, newValue, hypothetical, brandKit) {
 
   const viability = learningPhaseViabilityCheck({
     dailyBudgetCents,
-    targetCpaCents: hypothetical.success_metrics?.target_cpa_cents || null,
+    // Learning viability is about what the budget buys: the plan's expected cost per result.
+    targetCpaCents: hypothetical.commitment?.expected_cost_per_result_cents || hypothetical.expected_cpa_cents || null,
     adSetCount: getAdSetsFromPlan(hypothetical).length || 1,
     metaObjective,
     industryCategory: industry,
@@ -336,46 +332,6 @@ function handleAudience(field, newValue) {
       `Heads up: Meta's broad targeting (Advantage+) often outperforms hand-picked interests, ` +
       `so make sure this narrowing is intentional.`,
     sources: ["objectivePlacementPlaybook"],
-    recommendedValue: null,
-    recommendedReasoning: null,
-    needsWebSearch: false,
-    webSearchQuery: null,
-  };
-}
-
-function handleTargetMetric(field, newValue, hypothetical, brandKit) {
-  const dailyBudgetCents = hypothetical.budget_cents;
-  const metaObjective = toMetaObjective(hypothetical.objective);
-  const industry = brandKit.industry || null;
-  const targetCpaCents =
-    field === "success_metrics.target_cpa_cents" ? newValue : hypothetical.success_metrics?.target_cpa_cents;
-
-  const viability = learningPhaseViabilityCheck({
-    dailyBudgetCents,
-    targetCpaCents,
-    adSetCount: getAdSetsFromPlan(hypothetical).length || 1,
-    metaObjective,
-    industryCategory: industry,
-    brandKit: { industry },
-    businessModelOverride: hypothetical.business_model_override || hypothetical.business_model_used || null,
-  });
-
-  if (viability.learningPhaseRisk === "high") {
-    return {
-      verdict: "risky",
-      reasoning: viability.warning || `Updating ${FIELD_LABELS[field]} to ${newValue} may push the campaign into Learning Limited.`,
-      sources: ["learningPhaseViability"],
-      recommendedValue: null,
-      recommendedReasoning: null,
-      needsWebSearch: false,
-      webSearchQuery: null,
-    };
-  }
-
-  return {
-    verdict: "neutral",
-    reasoning: `Updated ${FIELD_LABELS[field]} target. The plan's learning phase projection still looks healthy.`,
-    sources: ["learningPhaseViability"],
     recommendedValue: null,
     recommendedReasoning: null,
     needsWebSearch: false,

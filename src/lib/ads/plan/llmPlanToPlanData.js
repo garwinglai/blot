@@ -102,14 +102,9 @@ export function llmPlanToPlanData(llmPlan, ctx = {}) {
     // No geo label stored — the brief's Region row derives it from the targeting
     // at read time (formatGeoSummary), so it can't drift or drop on persist.
 
-    // Plan-level economics + thresholds (filled from decision_context, NOT LLM).
+    // Plan-level projection (filled from decision_context, NOT LLM). No target or break-even:
+    // the campaign's goal is the strategy's (planGoal.js), on the commitment.
     // Forced null for upper-funnel — no sale, no CPA bar (see `upperFunnel` above).
-    target_cpa_cents: upperFunnel ? null : (decisionContext?.recommendation?.primary_path?.target_cpa_cents
-      ?? computeBudgetRec?.target_cpa_cents
-      ?? null),
-    break_even_cpa_cents: upperFunnel ? null : (decisionContext?.recommendation?.primary_path?.break_even_cpa_cents
-      ?? computeBudgetRec?.break_even_cpa_cents
-      ?? null),
     expected_cpa_cents: upperFunnel ? null : expectedCpaForDisplay,
     expected_cpa_confidence: upperFunnel ? null : (decisionContext?.recommendation?.primary_path?.expected_outcome?.confidence
       ?? computeBudgetRec?.projected_confidence

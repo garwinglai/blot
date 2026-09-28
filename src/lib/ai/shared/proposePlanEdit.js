@@ -33,8 +33,8 @@ const ALLOWED_FIELDS = new Set([
   "objective",
   "audience.type",
   "audience.description",
-  "success_metrics.target_roas",
-  "success_metrics.target_cpa_cents",
+  // ⚠️ NO TARGET CPA OR ROAS. The goal lives on the commitment and moves only through
+  // revise_goal, on the owner's word; a "target" edited here graded nothing.
   "success_metrics.kpis",
   "margin_percent",
   "product_focus",
@@ -114,8 +114,7 @@ export function createProposePlanEditTool(context) {
               .describe(
                 "Field to change. One of: campaign_name, budget_cents, budget_period, " +
                   "schedule.duration_days, schedule.start_date, schedule.end_date, objective, " +
-                  "audience.type, audience.description, success_metrics.target_roas, " +
-                  "success_metrics.target_cpa_cents, success_metrics.kpis, margin_percent, " +
+                  "audience.type, audience.description, success_metrics.kpis, margin_percent, " +
                   "product_focus, aov_cents, region, optimization_event, test_angles, test_ads, " +
                   "add_ad_set, set_ad_set_count (reduce the number of ad sets, new_value = target count), " +
                   "budget_control (CBO vs ABO, new_value = \"CBO\" or \"ABO\"), bid_strategy, " +
@@ -130,7 +129,7 @@ export function createProposePlanEditTool(context) {
             new_value: z
               .any()
               .describe(
-                "The new value. Cents for money (budget_cents, aov_cents, target CPA). " +
+                "The new value. Cents for money (budget_cents, aov_cents). " +
                   "Number for durations and test_angles/test_ads. String for objective " +
                   "(e.g. OUTCOME_LEADS), region (ISO country code like CA), and optimization_event " +
                   "(e.g. PURCHASE). Array for kpis. " +
