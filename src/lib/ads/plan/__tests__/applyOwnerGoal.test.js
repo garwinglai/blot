@@ -49,6 +49,18 @@ describe("applyOwnerGoal", () => {
     expect(supabase.row.plan_data.commitment.superseded).toHaveLength(1);
   });
 
+  it("re-derives Blot's goal on a re-price, clearing any goal of the owner's", async () => {
+    const supabase = fakeSupabase(PLAN);
+    const reprice = vi.fn(async ({ conversation, strategy }) => {
+      conversation.metadata.campaign_strategy = { ...RECORD, current: 2, versions: [...RECORD.versions, { n: 2, strategy: { ...strategy, goal_cost_per_result_cents: 2212, goal_cost_basis: "break_even" }, math: { expected_cost_cents: 7000 } }] };
+      return { recorded: true, version: 2, numbers: {} };
+    });
+    const res = await apply(supabase, { metadata: { campaign_strategy: RECORD } }, { cents: null, reprice: true, record: reprice });
+    expect(reprice.mock.calls[0][0].strategy.owner_goal_cents).toBeNull();
+    expect(res).toMatchObject({ applied: true, goal_cost_per_result_cents: 2212, was_cents: 5000 });
+    expect(supabase.row.plan_data.commitment).toMatchObject({ goal_cost_per_result_cents: 2212, goal_cost_basis: "break_even" });
+  });
+
   it("applies after a read too", async () => {
     const supabase = fakeSupabase({ ...PLAN, living_state: { analysis_count: 3 } });
     expect((await apply(supabase, { metadata: { campaign_strategy: RECORD } })).applied).toBe(true);

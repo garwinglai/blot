@@ -16,8 +16,11 @@ import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 import { appendAuditEntry } from "@/lib/ads/business/planAudit";
 
 export async function applyOwnerGoal({
-  supabase, userId, planId, conversationId, conversation, productId, cents, why,
+  supabase, userId, planId, conversationId, conversation, productId, cents = null, why,
   industry = null, currency = "USD", record = recordStrategy,
+  // true re-derives Blot's goal from the plan's evidence as it stands (a close rate, price or margin
+  // the owner has since given), clearing any goal of their own. false sets `cents` as theirs.
+  reprice = false,
 }) {
   const current = currentStrategy(readStrategyRecord(conversation, { productId }));
   if (!current?.strategy) return { applied: false, error: "no_strategy" };
@@ -30,7 +33,7 @@ export async function applyOwnerGoal({
 
   const result = await record({
     supabase, userId, conversationId, conversation, productId, industry, currency,
-    strategy: { ...current.strategy, owner_goal_cents: cents },
+    strategy: { ...current.strategy, owner_goal_cents: reprice ? null : cents },
   });
   if (!result.recorded) return { applied: false, fix_these: result.fix_these };
 
@@ -45,14 +48,15 @@ export async function applyOwnerGoal({
   });
   const next = withCommitment(planData, commitment);
   if (!commitment || next === planData) return { applied: false, error: "commitment_unchanged" };
+  const goal = commitment.goal_cost_per_result_cents;
 
   const { error } = await supabase
     .from("campaign_plans").update({ plan_data: next }).eq("id", planId).eq("user_id", userId);
   if (error) return { applied: false, error: "write_failed" };
   await appendAuditEntry(supabase, planId, {
     action: "goal_revised", by: "user",
-    reason: `Goal per result ${was ?? "unset"} to ${cents} cents, set by the owner. ${why || ""}`.trim(),
+    reason: `Goal per result ${was ?? "unset"} to ${goal} cents, ${reprice ? "re-derived from what the owner told Blot, approved by the owner" : "set by the owner"}. ${why || ""}`.trim(),
   }).catch(() => null);
 
-  return { applied: true, goal_cost_per_result_cents: cents, was_cents: was, numbers: result.numbers };
+  return { applied: true, goal_cost_per_result_cents: goal, was_cents: was, numbers: result.numbers };
 }

@@ -813,7 +813,9 @@ describe("the review step", () => {
   it("says plainly that most new information changes nothing about the campaign", () => {
     const brief = review({ moved: [{ field: "close_rate_pct", from: 10, to: 33, moves: "x" }] });
     expect(brief).toMatch(/MOST NEW INFORMATION CHANGES NOTHING ABOUT THE CAMPAIGN/);
-    expect(brief).toMatch(/It does not move the goal, the budget, the targeting or the ads/);
+    // A close rate moves where the goal must sit to pay, put to them as a card; never the structure.
+    expect(brief).toMatch(/put the re-derived goal to them with revise_goal \(reprice\)/);
+    expect(brief).toMatch(/It does not move the budget, the targeting or the ads/);
     expect(brief).toMatch(/does not make a result cheaper/);
     // The ads they approved are theirs.
     expect(brief).toMatch(/you do not rewrite an ad they agreed to/);

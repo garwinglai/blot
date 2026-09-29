@@ -16,8 +16,8 @@ export async function POST(request, { params }) {
     if (authError || !user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     const { id } = await params;
-    const { goal_cents: cents, why = null, conversation_id: conversationId, product_id: productId } = await request.json();
-    if (!Number.isInteger(cents) || cents <= 0 || !conversationId || !productId) {
+    const { goal_cents: cents, why = null, reprice = false, conversation_id: conversationId, product_id: productId } = await request.json();
+    if ((!reprice && (!Number.isInteger(cents) || cents <= 0)) || !conversationId || !productId) {
       return NextResponse.json({ error: "A goal, a conversation and a product are required." }, { status: 400 });
     }
 
@@ -26,7 +26,7 @@ export async function POST(request, { params }) {
     if (!conversation) return NextResponse.json({ error: "Conversation not found" }, { status: 404 });
 
     const result = await applyOwnerGoal({
-      supabase, userId: user.id, planId: id, conversationId, conversation, productId, cents, why,
+      supabase, userId: user.id, planId: id, conversationId, conversation, productId, cents, why, reprice: reprice === true,
     });
     if (!result.applied) {
       const message = result.fix_these?.[0] || (result.error === "plan_not_found" ? "Plan not found" : "The goal could not be set.");

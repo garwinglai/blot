@@ -50,6 +50,9 @@ function projectionFrom(research, objective) {
 export async function recordStrategy({
   supabase, userId, conversationId, conversation, productId, strategy: proposed, industry = null, currency = "USD", transcript = [],
   readers = defaultReaders, price = priceCampaign, nowIso = new Date().toISOString(),
+  // false prices and checks the strategy and saves nothing: how revise_goal shows the goal a
+  // changed close rate, price or margin would give, before the owner has approved it.
+  persist = true,
 }) {
   const research = readResearch(conversation, { productId });
   if (!research) return { recorded: false, fix_these: ["Research has not run for this product yet, so there is nothing to argue a strategy from."] };
@@ -65,8 +68,10 @@ export async function recordStrategy({
     ads,
     close_rate_pct: research.intake?.close_rate_pct ?? null,
     lead_value_cents: research.intake?.lead_value_cents ?? null,
-    owner_goal_cents: proposed.owner_goal_cents
-      ?? (prior?.owner_goal_cents && prior.objective === proposed.objective ? prior.owner_goal_cents : null),
+    // Carried only when the key is ABSENT (a model's proposal never has it). An explicit null is a
+    // re-price clearing the owner's goal, and must stay null.
+    owner_goal_cents: "owner_goal_cents" in proposed ? proposed.owner_goal_cents
+      : (prior?.owner_goal_cents && prior.objective === proposed.objective ? prior.owner_goal_cents : null),
   };
   if (!strategy.ads.length) return { recorded: false, fix_these: ["No concepts are chosen for this campaign yet, so there is nothing to build a strategy around."] };
   const chosen = research.intake?.lead_destination;
@@ -121,6 +126,7 @@ export async function recordStrategy({
     typed: ownerTyped(transcript),
   });
   if (errors.length) return { recorded: false, fix_these: errors };
+  if (!persist) return { recorded: false, dry_run: true, strategy, math, numbers: withMoney(math, currency) };
 
   const writeIo = { supabase, userId, conversationId, conversation };
   const saved = await persistStrategyVersion({ ...writeIo, productId, strategy, math, warnings, nowIso });

@@ -502,10 +502,10 @@ const REVIEW_LEVERS = `WHAT YOU CAN CHANGE HERE, AND WHAT EACH ONE TAKES. Everyt
 - THE CAMPAIGN: budget, window, objective, CBO or ABO, bid strategy, spend cap, where leads go.
 - AN AD SET: its audience, interests, geo, placements, languages, attribution, optimization event, its own budget. Name the ad set by index.
 - THE ADS: add_ad for one more, and the creative tools for copy or a picture. ⚠️ The set they approved is theirs — you do not rewrite an ad they agreed to because a number moved.
-- THE GOAL: revise_goal, when they ask for a different goal or give evidence about what a result actually COSTS them, such as their own measured cost per result. It puts a card in front of them with the old and new goal; nothing changes until they approve it.
+- THE GOAL: revise_goal, when they ask for a different goal or give evidence about what a result actually COSTS them, such as their own measured cost per result (pass the figure). When they tell you what a result is WORTH (a close rate, lead value, price or margin), pass reprice: true, which re-derives the goal so the results pay for themselves where the market allows. Either way it puts a card in front of them with the old and new goal; nothing changes until they approve it.
 
 ⚠️ AND MOST NEW INFORMATION CHANGES NOTHING ABOUT THE CAMPAIGN. Know the difference and say which one you are in:
-- A margin, price, close rate or retention figure moves BREAK-EVEN — whether the campaign is worth running at the goal. It does not move the goal, the budget, the targeting or the ads. Give them the verdict and the arithmetic, and change nothing.
+- A margin, price, close rate or retention figure moves BREAK-EVEN, and with it where the goal has to sit for the results to pay for themselves. Give them the verdict and the arithmetic, and put the re-derived goal to them with revise_goal (reprice). It does not move the budget, the targeting or the ads.
 - A budget or window change moves how much DATA the window buys. It does not make a result cheaper.
 - Only evidence about what a result costs, or a change to what the campaign is buying, reaches the goal or the structure.
 When the right answer is that nothing needs to move, say that in one line. An adjustment made to look responsive is worse than none: they approved this plan, and churning it on every message is how they stop trusting it.

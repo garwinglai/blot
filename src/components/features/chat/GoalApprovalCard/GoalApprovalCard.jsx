@@ -34,7 +34,7 @@ export default function GoalApprovalCard({ pendingAction, messageId, appliedStat
     setError(null);
     const res = await fetch(`/api/plans/${p.plan_id}/goal`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ goal_cents: p.goal_cents, why: p.why, conversation_id: p.conversation_id, product_id: p.product_id }),
+      body: JSON.stringify({ goal_cents: p.goal_cents, why: p.why, reprice: p.reprice === true, conversation_id: p.conversation_id, product_id: p.product_id }),
     }).catch(() => null);
     const data = await res?.json().catch(() => null);
     if (!res?.ok) {
@@ -58,7 +58,10 @@ export default function GoalApprovalCard({ pendingAction, messageId, appliedStat
       )}
     </>
   );
-  const note = p.expected_cents ? `Expected cost stays ${money(p.expected_cents)}, what the market charges.` : null;
+  const note = [
+    p.realistic_cents ? `The new goal is break-even. The best the market has shown is ${money(p.realistic_cents)}.` : null,
+    p.expected_cents ? `Expected cost stays ${money(p.expected_cents)}, what the market charges.` : null,
+  ].filter(Boolean).join(" ") || null;
 
   if (status) {
     return <Shell summary="Change the goal" after={<Status text={status === "applied" ? "Goal set" : "Kept the goal"} muted={status !== "applied"} />}>{rows}</Shell>;
