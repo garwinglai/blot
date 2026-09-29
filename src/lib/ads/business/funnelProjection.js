@@ -32,6 +32,9 @@ function publishers(estimate) {
   return [...new Set(hosts.filter(Boolean))];
 }
 
+/** Events whose rate is priced only from a page that reports it, never from memory. */
+const SEARCHED_ONLY = new Set(["POST_ENGAGEMENT"]);
+
 /** `progress` gets the lookup's own checklist row: started, then what it found and from whom. */
 async function searchedThenRecalled(args, progress = null) {
   progress?.start?.();
@@ -40,6 +43,13 @@ async function searchedThenRecalled(args, progress = null) {
   if (complete(searched, metrics)) {
     progress?.done?.({ basis: "searched", publishers: publishers(searched) });
     return { ...searched, basis: "searched" };
+  }
+  // ⚠️ NO MEMORY FOR A RATE NOBODY PUBLISHES. Meta's post engagement rate has no published
+  // benchmark, so a recalled one is invented (live 2026-09-28 it came back as a CTR times 2 to 5).
+  // Unfound, the campaign goes unpriced and Blot says so, rather than quoting a made-up cost.
+  if (SEARCHED_ONLY.has(args?.intent?.planned_optimization_event)) {
+    progress?.done?.({ basis: null });
+    return null;
   }
   const recalled = await funnelEstimator({ ...args, metrics });
   progress?.done?.({ basis: recalled && !recalled.declined ? "recalled" : null });

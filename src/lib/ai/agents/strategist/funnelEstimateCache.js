@@ -27,7 +27,9 @@ import { normalizeProductType } from "@/constants/productTypes";
 // 3: traffic's CVR slot is the landing page view rate and engagement is Meta's post engagement,
 // both with floors (applyValidationRules). Version 2 cached a signup rate and a CTR in those
 // slots, so none of it is reused.
-export const FUNNEL_CACHE_SCHEMA_VER = 3;
+// 4: a metric comes only from a source reporting it, never derived from another. Version 3
+// cached an engagement rate built from a CTR times 2 to 5.
+export const FUNNEL_CACHE_SCHEMA_VER = 4;
 
 // 7d — mirrors prior HASHED_CACHE_TTL.funnel_estimate. Sources rot beyond
 // that; grounded results need re-fetch.

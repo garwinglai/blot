@@ -53,8 +53,10 @@ function conversationFor({ ads }) {
   };
 }
 
+// A plan write that succeeds and records nothing: an unpriced build writes its `unpriced` flag.
+const noopChain = { update: () => noopChain, eq: () => noopChain, then: (ok) => Promise.resolve({ error: null }).then(ok) };
 const contextFor = (convo, extra = {}) => ({
-  supabase: {}, userId: "user-1", conversationId: "conv-1",
+  supabase: { from: () => noopChain }, userId: "user-1", conversationId: "conv-1",
   mentionScope: { activeProductId: PRODUCT }, conversation: convo, history: [], ...extra,
 });
 
@@ -117,6 +119,13 @@ describe("build_campaign", () => {
 
     expect(out.plan_data.campaigns[0]).toMatchObject({ special_ad_categories: ["HOUSING", "FINANCIAL_PRODUCTS_SERVICES"], special_ad_categories_declared: true });
     expect(writes[0].plan_data.campaigns[0].special_ad_categories_declared).toBe(true);
+  });
+
+  it("marks a plan nothing priced as unpriced, and tells Blot to say so without a figure", async () => {
+    vi.mocked(runCampaignPlanEmit).mockResolvedValue(okEmit());
+    const out = await run(conversationFor({ ads: THREE_ADS }));
+    expect(out.plan_data.unpriced).toBe(true);
+    expect(JSON.stringify(out)).toContain("no expected cost and no goal");
   });
 
   it("emits the plan from the recorded strategy", async () => {

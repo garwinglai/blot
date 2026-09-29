@@ -28,6 +28,7 @@ import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
 import { toBuildInput } from "@/lib/ads/campaignFlow/strategy/toBuildInput";
 import { choiceFromStrategy } from "@/lib/ads/campaignFlow/strategy/strategyChoice";
 import { buildCommitment, withCommitment, currentSettings, readCommitment } from "@/lib/ads/plan/planCommitment";
+import { NO_PRICE } from "@/lib/ads/campaignFlow/strategy/recordStrategy";
 import { seedLivingState, readLivingState } from "@/lib/ads/plan/livingState";
 import { resultBasisFor } from "@/lib/ads/business/valuePerResult";
 import { buildSpecialAdCategoriesUpdate } from "@/lib/ads/plan/planEditTransforms";
@@ -92,7 +93,7 @@ const settledGaps = () => [HARD_GAP_IDS.COUNTS_CONFIRMED, HARD_GAP_IDS.ANGLES_CO
  */
 export function viabilityNoteFor({ strategy, planData }) {
   const c = readCommitment(planData);
-  if (!c) return null;
+  if (!c) return planData?.unpriced ? NO_PRICE : null;
   const money = (cents) => `$${(cents / 100).toFixed(2)}`;
   const breakEven = c.side_check?.break_even_per_result_cents ?? c.break_even_per_result_cents ?? null;
   const expected = c.expected_cost_per_result_cents;
@@ -209,7 +210,10 @@ export function createBuildCampaignTool(context) {
         // read report drift on a campaign nobody had touched.
         builtSettings: currentSettings(emitted.plan_data || {}, { adCount: built.adCount, angleCount: built.angleCount }),
       });
-      const withPromise = withCommitment(emitted.plan_data || {}, commitment);
+      // Nothing priced a result, so there is no commitment. Said on the plan, so the draft tells
+      // the owner there are no numbers yet instead of silently showing none.
+      const withPromise = commitment ? withCommitment(emitted.plan_data || {}, commitment)
+        : { ...(emitted.plan_data || {}), unpriced: true };
       // The watch-fors are seeded again off the commitment's numbers. The pipeline seeds them
       // before the commitment exists, and on a leads plan with no close rate that left no cost
       // row at all. Only before any read: after one, the thread is the analyzer's.

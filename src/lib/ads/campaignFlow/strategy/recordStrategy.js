@@ -47,6 +47,11 @@ function projectionFrom(research, objective) {
   };
 }
 
+/** What Blot says when nothing priced a result: the truth, and no figure. */
+export const NO_PRICE = "Nothing found prices a result on this campaign: no past campaign like it, and no published benchmark "
+  + "for what this result costs. So it has no expected cost and no goal. Say so plainly, and never quote a cost per result "
+  + "or a result count you do not have: the first real results will show what one costs.";
+
 export async function recordStrategy({
   supabase, userId, conversationId, conversation, productId, strategy: proposed, industry = null, currency = "USD", transcript = [],
   readers = defaultReaders, price = priceCampaign, nowIso = new Date().toISOString(),
@@ -147,6 +152,7 @@ export async function recordStrategy({
     recorded: true,
     version: record?.current || null,
     numbers: withMoney(math, currency),
+    ...(!math.plan_goal && { no_price: NO_PRICE }),
     tradeoffs: warnings.map((w) => w.say),
   };
 }

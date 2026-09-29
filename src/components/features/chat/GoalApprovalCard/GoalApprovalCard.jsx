@@ -4,6 +4,7 @@ import { useState } from "react";
 import { mutate } from "swr";
 import { Button } from "@/components/ui/Button";
 import { useMoney } from "@/contexts/CurrencyContext";
+import { formatCount } from "@/lib/utils/formatting";
 import DiffRow from "../PlanEditApprovalCard/DiffRow";
 import { Shell, Status } from "../PlanEditApprovalCard/CardShell";
 
@@ -55,7 +56,7 @@ export default function GoalApprovalCard({ pendingAction, messageId, appliedStat
         fromDisplay={money(p.was_cents)} toDisplay={money(p.goal_cents)} faded={status === "kept_as_is"} />
       {p.results_was != null && p.results_now != null && (
         <DiffRow label={`${plural[0].toUpperCase()}${plural.slice(1)} at the goal${days}`}
-          fromDisplay={`about ${p.results_was.toLocaleString("en-US")}`} toDisplay={`about ${p.results_now.toLocaleString("en-US")}`} faded={status === "kept_as_is"} />
+          fromDisplay={`about ${formatCount(p.results_was)}`} toDisplay={`about ${formatCount(p.results_now)}`} faded={status === "kept_as_is"} />
       )}
     </>
   );

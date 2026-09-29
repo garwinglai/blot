@@ -38,7 +38,19 @@ describe("PlanNumbers", () => {
     const engagement = text(plan({ goal_cost_per_result_cents: 3.4, expected_cost_per_result_cents: 3.6 }, { objective: "OUTCOME_ENGAGEMENT" }));
     expect(engagement).toContain("$0.04/engagement");
     expect(engagement).toContain("≤$0.03/engagement");
-    expect(engagement).toContain("132,352+ engagements");
+    expect(engagement).toContain("132k+ engagements");
+  });
+
+  it("shortens big counts the common way: 1.8k, 18k, 491k, 1.5m", () => {
+    const t = text(plan({ goal_cost_per_result_cents: 800, expected_cost_per_result_cents: 1000, expected_range: { low: 800, high: 1200 } }, { objective: "OUTCOME_AWARENESS" }));
+    expect(t).toContain("375k–563k people reached");
+    expect(t).toContain("563k+ people reached");
+  });
+
+  it("says there are no numbers yet when nothing priced the campaign, and never invents one", () => {
+    const t = text({ objective: "OUTCOME_ENGAGEMENT", unpriced: true });
+    expect(t).toContain("no expected cost or goal");
+    expect(t).not.toMatch(/\$\d/);
   });
 
   it("renders nothing on a plan with no goal, and no em dashes or semicolons anywhere", () => {

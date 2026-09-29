@@ -2,6 +2,7 @@
 
 import { useMoney } from "@/contexts/CurrencyContext";
 import { readPlanNumbers } from "@/lib/ads/plan/readPlanNumbers";
+import { formatCount } from "@/lib/utils/formatting";
 
 /**
  * The plan's two numbers under the campaign's name: what the budget is expected to buy, and the goal.
@@ -10,7 +11,14 @@ import { readPlanNumbers } from "@/lib/ads/plan/readPlanNumbers";
 export default function PlanNumbers({ planData }) {
   const { money } = useMoney();
   const n = readPlanNumbers(planData);
-  if (!n?.goal?.cost?.low) return null;
+  if (!n?.goal?.cost?.low) {
+    // Nothing priced a result, and the plan says so rather than showing no numbers in silence.
+    return planData?.unpriced ? (
+      <p className="mt-4 text-[12.5px] text-slate">
+        No past campaign or published benchmark prices this campaign yet, so there is no expected cost or goal. The first real results will show what a result costs.
+      </p>
+    ) : null;
+  }
 
   // Whole dollars from $10 up keep the title short. Below that, two decimals like Ads Manager
   // ($0.55 a visit, $0.04 an engagement), where dropping the cents would print $1 or $0.
@@ -18,7 +26,7 @@ export default function PlanNumbers({ planData }) {
   const span = ({ low, high }, fmt) => (low === high ? fmt(low) : `${fmt(low)}–${fmt(high)}`);
   const per = `/${n.unit.short}`;
   const plural = n.unit.plural;
-  const count = (v) => v.toLocaleString("en-US");
+  const count = formatCount;
   const g = n.goal;
 
   const goalResults = g.or_better ? `${count(g.results.high)}+ ${plural}` : `${span(g.results, count)} ${plural}`;

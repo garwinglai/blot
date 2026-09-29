@@ -32,6 +32,13 @@ describe("buildFunnelProjection", () => {
     expect(L.benchmarks.found({ noun: "lead", ...done.mock.calls[0][0] })).toBe("Found 3 benchmark reports on what a lead costs: superads.ai, adamigo.ai, aimers.io");
   });
 
+  it("never prices engagement from memory: with no page reporting the rate, it prices nothing", async () => {
+    searched.mockResolvedValueOnce({ declined: true });
+    const out = await buildFunnelProjection({ industry: "Technology & SaaS", productType: "subscription", priceCents: 5900, metaObjective: "OUTCOME_ENGAGEMENT" });
+    expect(out).toBeNull();
+    expect(recalled).not.toHaveBeenCalled();
+  });
+
   it("says so when nothing searched backs the price and it falls back to memory", async () => {
     searched.mockResolvedValueOnce({ declined: true });
     recalled.mockResolvedValueOnce({ cpm_cents: band(1500), ctr_pct: band(1), cvr_pct: band(2) });
