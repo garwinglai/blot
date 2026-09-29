@@ -11,7 +11,7 @@
  * thin to estimate from.
  */
 import { funnelEstimator } from "@/lib/ai/agents/strategist/funnelEstimator";
-import { projectCpaRangeFromFunnel, recommendedLearningDailyCents } from "./mathHelpers";
+import { projectCpaRangeFromFunnel, recommendedLearningDailyCents, roundCostCents } from "./mathHelpers";
 import { normalizeProductType } from "@/constants/productTypes";
 import { enrichSourcesWithUrls } from "./benchmarkSourceUrls";
 import { funnelEstimatorGrounded } from "@/lib/ai/agents/strategist/funnelEstimatorGrounded";
@@ -67,7 +67,7 @@ function attentionRange(event, e) {
   const pairs = event === "REACH"
     ? [[cpm.low, rate.low], [cpm.mid, rate.mid], [cpm.high, rate.high]]
     : [[cpm.low, rate.high], [cpm.mid, rate.mid], [cpm.high, rate.low]];
-  const [low, mid, high] = pairs.map(([c, r]) => Math.round(at(c, r)));
+  const [low, mid, high] = pairs.map(([c, r]) => roundCostCents(at(c, r)));
   return low > 0 && mid > 0 && high > 0 ? { low, mid, high } : null;
 }
 

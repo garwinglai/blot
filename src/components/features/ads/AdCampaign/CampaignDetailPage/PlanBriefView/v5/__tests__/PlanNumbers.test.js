@@ -31,6 +31,16 @@ describe("PlanNumbers", () => {
     expect(text(plan({ goal_roas: 1.33 }, { objective: "OUTCOME_SALES" }))).toContain("≤$50/sale · $1.33+ per $1");
   });
 
+  it("shows pennies at two decimals like Ads Manager, never rounded to $0 or $1", () => {
+    const traffic = text(plan({ goal_cost_per_result_cents: 55, expected_cost_per_result_cents: 80, expected_range: { low: 55, high: 120 } }, { objective: "OUTCOME_TRAFFIC" }));
+    expect(traffic).toContain("$0.55–$1.20/visit");
+    expect(traffic).toContain("≤$0.55/visit");
+    const engagement = text(plan({ goal_cost_per_result_cents: 3.4, expected_cost_per_result_cents: 3.6 }, { objective: "OUTCOME_ENGAGEMENT" }));
+    expect(engagement).toContain("$0.04/engagement");
+    expect(engagement).toContain("≤$0.03/engagement");
+    expect(engagement).toContain("132,352+ engagements");
+  });
+
   it("renders nothing on a plan with no goal, and no em dashes or semicolons anywhere", () => {
     expect(text({ objective: "OUTCOME_LEADS" }).trim()).toBe("");
     const t = text(plan({ expected_cost_per_result_cents: 7000 }));

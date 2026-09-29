@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { projectCpaFromFunnel } from "../mathHelpers";
+import { roundCostCents, projectCpaFromFunnel } from "../mathHelpers";
 
 describe("projectCpaFromFunnel", () => {
   describe("input validation", () => {
@@ -73,5 +73,15 @@ describe("projectCpaFromFunnel", () => {
       const high = projectCpaFromFunnel({ cpmCents: 1000, ctrPct: 2, cvrPct: 4 });
       expect(high).toBeLessThan(low);
     });
+  });
+});
+
+describe("roundCostCents", () => {
+  it("keeps whole cents from $1 up and a hundredth of a cent below", () => {
+    expect(roundCostCents(4425.4)).toBe(4425);
+    expect(roundCostCents(100.6)).toBe(101);
+    expect(roundCostCents(3.5714)).toBe(3.57);
+    expect(roundCostCents(55.126)).toBe(55.13);
+    expect(roundCostCents(NaN)).toBeNull();
   });
 });

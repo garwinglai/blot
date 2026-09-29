@@ -110,6 +110,12 @@ describe("computePlanGoal on awareness and engagement", () => {
     expect(g.side_check).toBeNull();
   });
 
+  it("keeps a penny cost to a hundredth of a cent, so rounding never moves the goal", () => {
+    const g = computePlanGoal({ objective: "ENGAGEMENT", priced: attention({ low: 3.4, mid: 3.6, high: 5.61234 }), dailyBudgetCents: 5000, durationDays: 30 });
+    expect(g.goal.cost_per_result_cents).toBe(3.4);
+    expect(g.expected).toMatchObject({ cost_per_result_cents: 3.6, range: { low: 3.4, high: 5.61 } });
+  });
+
   it("expects the market's cost per engagement and aims at its good end", () => {
     const g = computePlanGoal({ objective: "ENGAGEMENT", priced: attention({ low: 3, mid: 5, high: 9 }), dailyBudgetCents: 5000, durationDays: 30 });
     expect(g.expected).toMatchObject({ cost_per_result_cents: 5, results_over_window: 30000 });

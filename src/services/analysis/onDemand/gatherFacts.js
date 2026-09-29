@@ -14,6 +14,7 @@
 
 import { runOperationalChecks } from "./operationalChecks";
 import { formatMoney } from "@/lib/utils/money";
+import { roundCostCents } from "@/lib/ads/business/mathHelpers";
 import { netOfTax } from "@/lib/ads/business/marketProfile";
 import { OBJECTIVE_PROFILES, resolveObjectiveProfile, applyResultEvent, costPerResult } from "./objectiveProfiles";
 import { actionForEventCode } from "@/services/analysis/metaResultEvents";
@@ -509,7 +510,7 @@ export function computeEconomics(window, businessContext = {}, profile = SALES) 
   // window.spend is ALREADY in cents (transformInsightsData converts dollars→cents).
   // Multiplying by 100 here was a 100x bug (see generateInferredPlan.js note).
   const spendCents = Math.round(window.spend || 0);
-  const resultCostCents = results > 0 ? Math.round(costPerResult(spendCents, results, profile)) : null;
+  const resultCostCents = results > 0 ? roundCostCents(costPerResult(spendCents, results, profile)) : null;
 
   const marginPct = businessContext.margin_pct ?? null; // 0..1
   const marginKnown = marginPct != null && marginPct > 0;
@@ -1403,7 +1404,7 @@ export function metricSnapshot(window, profile = SALES) {
     cpm_cents: Math.round(window.cpm || 0),
     cpc_cents,
     results,
-    result_cost_cents: results > 0 ? Math.round(costPerResult(spendCents, results, profile)) : null,
+    result_cost_cents: results > 0 ? roundCostCents(costPerResult(spendCents, results, profile)) : null,
     roas: profile.revenue ? window.roas ?? null : null,
     date_start: window.dateStart || null,
     date_stop: window.dateStop || null,

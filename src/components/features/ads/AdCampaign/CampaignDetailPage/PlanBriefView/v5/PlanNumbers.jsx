@@ -12,7 +12,9 @@ export default function PlanNumbers({ planData }) {
   const n = readPlanNumbers(planData);
   if (!n?.goal?.cost?.low) return null;
 
-  const $ = (cents) => money(cents, { precision: "whole" });
+  // Whole dollars from $10 up keep the title short. Below that, two decimals like Ads Manager
+  // ($0.55 a visit, $0.04 an engagement), where dropping the cents would print $1 or $0.
+  const $ = (cents) => money(cents, { precision: cents < 1000 ? "exact" : "whole" });
   const span = ({ low, high }, fmt) => (low === high ? fmt(low) : `${fmt(low)}–${fmt(high)}`);
   const per = `/${n.unit.short}`;
   const plural = n.unit.plural;

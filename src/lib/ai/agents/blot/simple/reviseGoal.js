@@ -38,8 +38,8 @@ export function createReviseGoalTool(context) {
       + "pay for themselves where the market allows. After it returns, say in a sentence what the card "
       + "changes and why. Do not claim it is set.",
     inputSchema: z.object({
-      goal_cost_per_result_cents: z.number().int().positive().nullable()
-        .describe("The goal the owner asked for, in cents. Null with reprice."),
+      goal_cost_per_result_cents: z.number().positive().nullable()
+        .describe("The goal the owner asked for, in cents. Under a dollar it can be a fraction of a cent (3.5 for $0.035). Null with reprice."),
       reprice: z.boolean()
         .describe("True to re-derive the goal from what a result is now worth (a close rate, lead value, price or margin they gave)."),
       goal_cost_why: z.string().min(20)

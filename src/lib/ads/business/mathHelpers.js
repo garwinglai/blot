@@ -69,6 +69,17 @@ export function calculateMinBudgetForLearning(targetCPACents, eventsPerWeek = 50
  * @param {number} params.cvrPct - Conversion rate from click to event, as a percent (e.g. 1.80)
  * @returns {number|null} Projected CPA in cents, or null when inputs are missing/invalid.
  */
+/**
+ * A cost per result, rounded the way Meta reports it: whole cents from $1 up, and under $1 to a
+ * hundredth of a cent. Engagements and visits cost pennies, where a whole cent is a 20 to 30% swing
+ * (3.6 cents read as 4 is "33% over" a 3 cent goal that is really 19% over). Shown to the owner at
+ * two decimals like Ads Manager; kept finer so a verdict is never decided by rounding.
+ */
+export function roundCostCents(cents) {
+  if (!Number.isFinite(cents)) return null;
+  return cents < 100 ? Math.round(cents * 100) / 100 : Math.round(cents);
+}
+
 export function projectCpaFromFunnel({ cpmCents, ctrPct, cvrPct } = {}) {
   if (!cpmCents || cpmCents <= 0) return null;
   if (!ctrPct || ctrPct <= 0) return null;
@@ -76,7 +87,7 @@ export function projectCpaFromFunnel({ cpmCents, ctrPct, cvrPct } = {}) {
   // CTR and CVR are percents; ×0.01 each → ×0.0001 combined.
   const fractionConverting = (ctrPct / 100) * (cvrPct / 100);
   if (fractionConverting <= 0) return null;
-  return Math.round(cpmCents / (fractionConverting * 1000));
+  return roundCostCents(cpmCents / (fractionConverting * 1000));
 }
 
 /**

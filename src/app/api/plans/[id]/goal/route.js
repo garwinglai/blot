@@ -17,7 +17,7 @@ export async function POST(request, { params }) {
 
     const { id } = await params;
     const { goal_cents: cents, why = null, reprice = false, conversation_id: conversationId, product_id: productId } = await request.json();
-    if ((!reprice && (!Number.isInteger(cents) || cents <= 0)) || !conversationId || !productId) {
+    if ((!reprice && !(Number.isFinite(cents) && cents > 0)) || !conversationId || !productId) {
       return NextResponse.json({ error: "A goal, a conversation and a product are required." }, { status: 400 });
     }
 

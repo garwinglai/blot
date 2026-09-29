@@ -21,8 +21,9 @@
  */
 import { projectResultsAtGoal, resultsPerCost } from "./projectResultsAtGoal";
 import { intendedEventType, THIN_CONVERSIONS } from "./pastEvidence";
+import { roundCostCents } from "./mathHelpers";
 
-const pos = (v) => (Number.isFinite(v) && v > 0 ? Math.round(v) : null);
+const pos = (v) => (Number.isFinite(v) && v > 0 ? roundCostCents(v) : null);
 const ratio = (num, den) => (num && den ? Math.round((num / den) * 100) / 100 : null);
 
 /** Where the expected cost came from, in the basis words the plan already speaks. */
