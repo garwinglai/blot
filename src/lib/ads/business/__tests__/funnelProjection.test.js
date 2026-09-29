@@ -18,7 +18,7 @@ describe("buildFunnelProjection", () => {
     await buildFunnelProjection({ ...product, metaObjective: "OUTCOME_LEADS" });
     await buildFunnelProjection({ ...product, metaObjective: "OUTCOME_SALES" });
     await buildFunnelProjection({ ...product, metaObjective: "OUTCOME_TRAFFIC" });
-    expect(estimate.mock.calls.map(([args]) => args.intent.planned_optimization_event)).toEqual(["LEAD", "PURCHASE", null]);
+    expect(estimate.mock.calls.map(([args]) => args.intent.planned_optimization_event)).toEqual(["LEAD", "PURCHASE", "LANDING_PAGE_VIEWS"]);
   });
 
   it("tells the checklist which sites the searched price rests on", async () => {

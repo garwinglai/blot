@@ -37,9 +37,12 @@ const PARTIAL_ROLES = new Set(["cpm_only", "cpm_ctr_only"]);
  */
 export function bestProvenCost(used, objective) {
   const event = intendedEventType(objective);
+  // ⚠️ No conversion event (traffic, awareness, engagement) means no past cost to match, NOT "any
+  // past cost": an unfiltered list handed a past cost per LEAD to a traffic goal.
+  if (!event) return null;
   const costs = (Array.isArray(used) ? used : [])
     .filter((u) => !PARTIAL_ROLES.has(u?.role) && !u?.killed_in_learning && u?.product_match !== "different_product")
-    .filter((u) => (!event || u.event_type === event) && u.conversions >= THIN_CONVERSIONS)
+    .filter((u) => u.event_type === event && u.conversions >= THIN_CONVERSIONS)
     .map((u) => pos(u.cost_per_result_cents))
     .filter(Boolean);
   return costs.length ? Math.min(...costs) : null;

@@ -149,6 +149,11 @@ export async function runAdaptiveArticulation({ workingDraft, contextSnapshot, d
       ...(decided && {
         generateChoice: async () => decided.choice,
         projectExpectedCost: async () => decided.expectedOutcome ?? null,
+        // Traffic's cost too: the strategy priced a landing page view once (planGoal.js), and a
+        // second, cost-per-CLICK grounding here would size the build on a different number.
+        groundResultCost: async ({ objective }) => (isUpperFunnelObjective(objective) && decided.expectedOutcome?.cents > 0
+          ? { cents: decided.expectedOutcome.cents, confidence: decided.expectedOutcome.confidence, source: decided.expectedOutcome.source }
+          : null),
       }),
     });
   } catch (err) {

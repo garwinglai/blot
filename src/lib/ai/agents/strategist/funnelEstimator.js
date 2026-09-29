@@ -118,6 +118,8 @@ const SYSTEM_PROMPT = `You are estimating Meta auction funnel inputs (CPM, CTR, 
 
 For each metric, return a range (low ≤ mid ≤ high) with spread ≥ 30% (mid > low × 1.15) — narrower means overconfident. Reason about THIS specific product, price tier, audience role, geo, and season — not a generic industry bucket. A $600 winter sports product estimates differently than a $30 apparel item in the same category (high-AOV → lower CVR; Q4 CPM runs well above the annual average, Q1 below). If competitor density, seasonality, or brand maturity shifts your estimate, say so in reasoning + caveats.
 
+CVR is the campaign's optimization event per link click: a purchase per click for sales, a lead or signup per click for leads, and for a traffic campaign (LANDING_PAGE_VIEWS) a landing page view per click, the share of clicks whose page loads.
+
 Sourcing (≥ 1 published source per non-null metric):
 - Prefer 2025 sources. Fall back to a 2024 source for a given metric only when you genuinely can't recall a 2025 one — that downgrades that metric's confidence one notch (honest, not a failure). Mixing years across metrics is fine.
 - Never cite a source older than 2024 — pre-2024 predates major Meta auction shifts and fails validation, rejecting the whole response.

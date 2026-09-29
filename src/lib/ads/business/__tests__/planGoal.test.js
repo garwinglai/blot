@@ -80,5 +80,21 @@ describe("bestProvenCost", () => {
     expect(bestProvenCost([past({ conversions: 4 })], "LEADS")).toBeNull();
     expect(bestProvenCost([past({ killed_in_learning: true })], "LEADS")).toBeNull();
     expect(bestProvenCost([past({ product_match: "different_product" })], "LEADS")).toBeNull();
+    // An attention objective has no conversion to match, so no past lead cost becomes its goal.
+    expect(bestProvenCost([past()], "TRAFFIC")).toBeNull();
+  });
+});
+
+describe("computePlanGoal on traffic", () => {
+  it("expects the market's cost per visit and aims at its good end, with no profit line", () => {
+    const g = computePlanGoal({
+      objective: "TRAFFIC",
+      priced: { projected: { cents: 80, range: { low: 55, mid: 80, high: 120 }, source: "category_research" }, break_even_per_sale_cents: 4425, break_even_per_result_cents: null },
+      dailyBudgetCents: 5000, durationDays: 30,
+    });
+    expect(g.expected).toMatchObject({ cost_per_result_cents: 80, results_over_window: 1875 });
+    expect(g.goal).toMatchObject({ cost_per_result_cents: 55, results_over_window: 2727, basis: "category_estimate", realistic: null });
+    // A visit is not a sale: the product's sale break-even never caps a traffic goal.
+    expect(g.side_check).toBeNull();
   });
 });

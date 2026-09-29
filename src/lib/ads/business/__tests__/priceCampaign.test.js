@@ -65,6 +65,16 @@ describe("priceCampaign", () => {
     expect(r.break_even_per_sale_cents).toBe(7500);
   });
 
+  it("prices a traffic campaign's landing page view from the benchmark, with no history and no profit line", async () => {
+    const history = vi.fn();
+    const funnel = funnelAt(80);
+    const r = await priceCampaign({ objective: "TRAFFIC", product: BLOT, industry: "x", dailyBudgetCents: 5000, engines: { funnel, history } });
+    expect(r).toMatchObject({ priced: true, projected: { cents: 80, range: { low: 64, mid: 80, high: 96 }, source: "category_research" }, break_even_per_result_cents: null });
+    expect(funnel.mock.calls[0][0].metaObjective).toBe("OUTCOME_TRAFFIC");
+    // A past conversion cost is not a cost per visit, so nothing is weighed against history.
+    expect(history).not.toHaveBeenCalled();
+  });
+
   it("does not invent a revenue model for an awareness campaign", async () => {
     const r = await priceCampaign({ objective: "AWARENESS", product: BLOT, engines: { funnel: funnelAt(1), history: passThroughHistory } });
     expect(r).toMatchObject({ priced: false, reason: "no_revenue_model" });

@@ -36,6 +36,13 @@ async function projectCost({ objective, product, statedCpaCents, pin, priorKnowl
     return { cents: pin.projected_cpa_range_cents.mid, range: pin.projected_cpa_range_cents, source: pin.projected_source || "pinned", confidence: pin.projected_confidence || null, cpm_cents: pin.projected_cpm_cents || null };
   }
   const funnel = await engines.funnel(funnelArgs).catch(() => null);
+  // Traffic buys a page view, not a conversion, so there is no past conversion cost to weigh:
+  // the benchmark prices it (cost per landing page view = CPM / (CTR x page loads per click)).
+  if (objective === "TRAFFIC") {
+    return funnel?.range?.mid > 0
+      ? { cents: funnel.range.mid, range: funnel.range, source: "category_research", confidence: funnel.confidence, sources: funnel.sources || null, estimate_basis: funnel.basis || null, cpm_cents: funnel.cpm_cents || null }
+      : null;
+  }
   const research = funnel ? { ...funnel.range, confidence: funnel.confidence, source: "category benchmarks" } : null;
   const weighed = await engines.history({
     objective: toMetaObjective(objective), resultNoun: objective === "LEADS" ? "lead" : "sale",
@@ -64,7 +71,8 @@ export async function priceCampaign({
   const breakEvenPerResult = basis === RESULT_BASIS.SALE ? breakEvenPerSale
     : value.known && margin ? Math.round(value.cents * (margin / 100)) : null;
 
-  if (basis === RESULT_BASIS.NONE) {
+  // Traffic has no sale to value, but its result (a landing page view) has a market price.
+  if (basis === RESULT_BASIS.NONE && objective !== "TRAFFIC") {
     return { objective, basis, priced: false, reason: "no_revenue_model", break_even_per_sale_cents: breakEvenPerSale, daily_budget_cents: dailyBudgetCents };
   }
 

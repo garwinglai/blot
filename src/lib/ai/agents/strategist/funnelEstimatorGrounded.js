@@ -60,7 +60,8 @@ function buildBenchmarkQueries({ product, intent }) {
   const industry = product?.industry || "";
   const physical = !product?.type || product.type === "physical_product";
   const leads = ["LEAD", "LEAD_GENERATION"].includes(intent?.planned_optimization_event);
-  const result = leads ? "lead" : intent?.planned_optimization_event === "PURCHASE" ? "purchase" : "conversion";
+  const traffic = intent?.planned_optimization_event === "LANDING_PAGE_VIEWS";
+  const result = leads ? "lead" : intent?.planned_optimization_event === "PURCHASE" ? "purchase" : traffic ? "landing page view" : "conversion";
 
   // Online-store price anchors only fit a physical product; a subscription searched with
   // them pulled store benchmarks.
@@ -74,7 +75,9 @@ function buildBenchmarkQueries({ product, intent }) {
   const join = (...parts) => parts.filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
   return {
     cost: join("Facebook Meta ads benchmarks", year, industry, "CPM CTR cost per", result, retargeting),
-    conversion: join("Facebook ads", leads ? "lead generation" : "", result, "conversion rate benchmark", industry, !physical ? product?.type : tier, year),
+    conversion: traffic
+      ? join("Facebook ads landing page view rate per link click benchmark", industry, year)
+      : join("Facebook ads", leads ? "lead generation" : "", result, "conversion rate benchmark", industry, !physical ? product?.type : tier, year),
   };
 }
 
@@ -160,7 +163,7 @@ Your job:
 What each metric means, because the cost per result is computed as CPM / (CTR x CVR):
 - CPM: cost per 1,000 impressions.
 - CTR: link click-through rate, link clicks divided by impressions. Sources that report "CTR (all)" count every click on the ad and run well above link CTR: use link CTR, or say in caveats how you adjusted.
-- CVR: the campaign's optimization event per link click. For a lead campaign that is a lead or signup per click, for a sales campaign a purchase per click. A purchase rate is not a lead rate.
+- CVR: the campaign's optimization event per link click. For a lead campaign that is a lead or signup per click, for a sales campaign a purchase per click, for a traffic campaign a landing page view per click (the share of clicks whose page loads). A purchase rate is not a lead rate.
 - If the fetched sources don't contain enough specific data for the user's segment, decline. Better honesty than fabrication.
 
 Unknown-value semantics for brand/pixel inputs:

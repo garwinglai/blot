@@ -42,7 +42,8 @@ async function searchedThenRecalled(args, progress = null) {
   progress?.done?.({ basis: recalled && !recalled.declined ? "recalled" : null });
   return recalled ? { ...recalled, basis: "recalled" } : recalled;
 }
-const OPTIMIZATION_EVENT = { OUTCOME_SALES: "PURCHASE", OUTCOME_LEADS: "LEAD" };
+// Traffic's result is a landing page view, so its "conversion" is a page that loads per link click.
+const OPTIMIZATION_EVENT = { OUTCOME_SALES: "PURCHASE", OUTCOME_LEADS: "LEAD", OUTCOME_TRAFFIC: "LANDING_PAGE_VIEWS" };
 
 export async function buildFunnelProjection({
   industry, productType, productName = null, priceCents = null, aovCents = null, marginPct = null,

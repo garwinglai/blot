@@ -10,7 +10,7 @@ import { formatMoney } from "@/lib/utils/money";
 import { LEARNING_EVENTS_PER_WEEK } from "@/lib/ads/business/priceCampaign";
 import { describeTestReads } from "./testReads";
 
-const NOUN = { SALES: "sale", LEADS: "lead" };
+const NOUN = { SALES: "sale", LEADS: "lead", TRAFFIC: "visit" };
 
 const BY_PRODUCT_TYPE = {
   physical_product: ["SALES"],

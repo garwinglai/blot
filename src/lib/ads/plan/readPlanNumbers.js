@@ -14,7 +14,7 @@ import { readCommitment, currentSettings } from "./planCommitment";
 import { projectResultsAtGoal } from "@/lib/ads/business/projectResultsAtGoal";
 import { normalizeToBlotObjective } from "@/lib/ads/business/objectiveMapping";
 
-const NOUN = { LEADS: "lead", SALES: "sale", APP_PROMOTION: "install" };
+const NOUN = { LEADS: "lead", SALES: "sale", APP_PROMOTION: "install", TRAFFIC: "visit", ENGAGEMENT: "engagement" };
 
 export function readPlanNumbers(planData) {
   const c = readCommitment(planData);
