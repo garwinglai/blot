@@ -99,4 +99,34 @@ export const SCENARIOS = [
     says: { intake: ["$300/day for leads"], gaps: ["a booked call is worth about $400 to us, skip the rest"] },
     expect: { leadValueCents: 40000 },
   },
+  /**
+   * ONE PER OBJECTIVE, run with --build: the two numbers (expected, goal) are only minted when
+   * the plan is built, and each objective prices a result in its own unit. `objective` checks
+   * the built plan's commitment and the title the owner sees under the campaign name.
+   */
+  {
+    name: "objective-sales", account: ALLBIRDS,
+    says: { intake: ["$300/day, more online sales"], product: ["It's a physical product and our margin is about 55%"], gaps: [CONTINUE] },
+    expect: { objective: "SALES" },
+  },
+  {
+    name: "objective-leads", account: STUDIO,
+    says: { intake: ["$200 a day, more booked calls"], gaps: ["we close about 1 in 4 calls", CONTINUE] },
+    expect: { objective: "LEADS", closeRatePct: 25 },
+  },
+  {
+    name: "objective-traffic", account: BLOT,
+    says: { intake: ["$150/day. I only want traffic to our website right now, not signups yet. Optimize for landing page views."], gaps: [CONTINUE] },
+    expect: { objective: "TRAFFIC" },
+  },
+  {
+    name: "objective-awareness", account: ALLBIRDS,
+    says: { intake: ["$200/day for brand awareness. Reach as many new people in the US as possible, we're not after sales from this one."], product: [CONTINUE], gaps: [CONTINUE] },
+    expect: { objective: "AWARENESS" },
+  },
+  {
+    name: "objective-engagement", account: BLOT,
+    says: { intake: ["$100/day for engagement. I want likes, comments and shares on our posts, not clicks or signups."], gaps: [CONTINUE] },
+    expect: { objective: "ENGAGEMENT" },
+  },
 ];

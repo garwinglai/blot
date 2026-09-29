@@ -34,7 +34,8 @@ import { CONTINUE_WITHOUT_TEXT } from "@/lib/ads/campaignFlow/research/researchR
 import { BLOT_PICKS_TEXT } from "@/lib/ads/campaignFlow/angles/anglePickRecord";
 import { BLOT_PICKS_CONCEPTS_TEXT } from "@/lib/ads/campaignFlow/concepts/conceptsRecord";
 import { GENERATE_ALL_TEXT } from "@/lib/ads/campaignFlow/images/imagesRecord";
-import { gradeRun } from "./checks.mjs";
+import { gradeRun, titleNumbers } from "./checks.mjs";
+import { readCommitment } from "@/lib/ads/plan/planCommitment";
 
 loadEnv({ path: ".env.local" });
 const argv = process.argv.slice(2);
@@ -301,7 +302,12 @@ function buildSection(build, name) {
   fs.writeFileSync(path.join(OUT, `${name}.plan.json`), JSON.stringify(data, null, 2));
   fs.writeFileSync(path.join(OUT, `${name}.boxes.json`), JSON.stringify(build.boxes, null, 2));
   const withPicture = build.boxes.filter((b) => b.asset_id).length;
+  const c = readCommitment(data) || {};
   return [
+    "", "## Numbers",
+    `objective ${data.objective || "?"} · expected ${c.expected_cost_per_result_cents ?? "?"}c (${c.expected_basis || "?"}, range ${JSON.stringify(c.expected_range || null)}) · goal ${c.goal_cost_per_result_cents ?? "?"}c (${c.goal_cost_basis || "?"}) · realistic ${c.goal_realistic?.cost_per_result_cents ?? "none"} · break-even ${c.break_even_per_result_cents ?? "none"}`,
+    `results: expected ${c.expected_results_over_window ?? "?"} · at goal ${c.goal_results_over_window ?? "?"} over ${c.duration_days ?? "?"} days`,
+    `title: ${titleNumbers(data) || "NOTHING RENDERED"}`,
     "", "## Build",
     `plan ${build.planId} · ${build.planStatus || "no row"} · ${build.planPhase || "?"} · cohort ${build.phase?.status || "?"}`,
     `generation: ${build.passes.join(" -> ") || "never ran"}`,

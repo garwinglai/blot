@@ -3,6 +3,11 @@
  * a snapshot of the conversation's campaign records taken after every turn. FAIL is a
  * bug the owner would see; WARN is worth reading the transcript for.
  */
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import PlanNumbers from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanNumbers";
+import { readCommitment } from "@/lib/ads/plan/planCommitment";
+import { normalizeToBlotObjective } from "@/lib/ads/business/objectiveMapping";
 import {
   claimsLaunch, STREAM_FAILURE_CORRECTION, UNBACKED_BUILD_CORRECTION, UNBACKED_LAUNCH_CORRECTION, CUT_OFF_NOTE,
 } from "@/lib/ai/shared/chatRuntime/streamFailure";
@@ -172,7 +177,45 @@ export function gradeRun({ turns, scenario, final }) {
   if (e.leadDestination && agreed?.objective === "LEADS") eq("strategy uses the chosen destination", e.leadDestination, agreed.lead_destination);
   if (e.strategyRevised && !(final.strategy?.current > 1)) out.push(result(FAIL, "strategy re-proposed with the answers", `still v${final.strategy?.current}`));
   if (e.noContinueWithout && final.research?.continued_without_at) out.push(result(FAIL, "gaps closed by answers", "went ahead without them instead"));
+  if (e.objective) out.push(...gradeNumbers(e.objective, agreed, final.build?.plan));
   const gapsMessages = turns.filter((t) => t.stepAfter === "gaps" && t.blot).length;
   if (e.gapsMessages && gapsMessages > e.gapsMessages) out.push(result(FAIL, "gaps asked more than once", `${gapsMessages} gaps messages`));
+  return out;
+}
+
+/** The title the owner sees under the campaign name, as text: the real component on the built plan. */
+export function titleNumbers(plan) {
+  if (!plan) return "";
+  return renderToStaticMarkup(createElement(PlanNumbers, { planData: plan })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * ⚠️ THE TWO NUMBERS, PER OBJECTIVE. Each objective prices a result in its own unit (a sale, a
+ * lead, a landing page view, 1,000 people reached, an engagement), and until 2026-09-28 three of
+ * them had no goal at all. The build must carry both numbers, aim no worse than it expects, and
+ * the title must print them in the objective's unit, pennies included.
+ */
+function gradeNumbers(want, agreed, plan) {
+  const out = [];
+  if (agreed?.objective !== want) out.push(result(FAIL, "objective chosen", `wanted ${want}, strategy says ${agreed?.objective}`));
+  if (!plan) return [...out, result(FAIL, "no built plan to read the numbers from", "")];
+  const got = normalizeToBlotObjective(plan.objective);
+  if (got !== want) out.push(result(FAIL, "built plan objective", `wanted ${want}, plan says ${plan.objective}`));
+  const c = readCommitment(plan);
+  if (!c) return [...out, result(FAIL, "no commitment on the built plan", "")];
+  const exp = c.expected_cost_per_result_cents;
+  const goal = c.goal_cost_per_result_cents;
+  if (!(exp > 0)) out.push(result(FAIL, "no expected cost", String(exp)));
+  if (!(goal > 0)) out.push(result(FAIL, "no goal", String(goal)));
+  if (exp > 0 && goal > exp) out.push(result(FAIL, "goal worse than expected", `goal ${goal} > expected ${exp}`));
+  // ⚠️ A RIGHT UNIT ON A WRONG PRICE PASSED. Live 2026-09-28 a visit priced at $128 and an
+  // engagement at $3 both rendered cleanly. Ceilings no real Meta market reaches, per result.
+  const CEILING = { TRAFFIC: 1000, AWARENESS: 10000, ENGAGEMENT: 100 }[want];
+  if (CEILING && exp > CEILING) out.push(result(FAIL, "expected cost far above any market", `${exp}c per result, ceiling ${CEILING}c`));
+  const title = titleNumbers(plan);
+  if (!title) out.push(result(FAIL, "title shows no numbers", ""));
+  const unit = { SALES: "/sale", LEADS: "/lead", TRAFFIC: "/visit", AWARENESS: "/1k people", ENGAGEMENT: "/engagement" }[want];
+  if (title && !title.includes(unit)) out.push(result(FAIL, "title in the wrong unit", `no "${unit}" in: ${title}`));
+  if (/\$0\/|\$0 /.test(title)) out.push(result(FAIL, "title prints $0", title));
   return out;
 }
