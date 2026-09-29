@@ -15,7 +15,7 @@
 import { runOperationalChecks } from "./operationalChecks";
 import { formatMoney } from "@/lib/utils/money";
 import { netOfTax } from "@/lib/ads/business/marketProfile";
-import { OBJECTIVE_PROFILES, resolveObjectiveProfile, applyResultEvent } from "./objectiveProfiles";
+import { OBJECTIVE_PROFILES, resolveObjectiveProfile, applyResultEvent, costPerResult } from "./objectiveProfiles";
 import { actionForEventCode } from "@/services/analysis/metaResultEvents";
 import { resolveRevenuePerOrder } from "@/lib/ads/business/resolveRevenuePerOrder";
 import { FATIGUE_THRESHOLDS } from "@/playbooks/creativeFatiguePlaybook";
@@ -239,7 +239,7 @@ export function buildResultTrend(daily = [], profile = SALES, economics = {}, wi
       const spendDollars = (d.spend || 0) / 100;
       if (profile.revenue) return spendDollars > 0 ? (d.value || 0) / spendDollars : null;
       const results = stageCount(d, profile.resultStage);
-      return results > 0 ? spendDollars / results : null;
+      return costPerResult(spendDollars, results, profile);
     })
     .filter((v) => v != null);
 
@@ -261,7 +261,7 @@ export function buildResultTrend(daily = [], profile = SALES, economics = {}, wi
     buckets.set(key, b);
   }
   const periodMetric = (b) =>
-    profile.revenue ? (b.spend > 0 ? b.value / (b.spend / 100) : null) : b.results > 0 ? b.spend / 100 / b.results : null;
+    profile.revenue ? (b.spend > 0 ? b.value / (b.spend / 100) : null) : costPerResult(b.spend / 100, b.results, profile);
   const periods = [...buckets.values()].sort((a, b) => a.ts - b.ts).map(periodMetric).filter((v) => v != null);
   const last = periods.length ? periods[periods.length - 1] : null;
   const prev = periods.length > 1 ? periods[periods.length - 2] : null;
@@ -309,7 +309,7 @@ function overTimeMetricDefs(profile) {
     profile.resultRateLabel && { key: "result_rate", label: profile.resultRateLabel, unit: "%", lower_is_better: false, settles: true, rate: (b) => safeRate(b.results, b.clicks) },
     profile.revenue
       ? { key: "roas", label: "Return on ad spend", unit: "x", lower_is_better: false, settles: true, rate: (b) => (b.spend > 0 ? b.value / (b.spend / 100) : null) }
-      : { key: "cpa", label: profile.costLabel, unit: "$", lower_is_better: true, settles: true, rate: (b) => (b.results > 0 ? b.spend / 100 / b.results : null) },
+      : { key: "cpa", label: profile.costLabel, unit: "$", lower_is_better: true, settles: true, rate: (b) => costPerResult(b.spend / 100, b.results, profile) },
   ].filter(Boolean);
 }
 
@@ -509,7 +509,7 @@ export function computeEconomics(window, businessContext = {}, profile = SALES) 
   // window.spend is ALREADY in cents (transformInsightsData converts dollars→cents).
   // Multiplying by 100 here was a 100x bug (see generateInferredPlan.js note).
   const spendCents = Math.round(window.spend || 0);
-  const resultCostCents = results > 0 ? Math.round(spendCents / results) : null;
+  const resultCostCents = results > 0 ? Math.round(costPerResult(spendCents, results, profile)) : null;
 
   const marginPct = businessContext.margin_pct ?? null; // 0..1
   const marginKnown = marginPct != null && marginPct > 0;
@@ -1403,7 +1403,7 @@ export function metricSnapshot(window, profile = SALES) {
     cpm_cents: Math.round(window.cpm || 0),
     cpc_cents,
     results,
-    result_cost_cents: results > 0 ? Math.round(spendCents / results) : null,
+    result_cost_cents: results > 0 ? Math.round(costPerResult(spendCents, results, profile)) : null,
     roas: profile.revenue ? window.roas ?? null : null,
     date_start: window.dateStart || null,
     date_stop: window.dateStop || null,

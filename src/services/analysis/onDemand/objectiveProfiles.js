@@ -99,6 +99,8 @@ export const OBJECTIVE_PROFILES = {
     revenue: false,
     resultStage: "reach",
     resultLabel: "People reached",
+    // Its cost is per 1,000 people, as the label says. costPerResult is the one place that applies it.
+    resultsPer: 1000,
     resultRateLabel: null, // reach has no "conversion rate"
     costLabel: "Cost per 1,000 people reached",
     shallow: true, // judged on reach, CPM, and frequency, not a click funnel
@@ -139,6 +141,18 @@ export const OBJECTIVE_PROFILES = {
  * honest answer is null and the caller recovers it from another source (see
  * resolveObjectiveProfile) or says it could not read the campaign.
  */
+/**
+ * Spend (in any unit) per result, in the profile's own unit: per person reached is a fraction of a
+ * cent, so awareness is priced per 1,000 people, as its label says.
+ *
+ * ⚠️ THE ONE PLACE THIS DIVISION HAPPENS. Awareness was labelled "Cost per 1,000 people reached"
+ * while five call sites divided by PEOPLE and rounded to whole cents: $50 reaching 5,000 people read
+ * 1 cent, not $10. Every cost-per-result in the analyzer goes through here.
+ */
+export function costPerResult(spend, results, profile) {
+  return results > 0 ? (spend * (profile?.resultsPer || 1)) / results : null;
+}
+
 export function profileForObjective(objective) {
   const o = String(objective || "").toUpperCase();
   if (!o) return null;

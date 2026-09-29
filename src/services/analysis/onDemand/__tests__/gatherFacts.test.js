@@ -316,6 +316,16 @@ describe("computeEconomics", () => {
     expect(econ.profitable).toBeNull();
   });
 
+  /**
+   * ⚠️ AWARENESS IS PRICED PER 1,000 PEOPLE, AS ITS LABEL SAYS. It divided by people and rounded to
+   * whole cents: $50 reaching 5,000 people read 1 cent under a "per 1,000" label.
+   */
+  it("prices an awareness campaign per 1,000 people reached", () => {
+    const econ = computeEconomics({ spend: 5000, reach: 5000 }, { goal_cost_per_result_cents: 800 }, OBJECTIVE_PROFILES.awareness);
+    expect(econ.result_cost_cents).toBe(1000);
+    expect(econ.beats_goal).toBe(false);
+  });
+
   it("never judges a lead's profit off the goal, and says whether it beat the goal", () => {
     // $70 a lead against a $50 goal, with no close rate from the owner.
     const econ = computeEconomics(
