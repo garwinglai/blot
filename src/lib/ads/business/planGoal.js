@@ -19,7 +19,7 @@
  * Volume is sized from EXPECTED, because that is what the money buys. The goal only sets the bar.
  * Break-even from a close rate or lifetime value is a side check, never a bar. Pure.
  */
-import { projectResultsAtGoal } from "./projectResultsAtGoal";
+import { projectResultsAtGoal, resultsPerCost } from "./projectResultsAtGoal";
 import { intendedEventType, THIN_CONVERSIONS } from "./pastEvidence";
 
 const pos = (v) => (Number.isFinite(v) && v > 0 ? Math.round(v) : null);
@@ -84,7 +84,7 @@ export function computePlanGoal({ objective, priced, pastUsed = null, dailyBudge
   // The owner's word replaces the goal outright, even an unprofitable one: it is their call.
   if (pos(ownerGoalCents)) { goal = pos(ownerGoalCents); basis = "owner_stated"; realistic = null; }
 
-  const results = (cost) => projectResultsAtGoal({ dailyBudgetCents, durationDays, goalCostCents: cost }).over_window;
+  const results = (cost) => projectResultsAtGoal({ dailyBudgetCents, durationDays, goalCostCents: cost, resultsPer: resultsPerCost(objective) }).over_window;
   return {
     objective,
     expected: {

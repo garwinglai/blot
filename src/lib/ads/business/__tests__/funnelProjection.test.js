@@ -41,3 +41,26 @@ describe("buildFunnelProjection", () => {
     expect(L.benchmarks.found({ noun: "lead", ...done.mock.calls[0][0] })).toBe("No benchmark report backed what a lead costs, so it's estimated from memory");
   });
 });
+
+describe("buildFunnelProjection on attention objectives", () => {
+  const product = { industry: "Beauty", productType: "physical_product", priceCents: 4800 };
+  const rate = (low, mid, high) => ({ low, mid, high, confidence: "moderate", sources: [] });
+
+  it("prices awareness per 1,000 people reached as CPM x frequency, asking for only those two", async () => {
+    const estimate = vi.fn(async () => ({ cpm_cents: rate(1000, 1500, 2000), frequency: rate(1.2, 1.6, 2) }));
+    const p = await buildFunnelProjection({ ...product, metaObjective: "OUTCOME_AWARENESS", estimate });
+    expect(estimate.mock.calls[0][0].intent.planned_optimization_event).toBe("REACH");
+    expect(p).toMatchObject({ projected_cpa_cents: 2400, range: { low: 1200, mid: 2400, high: 4000 }, recommended_daily_cents: null });
+  });
+
+  it("prices engagement per engagement as CPM / (10 x rate), the best CPM with the best rate", async () => {
+    const estimate = vi.fn(async () => ({ cpm_cents: rate(1000, 1500, 2000), engagement_rate_pct: rate(2, 3, 5) }));
+    const p = await buildFunnelProjection({ ...product, metaObjective: "OUTCOME_ENGAGEMENT", estimate });
+    expect(p.range).toEqual({ low: 20, mid: 50, high: 100 });
+  });
+
+  it("returns nothing when the rate it is built from is missing", async () => {
+    const estimate = vi.fn(async () => ({ cpm_cents: rate(1000, 1500, 2000), frequency: null }));
+    expect(await buildFunnelProjection({ ...product, metaObjective: "OUTCOME_AWARENESS", estimate })).toBeNull();
+  });
+});

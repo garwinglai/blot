@@ -19,6 +19,15 @@
  */
 
 import { RESULTS_TO_CALL_A_WINNER, RESULTS_TO_PRICE_ONE } from "./resultFloors";
+import { normalizeToBlotObjective } from "./objectiveMapping";
+
+/**
+ * How many results one cost buys. An awareness cost is per 1,000 people reached, the unit the
+ * market quotes it in, so its count is people and each cost buys a thousand of them.
+ */
+export function resultsPerCost(objective) {
+  return normalizeToBlotObjective(objective) === "AWARENESS" ? 1000 : 1;
+}
 
 /**
  * @param {Object} args
@@ -27,6 +36,7 @@ import { RESULTS_TO_CALL_A_WINNER, RESULTS_TO_PRICE_ONE } from "./resultFloors";
  * @param {number|null} args.goalCostCents  what one result should cost
  * @param {number} [args.adCount]  ads sharing the budget
  * @param {number} [args.sides]    what the test compares (angles, ads, or 1 for neither)
+ * @param {number} [args.resultsPer]  results one cost buys (resultsPerCost)
  * @returns {{ over_window, per_ad, per_side, each_ad_readable, each_side_callable, window_prices_one }}
  */
 export function projectResultsAtGoal({
@@ -35,6 +45,7 @@ export function projectResultsAtGoal({
   goalCostCents = null,
   adCount = 1,
   sides = 1,
+  resultsPer = 1,
 } = {}) {
   const budget = Number(dailyBudgetCents) || 0;
   const days = Number(durationDays) || 0;
@@ -49,7 +60,7 @@ export function projectResultsAtGoal({
     };
   }
 
-  const overWindow = Math.floor((budget * days) / cost);
+  const overWindow = Math.floor((budget * days * (Number(resultsPer) || 1)) / cost);
   const perAd = Math.floor(overWindow / ads);
   const perSide = Math.floor(overWindow / compared);
   return {

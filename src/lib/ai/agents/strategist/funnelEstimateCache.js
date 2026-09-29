@@ -32,6 +32,31 @@ const TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const FULL_METRICS = ["cpm", "ctr", "cvr"];
 
+/**
+ * Every metric an estimate can carry, and the field it lands in. The one list: the schema, the
+ * validation, both estimators and the projections read it, so a new metric is added once.
+ *   frequency   — impressions per person reached over the month (awareness)
+ *   engagement  — engagements per impression, in percent (engagement)
+ */
+export const METRIC_FIELDS = Object.freeze({
+  cpm: "cpm_cents", ctr: "ctr_pct", cvr: "cvr_pct", frequency: "frequency", engagement: "engagement_rate_pct",
+});
+
+/** Every metric field null, for a declined estimate. */
+export const NULL_METRICS = Object.freeze(Object.fromEntries(Object.values(METRIC_FIELDS).map((f) => [f, null])));
+
+/**
+ * The metrics a campaign's cost per result is built from, by what it optimizes for.
+ *   reach       cost per 1,000 people reached = CPM x frequency
+ *   engagement  cost per engagement = CPM / (1,000 x engagement rate)
+ *   otherwise   cost per result = CPM / (CTR x CVR)
+ */
+export function metricsForEvent(event) {
+  if (event === "REACH") return ["cpm", "frequency"];
+  if (event === "POST_ENGAGEMENT") return ["cpm", "engagement"];
+  return FULL_METRICS;
+}
+
 // ── Bucketing helpers ────────────────────────────────────────────────────
 
 /**

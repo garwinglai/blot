@@ -58,6 +58,13 @@ describe("computeStrategyMath", () => {
       .toMatchObject({ cpm_cents: 15341, cpm_basis: "account_delivery" });
   });
 
+  it("counts awareness in people reached, and reads learning at what one person costs", () => {
+    const reach = { projected: { cents: 1000, range: { low: 800, mid: 1000, high: 1400 }, source: "category_research" }, break_even_per_sale_cents: 4425 };
+    const m = computeStrategyMath({ strategy: strategy({ objective: "AWARENESS", optimization_event: "REACH" }), priced: reach, product: BLOT, nowIso: NOW });
+    // $300 a day for 14 days at $10 per 1,000 people reached.
+    expect(m).toMatchObject({ expected_cost_cents: 1000, goal_cost_cents: 800, results_over_window: 420000, clears_learning: true });
+  });
+
   it("says how much data other windows and ad counts would bring in, so each call can be argued", () => {
     const m = computeStrategyMath({ strategy: strategy(), priced, product: BLOT, nowIso: NOW });
     // $300 a day at $40 a result.

@@ -11,10 +11,22 @@
  * money buys, never what a result costs. Pure.
  */
 import { readCommitment, currentSettings } from "./planCommitment";
-import { projectResultsAtGoal } from "@/lib/ads/business/projectResultsAtGoal";
+import { projectResultsAtGoal, resultsPerCost } from "@/lib/ads/business/projectResultsAtGoal";
 import { normalizeToBlotObjective } from "@/lib/ads/business/objectiveMapping";
 
 const NOUN = { LEADS: "lead", SALES: "sale", APP_PROMOTION: "install", TRAFFIC: "visit", ENGAGEMENT: "engagement" };
+
+/**
+ * What a result is called: `noun` after "per", `plural` after a count, `short` after a slash.
+ * Awareness is priced per 1,000 people reached and counted in people.
+ */
+export function resultUnit(objective) {
+  if (normalizeToBlotObjective(objective) === "AWARENESS") {
+    return { noun: "1,000 people reached", plural: "people reached", short: "1k people" };
+  }
+  const noun = NOUN[normalizeToBlotObjective(objective)] || "result";
+  return { noun, plural: `${noun}s`, short: noun };
+}
 
 export function readPlanNumbers(planData) {
   const c = readCommitment(planData);
@@ -22,6 +34,7 @@ export function readPlanNumbers(planData) {
   const now = currentSettings(planData);
   const count = (cost) => projectResultsAtGoal({
     dailyBudgetCents: now.daily_budget_cents, durationDays: now.duration_days, goalCostCents: cost,
+    resultsPer: resultsPerCost(planData?.objective),
   }).over_window;
   // Cheaper results buy more of them, so the count runs the other way from the cost.
   const span = (cheap, dear) => ({ cost: { low: cheap, high: dear }, results: { low: count(dear), high: count(cheap) } });
@@ -42,7 +55,7 @@ export function readPlanNumbers(planData) {
   };
 
   return {
-    noun: NOUN[normalizeToBlotObjective(planData?.objective)] || "result",
+    unit: resultUnit(planData?.objective),
     window_days: now.duration_days,
     expected,
     goal,

@@ -30,15 +30,18 @@ export { LEARNING_EVENTS_PER_WEEK, budgetAtCost } from "./learningBudget";
  * strategy prices it against the goal Blot set, and the two must agree on the arithmetic.
  */
 
+/** Objectives whose result is a page view, a person reached or an engagement: priced, never valued. */
+const ATTENTION = new Set(["TRAFFIC", "AWARENESS", "ENGAGEMENT"]);
+
 async function projectCost({ objective, product, statedCpaCents, pin, priorKnowledge, breakEvenCents, funnelArgs, engines }) {
   if (statedCpaCents > 0) return { cents: statedCpaCents, range: null, source: "owner_reported", confidence: "moderate" };
   if (pin?.projected_cpa_range_cents?.mid > 0 && pin.objective === objective) {
     return { cents: pin.projected_cpa_range_cents.mid, range: pin.projected_cpa_range_cents, source: pin.projected_source || "pinned", confidence: pin.projected_confidence || null, cpm_cents: pin.projected_cpm_cents || null };
   }
   const funnel = await engines.funnel(funnelArgs).catch(() => null);
-  // Traffic buys a page view, not a conversion, so there is no past conversion cost to weigh:
-  // the benchmark prices it (cost per landing page view = CPM / (CTR x page loads per click)).
-  if (objective === "TRAFFIC") {
+  // Traffic, awareness and engagement buy attention, not a conversion, so there is no past
+  // conversion cost to weigh: the benchmark prices it (see buildFunnelProjection for each formula).
+  if (ATTENTION.has(objective)) {
     return funnel?.range?.mid > 0
       ? { cents: funnel.range.mid, range: funnel.range, source: "category_research", confidence: funnel.confidence, sources: funnel.sources || null, estimate_basis: funnel.basis || null, cpm_cents: funnel.cpm_cents || null }
       : null;
@@ -71,8 +74,8 @@ export async function priceCampaign({
   const breakEvenPerResult = basis === RESULT_BASIS.SALE ? breakEvenPerSale
     : value.known && margin ? Math.round(value.cents * (margin / 100)) : null;
 
-  // Traffic has no sale to value, but its result (a landing page view) has a market price.
-  if (basis === RESULT_BASIS.NONE && objective !== "TRAFFIC") {
+  // Attention objectives have no sale to value, but their result has a market price.
+  if (basis === RESULT_BASIS.NONE && !ATTENTION.has(objective)) {
     return { objective, basis, priced: false, reason: "no_revenue_model", break_even_per_sale_cents: breakEvenPerSale, daily_budget_cents: dailyBudgetCents };
   }
 

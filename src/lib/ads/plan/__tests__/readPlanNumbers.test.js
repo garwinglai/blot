@@ -10,7 +10,7 @@ const plan = (commitment) => ({
 describe("readPlanNumbers", () => {
   it("shows the expected cost as the market's range, and the results the budget buys across it", () => {
     const n = readPlanNumbers(plan({ expected_cost_per_result_cents: 7000, expected_range: { low: 5000, high: 9250 } }));
-    expect(n).toMatchObject({ noun: "lead", window_days: 30 });
+    expect(n).toMatchObject({ unit: { noun: "lead", plural: "leads", short: "lead" }, window_days: 30 });
     expect(n.expected).toEqual({ cost: { low: 5000, high: 9250 }, results: { low: 48, high: 90 } });
   });
 
@@ -28,6 +28,23 @@ describe("readPlanNumbers", () => {
     const n = readPlanNumbers({ ...plan({ expected_cost_per_result_cents: 7000 }), daily_budget_cents: 5000 });
     expect(n.expected).toEqual({ cost: { low: 7000, high: 7000 }, results: { low: 21, high: 21 } });
     expect(n.goal.cost.low).toBe(5000);
+  });
+
+  it("counts awareness in people reached, a cost buying a thousand of them", () => {
+    // $4,500 at $8 to $12 per 1,000 people reached.
+    const n = readPlanNumbers({
+      objective: "OUTCOME_AWARENESS", daily_budget_cents: 15000, schedule: { duration_days: 30 },
+      commitment: { goal_cost_per_result_cents: 800, expected_cost_per_result_cents: 1000, expected_range: { low: 800, high: 1200 }, test: {} },
+    });
+    expect(n.unit).toEqual({ noun: "1,000 people reached", plural: "people reached", short: "1k people" });
+    expect(n.expected.results).toEqual({ low: 375000, high: 562500 });
+    expect(n.goal.results.high).toBe(562500);
+  });
+
+  it("names traffic and engagement results for what they are", () => {
+    const at = (objective) => readPlanNumbers({ ...plan({}), objective }).unit.plural;
+    expect(at("OUTCOME_TRAFFIC")).toBe("visits");
+    expect(at("OUTCOME_ENGAGEMENT")).toBe("engagements");
   });
 
   it("is null on a plan with no goal", () => {

@@ -28,7 +28,7 @@
  * Pure. The caller persists (mirrors `pinPlanPixel` and `applyLivingStateUpdate`).
  */
 
-import { projectResultsAtGoal } from "@/lib/ads/business/projectResultsAtGoal";
+import { projectResultsAtGoal, resultsPerCost } from "@/lib/ads/business/projectResultsAtGoal";
 import { formatGeoSummary } from "@/lib/ads/plan/helpers/geoSummary";
 import { planAudienceMode } from "@/lib/ads/plan/planTargeting";
 import { normalizeToBlotObjective } from "@/lib/ads/business/objectiveMapping";
@@ -294,6 +294,7 @@ export function repriceCommitment(commitment, current) {
     goalCostCents: commitment.expected_cost_per_result_cents || commitment.goal_cost_per_result_cents,
     adCount: now.ad_count || 1,
     sides,
+    resultsPer: resultsPerCost(commitment.settings?.objective || now.objective),
   });
 
   const basisMoved = changed.filter((c) => BASIS_FIELDS.includes(c.field));

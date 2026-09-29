@@ -18,6 +18,7 @@ export default function GoalApprovalCard({ pendingAction, messageId, appliedStat
   const [error, setError] = useState(null);
   const ready = Boolean(messageId) && !String(messageId).startsWith("temp-");
   const noun = p.result_noun || "result";
+  const plural = p.result_plural || `${noun}s`;
   const status = appliedStatus || (phase === "done" ? "applied" : null);
 
   async function persist(next) {
@@ -53,8 +54,8 @@ export default function GoalApprovalCard({ pendingAction, messageId, appliedStat
       <DiffRow status={status === "applied" ? "done" : null} label={`Goal per ${noun}`}
         fromDisplay={money(p.was_cents)} toDisplay={money(p.goal_cents)} faded={status === "kept_as_is"} />
       {p.results_was != null && p.results_now != null && (
-        <DiffRow label={`${noun[0].toUpperCase()}${noun.slice(1)}s at the goal${days}`}
-          fromDisplay={`about ${p.results_was}`} toDisplay={`about ${p.results_now}`} faded={status === "kept_as_is"} />
+        <DiffRow label={`${plural[0].toUpperCase()}${plural.slice(1)} at the goal${days}`}
+          fromDisplay={`about ${p.results_was.toLocaleString("en-US")}`} toDisplay={`about ${p.results_now.toLocaleString("en-US")}`} faded={status === "kept_as_is"} />
       )}
     </>
   );

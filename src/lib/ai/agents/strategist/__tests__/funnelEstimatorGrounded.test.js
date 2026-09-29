@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 vi.mock("@/services/tavily", () => ({ getTavilyClient: vi.fn() }));
 vi.mock("@/lib/billing/credits", () => ({ recordWebSearchUsage: vi.fn() }));
 vi.mock("@/lib/ai/core/router", () => ({ generateObjectWithFallback: vi.fn() }));
-vi.mock("../funnelEstimateCache", () => ({ canonicalBucket: vi.fn(), computeCacheKey: vi.fn(), readCache: vi.fn(), writeCache: vi.fn() }));
+vi.mock("../funnelEstimateCache", async (importOriginal) => ({ ...(await importOriginal()), canonicalBucket: vi.fn(), computeCacheKey: vi.fn(), readCache: vi.fn(), writeCache: vi.fn() }));
 
 const { keepGroundedSources, __test__ } = await import("../funnelEstimatorGrounded");
 const { getTavilyClient } = await import("@/services/tavily");
@@ -67,5 +67,27 @@ describe("fetchBenchmarkSources", () => {
     expect(out.map((r) => r.url)).toEqual(["https://www.wordstream.com/benchmarks", "https://owlclaw.com/meta-benchmarks"]);
     expect(out[0].snippet).toHaveLength(1500);
     expect(out[1]).toMatchObject({ authority_score: 30 });
+  });
+});
+
+/** Awareness and engagement are priced from CPM and one rate of their own, never a click funnel. */
+describe("attention objectives", () => {
+  const src = [{ name: "WordStream", year: 2026, url: fetched[0] }];
+  it("needs only CPM and frequency for an awareness estimate", () => {
+    const out = keepGroundedSources({ declined: false, cpm_cents: metric(src), frequency: metric(src), ctr_pct: null, cvr_pct: null }, fetched, ["cpm", "frequency"]);
+    expect(out.declined).toBe(false);
+    expect(out.frequency.sources).toHaveLength(1);
+  });
+
+  it("declines when the rate it is built from is unbacked", () => {
+    const out = keepGroundedSources({ declined: false, cpm_cents: metric(src), engagement_rate_pct: metric([{ name: "Memory", year: 2026, url: "https://nowhere.example" }]) }, fetched, ["cpm", "engagement"]);
+    expect(out.declined).toBe(true);
+    expect(out.decline_reason).toMatch(/ENGAGEMENT/);
+  });
+
+  it("searches for frequency on reach and for engagement rate on engagement", () => {
+    const q = (event) => __test__.buildBenchmarkQueries({ product: { industry: "Beauty" }, intent: { planned_optimization_event: event, current_iso_date: "2026-09-28" } });
+    expect(q("REACH").conversion).toMatch(/frequency benchmark/);
+    expect(q("POST_ENGAGEMENT").conversion).toMatch(/engagement rate per impression benchmark/);
   });
 });

@@ -14,11 +14,12 @@ export default function PlanNumbers({ planData }) {
 
   const $ = (cents) => money(cents, { precision: "whole" });
   const span = ({ low, high }, fmt) => (low === high ? fmt(low) : `${fmt(low)}–${fmt(high)}`);
-  const per = `/${n.noun}`;
-  const plural = `${n.noun}s`;
+  const per = `/${n.unit.short}`;
+  const plural = n.unit.plural;
+  const count = (v) => v.toLocaleString("en-US");
   const g = n.goal;
 
-  const goalResults = g.or_better ? `${g.results.high}+ ${plural}` : `${span(g.results, String)} ${plural}`;
+  const goalResults = g.or_better ? `${count(g.results.high)}+ ${plural}` : `${span(g.results, count)} ${plural}`;
   const goalCost = g.or_better ? `≤${$(g.cost.low)}${per}` : `${span(g.cost, $)}${per}`;
   const goalReturn = g.roas ? ` · $${g.roas.toFixed(2)}+ per $1` : "";
 
@@ -27,7 +28,7 @@ export default function PlanNumbers({ planData }) {
       <div className="grid grid-cols-2 gap-4">
         {n.expected && (
           <Figure label={`Expected${n.window_days ? ` · ${n.window_days} days` : ""}`}
-            main={`${n.expected.results.low === n.expected.results.high ? "~" : ""}${span(n.expected.results, String)} ${plural}`}
+            main={`${n.expected.results.low === n.expected.results.high ? "~" : ""}${span(n.expected.results, count)} ${plural}`}
             sub={`${span(n.expected.cost, $)}${per}`} />
         )}
         <Figure label="Goal" accent main={goalResults} sub={`${goalCost}${goalReturn}`} />

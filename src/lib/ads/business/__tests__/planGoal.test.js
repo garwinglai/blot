@@ -98,3 +98,21 @@ describe("computePlanGoal on traffic", () => {
     expect(g.side_check).toBeNull();
   });
 });
+
+describe("computePlanGoal on awareness and engagement", () => {
+  const attention = (range) => ({ projected: { cents: range.mid, range, source: "category_research" }, break_even_per_sale_cents: 4425, break_even_per_result_cents: null });
+
+  it("prices awareness per 1,000 people reached and counts the people", () => {
+    const g = computePlanGoal({ objective: "AWARENESS", priced: attention({ low: 800, mid: 1000, high: 1400 }), dailyBudgetCents: 5000, durationDays: 30 });
+    // $1,500 at $10 per 1,000 people is 150,000 people.
+    expect(g.expected).toMatchObject({ cost_per_result_cents: 1000, results_over_window: 150000 });
+    expect(g.goal).toMatchObject({ cost_per_result_cents: 800, results_over_window: 187500, realistic: null });
+    expect(g.side_check).toBeNull();
+  });
+
+  it("expects the market's cost per engagement and aims at its good end", () => {
+    const g = computePlanGoal({ objective: "ENGAGEMENT", priced: attention({ low: 3, mid: 5, high: 9 }), dailyBudgetCents: 5000, durationDays: 30 });
+    expect(g.expected).toMatchObject({ cost_per_result_cents: 5, results_over_window: 30000 });
+    expect(g.goal).toMatchObject({ cost_per_result_cents: 3, results_over_window: 50000, realistic: null });
+  });
+});

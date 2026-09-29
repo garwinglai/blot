@@ -19,13 +19,11 @@
 import { formatMoney } from "@/lib/utils/money";
 import { readCommitment } from "@/lib/ads/plan/planCommitment";
 import { readOpenItems } from "@/lib/ads/plan/planOpenItems";
-
-const OBJECTIVE_RESULT = { SALES: "sale", LEADS: "lead", TRAFFIC: "visit", AWARENESS: "impression", ENGAGEMENT: "engagement" };
+import { resultUnit } from "@/lib/ads/plan/readPlanNumbers";
 
 /** What one result is called here, so every figure below reads as the same thing. */
-function resultNoun(commitment, planData) {
-  const o = String(commitment.settings?.objective || planData?.objective || "").replace("OUTCOME_", "").toUpperCase();
-  return OBJECTIVE_RESULT[o] || "result";
+function resultNouns(commitment, planData) {
+  return resultUnit(commitment.settings?.objective || planData?.objective);
 }
 
 /**
@@ -44,7 +42,7 @@ function adsAndAngles(settings) {
   return `${settings.ad_count} ads across ${angles} ${angles === 1 ? "angle" : "angles"}`;
 }
 
-function sizedOn(settings, noun, money) {
+function sizedOn(settings, plural, money) {
   if (!settings) return null;
   const bits = [
     settings.daily_budget_cents ? `${money(settings.daily_budget_cents)}/day` : null,
@@ -55,7 +53,7 @@ function sizedOn(settings, noun, money) {
     settings.offer_type ? `offer: ${settings.offer_type}` : null,
     settings.audience_mode || null,
   ].filter(Boolean);
-  return bits.length ? `SIZED ON: ${bits.join(" · ")} — the settings the ${noun} count was worked out from.` : null;
+  return bits.length ? `SIZED ON: ${bits.join(" · ")} — the settings the count of ${plural} was worked out from.` : null;
 }
 
 /**
@@ -67,7 +65,7 @@ function sizedOn(settings, noun, money) {
 export function renderPlanPromise(planData, { isLive = false, currency = "USD" } = {}) {
   const c = readCommitment(planData);
   if (!c) return "";
-  const noun = resultNoun(c, planData);
+  const { noun, plural } = resultNouns(c, planData);
   const money = (cents) => formatMoney(cents, currency);
 
   const lines = [
@@ -106,9 +104,9 @@ export function renderPlanPromise(planData, { isLive = false, currency = "USD" }
       ? `  ${c.test.results_per_side_expected} per side over the window, against the ${c.test.results_to_call || "n"} a side needs before it can be called.`
       : null,
     c.duration_days
-      ? `THE WINDOW: ${c.duration_days} days${c.expected_results_over_window ? `, about ${c.expected_results_over_window} ${noun}s expected over it` : ""}${c.goal_results_over_window && c.goal_results_over_window !== c.expected_results_over_window ? `, about ${c.goal_results_over_window} at the goal` : ""}. ⚠️ A BUDGET OR WINDOW CHANGE MOVES THIS AND NOTHING ELSE — cost per ${noun} is a market price and does not fall because someone spent less. Re-derive the volume; leave the goal where it is.`
+      ? `THE WINDOW: ${c.duration_days} days${c.expected_results_over_window ? `, about ${c.expected_results_over_window} ${plural} expected over it` : ""}${c.goal_results_over_window && c.goal_results_over_window !== c.expected_results_over_window ? `, about ${c.goal_results_over_window} at the goal` : ""}. ⚠️ A BUDGET OR WINDOW CHANGE MOVES THIS AND NOTHING ELSE — cost per ${noun} is a market price and does not fall because someone spent less. Re-derive the volume; leave the goal where it is.`
       : null,
-    sizedOn(c.settings, noun, money),
+    sizedOn(c.settings, plural, money),
   ];
 
   /**

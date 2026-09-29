@@ -18,13 +18,12 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { readCommitment, currentSettings } from "@/lib/ads/plan/planCommitment";
-import { projectResultsAtGoal } from "@/lib/ads/business/projectResultsAtGoal";
-import { normalizeToBlotObjective } from "@/lib/ads/business/objectiveMapping";
+import { projectResultsAtGoal, resultsPerCost } from "@/lib/ads/business/projectResultsAtGoal";
+import { resultUnit } from "@/lib/ads/plan/readPlanNumbers";
 import { recordStrategy } from "@/lib/ads/campaignFlow/strategy/recordStrategy";
 import { readStrategyRecord, currentStrategy } from "@/lib/ads/campaignFlow/strategy/strategyRecord";
 
 const out = (o) => JSON.stringify(o);
-const NOUN = { LEADS: "lead", SALES: "sale", APP_PROMOTION: "install", TRAFFIC: "visit", ENGAGEMENT: "engagement" };
 
 export function createReviseGoalTool(context) {
   const { supabase, userId, planId, conversationId, conversation } = context || {};
@@ -79,7 +78,9 @@ export function createReviseGoalTool(context) {
       const now = currentSettings(pd);
       const results = (cost) => projectResultsAtGoal({
         dailyBudgetCents: now.daily_budget_cents, durationDays: now.duration_days, goalCostCents: cost,
+        resultsPer: resultsPerCost(pd.objective),
       }).over_window;
+      const unit = resultUnit(pd.objective);
       return out({
         proposed: true,
         pending_action: {
@@ -91,7 +92,7 @@ export function createReviseGoalTool(context) {
             realistic_cents: priced?.goal?.realistic?.cost_per_result_cents ?? null,
             expected_cents: c.expected_cost_per_result_cents,
             results_was: results(c.goal_cost_per_result_cents), results_now: results(cents),
-            window_days: now.duration_days, result_noun: NOUN[normalizeToBlotObjective(pd.objective)] || "result",
+            window_days: now.duration_days, result_noun: unit.noun, result_plural: unit.plural,
           },
         },
         say_to_user: "The card is on screen. Say in one or two sentences what it changes and why, and that nothing moves until they approve it.",

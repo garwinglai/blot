@@ -75,8 +75,8 @@ describe("priceCampaign", () => {
     expect(history).not.toHaveBeenCalled();
   });
 
-  it("does not invent a revenue model for an awareness campaign", async () => {
-    const r = await priceCampaign({ objective: "AWARENESS", product: BLOT, engines: { funnel: funnelAt(1), history: passThroughHistory } });
-    expect(r).toMatchObject({ priced: false, reason: "no_revenue_model" });
+  it("prices an awareness campaign's reach from the benchmark, with no revenue model", async () => {
+    const r = await priceCampaign({ objective: "AWARENESS", product: BLOT, industry: "x", engines: { funnel: funnelAt(2400), history: passThroughHistory } });
+    expect(r).toMatchObject({ priced: true, projected: { cents: 2400 }, break_even_per_result_cents: null });
   });
 });

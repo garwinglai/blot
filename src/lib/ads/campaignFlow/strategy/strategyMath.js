@@ -14,7 +14,7 @@ import { buildScalePauseRules } from "@/lib/ads/business/buildScalePauseRules";
 import { computeOfferImpact } from "@/lib/ads/strategy/offerImpact";
 import { toMetaObjective } from "@/lib/ads/business/objectiveMapping";
 import { VIEWS_TO_COMPARE } from "../research/testReads";
-import { projectResultsAtGoal } from "@/lib/ads/business/projectResultsAtGoal";
+import { projectResultsAtGoal, resultsPerCost } from "@/lib/ads/business/projectResultsAtGoal";
 import { computePlanGoal } from "@/lib/ads/business/planGoal";
 
 /** What a lead can cost and still pay: its stated worth, else a sale's worth times the close rate, at the margin kept. */
@@ -51,12 +51,14 @@ export function computeStrategyMath({ strategy, priced, product, delivery = null
   const cost = planGoal?.expected.cost_per_result_cents || null;
   const goalCost = planGoal?.goal.cost_per_result_cents || null;
 
-  const resultsOver = (days) => (cost ? Math.floor((budget * days) / cost) : null);
+  // An awareness cost is per 1,000 people reached, so each cost buys a thousand results.
+  const per = resultsPerCost(strategy.objective);
+  const resultsOver = (days) => (cost ? Math.floor((budget * days * per) / cost) : null);
   // The headline volumes come from the SHARED projection, because the analyzer re-runs the same
   // arithmetic at every read to say what this promise means under the settings the campaign is
   // actually on now. Two copies would eventually disagree about one campaign.
   const at = projectResultsAtGoal({
-    dailyBudgetCents: budget, durationDays: strategy.duration_days, goalCostCents: cost, adCount,
+    dailyBudgetCents: budget, durationDays: strategy.duration_days, goalCostCents: cost, adCount, resultsPer: per,
     sides: strategy.test_plan?.compares === "angles" ? angleCount : strategy.test_plan?.compares === "ads" ? adCount : 1,
   });
   const resultsOverWindow = at.over_window;
@@ -65,7 +67,7 @@ export function computeStrategyMath({ strategy, priced, product, delivery = null
   const lengths = [...new Set([14, 28, 60, 90, strategy.duration_days])].sort((a, b) => a - b);
   const adCounts = [...new Set([1, 2, 3, 4, 6, adCount])].sort((a, b) => a - b);
   // Learning is read at the expected cost: whether the budget clears it is about what it buys.
-  const atGoal = budgetAtCost({ dailyBudgetCents: budget, costCents: cost });
+  const atGoal = budgetAtCost({ dailyBudgetCents: budget, costCents: cost ? cost / per : cost });
   // What the test plan plays against each other, and when each side can be judged.
   const compares = strategy.test_plan?.compares;
   const sides = compares === "angles" ? angleCount : compares === "ads" ? adCount : 1;

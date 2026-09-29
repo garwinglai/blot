@@ -15,16 +15,18 @@ import { projectCpaRangeFromFunnel, recommendedLearningDailyCents } from "./math
 import { normalizeProductType } from "@/constants/productTypes";
 import { enrichSourcesWithUrls } from "./benchmarkSourceUrls";
 import { funnelEstimatorGrounded } from "@/lib/ai/agents/strategist/funnelEstimatorGrounded";
+import { METRIC_FIELDS, metricsForEvent } from "@/lib/ai/agents/strategist/funnelEstimateCache";
 
 const CONFIDENCE_RANK = { high: 3, moderate: 2, low: 1 };
 
 const linked = (sources, basis) => (basis === "recalled" ? (sources || []).map(({ url: _url, ...s }) => s) : enrichSourcesWithUrls(sources));
 
-const complete = (e) => Boolean(e && !e.declined && e.cpm_cents && e.ctr_pct && e.cvr_pct);
+/** Every metric this event's cost is built from came back. */
+const complete = (e, metrics = metricsForEvent(null)) => Boolean(e && !e.declined && metrics.every((m) => e[METRIC_FIELDS[m]]));
 
 /** The sites a searched estimate cites, by host: every citation it keeps is a page it fetched. */
 function publishers(estimate) {
-  const hosts = ["cpm_cents", "ctr_pct", "cvr_pct"].flatMap((k) => (estimate?.[k]?.sources || []).map((s) => {
+  const hosts = Object.values(METRIC_FIELDS).flatMap((k) => (estimate?.[k]?.sources || []).map((s) => {
     try { return new URL(s.url).host.replace(/^www\./, ""); } catch { return null; }
   }));
   return [...new Set(hosts.filter(Boolean))];
@@ -33,17 +35,41 @@ function publishers(estimate) {
 /** `progress` gets the lookup's own checklist row: started, then what it found and from whom. */
 async function searchedThenRecalled(args, progress = null) {
   progress?.start?.();
+  const metrics = metricsForEvent(args?.intent?.planned_optimization_event);
   const searched = await funnelEstimatorGrounded(args).catch(() => null);
-  if (complete(searched)) {
+  if (complete(searched, metrics)) {
     progress?.done?.({ basis: "searched", publishers: publishers(searched) });
     return { ...searched, basis: "searched" };
   }
-  const recalled = await funnelEstimator(args);
+  const recalled = await funnelEstimator({ ...args, metrics });
   progress?.done?.({ basis: recalled && !recalled.declined ? "recalled" : null });
   return recalled ? { ...recalled, basis: "recalled" } : recalled;
 }
 // Traffic's result is a landing page view, so its "conversion" is a page that loads per link click.
-const OPTIMIZATION_EVENT = { OUTCOME_SALES: "PURCHASE", OUTCOME_LEADS: "LEAD", OUTCOME_TRAFFIC: "LANDING_PAGE_VIEWS" };
+// Awareness and engagement are priced from CPM and a rate of their own (metricsForEvent).
+const OPTIMIZATION_EVENT = {
+  OUTCOME_SALES: "PURCHASE", OUTCOME_LEADS: "LEAD", OUTCOME_TRAFFIC: "LANDING_PAGE_VIEWS",
+  OUTCOME_AWARENESS: "REACH", OUTCOME_ENGAGEMENT: "POST_ENGAGEMENT",
+};
+
+/**
+ * Awareness and engagement cost, from CPM and one rate, as a range whose low end pairs the best of
+ * both inputs and whose high end the worst.
+ *   REACH            cost per 1,000 people reached = CPM x frequency
+ *   POST_ENGAGEMENT  cost per engagement = CPM / (engagements per 1,000 impressions) = CPM / (10 x rate%)
+ */
+function attentionRange(event, e) {
+  const cpm = e.cpm_cents;
+  const at = event === "REACH"
+    ? (c, f) => c * f
+    : (c, r) => (r > 0 ? c / (10 * r) : null);
+  const rate = event === "REACH" ? e.frequency : e.engagement_rate_pct;
+  const pairs = event === "REACH"
+    ? [[cpm.low, rate.low], [cpm.mid, rate.mid], [cpm.high, rate.high]]
+    : [[cpm.low, rate.high], [cpm.mid, rate.mid], [cpm.high, rate.low]];
+  const [low, mid, high] = pairs.map(([c, r]) => Math.round(at(c, r)));
+  return low > 0 && mid > 0 && high > 0 ? { low, mid, high } : null;
+}
 
 export async function buildFunnelProjection({
   industry, productType, productName = null, priceCents = null, aovCents = null, marginPct = null,
@@ -74,7 +100,35 @@ export async function buildFunnelProjection({
     customer: {},
     pixel: { event_count_lifetime: null, days_since_last_event: null },
   }, progress);
-  if (!estimate || estimate.declined || !estimate.cpm_cents || !estimate.ctr_pct || !estimate.cvr_pct) return null;
+  const event = OPTIMIZATION_EVENT[metaObjective] || null;
+  const metrics = metricsForEvent(event);
+  if (!complete(estimate, metrics)) return null;
+  const weakest = (fields) => fields.map((f) => estimate[f].confidence)
+    .reduce((acc, c) => ((CONFIDENCE_RANK[c] || 0) < (CONFIDENCE_RANK[acc] || 0) ? c : acc), "high");
+
+  if (event === "REACH" || event === "POST_ENGAGEMENT") {
+    const range = attentionRange(event, estimate);
+    if (!range) return null;
+    const rateField = event === "REACH" ? "frequency" : "engagement_rate_pct";
+    return {
+      projected_cpa_cents: range.mid,
+      cpm_cents: estimate.cpm_cents.mid ?? null,
+      // Learning is counted in optimization events, and these objectives' results are cheap and
+      // plentiful, so there is no learning-floor budget to recommend from this cost.
+      recommended_daily_cents: null,
+      range,
+      confidence: weakest(["cpm_cents", rateField]),
+      basis: estimate.basis || null,
+      sources: {
+        cpm: linked(estimate.cpm_cents.sources, estimate.basis),
+        [event === "REACH" ? "frequency" : "engagement"]: linked(estimate[rateField].sources, estimate.basis),
+      },
+      reasoning: estimate.reasoning,
+      caveats: estimate.caveats || [],
+      cache_source: estimate.source,
+      inputs_used: { industry, product_type: type, audience_role: audienceRole, country },
+    };
+  }
 
   const range = projectCpaRangeFromFunnel({
     cpmLowCents: estimate.cpm_cents.low,

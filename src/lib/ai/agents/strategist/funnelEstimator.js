@@ -28,6 +28,8 @@ import { z } from "zod";
 import { generateObjectWithFallback } from "@/lib/ai/core/router";
 import {
   FULL_METRICS,
+  METRIC_FIELDS,
+  NULL_METRICS,
   canonicalBucket,
   computeCacheKey,
   readCache,
@@ -103,6 +105,10 @@ export const FunnelEstimateResultSchema = z.object({
   cpm_cents: MetricRangeSchema.nullable(),
   ctr_pct: MetricRangeSchema.nullable(),
   cvr_pct: MetricRangeSchema.nullable(),
+  // Awareness and engagement only (metricsForEvent). Optional too, so an estimate cached before
+  // they existed, and the three-metric estimates that never ask for them, still parse.
+  frequency: MetricRangeSchema.nullable().optional().describe("Impressions per person reached over a month. Only when requested."),
+  engagement_rate_pct: MetricRangeSchema.nullable().optional().describe("Engagements per impression, in percent. Only when requested."),
   // Limit raised from 800 → 4000. The original cap was rejecting every
   // valid response — Sonnet consistently produces ~1500-3500 chars of
   // grounded per-metric reasoning (price tier, seasonality, brand maturity,
@@ -119,6 +125,7 @@ const SYSTEM_PROMPT = `You are estimating Meta auction funnel inputs (CPM, CTR, 
 For each metric, return a range (low ≤ mid ≤ high) with spread ≥ 30% (mid > low × 1.15) — narrower means overconfident. Reason about THIS specific product, price tier, audience role, geo, and season — not a generic industry bucket. A $600 winter sports product estimates differently than a $30 apparel item in the same category (high-AOV → lower CVR; Q4 CPM runs well above the annual average, Q1 below). If competitor density, seasonality, or brand maturity shifts your estimate, say so in reasoning + caveats.
 
 CVR is the campaign's optimization event per link click: a purchase per click for sales, a lead or signup per click for leads, and for a traffic campaign (LANDING_PAGE_VIEWS) a landing page view per click, the share of clicks whose page loads.
+FREQUENCY (awareness, REACH) is how many times each person reached sees the ads over a month, as a ratio such as 1.8. ENGAGEMENT (engagement, POST_ENGAGEMENT) is engagements (reactions, comments, shares, saves) per impression, in percent. Estimate only the metrics requested.
 
 Sourcing (≥ 1 published source per non-null metric):
 - Prefer 2025 sources. Fall back to a 2024 source for a given metric only when you genuinely can't recall a 2025 one — that downgrades that metric's confidence one notch (honest, not a failure). Mixing years across metrics is fine.
@@ -134,8 +141,9 @@ Output: structured JSON matching the schema.`;
 
 function buildUserPrompt({ product, intent, brand, customer, pixel, metrics = FULL_METRICS }) {
   const metricsLabel = metrics.map((m) => m.toUpperCase()).join(", ");
-  const partialNote = metrics.length < 3
-    ? `\n\nNOTE: Partial mode — caller already has the OTHER metrics from past account data and only needs ${metricsLabel}. Set the metrics they DIDN'T request (${FULL_METRICS.filter((m) => !metrics.includes(m)).map((m) => m.toUpperCase()).join(", ")}) to null in your output. Cite sources only for the requested metrics.`
+  const others = Object.keys(METRIC_FIELDS).filter((m) => !metrics.includes(m)).map((m) => m.toUpperCase()).join(", ");
+  const partialNote = metrics.length < Object.keys(METRIC_FIELDS).length
+    ? `\n\nNOTE: Only ${metricsLabel} ${metrics.length === 1 ? "is" : "are"} needed. Set ${others} to null in your output. Cite sources only for the requested metrics.`
     : "";
   return [
     "## Product",
@@ -208,20 +216,19 @@ export function applyValidationRules(output, { metrics = FULL_METRICS } = {}) {
   // Force declined when none of the REQUESTED metrics resolved. In partial
   // mode (metrics: ["cvr"]), we only check cvr_pct — the other metrics are
   // expected to be null and aren't a decline signal.
-  const metricFieldMap = { cpm: "cpm_cents", ctr: "ctr_pct", cvr: "cvr_pct" };
-  const requestedFields = metrics.map((m) => metricFieldMap[m]).filter(Boolean);
+  const requestedFields = metrics.map((m) => METRIC_FIELDS[m]).filter(Boolean);
   const allRequestedNull = requestedFields.every((f) => result[f] == null);
   if (allRequestedNull) {
     return {
       declined: true,
       decline_reason: "All requested metrics returned null but declined=false — treating as decline.",
-      cpm_cents: null, ctr_pct: null, cvr_pct: null,
+      ...NULL_METRICS,
       reasoning: result.reasoning || "",
       caveats: result.caveats,
     };
   }
 
-  for (const metric of ["cpm_cents", "ctr_pct", "cvr_pct"]) {
+  for (const metric of Object.values(METRIC_FIELDS)) {
     if (!result[metric]) continue;
     const m = { ...result[metric] };
 
@@ -311,7 +318,7 @@ export async function funnelEstimator({
     return {
       declined: true,
       decline_reason: "Insufficient product context (industry required).",
-      cpm_cents: null, ctr_pct: null, cvr_pct: null,
+      ...NULL_METRICS,
       reasoning: "",
       caveats: [],
       cache_key: null,
@@ -358,7 +365,7 @@ export async function funnelEstimator({
     const declined = {
       declined: true,
       decline_reason: `AI call failed: ${err.message}`,
-      cpm_cents: null, ctr_pct: null, cvr_pct: null,
+      ...NULL_METRICS,
       reasoning: "",
       caveats: [],
     };

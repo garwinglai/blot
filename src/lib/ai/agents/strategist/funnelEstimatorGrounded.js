@@ -24,6 +24,9 @@ import {
   applyValidationRules,
 } from "./funnelEstimator";
 import {
+  METRIC_FIELDS,
+  NULL_METRICS,
+  metricsForEvent,
   canonicalBucket,
   computeCacheKey,
   readCache,
@@ -60,7 +63,8 @@ function buildBenchmarkQueries({ product, intent }) {
   const industry = product?.industry || "";
   const physical = !product?.type || product.type === "physical_product";
   const leads = ["LEAD", "LEAD_GENERATION"].includes(intent?.planned_optimization_event);
-  const traffic = intent?.planned_optimization_event === "LANDING_PAGE_VIEWS";
+  const event = intent?.planned_optimization_event;
+  const traffic = event === "LANDING_PAGE_VIEWS";
   const result = leads ? "lead" : intent?.planned_optimization_event === "PURCHASE" ? "purchase" : traffic ? "landing page view" : "conversion";
 
   // Online-store price anchors only fit a physical product; a subscription searched with
@@ -73,6 +77,13 @@ function buildBenchmarkQueries({ product, intent }) {
   const retargeting = intent?.planned_audience_role === "retention" ? "retargeting" : "";
 
   const join = (...parts) => parts.filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+  // Awareness and engagement are priced from CPM and one rate of their own, not a click funnel.
+  if (event === "REACH") {
+    return { cost: join("Facebook Meta ads CPM benchmarks", year, industry), conversion: join("Facebook ads reach campaign frequency benchmark", industry, year) };
+  }
+  if (event === "POST_ENGAGEMENT") {
+    return { cost: join("Facebook Meta ads CPM benchmarks", year, industry), conversion: join("Facebook ads engagement rate per impression benchmark", industry, year) };
+  }
   return {
     cost: join("Facebook Meta ads benchmarks", year, industry, "CPM CTR cost per", result, retargeting),
     conversion: traffic
@@ -164,6 +175,9 @@ What each metric means, because the cost per result is computed as CPM / (CTR x 
 - CPM: cost per 1,000 impressions.
 - CTR: link click-through rate, link clicks divided by impressions. Sources that report "CTR (all)" count every click on the ad and run well above link CTR: use link CTR, or say in caveats how you adjusted.
 - CVR: the campaign's optimization event per link click. For a lead campaign that is a lead or signup per click, for a sales campaign a purchase per click, for a traffic campaign a landing page view per click (the share of clicks whose page loads). A purchase rate is not a lead rate.
+- FREQUENCY (awareness, optimization REACH): how many times each person reached sees the ads over a month, as a ratio such as 1.8.
+- ENGAGEMENT (engagement, optimization POST_ENGAGEMENT): engagements (reactions, comments, shares, saves) per impression, in percent.
+- Estimate only the metrics requested below. Set every other metric to null.
 - If the fetched sources don't contain enough specific data for the user's segment, decline. Better honesty than fabrication.
 
 Unknown-value semantics for brand/pixel inputs:
@@ -228,7 +242,7 @@ function buildUserPrompt({ product, intent, brand, customer, pixel, fetchedSourc
     "",
     fetchedSources,
     "",
-    "Synthesize { CPM, CTR, CVR } ranges grounded in the fetched sources above. Cite the actual URLs you drew from. Decline cleanly if the fetched content doesn't support confident ranges for this segment.",
+    `Synthesize { ${metricsForEvent(intent?.planned_optimization_event).map((m) => m.toUpperCase()).join(", ")} } ranges grounded in the fetched sources above. Cite the actual URLs you drew from. Decline cleanly if the fetched content doesn't support confident ranges for this segment.`,
   ].join("\n");
 }
 
@@ -237,21 +251,22 @@ const sameUrl = (a, b) => String(a || "").trim().replace(/\/+$/, "").toLowerCase
 
 /**
  * Each metric keeps only the sources whose url is a page that was fetched. A metric with none
- * left is dropped, and a CPA needs all three, so the estimate declines rather than passing a
- * remembered number off as a searched one. Pure.
+ * left is dropped, and a cost per result needs every metric it is built from, so the estimate
+ * declines rather than passing a remembered number off as a searched one. Pure.
  */
-export function keepGroundedSources(estimate, fetchedUrls = []) {
+export function keepGroundedSources(estimate, fetchedUrls = [], metrics = ["cpm", "ctr", "cvr"]) {
   if (!estimate || estimate.declined) return estimate;
   const out = { ...estimate };
   const unbacked = [];
-  for (const key of ["cpm_cents", "ctr_pct", "cvr_pct"]) {
+  const needed = metrics.map((m) => METRIC_FIELDS[m]);
+  for (const key of needed) {
     const metric = out[key];
     if (!metric) continue;
     const grounded = (metric.sources || []).filter((s) => s?.url && fetchedUrls.some((u) => sameUrl(u, s.url)));
     if (grounded.length) out[key] = { ...metric, sources: grounded };
     else { out[key] = null; unbacked.push(key.split("_")[0].toUpperCase()); }
   }
-  if (!out.cpm_cents || !out.ctr_pct || !out.cvr_pct) {
+  if (needed.some((key) => !out[key])) {
     const missing = unbacked.length ? unbacked.join(", ") : "a metric";
     return { ...out, declined: true, decline_reason: `The fetched pages didn't back ${missing}.` };
   }
@@ -275,7 +290,7 @@ export async function funnelEstimatorGrounded({
     return {
       declined: true,
       decline_reason: "Insufficient product context (industry required).",
-      cpm_cents: null, ctr_pct: null, cvr_pct: null,
+      ...NULL_METRICS,
       reasoning: "", caveats: [],
     };
   }
@@ -320,7 +335,7 @@ export async function funnelEstimatorGrounded({
     const declined = {
       declined: true,
       decline_reason: "The search returned no benchmark pages for this segment.",
-      cpm_cents: null, ctr_pct: null, cvr_pct: null,
+      ...NULL_METRICS,
       reasoning: `Searches "${queries.cost}" and "${queries.conversion}" returned no pages.`,
       caveats: ["Web grounding fallback exhausted — falling through to no_projection."],
       fetched_url_count: 0,
@@ -361,7 +376,7 @@ export async function funnelEstimatorGrounded({
     const declinedResult = {
       declined: true,
       decline_reason: `Grounded AI call failed: ${err.message}`,
-      cpm_cents: null, ctr_pct: null, cvr_pct: null,
+      ...NULL_METRICS,
       reasoning: "", caveats: [], fetched_url_count: sources.length,
     };
     // Cache the failure to avoid burning Tavily + AI synthesis credits
@@ -373,7 +388,8 @@ export async function funnelEstimatorGrounded({
 
   // 4. Post-AI validation (range widening, decline-on-empty), then hold every citation to a
   //    page that was actually fetched, or the number is the model's memory with a link on it.
-  const validated = keepGroundedSources(applyValidationRules(aiOutput), sources.map((s) => s.url));
+  const metrics = metricsForEvent(intent?.planned_optimization_event);
+  const validated = keepGroundedSources(applyValidationRules(aiOutput, { metrics }), sources.map((s) => s.url), metrics);
   const result = { ...validated, fetched_url_count: sources.length, fetched_urls: sources.map((s) => s.url) };
 
   console.log("[cpa-debug:funnelEstimatorGrounded] AI synthesis returned");

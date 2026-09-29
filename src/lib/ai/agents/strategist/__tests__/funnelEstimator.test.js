@@ -277,7 +277,7 @@ describe("funnelEstimator — partial mode", () => {
     });
     const { prompt } = generateMock.mock.calls[0][1];
     expect(prompt).toMatch(/CVR/);
-    expect(prompt).toMatch(/Partial mode/);
+    expect(prompt).toMatch(/Only CVR is needed/);
     // Asks the AI to set the unrequested metrics to null.
     expect(prompt).toMatch(/CPM, CTR/);
   });
