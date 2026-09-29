@@ -114,7 +114,7 @@ describe("which message a turn sends", () => {
 
   it("puts the concepts up when this turn recorded them", async () => {
     const { doc } = await compose(null, up);
-    expect(doc).toContain('**1a** "hook 1a"');
+    expect(doc).toContain('{"id":"1a","text":"hook 1a"}');
   });
 
   it("asks about the pictures, and records asking, when this turn recorded the pick", async () => {

@@ -310,10 +310,12 @@ function assumedFrom(research) {
  * what this business sells, and a model handed one reaches for it. What goes in is how a
  * good hook works; what it says is Blot's.
  */
-const CONCEPT_CRAFT = `WRITING THE CONCEPTS. Two or three under each chosen angle, strongest first. A concept is one ad: the hook it opens on, and one sentence on how it makes the angle's case (the scene, the contrast or the proof it leans on). Concepts under one angle are different ways of making the same argument, not rewordings of one line.
+const CONCEPT_CRAFT = `WRITING THE CONCEPTS. Two under each angle, strongest first. A concept is one ad: the hook it opens on, and one sentence on how it makes the angle's case (the scene, the contrast or the proof it leans on). Concepts under one angle are different ways of making the same argument, not rewordings of one line.
 THE HOOK IS THE LINE SET LARGE ON THE PICTURE, read by a stranger who has never heard of this business. It opens on something they have already lived, that they could have said to a friend last month, rather than on something only the product can show them. Short enough to read at a glance.
-Use only numbers this business actually has. Who the buyer is was the owner's to say, so write to that buyer.
-Fill \`heard\` with one short sentence saying back the angles they chose, in your own words. Say nothing else in your reply: the message they read is assembled from what you record.`;
+Use only numbers this business actually has. Who the buyer is was the owner's to say, so write to that buyer.`;
+
+/** The acknowledgement a concepts-only turn records, since its message is assembled. */
+const CONCEPTS_HEARD = "Fill `heard` with one short sentence saying back the angles they chose, in your own words. Say nothing else in your reply: the message they read is assembled from what you record.";
 
 /**
  * [THIS STEP] for the angle menu: pick the arguments WITH the owner, before writing any ad.
@@ -334,8 +336,10 @@ function anglePickBrief({ anglePick }) {
       + " the business, the buyer and what its campaigns have run before; the ideas are yours.",
       `Put them up with propose_angle_options, ${MIN_ANGLE_OPTIONS} at least, in your order of preference:`
       + " the owner can hand the choice back, and then the ones at the top are what runs.",
-      "An option is the argument: what the ad would claim, and why this buyer acts on it. The hooks come"
-      + " after they have picked.",
+      "An option is the argument: what the ad would claim, and why this buyer acts on it. Under each, two"
+      + " concepts. The owner picks concepts, and keeping one is how an angle gets chosen, so every option's"
+      + " concepts have to be ones you would run.",
+      CONCEPT_CRAFT,
       "Fill `heard` with one short sentence saying back what they just told you and what you will do with it."
       + " It is printed first, and it is the only place an acknowledgement can go.",
       "Say nothing else in your reply. The message the owner reads is assembled from what you record,"
@@ -343,14 +347,17 @@ function anglePickBrief({ anglePick }) {
     ].join("\n\n");
   }
   return [
-    "THE ANGLES ARE UP AND THE OWNER IS CHOOSING.",
-    "They named which ones they want → call record_angle_choice with the labels word for word, then put the"
-    + " concepts up for those angles with propose_concepts in the same turn.",
+    "THE ANGLES ARE UP, EACH WITH ITS CONCEPTS, AND THE OWNER IS CHOOSING FROM A CHECKLIST.",
+    "A pick that is only concept ids (\"Run 1a and 3b\"), or the hand-it-back tab, was already recorded before"
+    + " you ran. You will not see one here.",
+    "They named angles rather than concepts → call record_angle_choice with the labels word for word, then put"
+    + " fresh concepts up for those angles with propose_concepts in the same turn.",
     "They described an angle of their own → record it with record_angle_choice as their_own, alongside any they"
     + " picked from the list, then put the concepts up.",
     "They want different ones, or more → call propose_angle_options again with a new set, and say what changed.",
     "They asked a question about one of them → just answer it. Record nothing, and do not put the list up again.",
     CONCEPT_CRAFT,
+    CONCEPTS_HEARD,
   ].join("\n\n");
 }
 
@@ -367,7 +374,7 @@ function chosenAnglesBlock(anglePick) {
 /** [THIS STEP] for the concepts: write them, or help the owner choose between them. */
 function conceptsBrief({ anglePick, concepts }) {
   const up = currentConcepts(concepts);
-  if (!up) return [chosenAnglesBlock(anglePick), CONCEPT_CRAFT, "Call propose_concepts."].filter(Boolean).join("\n\n");
+  if (!up) return [chosenAnglesBlock(anglePick), CONCEPT_CRAFT, CONCEPTS_HEARD, "Call propose_concepts."].filter(Boolean).join("\n\n");
   return [
     chosenAnglesBlock(anglePick),
     `THE CONCEPTS ARE UP AND THE OWNER IS CHOOSING:\n${up.concepts.map((c) => `  ${c.id}: "${c.hook}". ${c.idea}`).join("\n")}`,

@@ -174,7 +174,7 @@ function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
   },
   code: ({ className, children }) => {
     const docKind = docBlockKind(className);
-    if (docKind) return <StrategyDocBlock kind={docKind} raw={String(children)} />;
+    if (docKind) return <StrategyDocBlock kind={docKind} raw={String(children)} stale={goChipStale} />;
     // Block code (fenced) is wrapped in <pre> above — render it plain so the box,
     // not a chip, carries the styling. Inline `code` (single-backtick) is a UI
     // affordance the user scans (the @ in "Type `@` to reference a product");

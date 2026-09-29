@@ -424,6 +424,38 @@ describe("the choice steps close on the owner's own answer", () => {
     expect(pick.chosen.map((o) => o.label)[0]).toBe("One");
   });
 
+  /**
+   * ⚠️ ONE PICK SETTLES BOTH. A menu that carries its concepts is answered once, by the tab or
+   * by the picker's "Run …", and the angles are the ones the kept concepts argue.
+   */
+  const withLines = { ...menu, versions: [{ ...menu.versions[0], at: "2026-09-28T10:00:00Z" }] };
+  const onMenu = { ...conceptsUp, versions: [{ ...conceptsUp.versions[0], at: "2026-09-28T10:00:01Z" }] };
+
+  it("settles the angles and the concepts from the picker's reply", async () => {
+    const supabase = fakeSupabase({ campaign_research: research(), campaign_angle_pick: withLines, campaign_concepts: onMenu });
+    await run(supabase, "Run 1b and 2a");
+    const meta = supabase.row.metadata;
+    expect(meta.campaign_angle_pick.chosen.map((o) => o.label)).toEqual(["One", "Two"]);
+    expect(meta.campaign_angle_pick.chosen_by).toBe("owner");
+    expect(meta.campaign_concepts.chosen.map((c) => c.id)).toEqual(["1b", "2a"]);
+  });
+
+  it("settles both from the tab with Blot's own picks", async () => {
+    const supabase = fakeSupabase({ campaign_research: research(), campaign_angle_pick: withLines, campaign_concepts: onMenu });
+    await run(supabase, BLOT_PICKS_TEXT);
+    const meta = supabase.row.metadata;
+    expect(meta.campaign_concepts.chosen_by).toBe("blot");
+    expect(meta.campaign_concepts.chosen[0].id).toBe("1a");
+    expect(meta.campaign_angle_pick.chosen[0].label).toBe("One");
+  });
+
+  it("leaves a sentence at the menu to the model", async () => {
+    const supabase = fakeSupabase({ campaign_research: research(), campaign_angle_pick: withLines, campaign_concepts: onMenu });
+    await run(supabase, "can you make 1a funnier");
+    expect(supabase.row.metadata.campaign_angle_pick.chosen).toEqual([]);
+    expect(supabase.row.metadata.campaign_concepts.chosen).toEqual([]);
+  });
+
   it("takes the concepts tab across every chosen angle, strongest first", async () => {
     const supabase = fakeSupabase({ campaign_research: research(), campaign_concepts: conceptsUp });
     await run(supabase, BLOT_PICKS_CONCEPTS_TEXT);

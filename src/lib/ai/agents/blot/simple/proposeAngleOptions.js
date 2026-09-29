@@ -26,8 +26,13 @@ import {
 import {
   persistAngleOptions, markAnglesChosen, readAnglePickRecord, currentAngleOptions, optionsByLabel,
 } from "@/lib/ads/campaignFlow/angles/anglePickRecord";
+import { persistConcepts } from "@/lib/ads/campaignFlow/concepts/conceptsRecord";
 import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
-import { angleCount } from "@/lib/ads/campaignFlow/prompt/renderAngleOptionsDocument";
+import { readOfferRecord, offerText } from "@/lib/ads/campaignFlow/offer/offerRecord";
+import { checkHooks } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
+import { recordCheckRejection } from "@/lib/ads/campaignFlow/checkRejections";
+import { angleCount, menuConcepts } from "@/lib/ads/campaignFlow/angles/menuPicks";
+import { ownerTyped } from "./ownerQuote";
 
 const norm = (v) => String(v || "").trim().toLowerCase().replace(/\s+/g, " ");
 
@@ -62,8 +67,9 @@ export function notSaved(what, saved) {
 export function createProposeAngleOptionsTool(ctx) {
   return tool({
     description:
-      `Put the angles worth testing to the owner so they can choose, ${MIN_ANGLE_OPTIONS} at least, strongest first. `
-      + "Arguments only — no hooks, no copy, no pictures, none of which are written until the owner has picked. "
+      `Put the angles worth testing to the owner so they can choose, ${MIN_ANGLE_OPTIONS} at least, strongest first, `
+      + "each with two concepts: the line an ad opens on and how it makes the case. The owner picks concepts, and "
+      + "an angle is chosen by keeping one of its concepts. No copy and no pictures, which wait for the build. "
       + "Call it again with a different set when they want to see other options. Returns what was recorded, or "
       + "fix_these when the set does not hold up.",
     inputSchema: angleOptionsInputSchema,
@@ -75,6 +81,21 @@ export function createProposeAngleOptionsTool(ctx) {
       const fixThese = checkAngleOptions(options);
       if (fixThese.length) return JSON.stringify({ recorded: false, fix_these: fixThese });
 
+      // The concepts are numbered by the menu's order (option 2's second is "2b"), the same
+      // ids the owner picks by, and held to the same hook checks the concepts step runs.
+      const concepts = menuConcepts(options);
+      const research = readResearch(ctx.conversation, { productId });
+      const io = { supabase: ctx.supabase, userId: ctx.userId, conversationId: ctx.conversationId, conversation: ctx.conversation };
+      const hookFaults = checkHooks(concepts, research, {
+        offer: offerText(readOfferRecord(ctx.conversation, { productId })),
+        typed: ownerTyped(ctx.history),
+      });
+      if (hookFaults.length) {
+        await recordCheckRejection({ ...io, tool: "propose_angle_options", errors: hookFaults });
+        const ids = "Concepts are named by option number and position: 2b is option 2's second concept.";
+        return JSON.stringify({ recorded: false, fix_these: [...hookFaults, ids] });
+      }
+
       let saved;
       try {
         saved = await persistAngleOptions({
@@ -83,7 +104,8 @@ export function createProposeAngleOptionsTool(ctx) {
           conversationId: ctx.conversationId,
           conversation: ctx.conversation,
           productId,
-          options,
+          // The concepts live on their own record, so an option stays the argument alone.
+          options: options.map(({ concepts: _concepts, ...option }) => option),
           buyerRead,
           heard,
           changeSummary,
@@ -95,8 +117,9 @@ export function createProposeAngleOptionsTool(ctx) {
       // recorded: true over a write that failed, so the menu never rendered and the owner's
       // tap next turn found nothing to pick from.
       if (!saved?.persisted) return notSaved("options", saved);
+      const savedConcepts = await persistConcepts({ ...io, productId, concepts });
+      if (!savedConcepts?.persisted) return notSaved("concepts", savedConcepts);
 
-      const research = readResearch(ctx.conversation, { productId });
       /**
        * ⚠️ THE MESSAGE IS ASSEMBLED FROM THE RECORD, so what comes back here is only what
        * the model needs to know it succeeded. Handing it the rendered list would invite it
@@ -106,6 +129,7 @@ export function createProposeAngleOptionsTool(ctx) {
       return JSON.stringify({
         recorded: true,
         option_count: options.length,
+        concept_count: concepts.length,
         choosing: angleCount(research, options.length),
         say_nothing_more: true,
       });

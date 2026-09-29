@@ -6,6 +6,7 @@ import { ChatInput } from "@/components/features/chat";
 import ViewPlanPill from "@/components/features/chat/ViewPlanPill";
 import ViewPageAnalysisPill from "@/components/features/chat/ViewPageAnalysisPill";
 import EditLedgerCard from "@/components/features/chat/EditLedgerCard";
+import { PickComposer } from "@/components/features/chat/PickPanel";
 import IdleView from "@/components/features/home/IdleView";
 import ActiveView from "@/components/features/home/ActiveView";
 import HomeChatLibrary from "@/components/features/home/HomeChatLibrary";
@@ -284,6 +285,8 @@ function ChatView({ o, onSend, composerLocked, readyToUnlock, onUnlock, isTutori
             onUndo={o.onLedgerUndo}
             busy={o.isLoading}
           />
+          {/* While Blot waits on a pick, the composer is that pick's checklist. */}
+          <PickComposer messages={o.msgs} busy={o.showLoading} locked={composerLocked} onSend={o.handleSendQuickReply}>
           <ChatInput
             conversationId={o.currentId}
             onSubmit={onSend}
@@ -328,6 +331,7 @@ function ChatView({ o, onSend, composerLocked, readyToUnlock, onUnlock, isTutori
               ) : null
             }
           />
+          </PickComposer>
         </div>
       </div>
     </div>

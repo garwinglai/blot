@@ -1,32 +1,15 @@
 /**
- * The concepts the owner picks from, assembled in code from the set on record.
+ * The concepts the owner picks from, on their own. Assembled in code from the set on record.
  *
- * Assembled for the same reason the angle menu is: the ids the owner types ("1a and 2b")
- * have to be the ids the record holds, and the tab has to be on every one of these
- * messages or the step can only be finished by typing. Pure. Empty string when nothing is
- * on record, so the caller falls back to what Blot actually said.
+ * Only reached after the owner wrote an angle of their own: the angle menu normally carries
+ * its concepts, so this is the second pick for that case alone. Same picker as the menu
+ * (pickBlock), so the ids the owner sends are the ids the record holds. Pure. Empty string
+ * when nothing is on record, so the caller falls back to what Blot actually said.
  */
-import { currentConcepts, BLOT_PICKS_CONCEPTS_TEXT } from "../concepts/conceptsRecord";
+import { currentConcepts, blotConceptPicks } from "../concepts/conceptsRecord";
 import { deriveAdCapacity } from "../angles/adCapacity";
 import { clean, join } from "./docFormat";
-
-const say = (label, text) => `[${label}](/action/say?text=${encodeURIComponent(text)})`;
-
-/**
- * The hook only. Owner call 2026-09-28: the idea line read as a picture description, which
- * is the next step's question, so the owner picks on the line itself. The idea still
- * reaches the build ([CONCEPTS]).
- */
-const conceptLine = (c) => `- **${c.id}** "${clean(c.hook)}"`;
-
-/** Grouped under their angle, in the order the owner chose the angles. */
-function grouped(concepts) {
-  const byAngle = new Map();
-  for (const c of concepts) byAngle.set(c.angle_index, [...(byAngle.get(c.angle_index) || []), c]);
-  return [...byAngle.keys()].sort((a, b) => a - b)
-    .map((k) => `**${k + 1}. ${clean(byAngle.get(k)[0].angle)}**\n${byAngle.get(k).map(conceptLine).join("\n")}`)
-    .join("\n\n");
-}
+import { pickBlock } from "./pickBlock";
 
 export function renderConceptsDocument({ concepts: record, research = null } = {}) {
   const version = currentConcepts(record);
@@ -40,9 +23,7 @@ export function renderConceptsDocument({ concepts: record, research = null } = {
 
   return join(
     opener,
-    `Here are a few ways to turn each angle into an ad. Each concept is one ad, and this is the line it opens on. Your budget tests about **${n} ads**, so pick up to ${n}, at least one per angle.`,
-    grouped(concepts),
-    "Pick by number (like 1a and 2b), write a concept of your own, or let me pick.",
-    say(BLOT_PICKS_CONCEPTS_TEXT, BLOT_PICKS_CONCEPTS_TEXT),
+    `Here are a few ways to turn each angle into an ad. Each one is an ad, and this is the line it opens on. Your budget tests about **${n} ads**, so keep at least one per angle. I've checked the ones I'd run.`,
+    pickBlock({ concepts, picked: blotConceptPicks(concepts, n), max: n }),
   );
 }

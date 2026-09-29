@@ -73,16 +73,30 @@ describe("the message the owner reads", () => {
   const record = { versions: [{ n: 1, concepts, heard: "Testing money out and the agency bill." }], current: 1 };
   const research = { intake: { daily_budget_cents: 5000 }, sections: {} };
 
-  it("opens on what they picked, groups under each angle, and ends on the tab", () => {
+  /**
+   * ⚠️ A CHECKLIST, NOT A LIST TO TYPE BACK. Owner call 2026-09-28: the ids were read off the
+   * message and typed into chat. The block is what the composer turns into a picker, with
+   * Blot's picks already checked, so the common answer is one tap.
+   */
+  it("opens on what they picked, then hands the composer the concepts grouped by angle", () => {
     const doc = renderConceptsDocument({ concepts: record, research });
     expect(doc.indexOf("Testing money out")).toBe(0);
-    expect(doc).toContain("**1. Money out**");
-    expect(doc).toContain('**1a** "You paid for clicks."');
-    expect(doc).toContain("**2. Agency bill**");
+    const pick = JSON.parse(doc.match(/```blot-pick\n(.*)\n```/)[1]);
+    expect(pick.groups).toEqual([
+      { label: "Money out", items: [{ id: "1a", text: "You paid for clicks." }] },
+      { label: "Agency bill", items: [{ id: "2a", text: "Your retainer ate the budget." }] },
+    ]);
+    expect(pick.picked).toEqual(["1a", "2a"]);
+    expect(pick.verb).toBe("Run");
     // The hook only: the idea read as a picture description, which is the next step's question.
     expect(doc).not.toContain("a receipt");
-    expect(doc.trim().endsWith(`(/action/say?text=${encodeURIComponent(BLOT_PICKS_CONCEPTS_TEXT)})`)).toBe(true);
     expect(doc).not.toMatch(/[—;]/);
+  });
+
+  // What the picker sends is a reply the server records without a model.
+  it("reads the picker's own reply as a pick", () => {
+    expect(idsOnlyReply("Run 1a and 2a", concepts)).toEqual(["1a", "2a"]);
+    expect(idsOnlyReply("Run 1a, 2a", concepts)).toEqual(["1a", "2a"]);
   });
 
   it("says nothing when no concepts are on record", () => {

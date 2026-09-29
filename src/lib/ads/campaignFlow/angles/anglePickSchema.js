@@ -13,6 +13,7 @@
  */
 import { z } from "zod";
 import { AWARENESS_STAGES, ANGLE_STRATEGIES } from "@/lib/ai/agents/blot/creativePhase/generation/frameworks";
+import { conceptSchema } from "../concepts/conceptsSchema";
 
 /**
  * ⚠️ MORE OPTIONS THAN THERE IS ROOM FOR, ALWAYS. Owner call 2026-09-23: a budget that
@@ -44,6 +45,19 @@ export const angleOptionSchema = z.object({
   awareness: z.enum(AWARENESS_STAGES).describe("What the reader of this ad already knows."),
 });
 
+/**
+ * ⚠️ AN OPTION ON THE MENU CARRIES ITS OWN OPENING LINES. Owner call 2026-09-28: the angle
+ * and the concepts under it were two menus, read and typed at twice. Now the owner picks
+ * ads, and an angle is chosen by keeping one of its lines. Only hooks and one sentence
+ * each: the copy and the picture still wait for the build.
+ */
+export const menuOptionSchema = angleOptionSchema.extend({
+  concepts: z.array(conceptSchema.omit({ angle: true })).min(2).max(3).describe(
+    "Two concepts for this angle, strongest first: two different ways of opening an ad that makes this "
+    + "argument, never rewordings of one line. A third only when it is genuinely a different way in.",
+  ),
+});
+
 export const angleOptionsInputSchema = z.object({
   /**
    * ⚠️ THE BUYER, SAID BACK BEFORE THE LIST. The owner is about to be asked to choose
@@ -56,7 +70,7 @@ export const angleOptionsInputSchema = z.object({
     + "[RESEARCH] and in the owner's own words where you have them. This is said back to them "
     + "so they can correct it. Not a compliment, not a summary of their brand.",
   ),
-  options: z.array(angleOptionSchema).min(MIN_ANGLE_OPTIONS).max(MAX_ANGLE_OPTIONS).describe(
+  options: z.array(menuOptionSchema).min(MIN_ANGLE_OPTIONS).max(MAX_ANGLE_OPTIONS).describe(
     `The angles worth testing, ${MIN_ANGLE_OPTIONS} at least, IN YOUR OWN ORDER OF PREFERENCE — `
     + "strongest first. The owner may hand the choice back, and when they do the top ones are "
     + "what runs, so the order is a real recommendation and not a list you happened to write.",

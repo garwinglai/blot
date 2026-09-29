@@ -2,32 +2,26 @@
  * The angle menu the owner reads, assembled in code from the options on record.
  *
  * ⚠️ ASSEMBLED, FOR THE SAME REASON THE ADS ARE (see renderAdsDocument). What the owner
- * picks from has to be exactly what the ads step then executes. A model retelling its own
- * list drops one, renumbers another, or offers a way out that does not exist — and here
- * the way out IS the feature: "have Blot select" has to be on every one of these messages
- * or the step can only be finished by typing.
+ * picks from has to be exactly what the build then executes. A model retelling its own
+ * list drops one, renumbers another, or offers a way out that does not exist.
+ *
+ * ⚠️ ONE PICK. Owner call 2026-09-28: the menu carries two opening lines under every angle
+ * and the owner picks ads from a checklist in the composer (pickBlock), Blot's own picks
+ * already checked. A menu from before that carried no lines and keeps the old labels-and-tab
+ * layout, so a chat mid-flight still reads the way it did.
  *
  * ⚠️ THE COUNT COMES FROM THE BUDGET, NOT FROM BLOT. `deriveAdCapacity` already decides how
- * many ads the money can read, and the same figure caps how many arguments are worth
- * testing. Letting the model say the number would let it say a different one each turn.
- * Pure.
+ * many ads the money can read. Letting the model say the number would let it say a
+ * different one each turn. Pure.
  */
 import { BLOT_PICKS_TEXT } from "../angles/anglePickRecord";
 import { deriveAdCapacity } from "../angles/adCapacity";
+import { angleCount, adCount, conceptsOnMenu, defaultPicks } from "../angles/menuPicks";
+import { pickBlock } from "./pickBlock";
+
+export { angleCount };
 
 const say = (label, text) => `[${label}](/action/say?text=${encodeURIComponent(text)})`;
-
-/**
- * How many angles this budget is worth testing.
- *
- * The ad ceiling is the honest cap: an angle needs at least one ad, so more angles than
- * ads cannot be run. Never less than one, and never more than what was put up.
- */
-export function angleCount(research, optionCount) {
-  const max = deriveAdCapacity(research)?.max_ads;
-  const capped = Number.isInteger(max) && max > 0 ? max : 2;
-  return Math.max(1, Math.min(capped, optionCount || 1));
-}
 
 /**
  * The label only. Owner call 2026-09-28: a list of arguments is easier to scan as short
@@ -42,12 +36,14 @@ const bullet = (option, i) => `${i + 1}. **${String(option?.label || "").trim()}
  * Returns "" when nothing is on record, so the caller falls back to what Blot actually
  * said rather than printing an empty menu.
  */
-export function renderAngleOptionsDocument({ anglePick, research = null } = {}) {
+export function renderAngleOptionsDocument({ anglePick, concepts = null, research = null } = {}) {
   const version = anglePick?.versions?.length
     ? anglePick.versions.find((v) => v.n === anglePick.current) || anglePick.versions.at(-1)
     : null;
   const options = version?.options || [];
   if (!options.length) return "";
+  const onMenu = conceptsOnMenu(anglePick, concepts);
+  if (onMenu.length) return renderPickMenu({ version, options, concepts: onMenu, research });
 
   const n = angleCount(research, options.length);
   const buyerRead = String(version.buyer_read || "").trim();
@@ -108,5 +104,30 @@ export function renderAngleOptionsDocument({ anglePick, research = null } = {}) 
     options.map(bullet).join("\n"),
     `Pick ${n === 1 ? "the one" : `${n}`} you want to test, type an angle of your own, or go with mine.`,
     say(BLOT_PICKS_TEXT, BLOT_PICKS_TEXT),
+  ].filter(Boolean).join("\n\n");
+}
+
+/**
+ * The menu with its concepts: what the budget reads, who these are for, what an angle is,
+ * then the checklist. Every sentence says what is being asked and why (owner call
+ * 2026-09-28), and nothing lists the concepts in prose, because the picker already does.
+ */
+function renderPickMenu({ version, options, concepts, research }) {
+  const n = adCount(research, options.length);
+  const picked = defaultPicks(concepts, research, options.length);
+  const buyerRead = String(version.buyer_read || "").trim();
+  const opener = String(version.change_summary || "").trim() || String(version.heard || "").trim() || null;
+  const measured = Number.isInteger(deriveAdCapacity(research)?.max_ads);
+  const ads = `${n} ad${n === 1 ? "" : "s"}`;
+
+  return [
+    opener,
+    measured
+      ? `Your budget reads about **${ads}** cleanly. Each ad needs enough spend behind it for its results to mean something, so past that none of them get a clear answer.`
+      : `I'd start with about **${ads}**. Nothing has measured what a result costs you yet, so that is a starting point, not a ceiling.`,
+    buyerRead ? `Here's the buyer I'm writing these for.\n\n${buyerRead}` : null,
+    "An angle is the reason an ad gives this buyer to act. Under each one are two ways to open the ad. Running different angles side by side tells you which reason actually moves your buyer, and the next campaign builds on the winner.",
+    `I've checked the ${picked.length === 1 ? "one" : picked.length} I'd run. Change the picks below, or type an angle of your own.`,
+    pickBlock({ concepts, picked, max: n }),
   ].filter(Boolean).join("\n\n");
 }

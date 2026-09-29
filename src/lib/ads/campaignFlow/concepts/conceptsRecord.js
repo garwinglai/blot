@@ -58,13 +58,14 @@ export function numberConcepts(concepts, chosenAngleLabels) {
 }
 
 /**
- * The ids named in a reply that is only a pick ("1a and 2b", "1a, 2c"), or null when the
- * reply says anything else. A sentence goes to the model; a list of ids never needs one.
+ * The ids named in a reply that is only a pick ("1a and 2b", "1a, 2c", the picker's "Run 1a
+ * and 2b"), or null when the reply says anything else. A sentence goes to the model; a list
+ * of ids never needs one.
  */
 export function idsOnlyReply(text, concepts) {
   const said = normalize(text);
   const ids = said.match(/\b\d+[a-z]\b/g) || [];
-  const rest = said.replace(/\b\d+[a-z]\b/g, "").replace(/\b(and|&|plus|with|please|go|let's|lets|use|pick)\b/g, "").replace(/[\s,;+]/g, "");
+  const rest = said.replace(/\b\d+[a-z]\b/g, "").replace(/\b(and|&|plus|with|please|go|let's|lets|use|pick|run)\b/g, "").replace(/[\s,;+]/g, "");
   if (!ids.length || rest.length) return null;
   const known = new Set((concepts || []).map((c) => c.id));
   return ids.every((id) => known.has(id)) ? [...new Set(ids)] : null;

@@ -33,6 +33,7 @@ import { NO_OFFER_TEXT } from "@/lib/ads/campaignFlow/offer/offerRecord";
 import { CONTINUE_WITHOUT_TEXT } from "@/lib/ads/campaignFlow/research/researchRecord";
 import { BLOT_PICKS_TEXT } from "@/lib/ads/campaignFlow/angles/anglePickRecord";
 import { BLOT_PICKS_CONCEPTS_TEXT } from "@/lib/ads/campaignFlow/concepts/conceptsRecord";
+import { parsePick, pickReply } from "@/components/features/chat/PickPanel/latestPick";
 import { GENERATE_ALL_TEXT } from "@/lib/ads/campaignFlow/images/imagesRecord";
 import { gradeRun, titleNumbers } from "./checks.mjs";
 import { readCommitment } from "@/lib/ads/plan/planCommitment";
@@ -93,6 +94,9 @@ const TAP_TEXT = {
 const TYPED = { [CONTINUE]: CONTINUE_WITHOUT_TEXT, [NO_IMAGES]: GENERATE_ALL_TEXT, [NO_OFFER]: NO_OFFER_TEXT, [BLOT_PICKS]: BLOT_PICKS_TEXT, [CONCEPT_PICKS]: BLOT_PICKS_CONCEPTS_TEXT };
 
 function tap(blot, kind) {
+  // A pick step's message is a checklist in the composer: the owner's one tap is Run on Blot's own picks.
+  const pick = (kind === BLOT_PICKS || kind === CONCEPT_PICKS) && parsePick(blot);
+  if (pick?.picked?.length) return pickReply(pick.verb, pick.picked);
   const say = [...(blot || "").matchAll(/\]\(\/action\/say\?text=([^)]+)\)/g)].map((m) => decodeURIComponent(m[1]));
   return say.find((t) => TAP_TEXT[kind]?.test(t)) || null;
 }

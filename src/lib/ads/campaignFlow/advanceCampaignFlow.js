@@ -29,7 +29,7 @@ import { readConceptsRecord, currentConcepts, conceptsSettled, chosenConcepts, m
 import { readImagesRecord, imagesAsked, imagesSettled, imageChoiceFor, persistImageChoices, saidGenerateAll, GENERATE_ALL_TEXT } from "./images/imagesRecord";
 import { extractImageChoices } from "./images/extractImageChoices";
 import { deriveAdCapacity } from "./angles/adCapacity";
-import { angleCount } from "./prompt/renderAngleOptionsDocument";
+import { angleCount, defaultPicks, anglesOf, conceptsOnMenu } from "./angles/menuPicks";
 import { readCampaignRecords, CAMPAIGN_RECORD_KEYS } from "./campaignRecords";
 import { ownerToldUsSomething, ownerClaimsAFix, factsThatMoved, withLifetimeGap } from "./research/ownerUpdate";
 import { PHASES } from "./phase";
@@ -413,11 +413,25 @@ async function advanceAnglePick({ io, productId, transcript, nowIso }) {
   if (!options.length) return;
 
   const said = lastUserText(transcript);
+  const research = readResearch(io.conversation, { productId });
+  const concepts = conceptsOnMenu(record, readConceptsRecord(io.conversation, { productId }));
   const tapped = saidBlotPicks(said);
+
+  if (concepts.length) {
+    const ids = tapped ? null : idsOnlyReply(said, concepts);
+    if (!tapped && !ids) return;
+    const chosen = ids ? ids.map((id) => concepts.find((c) => c.id === id)) : defaultPicks(concepts, research, options.length);
+    const chosenBy = ids ? "owner" : "blot";
+    await markAnglesChosen({ ...io, chosen: anglesOf(chosen, options), chosenBy, ownerSaid: said, nowIso });
+    await markConceptsChosen({ ...io, chosen, chosenBy, ownerSaid: said, nowIso });
+    return;
+  }
+
+  // A menu put up before it carried concepts: the tab picks the angles, and the concepts
+  // step follows as it used to.
   if (!tapped) return;
   // The count the menu told them their budget carries, so the tab takes exactly that many.
-  const n = tapped === true ? angleCount(readResearch(io.conversation, { productId }), options.length) : tapped;
-
+  const n = tapped === true ? angleCount(research, options.length) : tapped;
   await markAnglesChosen({ ...io, chosen: options.slice(0, n), chosenBy: "blot", ownerSaid: said, nowIso });
 }
 

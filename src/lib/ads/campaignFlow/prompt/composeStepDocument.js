@@ -41,11 +41,14 @@ export async function composeStepDocument({ io, productId, before, assembles = f
     if (doc) await persistImagesAsked({ ...io, productId, concepts });
     return doc;
   }
+  // ⚠️ THE MENU BEFORE THE CONCEPTS. A menu writes its concepts in the same call, so both
+  // moved; the menu is the message that holds them. Concepts alone moved only after an
+  // owner's own angle, when they are put up on their own.
+  if ((now.anglePick?.current || 0) > before.anglePick) {
+    return renderAngleOptionsDocument({ anglePick: now.anglePick, concepts: now.concepts, research: now.research });
+  }
   if ((now.concepts?.current || 0) > before.concepts) {
     return renderConceptsDocument({ concepts: now.concepts, research: now.research });
-  }
-  if ((now.anglePick?.current || 0) > before.anglePick) {
-    return renderAngleOptionsDocument({ anglePick: now.anglePick, research: now.research });
   }
   return "";
 }
