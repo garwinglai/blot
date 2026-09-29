@@ -24,7 +24,10 @@ import { normalizeProductType } from "@/constants/productTypes";
 // Bump on bucket-shape changes or material prompt changes.
 // 2: sources carry the fetched page, and a grounded estimate keeps only citations to pages it
 // actually fetched. Version 1 grounded entries were never checked, so none of them is reused.
-export const FUNNEL_CACHE_SCHEMA_VER = 2;
+// 3: traffic's CVR slot is the landing page view rate and engagement is Meta's post engagement,
+// both with floors (applyValidationRules). Version 2 cached a signup rate and a CTR in those
+// slots, so none of it is reused.
+export const FUNNEL_CACHE_SCHEMA_VER = 3;
 
 // 7d — mirrors prior HASHED_CACHE_TTL.funnel_estimate. Sources rot beyond
 // that; grounded results need re-fetch.

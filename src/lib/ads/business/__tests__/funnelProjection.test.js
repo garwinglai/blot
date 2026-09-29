@@ -59,6 +59,13 @@ describe("buildFunnelProjection on attention objectives", () => {
     expect(p.range).toEqual({ low: 20, mid: 50, high: 100 });
   });
 
+  it("prices awareness and engagement without a product type or price, which only shape a conversion", async () => {
+    const estimate = vi.fn(async () => ({ cpm_cents: rate(1000, 1500, 2000), frequency: rate(1.2, 1.6, 2) }));
+    const p = await buildFunnelProjection({ industry: "Apparel & Footwear", productType: null, priceCents: null, metaObjective: "OUTCOME_AWARENESS", estimate });
+    expect(p.projected_cpa_cents).toBe(2400);
+    expect(await buildFunnelProjection({ industry: "Apparel & Footwear", productType: null, priceCents: 9800, metaObjective: "OUTCOME_SALES", estimate })).toBeNull();
+  });
+
   it("returns nothing when the rate it is built from is missing", async () => {
     const estimate = vi.fn(async () => ({ cpm_cents: rate(1000, 1500, 2000), frequency: null }));
     expect(await buildFunnelProjection({ ...product, metaObjective: "OUTCOME_AWARENESS", estimate })).toBeNull();

@@ -85,9 +85,9 @@ describe("attention objectives", () => {
     expect(out.decline_reason).toMatch(/ENGAGEMENT/);
   });
 
-  it("searches for frequency on reach and for engagement rate on engagement", () => {
+  it("searches for frequency on reach and for cost per engagement on engagement", () => {
     const q = (event) => __test__.buildBenchmarkQueries({ product: { industry: "Beauty" }, intent: { planned_optimization_event: event, current_iso_date: "2026-09-28" } });
     expect(q("REACH").conversion).toMatch(/frequency benchmark/);
-    expect(q("POST_ENGAGEMENT").conversion).toMatch(/engagement rate per impression benchmark/);
+    expect(q("POST_ENGAGEMENT").conversion).toMatch(/cost per engagement benchmark/);
   });
 });

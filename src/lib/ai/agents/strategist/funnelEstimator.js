@@ -124,8 +124,8 @@ const SYSTEM_PROMPT = `You are estimating Meta auction funnel inputs (CPM, CTR, 
 
 For each metric, return a range (low ≤ mid ≤ high) with spread ≥ 30% (mid > low × 1.15) — narrower means overconfident. Reason about THIS specific product, price tier, audience role, geo, and season — not a generic industry bucket. A $600 winter sports product estimates differently than a $30 apparel item in the same category (high-AOV → lower CVR; Q4 CPM runs well above the annual average, Q1 below). If competitor density, seasonality, or brand maturity shifts your estimate, say so in reasoning + caveats.
 
-CVR is the campaign's optimization event per link click: a purchase per click for sales, a lead or signup per click for leads, and for a traffic campaign (LANDING_PAGE_VIEWS) a landing page view per click, the share of clicks whose page loads.
-FREQUENCY (awareness, REACH) is how many times each person reached sees the ads over a month, as a ratio such as 1.8. ENGAGEMENT (engagement, POST_ENGAGEMENT) is engagements (reactions, comments, shares, saves) per impression, in percent. Estimate only the metrics requested.
+CVR is the campaign's optimization event per link click: a purchase per click for sales, a lead or signup per click for leads, and for a traffic campaign (LANDING_PAGE_VIEWS) the landing page view rate: the share of link clicks whose page finishes loading, which runs far above any conversion rate because nobody has to buy or sign up. A purchase, lead or signup rate in this slot prices a visit as if it were a sale.
+FREQUENCY (awareness, REACH) is how many times each person reached sees the ads over a month, as a ratio such as 1.8. ENGAGEMENT (engagement, optimization POST_ENGAGEMENT): Meta's post engagement per impression, in percent, on a campaign optimized for it. Meta counts every reaction, comment, share, save, link click, photo view and 3-second video play as one, so it runs several times a CTR or an organic engagement rate. Published benchmarks usually quote a cost per engagement instead: derive the rate from it as CPM in dollars / (10 x cost per engagement in dollars). A figure near a CTR (1 to 2%) is a different metric. Estimate only the metrics requested.
 
 Sourcing (≥ 1 published source per non-null metric):
 - Prefer 2025 sources. Fall back to a 2024 source for a given metric only when you genuinely can't recall a 2025 one — that downgrades that metric's confidence one notch (honest, not a failure). Mixing years across metrics is fine.
@@ -207,11 +207,31 @@ const RANGE_WIDEN_FACTOR = 1.5;
  *
  * Returns the (possibly mutated) output.
  */
-export function applyValidationRules(output, { metrics = FULL_METRICS } = {}) {
+/**
+ * The least a rate can be and still be what its slot means. A page that loads for under 30% of
+ * link clicks is a broken page, not a benchmark; a post engagement rate under 3% is a CTR, since
+ * Meta counts photo views and video plays as engagements too.
+ */
+const RATE_FLOORS = {
+  LANDING_PAGE_VIEWS: { field: "cvr_pct", min: 30, name: "landing page view rate" },
+  POST_ENGAGEMENT: { field: "engagement_rate_pct", min: 3, name: "post engagement rate" },
+};
+
+export function applyValidationRules(output, { metrics = FULL_METRICS, event = null } = {}) {
   if (!output) return output;
   if (output.declined) return output;
 
   const result = { ...output, caveats: [...(output.caveats || [])] };
+
+  // Rule 0: a rate its definition rules out is a different metric in the slot, and pricing from
+  // it is off by tens of times (live 2026-09-28: a 1.8% signup rate as the page-load rate priced
+  // a visit at $128; a 1.4% CTR as the engagement rate priced an engagement at $3). Dropped, so
+  // the estimate falls through to the next source or prices nothing, never the wrong thing.
+  const floor = RATE_FLOORS[event];
+  if (floor && result[floor.field] && !(result[floor.field].mid >= floor.min && result[floor.field].mid <= 100)) {
+    result.caveats.push(`${floor.field}: mid ${result[floor.field].mid}% is not a ${floor.name}; dropped.`);
+    result[floor.field] = null;
+  }
 
   // Force declined when none of the REQUESTED metrics resolved. In partial
   // mode (metrics: ["cvr"]), we only check cvr_pct — the other metrics are
@@ -375,7 +395,7 @@ export async function funnelEstimator({
 
   // 3. Apply validation rules (metrics-aware so partial mode doesn't trip
   //    the all-null check on metrics it didn't request).
-  const validated = applyValidationRules(aiOutput, { metrics });
+  const validated = applyValidationRules(aiOutput, { metrics, event: intent?.planned_optimization_event });
 
   // 4. Cache successful runs (including clean declines — they're meaningful)
   await writeCache("pure_recall", bucket, validated);

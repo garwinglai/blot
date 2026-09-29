@@ -77,7 +77,11 @@ export async function buildFunnelProjection({
   estimate: estimateFn = searchedThenRecalled, progress = null,
 }) {
   const type = productType ? normalizeProductType(productType) : null;
-  if (!industry || !type || (!priceCents && !aovCents)) return null;
+  // What the product is and costs shapes a conversion rate, never what it costs to reach or engage
+  // someone, so an attention campaign is priced without them (live 2026-09-28 an awareness plan
+  // went unpriced because the owner skipped the product questions).
+  const attention = ["OUTCOME_AWARENESS", "OUTCOME_ENGAGEMENT"].includes(metaObjective);
+  if (!industry || (!attention && (!type || (!priceCents && !aovCents)))) return null;
 
   const estimate = await estimateFn({
     product: {

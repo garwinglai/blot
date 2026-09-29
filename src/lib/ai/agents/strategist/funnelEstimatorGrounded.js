@@ -82,7 +82,7 @@ function buildBenchmarkQueries({ product, intent }) {
     return { cost: join("Facebook Meta ads CPM benchmarks", year, industry), conversion: join("Facebook ads reach campaign frequency benchmark", industry, year) };
   }
   if (event === "POST_ENGAGEMENT") {
-    return { cost: join("Facebook Meta ads CPM benchmarks", year, industry), conversion: join("Facebook ads engagement rate per impression benchmark", industry, year) };
+    return { cost: join("Facebook Meta ads CPM benchmarks", year, industry), conversion: join("Facebook ads cost per engagement benchmark", industry, year) };
   }
   return {
     cost: join("Facebook Meta ads benchmarks", year, industry, "CPM CTR cost per", result, retargeting),
@@ -174,9 +174,9 @@ Your job:
 What each metric means, because the cost per result is computed as CPM / (CTR x CVR):
 - CPM: cost per 1,000 impressions.
 - CTR: link click-through rate, link clicks divided by impressions. Sources that report "CTR (all)" count every click on the ad and run well above link CTR: use link CTR, or say in caveats how you adjusted.
-- CVR: the campaign's optimization event per link click. For a lead campaign that is a lead or signup per click, for a sales campaign a purchase per click, for a traffic campaign a landing page view per click (the share of clicks whose page loads). A purchase rate is not a lead rate.
+- CVR: the campaign's optimization event per link click. For a lead campaign that is a lead or signup per click, for a sales campaign a purchase per click, and for a traffic campaign (LANDING_PAGE_VIEWS) the landing page view rate: the share of link clicks whose page finishes loading, which runs far above any conversion rate because nobody has to buy or sign up. A purchase, lead or signup rate in this slot prices a visit as if it were a sale. A purchase rate is not a lead rate.
 - FREQUENCY (awareness, optimization REACH): how many times each person reached sees the ads over a month, as a ratio such as 1.8.
-- ENGAGEMENT (engagement, optimization POST_ENGAGEMENT): engagements (reactions, comments, shares, saves) per impression, in percent.
+- ENGAGEMENT (engagement, optimization POST_ENGAGEMENT): Meta's post engagement per impression, in percent, on a campaign optimized for it. Meta counts every reaction, comment, share, save, link click, photo view and 3-second video play as one, so it runs several times a CTR or an organic engagement rate. Published benchmarks usually quote a cost per engagement instead: derive the rate from it as CPM in dollars / (10 x cost per engagement in dollars). A figure near a CTR (1 to 2%) is a different metric.
 - Estimate only the metrics requested below. Set every other metric to null.
 - If the fetched sources don't contain enough specific data for the user's segment, decline. Better honesty than fabrication.
 
@@ -296,7 +296,7 @@ export async function funnelEstimatorGrounded({
   }
 
   // 1. Build canonical bucket + check global cache
-  const bucket = canonicalBucket({ product, intent, brand, pixel });
+  const bucket = canonicalBucket({ product, intent, brand, pixel, metrics: metricsForEvent(intent?.planned_optimization_event) });
   const cacheKey = computeCacheKey(bucket);
   const hit = await readCache("grounded", bucket);
   if (hit) {
@@ -389,7 +389,7 @@ export async function funnelEstimatorGrounded({
   // 4. Post-AI validation (range widening, decline-on-empty), then hold every citation to a
   //    page that was actually fetched, or the number is the model's memory with a link on it.
   const metrics = metricsForEvent(intent?.planned_optimization_event);
-  const validated = keepGroundedSources(applyValidationRules(aiOutput, { metrics }), sources.map((s) => s.url), metrics);
+  const validated = keepGroundedSources(applyValidationRules(aiOutput, { metrics, event: intent?.planned_optimization_event }), sources.map((s) => s.url), metrics);
   const result = { ...validated, fetched_url_count: sources.length, fetched_urls: sources.map((s) => s.url) };
 
   console.log("[cpa-debug:funnelEstimatorGrounded] AI synthesis returned");

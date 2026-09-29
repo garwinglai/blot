@@ -70,6 +70,18 @@ describe("applyValidationRules", () => {
     expect(applyValidationRules(decline)).toEqual(decline);
   });
 
+  it("drops a rate its slot rules out: a signup rate as page loads, a CTR as post engagement", () => {
+    const m = (mid) => ({ low: mid * 0.7, mid, high: mid * 1.4, confidence: "low", sources: [] });
+    const traffic = applyValidationRules({ declined: false, cpm_cents: m(2300), ctr_pct: m(1), cvr_pct: m(1.8), reasoning: "", caveats: [] }, { event: "LANDING_PAGE_VIEWS" });
+    expect(traffic.cvr_pct).toBeNull();
+    expect(traffic.caveats.join(" ")).toContain("not a landing page view rate");
+    const engaged = applyValidationRules({ declined: false, cpm_cents: m(2300), engagement_rate_pct: m(1.4), reasoning: "", caveats: [] }, { metrics: ["cpm", "engagement"], event: "POST_ENGAGEMENT" });
+    expect(engaged.engagement_rate_pct).toBeNull();
+    // A real page-load rate and a purchase rate on a sales campaign both stand.
+    expect(applyValidationRules({ declined: false, cpm_cents: m(2300), ctr_pct: m(1), cvr_pct: m(80), reasoning: "", caveats: [] }, { event: "LANDING_PAGE_VIEWS" }).cvr_pct.mid).toBe(80);
+    expect(applyValidationRules({ declined: false, cpm_cents: m(2300), ctr_pct: m(1), cvr_pct: m(1.8), reasoning: "", caveats: [] }, { event: "PURCHASE" }).cvr_pct.mid).toBe(1.8);
+  });
+
   it("forces decline when all metrics null but declined=false", () => {
     const result = applyValidationRules({
       declined: false,
