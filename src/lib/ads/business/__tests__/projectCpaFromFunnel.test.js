@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { roundCostCents, projectCpaFromFunnel } from "../mathHelpers";
+import { roundCostCents, spreadRange, projectCpaRangeFromFunnel, projectCpaFromFunnel } from "../mathHelpers";
 
 describe("projectCpaFromFunnel", () => {
   describe("input validation", () => {
@@ -83,5 +83,32 @@ describe("roundCostCents", () => {
     expect(roundCostCents(3.5714)).toBe(3.57);
     expect(roundCostCents(55.126)).toBe(55.13);
     expect(roundCostCents(NaN)).toBeNull();
+  });
+});
+
+describe("projectCpaRangeFromFunnel spreads every rate", () => {
+  const args = { cpmLowCents: 1500, cpmMidCents: 2000, cpmHighCents: 2500, ctrPct: 1, cvrPct: 3 };
+
+  it("widens past the CPM-only range, but never to the three-lucky-breaks extremes", () => {
+    const r = projectCpaRangeFromFunnel({ ...args, ctrRange: { low: 0.8, high: 1.5 }, cvrRange: { low: 2, high: 5 } });
+    expect(r.mid).toBeCloseTo(6667, 0);
+    // CPM alone would say $50 to $83; every best or worst case at once, $20 to $156.
+    expect(r.low).toBeGreaterThan(2000);
+    expect(r.low).toBeLessThan(5000);
+    expect(r.high).toBeGreaterThan(8333);
+    expect(r.high).toBeLessThan(15625);
+    expect([Math.round(r.low / 100), Math.round(r.high / 100)]).toEqual([33, 111]);
+  });
+
+  it("is CPM's range alone when the other rates are known points", () => {
+    expect(projectCpaRangeFromFunnel(args)).toEqual({ low: 5000, mid: 6667, high: 8333 });
+  });
+});
+
+describe("spreadRange", () => {
+  it("keeps a lopsided range lopsided, and a rate that lowers the cost pulls the other way", () => {
+    const r = spreadRange(100, [{ low: 90, mid: 100, high: 200, rises: true }]);
+    expect(r).toEqual({ low: 90, mid: 100, high: 200 });
+    expect(spreadRange(100, [{ low: 1, mid: 2, high: 4, rises: false }])).toEqual({ low: 50, mid: 100, high: 200 });
   });
 });

@@ -11,7 +11,7 @@
  * thin to estimate from.
  */
 import { funnelEstimator } from "@/lib/ai/agents/strategist/funnelEstimator";
-import { projectCpaRangeFromFunnel, recommendedLearningDailyCents, roundCostCents } from "./mathHelpers";
+import { projectCpaRangeFromFunnel, recommendedLearningDailyCents, spreadRange } from "./mathHelpers";
 import { normalizeProductType } from "@/constants/productTypes";
 import { enrichSourcesWithUrls } from "./benchmarkSourceUrls";
 import { funnelEstimatorGrounded } from "@/lib/ai/agents/strategist/funnelEstimatorGrounded";
@@ -70,15 +70,12 @@ const OPTIMIZATION_EVENT = {
  */
 function attentionRange(event, e) {
   const cpm = e.cpm_cents;
-  const at = event === "REACH"
-    ? (c, f) => c * f
-    : (c, r) => (r > 0 ? c / (10 * r) : null);
-  const rate = event === "REACH" ? e.frequency : e.engagement_rate_pct;
-  const pairs = event === "REACH"
-    ? [[cpm.low, rate.low], [cpm.mid, rate.mid], [cpm.high, rate.high]]
-    : [[cpm.low, rate.high], [cpm.mid, rate.mid], [cpm.high, rate.low]];
-  const [low, mid, high] = pairs.map(([c, r]) => roundCostCents(at(c, r)));
-  return low > 0 && mid > 0 && high > 0 ? { low, mid, high } : null;
+  const reach = event === "REACH";
+  const rate = reach ? e.frequency : e.engagement_rate_pct;
+  const mid = reach ? cpm.mid * rate.mid : rate.mid > 0 ? cpm.mid / (10 * rate.mid) : null;
+  // Frequency raises the cost of reaching 1,000 people; a higher engagement rate lowers the cost of one.
+  const range = spreadRange(mid, [{ ...cpm, rises: true }, { ...rate, rises: reach }]);
+  return range?.low > 0 && range.mid > 0 && range.high > 0 ? range : null;
 }
 
 export async function buildFunnelProjection({
@@ -150,6 +147,8 @@ export async function buildFunnelProjection({
     cpmHighCents: estimate.cpm_cents.high,
     ctrPct: estimate.ctr_pct.mid,
     cvrPct: estimate.cvr_pct.mid,
+    ctrRange: estimate.ctr_pct,
+    cvrRange: estimate.cvr_pct,
   });
   if (!range) return null;
 

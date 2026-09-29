@@ -57,13 +57,14 @@ describe("buildFunnelProjection on attention objectives", () => {
     const estimate = vi.fn(async () => ({ cpm_cents: rate(1000, 1500, 2000), frequency: rate(1.2, 1.6, 2) }));
     const p = await buildFunnelProjection({ ...product, metaObjective: "OUTCOME_AWARENESS", estimate });
     expect(estimate.mock.calls[0][0].intent.planned_optimization_event).toBe("REACH");
-    expect(p).toMatchObject({ projected_cpa_cents: 2400, range: { low: 1200, mid: 2400, high: 4000 }, recommended_daily_cents: null });
+    // CPM and frequency spread together, not paired at their extremes ($12 to $40).
+    expect(p).toMatchObject({ projected_cpa_cents: 2400, range: { low: 1460, mid: 2400, high: 3454 }, recommended_daily_cents: null });
   });
 
-  it("prices engagement per engagement as CPM / (10 x rate), the best CPM with the best rate", async () => {
+  it("prices engagement per engagement as CPM / (10 x rate), the two rates spread together", async () => {
     const estimate = vi.fn(async () => ({ cpm_cents: rate(1000, 1500, 2000), engagement_rate_pct: rate(2, 3, 5) }));
     const p = await buildFunnelProjection({ ...product, metaObjective: "OUTCOME_ENGAGEMENT", estimate });
-    expect(p.range).toEqual({ low: 20, mid: 50, high: 100 });
+    expect(p.range).toEqual({ low: 26.05, mid: 50, high: 82.2 });
   });
 
   it("prices awareness and engagement without a product type or price, which only shape a conversion", async () => {

@@ -59,6 +59,8 @@ export function normalizeFunnelToResearch(est) {
     cpmHighCents: est.cpm_cents.high,
     ctrPct: est.ctr_pct.mid,
     cvrPct: est.cvr_pct.mid,
+    ctrRange: est.ctr_pct,
+    cvrRange: est.cvr_pct,
   });
   if (!range) return null;
   const confidence = [est.cpm_cents.confidence, est.ctr_pct.confidence, est.cvr_pct.confidence].reduce(

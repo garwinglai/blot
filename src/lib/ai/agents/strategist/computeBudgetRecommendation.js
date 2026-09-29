@@ -380,8 +380,13 @@ function projectRangeFromBenchmarks(benchmarks) {
     cpmHighCents: cpmHigh,
     ctrPct: benchmarks.ctrPct,
     cvrPct: benchmarks.cvrPct,
+    // Benchmark rows carry the click and conversion rates' own quartiles; spread them too.
+    ctrRange: quartiles(benchmarks.perMetric?.ctr_pct),
+    cvrRange: quartiles(benchmarks.perMetric?.cvr_pct),
   });
 }
+
+const quartiles = (m) => (m?.p25 > 0 && m?.p75 > 0 ? { low: m.p25, high: m.p75 } : null);
 
 /**
  * @typedef {"missing"|"no_projection"|"too_low"|"right"|"too_high"} BudgetVerdict

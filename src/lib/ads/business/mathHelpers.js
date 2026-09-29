@@ -91,47 +91,74 @@ export function projectCpaFromFunnel({ cpmCents, ctrPct, cvrPct } = {}) {
 }
 
 /**
- * Project CPA as a range, not a single number, using the CPM low/high band
- * from industry benchmarks. CPM is the largest source of cost variance — it
- * swings ~2x between cheap and expensive auctions for the same industry —
- * so the honest projection is a range, not a point estimate.
+ * A cost's range from the ranges of the rates it is built from, combined the way independent
+ * uncertainties add up rather than stacking every best case at one end.
  *
- * Returns `{ low, mid, high }` in cents, or null when inputs are invalid.
- * `mid` is priced at the estimate's own middle CPM when given, the same CPM the views read
- * uses, else the arithmetic midpoint of low and high.
+ * ⚠️ WHY NOT PAIR THE EXTREMES. Cheapest CPM with the best click rate and the best conversion rate
+ * is a result that needs three lucky breaks at once: it ran $20 against a $67 middle, and the goal
+ * aims at this range's good end, so it would have set a fantasy goal. Holding every rate but CPM
+ * at its middle, as this did until 2026-09-28, is the opposite error: it hid the two shakiest
+ * rates and showed $50 to $83 where the honest spread is about $33 to $111.
  *
- * Confidence band rationale: showing "Projected CPA $5–$10" is more honest
- * than "Projected CPA $7.50" because the underlying CPM benchmark IS a range
- * (sourced from WordStream / Triple Whale / SuperAds). Compressing it to a
- * single number hides real uncertainty the user should know about when
- * judging whether an industry is viable for their margin.
+ * Each rate's pull is measured on a log scale (a cost is a product of rates, so their shares
+ * multiply), and the pulls combine as a root sum of squares, separately below and above the middle
+ * so a lopsided range stays lopsided. `rises` says whether the cost goes up with the rate (CPM,
+ * frequency) or down (click, conversion and engagement rates).
  *
- * CTR/CVR variance is intentionally NOT compounded into this band — the
- * industry benchmark sources publish point estimates, not ranges, for those
- * metrics. Inventing CTR/CVR variance to widen the band would be fabricated
- * uncertainty, the opposite of what a confidence interval is for.
+ * @param {number} mid  the cost at every rate's middle
+ * @param {Array<{low:number, mid:number, high:number, rises:boolean}>} rates
+ * @returns {{ low, mid, high } | null}
+ */
+export function spreadRange(mid, rates) {
+  if (!(mid > 0)) return null;
+  const pull = (a, b) => (a > 0 && b > 0 && b > a ? Math.log(b / a) : 0);
+  const down = [];
+  const up = [];
+  for (const r of rates) {
+    if (!(r?.mid > 0)) continue;
+    // The side of this rate that makes the cost cheaper, and the side that makes it dearer.
+    down.push(r.rises ? pull(r.low, r.mid) : pull(r.mid, r.high));
+    up.push(r.rises ? pull(r.mid, r.high) : pull(r.low, r.mid));
+  }
+  const combine = (xs) => Math.sqrt(xs.reduce((a, x) => a + x * x, 0));
+  return {
+    low: roundCostCents(mid * Math.exp(-combine(down))),
+    mid: roundCostCents(mid),
+    high: roundCostCents(mid * Math.exp(combine(up))),
+  };
+}
+
+/**
+ * Project CPA as a range from the funnel's rates: CPM, click rate and conversion rate, each with
+ * its own range, combined by spreadRange. A rate given as a single number counts as known.
+ *
+ * Returns `{ low, mid, high }` in cents, or null when inputs are invalid. `mid` is priced at every
+ * rate's own middle (CPM's middle when given, else the midpoint of its low and high).
  *
  * @param {Object} params
  * @param {number} params.cpmLowCents
+ * @param {number} [params.cpmMidCents]
  * @param {number} params.cpmHighCents
- * @param {number} params.ctrPct
- * @param {number} params.cvrPct
+ * @param {number} params.ctrPct  the middle click rate
+ * @param {number} params.cvrPct  the middle conversion rate
+ * @param {{low:number, high:number}} [params.ctrRange]
+ * @param {{low:number, high:number}} [params.cvrRange]
  * @returns {{ low: number, mid: number, high: number } | null}
  */
-export function projectCpaRangeFromFunnel({ cpmLowCents, cpmMidCents = null, cpmHighCents, ctrPct, cvrPct } = {}) {
+export function projectCpaRangeFromFunnel({ cpmLowCents, cpmMidCents = null, cpmHighCents, ctrPct, cvrPct, ctrRange = null, cvrRange = null } = {}) {
   if (!cpmLowCents || cpmLowCents <= 0) return null;
   if (!cpmHighCents || cpmHighCents <= 0) return null;
   if (cpmHighCents < cpmLowCents) return null;
-  const low = projectCpaFromFunnel({ cpmCents: cpmLowCents, ctrPct, cvrPct });
-  const high = projectCpaFromFunnel({ cpmCents: cpmHighCents, ctrPct, cvrPct });
-  if (low == null || high == null) return null;
   const midCpm = cpmMidCents >= cpmLowCents && cpmMidCents <= cpmHighCents ? cpmMidCents : Math.round((cpmLowCents + cpmHighCents) / 2);
-  const mid = projectCpaFromFunnel({
-    cpmCents: midCpm,
-    ctrPct,
-    cvrPct,
-  });
-  return { low, mid, high };
+  if (projectCpaFromFunnel({ cpmCents: midCpm, ctrPct, cvrPct }) == null) return null;
+  // Spread from the unrounded middle, so the ends are not a rounded cent off.
+  const mid = midCpm / ((ctrPct / 100) * (cvrPct / 100) * 1000);
+  const known = (v) => ({ low: v, mid: v, high: v });
+  return spreadRange(mid, [
+    { low: cpmLowCents, mid: midCpm, high: cpmHighCents, rises: true },
+    { ...(ctrRange ? { low: ctrRange.low, high: ctrRange.high } : known(ctrPct)), mid: ctrPct, rises: false },
+    { ...(cvrRange ? { low: cvrRange.low, high: cvrRange.high } : known(cvrPct)), mid: cvrPct, rises: false },
+  ]);
 }
 
 /**
