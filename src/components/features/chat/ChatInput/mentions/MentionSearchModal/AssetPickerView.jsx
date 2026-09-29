@@ -43,16 +43,21 @@ export default function AssetPickerView({
         <div className="mx-4 mb-4 bg-silver/20 rounded-xl border border-silver/30 overflow-hidden">
           <div className="border-b border-silver/30 p-3">
             <div className="flex items-center justify-between gap-4">
-              <div className="relative flex-1 max-w-[240px]">
-                <MagnifyingGlassIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate" />
-                <input
-                  ref={searchRef}
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search..."
-                  className="w-full pl-9 pr-3 py-1.5 bg-paper border border-silver/50 rounded-lg text-sm text-ink placeholder:text-slate outline-none focus:border-slate transition-colors"
-                />
+              <div className="flex flex-1 items-center gap-3 min-w-0">
+                <div className="relative flex-1 max-w-[240px]">
+                  <MagnifyingGlassIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate" />
+                  <input
+                    ref={searchRef}
+                    type="text"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Search..."
+                    className="w-full pl-9 pr-3 py-1.5 bg-paper border border-silver/50 rounded-lg text-sm text-ink placeholder:text-slate outline-none focus:border-slate transition-colors"
+                  />
+                </div>
+                <p className="text-[11px] text-slate truncate">
+                  Hold {modKey} to select multiple
+                </p>
               </div>
               <div className="relative">
                 <button
@@ -183,10 +188,7 @@ export default function AssetPickerView({
               </div>
             )}
           </div>
-          <div className="border-t border-silver/30 px-4 py-2.5 flex items-center justify-between gap-3">
-            <p className="text-[11px] text-slate">
-              Hold {modKey} and click to select multiple, then Enter
-            </p>
+          <div className="border-t border-silver/30 px-4 py-2.5 flex items-center justify-end gap-3">
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
