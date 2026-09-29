@@ -16,6 +16,10 @@ import { useEffect, useRef, useState } from "react";
  * following the thing it describes. The caller decides what "" means (see
  * overrideFor) — this only reports the text.
  *
+ * ⚠️ THE DOTTED UNDERLINE IS THE ONLY RESTING HINT. A title has no room for a
+ * box or a pencil, and without some mark a renamable name and a fixed one read
+ * the same until hovered.
+ *
  * Enter or blur saves, Escape puts it back. A failed save keeps the field open
  * with the reason, because a field that closed over an unchanged name reads as a
  * rename that worked.
@@ -69,7 +73,7 @@ export default function EditableName({
         type="button"
         title={title}
         onClick={() => setEditing(true)}
-        className={`-mx-1 max-w-full cursor-text truncate rounded px-1 text-left transition-colors hover:bg-slate/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-plum/40 ${className}`}
+        className={`-mx-1 max-w-full cursor-text truncate rounded px-1 text-left underline decoration-slate/40 decoration-dotted underline-offset-4 transition-colors hover:bg-slate/10 hover:decoration-plum focus:outline-none focus-visible:ring-2 focus-visible:ring-plum/40 ${className}`}
       >
         {shown}
       </button>

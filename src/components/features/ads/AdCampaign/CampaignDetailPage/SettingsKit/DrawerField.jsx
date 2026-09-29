@@ -18,13 +18,20 @@ import SettingsDrawer from "./SettingsDrawer";
  * from a list is a row. And the only OTHER outlined thing on an unfinished page
  * is the apricot ring on a field that genuinely needs input (see SettingField),
  * which is how a page with one thing outstanding now shows exactly one outline.
+ *
+ * ⚠️ BUT AN EDITABLE ROW WEARS A SURFACE AT REST. Hover-only meant a live
+ * campaign's locked objective and its editable budget looked identical until
+ * someone moused over each one to find out. The card fill (a step lighter than
+ * the paper panel) and the plum chevron say "you can change this" without a
+ * hover; a locked or read-only value stays bare text on the panel. The edge is
+ * a hairline at low strength so it reads as a pressable row, not a form input.
  */
 const ROW = "flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-[13.5px] transition-colors";
 
 export default function DrawerField({ value, onOpen, disabled = false, id }) {
   if (disabled || !onOpen) {
     return (
-      <div className={`${ROW} text-slate`}>
+      <div className={`${ROW} border border-transparent text-slate`}>
         <span className="min-w-0 truncate">{value}</span>
       </div>
     );
@@ -34,12 +41,12 @@ export default function DrawerField({ value, onOpen, disabled = false, id }) {
       type="button"
       id={id}
       onClick={onOpen}
-      className={`group/row cursor-pointer text-left text-ink hover:bg-card focus:outline-none focus-visible:bg-card focus-visible:ring-2 focus-visible:ring-plum/40 ${ROW}`}
+      className={`group/row cursor-pointer border border-hairline/60 bg-card text-left text-ink hover:border-plum/50 focus:outline-none focus-visible:border-plum/50 focus-visible:ring-2 focus-visible:ring-plum/30 ${ROW}`}
     >
       <span className="min-w-0 truncate">{value}</span>
       <svg
         width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
-        className="shrink-0 text-slate transition-colors group-hover/row:text-plum"
+        className="shrink-0 text-plum/70 transition-colors group-hover/row:text-plum"
       >
         <path d="M9 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
