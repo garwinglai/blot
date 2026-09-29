@@ -78,6 +78,10 @@ export function buildCommitment({ strategy, math = null, nowIso = null, versionN
     expected_cost_per_result_cents: pos(math?.expected_cost_cents ?? strategy.expected_cost_per_result_cents),
     expected_roas: pos(math?.expected_roas),
     expected_basis: str(math?.plan_goal?.expected?.basis),
+    // The market's range around the expected cost, so a surface can show a range, not a point.
+    expected_range: math?.plan_goal?.expected?.range || null,
+    // When the goal aims at break-even below what the market has shown, the market's good end.
+    goal_realistic: realisticOf(math?.plan_goal?.goal?.realistic),
     side_check: math?.plan_goal?.side_check || null,
 
     // WHAT THE TEST IS FOR. `question` is the sentence the owner agreed the campaign would
@@ -149,6 +153,18 @@ export function buildCommitment({ strategy, math = null, nowIso = null, versionN
   };
 }
 
+/** The realistic goal, or null: a cost the market has shown, and where it came from. */
+function realisticOf(r) {
+  if (!pos(r?.cost_per_result_cents)) return null;
+  return {
+    cost_per_result_cents: r.cost_per_result_cents,
+    roas: pos(r.roas),
+    basis: str(r.basis),
+    why: str(r.why),
+    results_over_window: int(r.results_over_window),
+  };
+}
+
 /**
  * Fold a commitment onto plan_data without disturbing anything else.
  *
@@ -194,6 +210,8 @@ export function readCommitment(planData) {
     expected_cost_per_result_cents: pos(c.expected_cost_per_result_cents),
     expected_roas: pos(c.expected_roas),
     expected_basis: str(c.expected_basis),
+    expected_range: c.expected_range?.low > 0 && c.expected_range?.high > 0 ? { low: c.expected_range.low, high: c.expected_range.high } : null,
+    goal_realistic: realisticOf(c.goal_realistic),
     side_check: c.side_check && typeof c.side_check === "object" ? c.side_check : null,
     test: {
       question: str(c.test?.question),

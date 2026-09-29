@@ -85,6 +85,9 @@ export function renderPlanPromise(planData, { isLive = false, currency = "USD" }
     "",
     `GOAL: ${money(c.goal_cost_per_result_cents)} per ${noun}${c.goal_roas ? ` (${c.goal_roas}x return on ad spend)` : ""}${c.goal_cost_basis ? `, resting on ${c.goal_cost_basis.replace(/_/g, " ")}` : ""}. What you aim for and are graded against.`,
     c.goal_cost_why ? `  Why: ${c.goal_cost_why}` : null,
+    c.goal_realistic
+      ? `REALISTIC: ${money(c.goal_realistic.cost_per_result_cents)} per ${noun}${c.goal_realistic.basis ? `, from ${c.goal_realistic.basis.replace(/_/g, " ")}` : ""}. The best the market has shown, above break-even, so at today's price the campaign does not pay for itself even when it goes well. How to close that gap is your call from what the account shows.`
+      : null,
     c.expected_cost_per_result_cents
       ? `EXPECTED: ${money(c.expected_cost_per_result_cents)} per ${noun}${c.expected_roas ? ` (${c.expected_roas}x)` : ""}${c.expected_basis ? `, from ${c.expected_basis.replace(/_/g, " ")}` : ""}. What the budget realistically buys at; every volume below is sized on it.`
       : null,

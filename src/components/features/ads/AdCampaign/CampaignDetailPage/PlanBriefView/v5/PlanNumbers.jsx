@@ -1,0 +1,53 @@
+"use client";
+
+import { useMoney } from "@/contexts/CurrencyContext";
+import { readPlanNumbers } from "@/lib/ads/plan/readPlanNumbers";
+
+/**
+ * The plan's two numbers under the campaign's name: what the budget is expected to buy, and the goal.
+ * Ranges, never points, because both are estimates until real results land (readPlanNumbers).
+ */
+export default function PlanNumbers({ planData }) {
+  const { money } = useMoney();
+  const n = readPlanNumbers(planData);
+  if (!n?.goal?.cost?.low) return null;
+
+  const $ = (cents) => money(cents, { precision: "whole" });
+  const span = ({ low, high }, fmt) => (low === high ? fmt(low) : `${fmt(low)}–${fmt(high)}`);
+  const per = `/${n.noun}`;
+  const plural = `${n.noun}s`;
+  const g = n.goal;
+
+  const goalResults = g.or_better ? `${g.results.high}+ ${plural}` : `${span(g.results, String)} ${plural}`;
+  const goalCost = g.or_better ? `≤${$(g.cost.low)}${per}` : `${span(g.cost, $)}${per}`;
+  const goalReturn = g.roas ? ` · $${g.roas.toFixed(2)}+ per $1` : "";
+
+  return (
+    <div className="mt-4">
+      <div className="grid grid-cols-2 gap-4">
+        {n.expected && (
+          <Figure label={`Expected${n.window_days ? ` · ${n.window_days} days` : ""}`}
+            main={`${n.expected.results.low === n.expected.results.high ? "~" : ""}${span(n.expected.results, String)} ${plural}`}
+            sub={`${span(n.expected.cost, $)}${per}`} />
+        )}
+        <Figure label="Goal" accent main={goalResults} sub={`${goalCost}${goalReturn}`} />
+      </div>
+      {g.break_even_cents && (
+        <p className="mt-2 text-[12px] text-slate">
+          Break-even is {$(g.break_even_cents)}{per}. The best the market has shown is {$(g.realistic_cents)}.
+        </p>
+      )}
+      <p className="mt-2 text-[12px] text-slate">Estimates from benchmarks and past campaigns. Only real results are dependable.</p>
+    </div>
+  );
+}
+
+function Figure({ label, main, sub, accent = false }) {
+  return (
+    <div className="min-w-0">
+      <p className="text-[11px] font-medium uppercase tracking-wide text-slate">{label}</p>
+      <p className={`mt-0.5 text-[16px] font-semibold tabular-nums ${accent ? "text-plum" : "text-ink"}`}>{main}</p>
+      <p className="text-[12.5px] tabular-nums text-slate">{sub}</p>
+    </div>
+  );
+}

@@ -29,7 +29,6 @@ import { toBuildInput } from "@/lib/ads/campaignFlow/strategy/toBuildInput";
 import { choiceFromStrategy } from "@/lib/ads/campaignFlow/strategy/strategyChoice";
 import { buildCommitment, withCommitment, currentSettings, readCommitment } from "@/lib/ads/plan/planCommitment";
 import { seedLivingState, readLivingState } from "@/lib/ads/plan/livingState";
-import { resultValueLevers } from "@/lib/ads/business/resultValueLevers";
 import { resultBasisFor } from "@/lib/ads/business/valuePerResult";
 import { buildSpecialAdCategoriesUpdate } from "@/lib/ads/plan/planEditTransforms";
 import { normalizeSpecialAdCategories } from "@/lib/ads/business/specialAdCategories";
@@ -80,51 +79,39 @@ const settledGaps = () => [HARD_GAP_IDS.COUNTS_CONFIRMED, HARD_GAP_IDS.ANGLES_CO
 /**
  * Whether this campaign can pay for itself, said at the moment the owner is deciding to spend.
  *
- * ⚠️ OWNER'S RULE: THIS IS SAID AT PLAN TIME, NOT SAVED FOR THE FIRST ANALYSIS. The best moment is
- * the handoff right after the build, because that is the last thing said before anyone launches. A
- * campaign that cannot clear its break-even is not a footnote on a report three weeks later.
+ * ⚠️ OWNER'S RULE: THIS IS SAID AT PLAN TIME, NOT SAVED FOR THE FIRST ANALYSIS. The handoff is the
+ * last thing said before anyone launches, and a campaign that cannot clear break-even is not a
+ * footnote on a report three weeks later.
  *
- * ⚠️ IT DOES NOT BLOCK, AND MUST NOT. The ceiling usually rests on a number only the owner has, so
- * refusing here would kill campaigns that are actually fine on a figure nobody has supplied yet.
- * What it does is put the question, with the arithmetic already done, in front of the money.
+ * ⚠️ FACTS, NOT A SCRIPT (owner's call, 2026-09-28). Price and order value are one way to close a
+ * gap; angle tests that bring the cost down and better audiences are others, and which fits is a
+ * judgment about this account. So this hands Blot the numbers and says what they mean, and the
+ * advice is Blot's. It never blocks: the campaign is worth running to find the real cost.
  *
- * Returns null when the campaign prices out fine, or when there is no equation to solve.
+ * Returns null when the expected cost clears break-even, or nothing prices a result.
  */
-function viabilityNoteFor({ strategy, math, planData }) {
-  const pf = planData?.product_focus || {};
-  const levers = resultValueLevers({
-    goalCostPerResultCents: strategy?.goal_cost_per_result_cents ?? null,
-    pricePerSaleCents: pf.price_cents ?? pf.aov_cents ?? null,
-    marginPct: pf.margin_percent ?? pf.margin_pct ?? null,
-    closeRatePct: strategy?.close_rate_pct ?? null,
-    periods: null,
-    resultBasis: resultBasisFor(strategy?.objective),
-  });
-  if (!levers || levers.missing?.includes("price_or_margin")) return null;
-  const money = (c) => `$${(c / 100).toFixed(2)}`;
-  const goal = money(levers.goal_cost_per_result_cents);
+export function viabilityNoteFor({ strategy, planData }) {
+  const c = readCommitment(planData);
+  if (!c) return null;
+  const money = (cents) => `$${(cents / 100).toFixed(2)}`;
+  const breakEven = c.side_check?.break_even_per_result_cents ?? c.break_even_per_result_cents ?? null;
+  const expected = c.expected_cost_per_result_cents;
 
-  // Both inputs known and it clears: nothing to warn about.
-  if (levers.known && levers.clears_break_even) return null;
-
-  if (levers.known) {
-    return `⚠️ SAY THIS PLAINLY IN THE HANDOFF, before they launch: at a ${goal} goal per result this `
-      + `campaign does not clear its own break-even of ${money(levers.break_even_per_result_cents)}. `
-      + `Name the levers and let them choose: get the cost per result down, improve the share that `
-      + `convert, raise the price (about ${money(levers.required_price_cents)} would make this work at `
-      + `today's conversion), or do not run it. Do NOT bury this under the build summary.`;
+  // Leads with no close rate: profit is not known, and Blot did not guess one.
+  if (!breakEven) {
+    if (resultBasisFor(strategy?.objective) !== "lead") return null;
+    return `Profit per lead is unknown: nobody has said what share of leads become paying customers, and you did not guess. `
+      + `Ask for it, and say the campaign is worth running to find the real cost per lead either way.`;
   }
+  if (!expected || expected <= breakEven) return null;
 
-  // The honest case: nobody has given the numbers, so state the constraint rather than a verdict.
-  const ex = levers.example;
-  return `⚠️ SAY THIS PLAINLY IN THE HANDOFF, before they launch: you do not yet know whether a ${goal} `
-    + `result can pay for itself, because nobody has said what share of them become customers or how `
-    + `long a customer stays — and you did NOT guess. The arithmetic: one sale earns `
-    + `${money(levers.gross_per_sale_per_period_cents)} of gross profit per billing period, so a ${goal} `
-    + `result needs (share that convert) x (periods they stay) to reach about ${levers.required_multiple}`
-    + (ex ? `. If a quarter of them convert, that is about ${ex.then_periods_needed} periods` : "")
-    + `. Ask them for their real numbers, say the campaign is worth running to FIND the cost per result `
-    + `either way, and note that raising the price is a lever if the answer comes back short.`;
+  const gap = expected / breakEven;
+  return [
+    `At the expected ${money(expected)} per result the campaign does not pay for itself: break-even is ${money(breakEven)}.`,
+    c.goal_realistic ? `The best the market has shown is ${money(c.goal_realistic.cost_per_result_cents)}, still above break-even.` : null,
+    `To break even at the expected cost, what a customer is worth would have to rise about ${gap.toFixed(1)}x (price, or order value through bundles or upsells), or the cost per result fall to ${money(breakEven)}.`,
+    `Say this plainly in the handoff, before they launch, and offer the strategies you judge fit for this account from what you see. It does not block the build.`,
+  ].filter(Boolean).join(" ");
 }
 
 export function createBuildCampaignTool(context) {
@@ -264,7 +251,7 @@ export function createBuildCampaignTool(context) {
       // again at the build repeats it. Only a check research never had is news.
       const landingPageNote = research?.sections?.page?.read ? null : buildDestinationCheckNote(planData);
       const pageLinkNote = pageLinkNoteFor(planData);
-      const viabilityNote = viabilityNoteFor({ strategy, math: currentStrategy(record)?.math || null, planData });
+      const viabilityNote = viabilityNoteFor({ strategy, planData });
       const structureNote = structureNoteFor({ strategy, planData });
       const notes = {
         ...(viabilityNote && { viability_note: viabilityNote }),

@@ -38,15 +38,27 @@ describe("computePlanGoal", () => {
     const g = computePlanGoal({ objective: "SALES", priced: bench() });
     // The good end ($50) is over the $44.25 a sale can cost at 75% margin.
     expect(g.goal).toMatchObject({ cost_per_result_cents: 4425, basis: "break_even", roas: 1.33 });
+    expect(g.goal.realistic).toMatchObject({ cost_per_result_cents: 5000, roas: 1.18 });
     expect(g.expected.roas).toBe(0.84);
     expect(g.side_check).toMatchObject({ break_even_per_result_cents: 4425, break_even_roas: 1.33 });
   });
 
-  it("side checks a lead only on what the owner said a lead is worth", () => {
-    const g = computePlanGoal({ objective: "LEADS", priced: bench({ break_even_per_result_cents: 2212, value_per_result_source: "owner_close_rate" }) });
+  /**
+   * Blot at $118 LTV, 75% margin, a quarter of leads paying: a lead is worth $22.12, under the
+   * $50 good end of what the market has shown. Both are true, so both travel: the goal aims at
+   * break-even and the market's good end rides along as the realistic goal.
+   */
+  it("aims a lead's goal at break-even once the owner's close rate prices it, keeping the realistic goal", () => {
+    const g = computePlanGoal({ objective: "LEADS", priced: bench({ break_even_per_result_cents: 2212, value_per_result_source: "owner_close_rate" }), dailyBudgetCents: 15000, durationDays: 30 });
     expect(g.side_check).toEqual({ break_even_per_result_cents: 2212, value_source: "owner_close_rate" });
-    // A side check is never the bar.
+    expect(g.goal).toMatchObject({ cost_per_result_cents: 2212, basis: "break_even" });
+    expect(g.goal.realistic).toMatchObject({ cost_per_result_cents: 5000, basis: "category_estimate", results_over_window: 90 });
+  });
+
+  it("carries no realistic goal when the market's good end already clears break-even", () => {
+    const g = computePlanGoal({ objective: "LEADS", priced: bench({ break_even_per_result_cents: 9000 }) });
     expect(g.goal.cost_per_result_cents).toBe(5000);
+    expect(g.goal.realistic).toBeNull();
   });
 
   it("takes the owner's own goal as the bar, even an unprofitable one", () => {

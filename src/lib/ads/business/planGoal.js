@@ -4,8 +4,12 @@
  *   EXPECTED  what this budget realistically buys: the priced cost per result (the owner's own
  *             figure, their past campaigns weighed against the benchmark, or the benchmark)
  *   GOAL      what Blot aims for: the cheapest cost a readable past campaign of this kind
- *             actually paid, else the good end of the benchmark range. On SALES it is never
- *             worse than break-even, so the goal always makes money.
+ *             actually paid, else the good end of the benchmark range. Where a profit line is
+ *             known (a sale's margin, or the owner's close rate on leads) the goal is never worse
+ *             than break-even, so it aims to make money. When break-even sits below what the
+ *             market has shown, the market's good end rides along as `goal.realistic`: both are
+ *             true, and which way to close the gap (price, order value, angles, audiences) is
+ *             Blot's call from the results, never a rule here.
  *
  * ⚠️ THERE USED TO BE SIX. The strategy's goal, the pipeline's target (price x margin x 0.7), its
  * break-even, the commitment's break-even, the projection, and the analyzer's own economics.
@@ -66,10 +70,16 @@ export function computePlanGoal({ objective, priced, pastUsed = null, dailyBudge
   const revenue = pos(priced.revenue_per_order_cents);
   const breakEvenSale = pos(priced.break_even_per_sale_cents);
   const sales = objective === "SALES";
-  // Margin-aware: a sales goal above break-even would be a goal that loses money on every sale.
-  if (sales && breakEvenSale && goal > breakEvenSale) { goal = breakEvenSale; basis = "break_even"; }
+  // The profit line: a sale's margin, or on leads what the owner's close rate makes a lead worth.
+  const profitLine = sales ? breakEvenSale : pos(priced.break_even_per_result_cents);
+  let realistic = null;
+  if (profitLine && goal > profitLine) {
+    realistic = { cost_per_result_cents: goal, basis, why: goalWhy({ basis, proven, range }) };
+    goal = profitLine;
+    basis = "break_even";
+  }
   // The owner's word replaces the goal outright, even an unprofitable one: it is their call.
-  if (pos(ownerGoalCents)) { goal = pos(ownerGoalCents); basis = "owner_stated"; }
+  if (pos(ownerGoalCents)) { goal = pos(ownerGoalCents); basis = "owner_stated"; realistic = null; }
 
   const results = (cost) => projectResultsAtGoal({ dailyBudgetCents, durationDays, goalCostCents: cost }).over_window;
   return {
@@ -87,6 +97,8 @@ export function computePlanGoal({ objective, priced, pastUsed = null, dailyBudge
       results_over_window: results(goal),
       basis,
       why: goalWhy({ basis, proven, range }),
+      // Present only when break-even is below what the market has shown: the market's good end.
+      realistic: realistic && { ...realistic, roas: sales ? ratio(revenue, realistic.cost_per_result_cents) : null, results_over_window: results(realistic.cost_per_result_cents) },
     },
     side_check: sideCheck({ sales, priced, revenue, breakEvenSale }),
   };
@@ -97,7 +109,7 @@ function goalWhy({ basis, proven, range }) {
   const d = (c) => `$${(c / 100).toFixed(2)}`;
   if (basis === "past_campaigns" && proven) return `The best past campaign like this one paid ${d(proven)} per result.`;
   if (basis === "category_estimate" && range?.low > 0 && range?.high > 0) return `The good end of the category range, ${d(range.low)} to ${d(range.high)}.`;
-  if (basis === "break_even") return "The most a sale can cost and still make money at this margin.";
+  if (basis === "break_even") return "Break-even: the most a result can cost and still make money.";
   if (basis === "owner_stated") return "The goal the owner set.";
   return "The expected cost, with no range or past campaign to aim below yet.";
 }

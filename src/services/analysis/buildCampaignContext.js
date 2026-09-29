@@ -443,6 +443,9 @@ export function fmtPlanContext(plan) {
     if (plan.expected_cost_per_result_cents != null) {
       s += ` | Expected: ${dc(plan.expected_cost_per_result_cents)}${plan.expected_basis ? `, from ${plan.expected_basis.replace(/_/g, " ")}` : ""}`;
     }
+    if (plan.goal_realistic?.cost_per_result_cents != null) {
+      s += `\n- Realistic goal: ${dc(plan.goal_realistic.cost_per_result_cents)}, the best the market has shown. The goal above is break-even, below it.`;
+    }
   } else {
     s += "\n- Goal: none recorded for this campaign. Report cost per result and its trend with no bar.";
   }

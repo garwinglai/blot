@@ -5,6 +5,7 @@ import { getPhaseState, PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhas
 import { usePlanUpdate } from "@/hooks/plan/usePlanUpdate";
 import CampaignSettings from "../../CampaignSettings";
 import { EditableName } from "../../SettingsKit";
+import PlanNumbers from "./PlanNumbers";
 
 /**
  * The Campaign step: its settings, in Ads Manager's own shape.
@@ -45,6 +46,7 @@ export default function PlanBriefV5({ plan, vm, v5, cacheCampaignId, onRenameCam
             onSave={(name) => onRenameCampaign(name)}
           />
         </div>
+        <PlanNumbers planData={plan?.plan_data} />
       </div>
       <CampaignSettings plan={plan} vm={vm} v5={v5} isEditable={isEditable} updatePlan={updatePlan} />
     </div>
