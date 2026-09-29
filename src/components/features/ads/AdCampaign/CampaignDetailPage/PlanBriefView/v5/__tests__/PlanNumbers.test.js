@@ -14,30 +14,30 @@ describe("PlanNumbers", () => {
     const t = text(plan({ expected_cost_per_result_cents: 7000, expected_range: { low: 5000, high: 9250 } }));
     expect(t).toContain("Expected · 30 days");
     expect(t).toContain("48–90 leads");
-    expect(t).toContain("$50–$93/lead");
-    expect(t).toContain("Goal 90+ leads ≤$50/lead");
-    expect(t).toContain("Estimates from benchmarks and past campaigns. Only real results are dependable.");
+    expect(t).toContain("$50–$93 each");
+    expect(t).toContain("Goal 90+ leads ≤$50 each");
+    expect(t).toContain("Estimates. Only real results are dependable.");
     expect(t).not.toContain("Break-even");
   });
 
   it("runs the goal from the realistic goal to break-even, and names both", () => {
     const t = text(plan({ goal_cost_per_result_cents: 2212, goal_realistic: { cost_per_result_cents: 5000 }, expected_cost_per_result_cents: 7000 }));
     expect(t).toContain("90–203 leads");
-    expect(t).toContain("$22–$50/lead");
-    expect(t).toContain("Break-even is $22/lead. The best the market has shown is $50.");
+    expect(t).toContain("$22–$50 each");
+    expect(t).toContain("Break-even is $22 per lead. The best the market has shown is $50.");
   });
 
   it("adds money back per $1 on a sales goal", () => {
-    expect(text(plan({ goal_roas: 1.33 }, { objective: "OUTCOME_SALES" }))).toContain("≤$50/sale · $1.33+ per $1");
+    expect(text(plan({ goal_roas: 1.33 }, { objective: "OUTCOME_SALES" }))).toContain("≤$50 each · $1.33+ per $1");
   });
 
   it("shows pennies at two decimals like Ads Manager, never rounded to $0 or $1", () => {
     const traffic = text(plan({ goal_cost_per_result_cents: 55, expected_cost_per_result_cents: 80, expected_range: { low: 55, high: 120 } }, { objective: "OUTCOME_TRAFFIC" }));
-    expect(traffic).toContain("$0.55–$1.20/visit");
-    expect(traffic).toContain("≤$0.55/visit");
+    expect(traffic).toContain("$0.55–$1.20 each");
+    expect(traffic).toContain("≤$0.55 each");
     const engagement = text(plan({ goal_cost_per_result_cents: 3.4, expected_cost_per_result_cents: 3.6 }, { objective: "OUTCOME_ENGAGEMENT" }));
-    expect(engagement).toContain("$0.04/engagement");
-    expect(engagement).toContain("≤$0.03/engagement");
+    expect(engagement).toContain("$0.04 each");
+    expect(engagement).toContain("≤$0.03 each");
     expect(engagement).toContain("132k+ engagements");
   });
 
@@ -45,6 +45,7 @@ describe("PlanNumbers", () => {
     const t = text(plan({ goal_cost_per_result_cents: 800, expected_cost_per_result_cents: 1000, expected_range: { low: 800, high: 1200 } }, { objective: "OUTCOME_AWARENESS" }));
     expect(t).toContain("375k–563k people reached");
     expect(t).toContain("563k+ people reached");
+    expect(t).toContain("per 1k people");
   });
 
   it("says there are no numbers yet when nothing priced the campaign, and never invents one", () => {

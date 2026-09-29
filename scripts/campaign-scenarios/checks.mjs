@@ -214,7 +214,7 @@ function gradeNumbers(want, agreed, plan) {
   if (CEILING && exp > CEILING) out.push(result(FAIL, "expected cost far above any market", `${exp}c per result, ceiling ${CEILING}c`));
   const title = titleNumbers(plan);
   if (!title) out.push(result(FAIL, "title shows no numbers", ""));
-  const unit = { SALES: "/sale", LEADS: "/lead", TRAFFIC: "/visit", AWARENESS: "/1k people", ENGAGEMENT: "/engagement" }[want];
+  const unit = { SALES: " sales", LEADS: " leads", TRAFFIC: " visits", AWARENESS: "per 1k people", ENGAGEMENT: " engagements" }[want];
   if (title && !title.includes(unit)) out.push(result(FAIL, "title in the wrong unit", `no "${unit}" in: ${title}`));
   if (/\$0\/|\$0 /.test(title)) out.push(result(FAIL, "title prints $0", title));
   return out;
