@@ -7,6 +7,7 @@ import { BillingSection } from "@/components/features/settings/BillingSection";
 import { NotificationsSection } from "@/components/features/settings/NotificationsSection";
 import { SchedulerSection } from "@/components/features/settings/SchedulerSection";
 import { IntegrationsSection } from "@/components/features/settings/IntegrationsSection";
+import { AudiencesSection } from "@/components/features/settings/AudiencesSection";
 import { FEATURE } from "@/lib/tutorial/tutorialSteps";
 import { createClient } from "@/services/database/client";
 import { signOutUser } from "@/lib/auth/signOut";
@@ -28,6 +29,8 @@ const TABS = [
   { id: "scheduler", label: "Auto Agent" },
   { id: "notifications", label: "Notifications" },
   { id: "integrations", label: "Integrations", feature: FEATURE.INTEGRATIONS },
+  // Customer lists for Meta audiences. Was the brand kit's Audience tab until 2026-09-30.
+  { id: "audiences", label: "Audiences", feature: FEATURE.INTEGRATIONS },
 ];
 
 export default function SettingsPanel() {
@@ -139,6 +142,7 @@ export default function SettingsPanel() {
         {/* Mounts fresh on every visit to the tab, which is what makes its
             `mutate("user-integrations")` catch a connection revoked elsewhere. */}
         {activeTab === "integrations" && <IntegrationsSection />}
+        {activeTab === "audiences" && <AudiencesSection />}
       </div>
     </div>
   );

@@ -38,6 +38,10 @@ function resolvePanel(panel, data) {
   if (panel === "integrations") {
     return { panel: "settings", data: { ...(data || {}), tab: "integrations" } };
   }
+  // Customer lists were the brand kit's Audience tab until 2026-09-30; old links follow them.
+  if (panel === "brandkit" && (data?.tab === "audience" || data?.tab === "customers")) {
+    return { panel: "settings", data: { ...data, tab: "audiences" } };
+  }
   if (panel !== "plan") return { panel, data };
   const next = { ...(data || {}) };
   // A bare open ("show me my drafts") lands on the Drafts tab; an open with an
@@ -55,7 +59,7 @@ function resolvePanel(panel, data) {
  * before the tutorial's Meta step.
  */
 function lockFeatureFor(panel, data) {
-  return panel === "settings" && data?.tab === "integrations" ? FEATURE.INTEGRATIONS : panel;
+  return panel === "settings" && (data?.tab === "integrations" || data?.tab === "audiences") ? FEATURE.INTEGRATIONS : panel;
 }
 
 export function WorkspaceProvider({ children }) {

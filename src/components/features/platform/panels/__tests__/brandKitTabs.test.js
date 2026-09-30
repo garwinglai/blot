@@ -6,6 +6,7 @@
 
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
+import { join } from "path";
 import { TABS } from "@/components/features/settings/BrandKitSection/BrandKitSection";
 
 const PANEL = "src/components/features/platform/panels/BrandKitPanel.jsx";
@@ -38,7 +39,11 @@ describe("the panel's deep-link guard", () => {
     // Old stored panelData points at tabs that were merged away. Losing these would
     // send a saved link to Business instead of where the user actually saved it.
     expect(source).toMatch(/creative:\s*"voice"/);
-    expect(source).toMatch(/customers:\s*"audience"/);
+    // Customer lists left the brand kit for Settings → Audiences (2026-09-30); the
+    // workspace's resolvePanel sends old "audience"/"customers" links there.
+    const workspace = readFileSync(join(process.cwd(), "src/contexts/WorkspaceContext.jsx"), "utf8");
+    expect(workspace).toMatch(/panel === "brandkit" && \(data\?\.tab === "audience" \|\| data\?\.tab === "customers"\)/);
+    expect(workspace).toMatch(/tab: "audiences"/);
     // Images was removed outright; a saved link to it belongs on Brand, not Business.
     expect(source).toMatch(/images:\s*"brand"/);
   });

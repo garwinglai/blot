@@ -10,7 +10,6 @@ import BusinessTab from "./BusinessTab";
 import BrandTab from "./BrandTab";
 import VoiceTab from "./VoiceTab";
 import AvatarTab from "./AvatarTab";
-import AudienceTab from "./AudienceTab";
 import BrandKitSkeleton from "./BrandKitSkeleton";
 
 // Ordered as the work is done: what the business IS, how it LOOKS, how it
@@ -25,7 +24,6 @@ export const TABS = [
   // Key stays "avatar" for saved links. It held the buyer fields until they
   // were retired; the tab now holds the tagline and what the product does.
   { key: "avatar", label: "What you sell" },
-  { key: "audience", label: "Audience" },
 ];
 
 const VALID_TAB_KEYS = new Set(TABS.map((t) => t.key));
@@ -127,7 +125,6 @@ export function BrandKitSection({ initialTab = "business" }) {
             {activeTab === "brand" && <BrandTab brandKit={brandKit} scrapeGaps={scrapeGaps} />}
             {activeTab === "voice" && <VoiceTab brandKit={brandKit} scrapeGaps={scrapeGaps} />}
             {activeTab === "avatar" && <AvatarTab brandKit={brandKit} scrapeGaps={scrapeGaps} />}
-            {activeTab === "audience" && <AudienceTab />}
           </div>
         )}
       </div>

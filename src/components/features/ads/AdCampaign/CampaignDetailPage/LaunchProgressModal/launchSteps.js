@@ -43,7 +43,7 @@ export function buildAdsManagerAdUrl(adAccountId, adIds = [], businessId = null)
 
 // Deep-link straight to this campaign in Meta Ads Manager. Account id is
 // stored with the `act_` prefix; the URL wants it bare. Mirrors the audience
-// deep-link pattern in BrandKitSection/CustomerDataSection.jsx.
+// deep-link pattern in AudiencesSection/CustomerDataSection.jsx.
 export function buildAdsManagerUrl(adAccountId, metaCampaignId) {
   if (!adAccountId) return "https://adsmanager.facebook.com";
   const acct = String(adAccountId).replace(/^act_/, "");

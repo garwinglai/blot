@@ -19,7 +19,7 @@ import { classifyAudienceState } from "@/lib/audiences/state";
 import MetaCustomAudienceTosModal from "./MetaCustomAudienceTosModal";
 
 /**
- * Brand Kit → Audience
+ * Settings → Audiences
  *
  * The user's first-party customer data — saved lists and the Meta audiences
  * derived from them (past customers, lookalikes, value-based lookalikes). These
