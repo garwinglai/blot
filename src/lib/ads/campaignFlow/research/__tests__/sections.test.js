@@ -80,7 +80,7 @@ describe("buildPageSection", () => {
       ],
     };
     const s = buildPageSection({ url: "https://a.com", audit, priceCents: 5900 });
-    expect(s.summary_price_note).toBe("This names $50, but the product's price on record is $59. Use the price on record.");
+    expect(s.summary_price_note).toBe("This names $50, but the product's price on record is $59. The two disagree.");
     expect(s.findings.map((f) => f.price_note)).toEqual([s.summary_price_note, null, null, null]);
     expect(buildPageSection({ url: "https://a.com", audit: { status: "ok", findings: [{ issue: "costs $590/year" }] }, priceCents: 5900 }).findings[0].price_note).toMatch(/names \$590,/);
     expect(buildPageSection({ url: "https://a.com", audit }).summary_price_note).toBeNull();

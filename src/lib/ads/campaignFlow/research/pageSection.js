@@ -21,7 +21,7 @@ function priceNote(text, priceCents, currency) {
   const record = priceCents / 100;
   const other = [...text.matchAll(PRICE_SAID)].map((m) => dollars(m[1] || m[2])).find((n) => n > 0 && n !== record);
   if (other == null || [...text.matchAll(ANY_AMOUNT)].some((m) => dollars(m[1]) === record)) return null;
-  return `This names ${formatMoney(Math.round(other * 100), currency)}, but the product's price on record is ${formatMoney(priceCents, currency)}. Use the price on record.`;
+  return `This names ${formatMoney(Math.round(other * 100), currency)}, but the product's price on record is ${formatMoney(priceCents, currency)}. The two disagree.`;
 }
 
 function speedLabel(speed) {

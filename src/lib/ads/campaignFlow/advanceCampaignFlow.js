@@ -20,7 +20,7 @@ import { gatherResearch } from "./research/gatherResearch";
 import { defaultReaders } from "./research/researchReaders";
 import { readProductCheck, productCheckOpen } from "./research/productCheck";
 import { checkProduct } from "./productStep";
-import { readResearch, hasOpenGaps, mergeIntake, settleLeadDestination, persistResearch, markContinuedWithout, refreshSharedCreatives, CONTINUE_WITHOUT_TEXT } from "./research/researchRecord";
+import { readResearch, hasOpenGaps, mergeIntake, settleLeadDestination, persistResearch, markContinuedWithout, refreshSharedCreatives, CONTINUE_WITHOUT_TEXT, productMoved } from "./research/researchRecord";
 import { readStrategyRecord } from "./strategy/strategyRecord";
 import { readAnglePickRecord, currentAngleOptions, anglePickSettled, markAnglesChosen, saidBlotPicks } from "./angles/anglePickRecord";
 import { readOfferRecord, offerSettled, persistOffer, saidNoOffer, NO_OFFER_TEXTS, saidUseDiscount, saidLeaveDiscount, USE_DISCOUNT_TEXT, LEAVE_DISCOUNT_TEXT } from "./offer/offerRecord";
@@ -173,7 +173,7 @@ const ownerSaidDone = (transcript) => {
  */
 const timesAsked = (transcript) => (transcript || []).filter((m) => m?.role === "assistant").length;
 
-async function advanceResearch({ io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, loadProduct, saveFacts, nowIso }) {
+async function advanceResearch({ io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, loadProduct, saveFacts, moved = false, nowIso }) {
   if (saved && ownerWentAhead(transcript)) {
     await markContinuedWithout({ ...io, nowIso });
     return { gathered: false, wentAheadOn: "questions" };
@@ -201,7 +201,8 @@ async function advanceResearch({ io, saved, productId, productTitle, transcript,
      * shows up through the read.
      */
     const nothingNew = !wrote.length && JSON.stringify(intake) === JSON.stringify(saved.intake)
-      && !verified.continue_without && !ownerSaidDone(transcript) && !ownerClaimsAFix(lastUserText(transcript));
+      && !verified.continue_without && !ownerSaidDone(transcript) && !ownerClaimsAFix(lastUserText(transcript))
+      && !moved;
     if (nothingNew) return { gathered: false, intake: saved.intake };
   } else {
     const wentAhead = skippedProduct || Boolean(check && (verified.continue_without || ownerSaidDone(transcript)));
@@ -583,7 +584,13 @@ export async function advanceCampaignFlow({
     return { gathered: false, intake: mergeIntake(null, verified, { currency }), ...NO_RECORDS };
   }
   const saved = readResearch(conversation, { productId });
-  const args = { io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, loadProduct, saveFacts, extractImages, extractTheOffer, extractProvided, readCount, nowIso };
+  // Before the build, the product as it stands now against what research priced from. After it,
+  // the review step reads what the owner comes back with instead.
+  const building = Boolean(readStrategyRecord(conversation, { productId })?.current);
+  const moved = saved && !building && phase !== PHASES.REVIEW
+    ? productMoved(saved, await loadProduct({ supabase, userId, productId }).catch(() => null))
+    : false;
+  const args = { io, saved, productId, productTitle, transcript, currency, gatherArgs, emitSSE, meter, extract, gather, loadProduct, saveFacts, extractImages, extractTheOffer, extractProvided, readCount, moved, nowIso };
   // Past the build, the only step left is reading what the owner has come back with.
   if (phase === PHASES.REVIEW) {
     return { ...(await reviewOwnerUpdate(args)), ...readCampaignRecords(conversation, { productId }) };
@@ -592,6 +599,10 @@ export async function advanceCampaignFlow({
 
   if (!saved || hasOpenGaps(saved)) {
     step = await advanceResearch(args);
+  } else if (moved) {
+    // The product changed since research priced the campaign: in chat, in the panel or by a sync.
+    const { closedGaps, intake } = await readAgain({ ...args, intake: saved.intake });
+    step = { gathered: true, intake, closedGaps };
   } else if (skippedAQuestion(saved) && !readStrategyRecord(conversation, { productId })?.current) {
     // A number they went ahead without, typed before the build runs ("my margin is 40%").
     // Saved and read again, so the strategy this turn writes is priced on it.

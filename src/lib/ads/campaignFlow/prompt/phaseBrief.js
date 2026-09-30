@@ -104,6 +104,15 @@ const HEARD_THEM = "[THEIR LAST ANSWER] If their last message answered what you 
  */
 const SAY_WHAT_ITS_FOR = "SAY WHAT EACH ANSWER IS FOR, EXPLICITLY. For every ask, name what you will work out from their answer and what that decides for THIS campaign, in plain words and their terms (their product, their goal, their budget). A vague reason like \"it sharpens the plan\" or \"it helps me build a better campaign\" tells them nothing: if the reason would fit any question, it is not the reason.";
 
+/**
+ * ⚠️ WHEN WHAT BLOT READ DISAGREES, IT SAYS SO (owner call 2026-09-30). No rule in code looks
+ * for any one kind of difference: Blot is the reader, and a price, a plan name, an offer or
+ * what the product is are all the same kind of problem. It is said on the first turn after
+ * research, before any ad is written with the wrong one, and again in the handoff if it is
+ * still open. The owner's answer in chat outranks every record (WRITE_STRATEGY).
+ */
+const SOURCES_DISAGREE = "WHEN WHAT YOU READ DISAGREES. If two things you read say different things about a fact the ads or the plan would state (a price, a plan or product name, the offer, what the product does, who it is for), the owner has to hear it: both versions, where each came from, and a plain question asking which is right. Never pick one quietly, and never pass a figure on as fact when something else you read contradicts it. When it is a number their product record holds (its price, margin, order value or cost), say that their answer will update the product so the plan is priced on it; their answer is their yes, so save it with save_product_details on the turn they give it. A difference that changes nothing in the ads or the plan is not worth their time.";
+
 function openingBrief({ productTitle, intake, research }) {
   const sources = readSources(research);
   return [
@@ -112,6 +121,7 @@ function openingBrief({ productTitle, intake, research }) {
       ? `The line says two things and then stops: what they asked you for (${heardLine(intake || research?.intake, productTitle)}), and what you have already read (${joinAnd(sources)}).`
       : `The line says one thing and then stops: what they asked you for (${heardLine(intake, productTitle)}). Nothing has been read yet, so do not suggest anything has.`,
     "Name the sources and report nothing they said. No finding, no figure, no cost, no verdict on their page: all of that is the handoff's, once there is a draft for it to be about.",
+    `The one exception comes after that line, as its own short paragraph. ${SOURCES_DISAGREE} Say it here, before the step's question, so the ads are written with the right one. Otherwise say nothing about what you read.`,
     "One line. No list, no heading, no tour of the steps to come, nothing about Meta or about what is and is not spent yet. They asked for a campaign, so they do not need the product explained back to them.",
     "Write it in your own words for this business. It is one sentence of acknowledgement, not a receipt read back field by field.",
   ].join("\n");
@@ -443,6 +453,7 @@ function imagesBrief({ concepts, images }) {
 
 const WRITE_STRATEGY = `Write the strategy now, from [RESEARCH] and the concepts the owner chose, then build it. This one turn does both: the creative is settled, so what they get back is the campaign.
 THE ADS ARE [CONCEPTS], ONE AD EACH, in the order it lists them. For each, write only its copy under its concept_id: the hook, the angle and the picture are already settled and are filled in from the record. The owner's own ads run as they are, so their copy fits what the picture already shows and says. The owner's own ideas (ids starting with o) are theirs in their words only: write each one up in owner_ideas too, true to what they asked for. What the test compares, the offer's ad index and structure_why refer to the ads by that position.
+Anything the owner told you in this chat outranks what a record or a page says, so a price or a name they corrected is the one the copy uses.
 The copy opens where the hook leaves off. The hook said what they have lived; the primary text says what this is and what it does for them, in words a stranger understands, and names the product. The headline names the thing itself, because on a feed the picture and the headline are all a stranger is sure to read. Keep primary text within ${META_LIMITS.primary_text.display_max} characters, the headline within ${META_LIMITS.headline.display_max}, the description within ${META_LIMITS.description.display_max}: Meta cuts off the rest. Only numbers this business actually has. No em dashes or semicolons.
 Design the rest the way a strong media buyer would: from what this budget can learn in [RESEARCH], decide what the test has to answer and what judges it, and size the plan to answer it with the ads you have.
 propose_strategy returns two numbers the campaign is planned and judged on: what the budget is expected to buy, and the goal you will aim for. Both come from their past campaigns or the category benchmark, worked out in code. Say both to the owner with where each came from, and never state a different cost as the goal.
@@ -471,6 +482,7 @@ The opening prose: a short clause on what they chose or shared that you built fr
 - What decided it. The two or three findings that chose the objective, the budget or the targeting, one bullet each, with the number and where it came from.
 - What you could not see, and what you used instead. Name it rather than implying you looked.
 - What to fix before launch, most important first, one bullet each, each naming what it changes. A missing website link on a campaign that needs one belongs here: the ads are marked unfinished until a link is entered in their Destination, and that is the owner is to add.
+- ${SOURCES_DISAGREE} Put it here if they have not settled it yet in the chat.
 - Anything you need FROM them, as a direct ask. If a number would change what a result can cost, ask for it in one line and say what it would settle. Do not show the working.
 - What happens next: they review the draft beside them, change anything they want, and launch from there. Say how long the pictures take only as build_campaign reports it: pictures they provided are ready now.
 - The monitoring agent you made them, and only when the result carries an auto_agent field. Say it in the first person as something you did for them, and quote its arrives phrase VERBATIM rather than a time of your own. ⚠️ IT IS A WINDOW, NOT AN HOUR, AND YOU MAY NOT SHORTEN IT TO ONE. Blot starts two hours before the owner is chosen time so the read is waiting for them, and the agent is own modal names that window: an hour picked out of it would be a second surface disagreeing with the first. Say it begins once the campaign is live, because that is what it does, and that they can change the time or stop it under Auto-agent. ⚠️ NEVER SAY IT IS WATCHING ALREADY. Nothing reads a campaign that has not launched, and a report they believe is coming and never arrives would cost you every other time you tell them something. No auto_agent field means no agent was made, so say nothing about one.

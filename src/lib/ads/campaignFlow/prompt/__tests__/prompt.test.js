@@ -114,6 +114,13 @@ describe("the first thing Blot says about a campaign", () => {
     expect(tail).not.toContain("their landing page");
   });
 
+  // Owner call 2026-09-30: no check in code hunts for one kind of difference. Blot is told
+  // to surface any it sees, before the ads are written and again in the handoff.
+  it("tells Blot to surface what its sources disagree on, first turn and handoff", () => {
+    expect(opens(PHASES.GAPS)).toContain("WHEN WHAT YOU READ DISAGREES");
+    expect(opens(PHASES.GAPS, { firstFlowTurn: false })).not.toContain("WHEN WHAT YOU READ DISAGREES");
+  });
+
   // Every later turn of the flow is mid-conversation, and an opening printed twice is
   // worse than one printed never.
   it("opens once and never again", () => {

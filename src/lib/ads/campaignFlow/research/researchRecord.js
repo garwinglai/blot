@@ -6,6 +6,7 @@
  * what could not be seen. Scoped to one product — research for another product says
  * nothing about this one.
  */
+import { buildProductSection } from "./productSection";
 import { mergeConversationKey } from "../mergeConversationKey";
 import { buildCreativesSection } from "./creativesSection";
 import { splitAskedGaps } from "./gaps";
@@ -137,6 +138,26 @@ export async function persistResearch({
       questions_unasked: Boolean(keepsContinuedWithout(existing, productId, gaps) && existing?.questions_unasked),
     }),
   });
+}
+
+/**
+ * Has the product changed since research read it? Owner call 2026-09-30: a number settled in chat
+ * has to reach what Blot reads, not only the copy.
+ *
+ * ⚠️ COMPARED AGAINST THE LIVE ROW, NOT FLAGGED BY WHOEVER WROTE IT. The owner can change the
+ * product through Blot (save_product_details), the product panel, or a store sync, and a flag set
+ * by one writer misses the other two. The snapshot already holds what research read, so the same
+ * builder run on the row today says whether anything it priced from has moved. The strategy
+ * itself always prices on the live row (recordStrategy); this keeps [RESEARCH], its break-even and
+ * its gaps, in step with it. Pure.
+ */
+const PRICED_FROM = ["price_display", "typical_order_display", "margin_pct", "type", "url"];
+
+export function productMoved(research, row) {
+  const was = research?.sections?.product;
+  if (!was?.found || !row) return false;
+  const now = buildProductSection(row, { currency: research.intake?.currency || "USD" });
+  return PRICED_FROM.some((k) => (was[k] ?? null) !== (now[k] ?? null));
 }
 
 /**

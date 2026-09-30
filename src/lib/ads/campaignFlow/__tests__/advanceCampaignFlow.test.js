@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { advanceCampaignFlow, ownerWentAhead } from "../advanceCampaignFlow";
-import { mergeIntake, CONTINUE_WITHOUT_TEXT } from "../research/researchRecord";
+import { mergeIntake, CONTINUE_WITHOUT_TEXT, productMoved } from "../research/researchRecord";
+import { buildProductSection } from "../research/productSection";
 import { productPatch, economicsPatch } from "../research/saveProductFacts";
 import { GENERATE_ALL_TEXT, CONFIRM_BUILD_TEXT } from "../images/imagesRecord";
 import { FILL_REST_TEXT, KEEP_CURRENT_TEXT } from "../ownAds/ownAdsRecord";
@@ -51,6 +52,34 @@ describe("advanceCampaignFlow", () => {
     expect(out.gathered).toBe(true);
     expect(supabase.row.metadata.strategist_cache.past_meta_ad_sets).toBeTruthy();
     expect(supabase.row.metadata.campaign_research).toMatchObject({ product_id: "p1", intake: { daily_budget_cents: 30000, goal: "trial signups" }, gaps: [{ id: "meta_connection" }] });
+  });
+
+  /**
+   * ⚠️ OWNER CALL 2026-09-30: A NUMBER SETTLED IN CHAT REACHES WHAT BLOT READS. Compared against
+   * the live row, so a change made anywhere (the save tool, the panel, a sync) is seen.
+   */
+  describe("when the product changes after research read it", () => {
+    const researchOn = (row) => ({ product_id: "p1", intake: { daily_budget_cents: 5000, goal: "signups", currency: "USD" }, gaps: [], gathered_at: "t", sections: { product: buildProductSection(row) } });
+
+    it("sees a moved price or margin, and nothing else", () => {
+      const research = researchOn(COMPLETE);
+      expect(productMoved(research, COMPLETE)).toBe(false);
+      expect(productMoved(research, { ...COMPLETE, title: "Renamed" })).toBe(false);
+      expect(productMoved(research, { ...COMPLETE, price_cents: 7900 })).toBe(true);
+      expect(productMoved(research, { ...COMPLETE, margin_percent: 60 })).toBe(true);
+      expect(productMoved({ sections: {} }, COMPLETE)).toBe(false);
+    });
+
+    it("reads again on the next turn, and not while nothing moved", async () => {
+      const moved = fakeSupabase({ campaign_research: researchOn(COMPLETE) });
+      const gather = gathered();
+      await advanceCampaignFlow(args(moved, { transcript: t("79 is right"), extract: async () => ({}), gather, loadProduct: async () => ({ ...COMPLETE, price_cents: 7900 }) }));
+      expect(gather).toHaveBeenCalledTimes(1);
+      const still = fakeSupabase({ campaign_research: researchOn(COMPLETE) });
+      const quiet = gathered();
+      await advanceCampaignFlow(args(still, { transcript: t("thanks"), extract: async () => ({}), gather: quiet }));
+      expect(quiet).not.toHaveBeenCalled();
+    });
   });
 
   it("marks the gaps waved through from the button without calling a model", async () => {
