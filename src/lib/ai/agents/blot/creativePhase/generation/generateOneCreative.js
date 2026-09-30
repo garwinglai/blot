@@ -61,6 +61,10 @@ import { generateReplicationConcept } from "./generateReplicationConcept";
 import { logEvent } from "@/lib/utils/eventLog";
 import { measureImageRatio } from "@/lib/ads/creative/measureImageRatio";
 import { DEFAULT_AD_IMAGE_ASPECT } from "@/lib/ads/creative/aspectRatio";
+import { isV2 } from "@/lib/ads/creative/v2/flag";
+import { renderV2Creative } from "@/lib/ads/creative/v2/render/renderV2Creative";
+
+const hasOwnerScene = (scenePrompt) => typeof scenePrompt === "string" && scenePrompt.trim().length > 0;
 
 // fetchProductGrounding lives in @/lib/ai/shared/productImages (imported above)
 // — shared with the generate_ad image tool instead of duplicated here.
@@ -521,6 +525,26 @@ async function generateOneCreativeImpl({
         cardArgument,
         priorAdsInAngle,
       });
+
+  /**
+   * ⚠️ CREATIVE V2: THE CONCEPT ALREADY DREW THIS AD. Its picture, words and route were
+   * written together and picked by the owner, so none of the direction below (technique,
+   * register, frame division, art director) runs. A picture the owner described or asked to
+   * copy, a video frame, or a carousel card stays on the old road.
+   */
+  if (isV2(angle) && !suppressOverlayText && !cardScene && !hasOwnerScene(scenePrompt) && !approvedScene?.scene && !angle.picture_direction) {
+    const v2 = await renderV2Creative({
+      ad: angle,
+      brand: { name: resolvedCtx?.business?.name || null, colors: hexes(resolvedCtx?.brand?.visual?.colors)?.join(", ") || null },
+      logoUrl: await resolveBrandLogoUrl(supabase, userId),
+      productUrls: hasProductPhoto ? referenceUrls : [],
+      ctx, aspectRatio, meter: meterFor(ctx, "image"),
+    });
+    if (v2.overflow?.length) {
+      logEvent({ level: "warn", source: "creative_v2", eventType: "layout_overflow", message: "A designed ad still had text outside its box after one rewrite.", context: { adIndex, overflow: v2.overflow }, userId }).catch(() => {});
+    }
+    return { imageResult: v2.imageResult, generatedCopy: await copyPromise, instruction: v2.instruction, technique: angle.design.format, directionSummary: angle.design.picture };
+  }
 
   // DIRECTION. No LLM writes a scene here, on purpose (see angleDirection.js).
   // Two kinds of direction, treated differently:
