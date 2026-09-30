@@ -283,7 +283,7 @@ describe("the /start page source", () => {
  * dropped rather than shipped to a browser that renders nothing of theirs.
  */
 const brand = {
-  analysis: { business_name: "NomoHaus", industry: "Pets & Animals", colors: ["#400C0C"], tagline: "Pet goods for nice rooms" },
+  analysis: { business_name: "NomoHaus", industry: "Pets & Animals", colors: ["#400C0C"], value_props: ["Pet goods for nice rooms"] },
   feedstock: {
     positioning_notes: "Design-led pet goods",
     pain_points: ["Pet beds are ugly and ruin a living room", "Cooling mats look medical"],
@@ -296,7 +296,7 @@ describe("the public brand read", () => {
   it("sends everything the site already said", () => {
     const out = toPublicBrand(brand, { claimed: false });
     expect(out.analysis.business_name).toBe("NomoHaus");
-    expect(out.analysis.tagline).toBe("Pet goods for nice rooms");
+    expect(out.analysis.value_props).toEqual(["Pet goods for nice rooms"]);
     expect(out.feedstock.positioning_notes).toBe("Design-led pet goods");
   });
 

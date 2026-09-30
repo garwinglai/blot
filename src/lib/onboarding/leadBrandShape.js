@@ -10,8 +10,8 @@
  * stranger is deciding whether the product works.
  *
  * The two sides it bridges:
- *   analyzeBrandFromUrl  → { analysis: {business_name, tagline, ...}, feedstock: {positioning_notes, ...} }
- *   the tabs             → { business: {...}, tagline, valueProps, positioningNotes, ... }
+ *   analyzeBrandFromUrl  → { analysis: {business_name, value_props, ...}, feedstock: {positioning_notes, ...} }
+ *   the tabs             → { business: {...}, valueProps, positioningNotes, ... }
  */
 
 /**
@@ -46,12 +46,11 @@ export function businessPatch(next = {}) {
 }
 
 /**
- * The "What you sell" fields. They live on the analysis, not the feedstock,
- * because analyzeBrandFromContent is what reads them off the site.
+ * The "What you sell" field. It lives on the analysis, not the feedstock,
+ * because analyzeBrandFromContent is what reads it off the site.
  */
 export function leadWhatYouSell(analysis = {}) {
   return {
-    tagline: typeof analysis.tagline === "string" ? analysis.tagline : "",
     valueProps: Array.isArray(analysis.value_props) ? analysis.value_props : [],
   };
 }
@@ -104,7 +103,6 @@ export function leadScrapeInput(brand) {
       industry: analysis.industry,
     },
     brand_voice: analysis.brand_voice,
-    tagline: analysis.tagline,
     value_props: analysis.value_props,
     brand_voice_examples: feedstock.brand_voice_examples,
     positioning_notes: feedstock.positioning_notes,

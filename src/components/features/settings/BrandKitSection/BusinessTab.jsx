@@ -3,6 +3,7 @@
 import { ScrapeGapsBanner } from "../../brand/ScrapeGapsBanner";
 import { BusinessContextSection } from "../../brand/BusinessContextSection";
 import ServiceAreaField from "./ServiceAreaField";
+import { lockPropsFor } from "../../brand/LockToggle";
 
 export default function BusinessTab({ brandKit, scrapeGaps = null }) {
   return (
@@ -16,6 +17,7 @@ export default function BusinessTab({ brandKit, scrapeGaps = null }) {
         onUpdate={brandKit.updateBusiness}
         suppressGapBanner
         serviceAreaField={<ServiceAreaField />}
+        lockFor={(field, label) => lockPropsFor(brandKit, field, label)}
       />
     </>
   );

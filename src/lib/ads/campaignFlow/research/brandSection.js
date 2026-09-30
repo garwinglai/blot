@@ -42,7 +42,6 @@ export function buildBrandSection(brandKit) {
     description: text(kit.business_description, 800),
     industry: text(kit.industry, 80),
     website: text(kit.website_url, 300),
-    tagline: text(kit.tagline, 160),
     value_props: list(kit.value_props, 8),
   };
 

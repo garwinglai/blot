@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState, useEffect } from "react";
 import useSWR from "swr";
+import { useBrandKitLocks } from "./useBrandKitLocks";
 
 const fetchBrandKit = async () => {
   const response = await fetch("/api/brand-kit");
@@ -85,6 +86,8 @@ export function useBrandKit() {
     setLocalChanges((prev) => ({ ...prev, [key]: value }));
   }, [mutate]);
 
+  const locks = useBrandKitLocks(brandKit, update);
+
   return {
     brandKit,
     loading: isLoading,
@@ -96,7 +99,6 @@ export function useBrandKit() {
     typography: brandKit?.typography_styles || [],
     voice: brandKit?.brand_voice || [],
     wordsToAvoid: brandKit?.words_to_avoid || [],
-    tagline: brandKit?.tagline || "",
     valueProps: brandKit?.value_props || [],
     industryBenchmarks: brandKit?.business?.industry_benchmarks || null,
     benchmarksFetchedAt: brandKit?.business?.benchmarks_fetched_at || null,
@@ -110,11 +112,14 @@ export function useBrandKit() {
     updateTypography: useCallback((v) => update("typography_styles", v), [update]),
     updateVoice: useCallback((v) => update("brand_voice", v), [update]),
     updateWordsToAvoid: useCallback((v) => update("words_to_avoid", v), [update]),
-    updateTagline: useCallback((v) => update("tagline", v), [update]),
-    updateValueProps: useCallback((v) => update("value_props", v), [update]),
+    updateValueProps: locks.updateValueProps,
     updatePositioningNotes: useCallback((v) => update("positioning_notes", v), [update]),
     updateRestrictedTopics: useCallback((v) => update("restricted_topics", v), [update]),
     updateBrandVoiceExamples: useCallback((v) => update("brand_voice_examples", v), [update]),
+    // What a website re-import must leave alone.
+    lockedFields: locks.lockedFields,
+    toggleLock: locks.toggleLock,
+    toggleValuePropLock: locks.toggleValuePropLock,
     refetch: mutate,
   };
 }

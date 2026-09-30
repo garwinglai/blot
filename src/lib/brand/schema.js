@@ -74,7 +74,6 @@ export const brandKitSchema = z.object({
   business_description: z.string().nullable().optional(),
   target_audience: z.string().nullable().optional(),
   website_url: z.string().nullable().optional(),  // business_profiles.source_url
-  tagline: z.string().nullable().optional(),
 
   // Visual identity — from branding
   colors: z.array(colorSchema).default([]),       // branding.brand_colors (normalized)

@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { parseTypographyFromStorage, formatTypographyForStorage } from "@/lib/utils/typography";
-import { cleanTagline, cleanValueProps } from "@/lib/brand/whatYouSell";
+import { cleanValueProps } from "@/lib/brand/whatYouSell";
+import { clampLocks, normalizeLocks } from "@/lib/brand/lockedFields";
+import { updateBranding } from "@/services/brand/brandingLocks";
 import { getOrCreateBusinessEconomics, upsertBusinessEconomics, getBusinessEconomics } from "@/lib/db/businessEconomics";
 
 const BUSINESS_PROFILE_SELECT =
@@ -91,13 +93,14 @@ async function buildBrandKitResponse(supabase, userId, businessProfileId) {
     typography_styles: parseTypographyFromStorage(branding.typography_styles),
     visual_style_tags: branding.visual_style_tags || [],
     brand_voice: branding.brand_voice || [],
-    tagline: branding.tagline || "",
     value_props: branding.value_props || [],
     words_to_avoid: branding.words_to_avoid || [],
     // Angle feedstock for the LLM creative pipeline.
     positioning_notes: branding.positioning_notes || "",
     restricted_topics: branding.restricted_topics || [],
     brand_voice_examples: branding.brand_voice_examples || [],
+    // What a website re-import must leave alone. {} until the column exists.
+    locked_fields: normalizeLocks(branding.locked_fields),
   };
 }
 
@@ -160,13 +163,13 @@ export async function POST(request) {
       typography_styles,
       visual_style_tags,
       brand_voice,
-      tagline,
       value_props,
       words_to_avoid,
       // Angle feedstock
       positioning_notes,
       restricted_topics,
       brand_voice_examples,
+      locked_fields,
     } = body;
 
     // Get business profile — prefer the row with data
@@ -264,7 +267,6 @@ export async function POST(request) {
     if (visual_style_tags !== undefined) brandingUpdate.visual_style_tags = visual_style_tags;
     if (brand_voice !== undefined) brandingUpdate.brand_voice = brand_voice;
     // Edited on the brand kit's "What you sell" tab, so clamped like any typed field.
-    if (tagline !== undefined) brandingUpdate.tagline = cleanTagline(tagline);
     if (value_props !== undefined) brandingUpdate.value_props = cleanValueProps(value_props);
     if (words_to_avoid !== undefined) brandingUpdate.words_to_avoid = words_to_avoid;
     // Feedstock fields. Each is independent so partial updates from the panel
@@ -273,10 +275,19 @@ export async function POST(request) {
     if (restricted_topics !== undefined) brandingUpdate.restricted_topics = restricted_topics;
     if (brand_voice_examples !== undefined) brandingUpdate.brand_voice_examples = brand_voice_examples;
 
-    const { error: updateError } = await supabase
-      .from("branding")
-      .update(brandingUpdate)
-      .eq("business_id", businessProfile.id);
+    // Locks are clamped to known fields, and an item lock to an item the list
+    // holds after this save.
+    if (locked_fields !== undefined) {
+      let items = brandingUpdate.value_props;
+      if (items === undefined) {
+        const { data: current } = await supabase
+          .from("branding").select("value_props").eq("business_id", businessProfile.id).maybeSingle();
+        items = current?.value_props || [];
+      }
+      brandingUpdate.locked_fields = clampLocks(locked_fields, items);
+    }
+
+    const { error: updateError } = await updateBranding(supabase, brandingUpdate, "business_id", businessProfile.id);
 
     if (updateError) {
       console.error("Failed to update branding:", updateError);

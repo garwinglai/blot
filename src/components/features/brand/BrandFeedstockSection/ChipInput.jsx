@@ -2,10 +2,14 @@
 
 import { useState } from "react";
 import { Input, useFieldsReadOnly } from "@/components/ui";
+import { LockToggle } from "../LockToggle";
 
 /**
  * Generic chip input — items can be strings only. RestrictedTopicsField
  * uses its own variant for the { topic, reason } shape.
+ *
+ * Optional per-item locks: pass `isItemLocked(value)` and `onToggleItemLock(value)`
+ * and each chip gets a lock. Without them the chips are plain.
  */
 export default function ChipInput({
   items = [],
@@ -13,6 +17,8 @@ export default function ChipInput({
   placeholder = "Type and press Enter to add",
   maxItems = 20,
   maxLength,
+  isItemLocked,
+  onToggleItemLock,
 }) {
   const [input, setInput] = useState("");
   const readOnly = useFieldsReadOnly();
@@ -53,6 +59,14 @@ export default function ChipInput({
               className="inline-flex items-center gap-1 px-3 py-1 bg-silver/30 text-ink text-sm rounded-md"
             >
               {String(value)}
+              {onToggleItemLock && (
+                <LockToggle
+                  locked={Boolean(isItemLocked?.(value))}
+                  label={String(value)}
+                  onToggle={() => onToggleItemLock(value)}
+                  className="-my-1 ml-1"
+                />
+              )}
               {!readOnly && (
                 <button
                   type="button"

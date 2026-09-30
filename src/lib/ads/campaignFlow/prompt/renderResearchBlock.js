@@ -148,7 +148,7 @@ export const RESEARCH_SCOPES = Object.freeze({ FULL: "full", CREATIVE: "creative
  * never the problem. A written conclusion is a menu whatever shape it is printed in.
  *
  * What stays is everything the conclusions were drawn FROM — what the business says it
- * is, its tagline and industry, who the owner says the buyer is, how they speak, what
+ * is, its industry, who the owner says the buyer is, how they speak, what
  * their page says, what has already been tested. The arguments are Blot's to make from
  * that, which is the whole of what this step is for. Every other scope keeps the full kit:
  * the pricing and the handoff read those fields as facts, not as prompts to invent from.

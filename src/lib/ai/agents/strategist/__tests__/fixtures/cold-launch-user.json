@@ -32,7 +32,7 @@
         "has_cohort": false,
         "brand_kit": {
           "logo_url": null, "description": null, "target_audience": null,
-          "voice": null, "tagline": null, "value_props": [], "words_to_avoid": [],
+          "voice": null, "value_props": [], "words_to_avoid": [],
           "brand_colors": null, "typography": null, "visual_style_tags": [],
           "learning_signals": null
         }

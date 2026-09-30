@@ -292,7 +292,7 @@ The business selling it, for CONTEXT ONLY — where they operate and how their t
 
 Name: ${a.business_name || "unknown"}
 Category: ${a.industry || "unknown"}
-${scope ? "Everything they do" : "What they sell"}: ${a.business_description || a.tagline || "unknown"}
+${scope ? "Everything they do" : "What they sell"}: ${a.business_description || a.value_props?.[0] || "unknown"}
 
 Give 2 or 3 short phrases to search Meta's Ad Library with, to find the OTHER brands advertising the same kind of product.
 
@@ -339,7 +339,7 @@ ${scope ? `
  */
 export function searchKeyword(brand) {
   const a = brand?.analysis || {};
-  const source = a.business_description || a.value_props?.[0] || a.tagline || "";
+  const source = a.business_description || a.value_props?.[0] || "";
   const words = String(source)
     .replace(/[^a-zA-Z0-9\s]/g, " ")
     .split(/\s+/)
@@ -501,7 +501,7 @@ export function selfBlock({ brand, businessName, product }) {
   const lines = [`Name: ${businessName || a.business_name || "this business"}`];
   if (a.industry) lines.push(`Category: ${clean(a.industry, 120)}`);
 
-  const about = clean(a.business_description || a.tagline);
+  const about = clean(a.business_description || a.value_props?.[0]);
   if (about) lines.push(`What they sell: ${about}`);
 
   const who = clean(a.target_audience, 200);

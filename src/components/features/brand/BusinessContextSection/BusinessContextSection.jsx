@@ -4,6 +4,7 @@ import { Input, TextArea, SectionHeader } from "@/components/ui";
 import { AddressAutocomplete } from "@/components/ui/AddressAutocomplete";
 import IndustryDropdown from "./IndustryDropdown";
 import AdRegionField from "./AdRegionField";
+import { LockToggle } from "../LockToggle";
 
 function ScrapeGapBanner() {
   return (
@@ -57,6 +58,9 @@ export default function BusinessContextSection({
   // as a form rather than as a read. It is still there in Settings the moment
   // they sign up, and the lookup it needs belongs behind an account anyway.
   hideAddress = false,
+  // Brand Kit only: (field, label) => LockToggle props or null. A locked field
+  // keeps its value when the website is re-imported. Onboarding passes none.
+  lockFor = null,
 }) {
   const handleChange = (field, value) => {
     onUpdate({ ...business, [field]: value });
@@ -67,6 +71,11 @@ export default function BusinessContextSection({
   // ConfirmBusinessStep to signal what's blocking the "Looks good" button.
   // In the standalone brand page (no missingFields passed), nothing highlights.
   const isMissing = (field) => !!missingFields?.has(field);
+
+  const lockAction = (field, label) => {
+    const lock = lockFor?.(field, label);
+    return lock ? <LockToggle {...lock} /> : null;
+  };
 
   const hasScraped = !!business?.source_url;
   const hasMissingFields =
@@ -84,7 +93,7 @@ export default function BusinessContextSection({
       {/* Left Column: Name + Description */}
       <div className="space-y-6">
         <div>
-          <SectionHeader label="Business Name" subtitle="What's your brand called?" />
+          <SectionHeader label="Business Name" subtitle="What's your brand called?" action={lockAction("business_name", "Business Name")} />
           {showSkeleton("business_name") ? <FieldSkeleton /> : (
             <Input
               value={business?.business_name || ""}
@@ -97,7 +106,7 @@ export default function BusinessContextSection({
 
         {!essentialsOnly && (
           <div>
-            <SectionHeader label="Description" subtitle="The elevator pitch" />
+            <SectionHeader label="Description" subtitle="The elevator pitch" action={lockAction("business_description", "Description")} />
             {showSkeleton("business_description") ? <FieldSkeleton tall /> : (
               <TextArea
                 value={business?.business_description || ""}
@@ -115,7 +124,7 @@ export default function BusinessContextSection({
       {/* Right Column: Industry + Audience */}
       <div className="space-y-6">
         <div>
-          <SectionHeader label="Industry" subtitle="What space are you in?" />
+          <SectionHeader label="Industry" subtitle="What space are you in?" action={lockAction("industry", "Industry")} />
           {showSkeleton("industry") ? <FieldSkeleton /> : (
             <IndustryDropdown
               value={business?.industry || ""}
@@ -130,7 +139,7 @@ export default function BusinessContextSection({
 
         {!essentialsOnly && (
           <div>
-            <SectionHeader label="Audience" subtitle="Who are you talking to?" />
+            <SectionHeader label="Audience" subtitle="Who are you talking to?" action={lockAction("target_audience", "Audience")} />
             {showSkeleton("target_audience") ? <FieldSkeleton tall /> : (
               <TextArea
                 value={business?.target_audience || ""}

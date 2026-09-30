@@ -19,7 +19,6 @@ const FULL_CRAWL = {
   brand_voice: ["warm"],
   brand_voice_examples: ["Sleep like a baby"],
   positioning_notes: "Premium, not luxury",
-  tagline: "Beds that grow with them",
   value_props: ["Converts from crib to toddler bed"],
 };
 
@@ -34,7 +33,7 @@ describe("reading the crawl", () => {
   });
 
   it("treats a crawl that returned nothing as every field missing", () => {
-    expect(scrapeGapsFrom({}).length).toBe(8);
+    expect(scrapeGapsFrom({}).length).toBe(7);
   });
 
   it("claims nothing when no crawl ran", () => {
@@ -42,9 +41,9 @@ describe("reading the crawl", () => {
     expect(scrapeGapsFrom(undefined)).toEqual([]);
   });
 
-  it("names an empty tagline and an empty what-it-does list", () => {
+  it("names an empty what-it-does list, and never a tagline", () => {
     const gaps = scrapeGapsFrom({ ...FULL_CRAWL, tagline: "", value_props: [] });
-    expect(gaps).toEqual(["tagline", "value_props"]);
+    expect(gaps).toEqual(["value_props"]);
   });
 
   it("no longer reports the retired buyer fields", () => {
@@ -124,7 +123,7 @@ describe("the banner", () => {
    * and has no access to the live fields to re-derive one from.
    */
   it("cannot see live fields at all, so deleting content can never raise it", () => {
-    const emptiedByHand = { brandVoiceExamples: [], positioningNotes: "", tagline: "", valueProps: [] };
+    const emptiedByHand = { brandVoiceExamples: [], positioningNotes: "", valueProps: [] };
     expect(render({ gaps: [], scope: "voice", brandKit: emptiedByHand })).toBe("");
     expect(render({ gaps: [], scope: "avatar", brandKit: emptiedByHand })).toBe("");
   });

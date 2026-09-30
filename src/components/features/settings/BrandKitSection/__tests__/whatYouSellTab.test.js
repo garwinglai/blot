@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement as h } from "react";
 import AvatarTab from "../AvatarTab";
+import BrandTab from "../BrandTab";
 import { TABS } from "../BrandKitSection";
 
 /**
@@ -9,11 +10,15 @@ import { TABS } from "../BrandKitSection";
  * react-dom/server and the assertions read the markup.
  */
 const kit = (over = {}) => ({
-  tagline: "Shoes made from wool",
-  updateTagline: () => {},
   valueProps: ["Machine washable", "No socks needed"],
   updateValueProps: () => {},
   ...over,
+});
+
+const lockable = (locked_fields) => kit({
+  lockedFields: locked_fields,
+  toggleLock: () => {},
+  toggleValuePropLock: () => {},
 });
 
 describe("the What you sell tab", () => {
@@ -21,10 +26,9 @@ describe("the What you sell tab", () => {
     expect(TABS.find((t) => t.key === "avatar")?.label).toBe("What you sell");
   });
 
-  it("renders the tagline and every value prop, with the limits on the inputs", () => {
+  it("renders every value prop with the limits on the input, and no tagline", () => {
     const html = renderToStaticMarkup(h(AvatarTab, { brandKit: kit() }));
-    expect(html).toContain("Tagline");
-    expect(html).toContain('value="Shoes made from wool"');
+    expect(html).not.toContain("Tagline");
     expect(html).toContain('maxLength="160"');
     expect(html).toContain("What it does");
     expect(html).toContain("Machine washable");
@@ -37,7 +41,31 @@ describe("the What you sell tab", () => {
   });
 
   it("renders empty without a guard when the scan found nothing", () => {
-    const html = renderToStaticMarkup(h(AvatarTab, { brandKit: kit({ tagline: "", valueProps: [] }) }));
+    const html = renderToStaticMarkup(h(AvatarTab, { brandKit: kit({ valueProps: [] }) }));
     expect(html).toContain("0/8");
+  });
+
+  it("shows no locks when the kit cannot lock", () => {
+    expect(renderToStaticMarkup(h(AvatarTab, { brandKit: kit() }))).not.toContain("aria-pressed");
+  });
+
+  it("puts a lock on the list and on each item, pressed where locked", () => {
+    const html = renderToStaticMarkup(h(AvatarTab, {
+      brandKit: lockable({ fields: [], value_props: ["Machine washable"] }),
+    }));
+    expect(html).toContain('aria-label="Lock What it does"');
+    expect(html).toMatch(/aria-label="Unlock Machine washable"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*aria-label="Unlock Machine washable"/);
+    expect(html).toContain('aria-label="Lock No socks needed"');
+  });
+});
+
+describe("the Brand tab locks", () => {
+  it("offers a lock beside each field a re-import overwrites", () => {
+    const brandKit = { ...lockable({ fields: ["brand_colors"] }), colors: [], typography: [], voice: [], wordsToAvoid: [] };
+    const html = renderToStaticMarkup(h(BrandTab, { brandKit }));
+    for (const name of ["Logo", "Typography", "Voice", "Words to Avoid"]) {
+      expect(html).toContain(`aria-label="Lock ${name}"`);
+    }
+    expect(html).toContain('aria-label="Unlock Colours"');
   });
 });

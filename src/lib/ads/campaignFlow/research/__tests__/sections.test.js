@@ -63,9 +63,9 @@ describe("buildBrandSection", () => {
     expect(JSON.stringify(s)).not.toMatch(/slow ads|launch day|garage/);
   });
 
-  it("carries the tagline and up to eight value props", () => {
+  it("carries up to eight value props, and no tagline", () => {
     const s = buildBrandSection({ tagline: "Wool shoes", value_props: Array.from({ length: 10 }, (_, i) => `v${i}`) });
-    expect(s.business.tagline).toBe("Wool shoes");
+    expect(s.business).not.toHaveProperty("tagline");
     expect(s.business.value_props).toHaveLength(8);
   });
 });

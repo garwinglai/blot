@@ -4,7 +4,7 @@
  * ⚠️ THE LAST PLACE THE TWO READS COULD DISAGREE ABOUT THEIR OWN SHAPE. This
  * object was assembled by hand in analyzeBrandFromUrl (pre-signup) and in
  * api/brand-kit/import (signed in), five fields each, character for character
- * the same. Adding a sixth — a tagline, a founded year — meant remembering both,
+ * the same. Adding a sixth — a founded year, say — meant remembering both,
  * and forgetting one shows up as a field the /start panel has and the brand kit
  * does not, or the reverse. That is the same failure that let a truncation sit
  * in deriveBrandFeedstock for four months: one decision, written twice.

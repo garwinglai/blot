@@ -122,8 +122,6 @@ export function useLeadBrandKit({ lead, patchLead, readOnly = false }) {
       [queue, readOnly],
     ),
 
-    tagline: sells.tagline,
-    updateTagline: analysisSetter("tagline"),
     valueProps: sells.valueProps,
     updateValueProps: analysisSetter("value_props"),
     positioningNotes: feedstock.positioningNotes,

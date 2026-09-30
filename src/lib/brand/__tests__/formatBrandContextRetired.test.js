@@ -26,9 +26,9 @@ describe("formatBrandContext and the retired buyer fields", () => {
     });
   }
 
-  it("still renders the tagline and the rest of the creative feedstock", () => {
+  it("still renders the rest of the creative feedstock, and no tagline", () => {
     const out = formatBrandContext(kit, { mode: "creative" });
-    expect(out).toContain("Tagline: Wool shoes");
+    expect(out).not.toContain("Tagline");
     expect(out).toContain("Walk on it.");
     expect(out).toContain("Positioning: Premium, not luxury");
   });

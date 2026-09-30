@@ -22,7 +22,6 @@ export function loadBusiness({ brandKit, businessProfile }) {
   const toneDescriptors = brandKit?.tone_descriptors || [];
   const valueProps = brandKit?.value_props || [];
   const wordsToAvoid = brandKit?.words_to_avoid || [];
-  const tagline = brandKit?.tagline || null;
   const visualStyleTags = brandKit?.visual_style_tags || [];
   const brandColors = brandKit?.colors || brandKit?.brand_colors || null;
   const typography = brandKit?.typography || null;
@@ -41,7 +40,7 @@ export function loadBusiness({ brandKit, businessProfile }) {
     description, target_audience: targetAudience,
     voice, tone_descriptors: toneDescriptors,
     value_props: valueProps, words_to_avoid: wordsToAvoid,
-    tagline, visual_style_tags: visualStyleTags,
+    visual_style_tags: visualStyleTags,
     brand_colors: brandColors, typography,
     source_url: sourceUrl,
     learning_signals: learningSignals,

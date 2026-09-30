@@ -14,7 +14,7 @@
  * The angle step copied the kit's pain points verbatim into angles, the
  * ad-writing step never saw them anyway, and extracting them added seconds to
  * every scan. The columns still exist on `branding`; nothing reads or writes
- * them. What the owner edits instead is `tagline` and `value_props`, which
+ * them. What the owner edits instead is `value_props`, which
  * analyzeBrandFromContent already fills.
  *
  * Conservative defaults: when the model isn't confident in a field,

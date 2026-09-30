@@ -34,8 +34,6 @@ const brandKit = {
   updatePositioningNotes: () => {},
   restrictedTopics: [],
   updateRestrictedTopics: () => {},
-  tagline: "Think different.",
-  updateTagline: () => {},
   valueProps: ["All-day battery"],
   updateValueProps: () => {},
   voice: [],
@@ -89,12 +87,12 @@ describe("the brand kit at /start takes no edits", () => {
 
   it("shows what they sell without the add box or the remove crosses", () => {
     const locked = sells({ readOnly: true });
-    expect(locked).toContain("Think different.");
     expect(locked).toContain("All-day battery");
-    expect(locked).toMatch(/<input[^>]*readOnly/i);
     expect(locked).not.toContain("Remove All-day battery");
     expect(locked).not.toContain(">Add<");
     expect(sells({ readOnly: false })).toContain(">Add<");
+    // No re-import before signup, so nothing here can be locked.
+    expect(sells({ readOnly: false })).not.toContain("aria-pressed");
   });
 
   it("does not let the industry picker open", () => {
@@ -125,7 +123,6 @@ describe("useLeadBrandKit in read-only mode writes nothing", () => {
     renderToStaticMarkup(h(Probe));
 
     kit.updateBusiness({ business_name: "Not Apple" });
-    kit.updateTagline("invented");
     kit.updateValueProps(["invented"]);
     kit.updatePositioningNotes("invented");
     kit.updateBrandVoiceExamples(["invented"]);

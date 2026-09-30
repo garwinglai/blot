@@ -14,7 +14,7 @@
  *         has_cohort: bool,
  *         brand_kit: {                // creative-time concerns, voice, colors
  *           logo_url, description, target_audience,
- *           voice, tagline, value_props, words_to_avoid,
+ *           voice, value_props, words_to_avoid,
  *           brand_colors, typography, visual_style_tags,
  *           learning_signals,
  *         },
@@ -424,7 +424,6 @@ export async function loadStrategistContext({
       target_audience: businessIdentity.target_audience || location.target_audience || null,
       voice: businessIdentity.voice || null,
       tone_descriptors: businessIdentity.tone_descriptors || [],
-      tagline: businessIdentity.tagline || null,
       value_props: businessIdentity.value_props || [],
       words_to_avoid: businessIdentity.words_to_avoid || [],
       brand_colors: businessIdentity.brand_colors || null,

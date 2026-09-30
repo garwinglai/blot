@@ -23,7 +23,9 @@
 
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
 import { mergeFeedstock } from "@/services/firecrawl/deriveBrandFeedstock";
-import { cleanTagline, cleanValueProps } from "@/lib/brand/whatYouSell";
+import { isLocked } from "@/lib/brand/lockedFields";
+import { selectBrandingWithLocks } from "./brandingLocks";
+import { brandingUpdateFromScan, businessUpdateFromScan } from "./scanWrites";
 import { getImageExtension } from "@/services/assets";
 
 /** Logo import error codes, for debugging a failure that is deliberately non-fatal. */
@@ -220,7 +222,8 @@ export async function ensureBusinessProfile(supabase, userId) {
 }
 
 /**
- * Write the analysis into business_profiles + branding.
+ * Write the analysis into business_profiles + branding. Any field the owner
+ * locked in the brand kit (branding.locked_fields) is left as they saved it.
  *
  * @param {Object}  p
  * @param {Object}  p.supabase            caller's client (RLS applies) or admin
@@ -254,16 +257,19 @@ export async function persistBrandKit({
   const profileId = businessProfileId || (await ensureBusinessProfile(supabase, userId))?.id || null;
   if (!profileId) return { businessProfileId: null };
 
+  // Read first: the owner's locks decide which columns this scan may write.
+  // A missing locked_fields column reads as nothing locked (see brandingLocks).
+  const { data: brandingRecord, locks } = await selectBrandingWithLocks(
+    supabase, profileId, "id, positioning_notes, brand_voice_examples, value_props",
+  );
+
   const work = [];
 
   work.push(
     supabase
       .from("business_profiles")
       .update({
-        business_name: analysis.business_name || null,
-        industry: analysis.industry || null,
-        business_description: analysis.business_description || null,
-        target_audience: analysis.target_audience || null,
+        ...businessUpdateFromScan(analysis, locks),
         has_product_images: hasProductImages,
         source_url: url,
         last_scraped_at: new Date().toISOString(),
@@ -272,8 +278,9 @@ export async function persistBrandKit({
   );
 
   // Curated benchmarks for the industry, when we have any. Never fatal — a
-  // missing benchmark costs a comparison, not the brand kit.
-  work.push(
+  // missing benchmark costs a comparison, not the brand kit. A locked industry
+  // keeps the benchmarks that were looked up for it.
+  if (!isLocked(locks, "industry")) work.push(
     (async () => {
       try {
         const curated = analysis.industry ? lookupIndustryBenchmarks(analysis.industry) : null;
@@ -289,61 +296,28 @@ export async function persistBrandKit({
     })(),
   );
 
-  work.push(
-    supabase
-      .from("branding")
-      .select("id, positioning_notes, brand_voice_examples")
-      .eq("business_id", profileId)
-      .single()
-      .then(({ data: brandingRecord }) => {
-        if (!brandingRecord) return null;
+  if (brandingRecord) {
+    const update = {
+      photography_style: photographyStyle,
+      visual_profile: visualProfile,
+      ad_guidance: adGuidance,
+      scraped_pages: scrapedPages,
+      homepage_screenshot_url: homepageScreenshotUrl,
+      ...brandingUpdateFromScan(analysis, brandingRecord, locks),
+    };
 
-        const update = {
-          photography_style: photographyStyle,
-          visual_profile: visualProfile,
-          ad_guidance: adGuidance,
-          scraped_pages: scrapedPages,
-          homepage_screenshot_url: homepageScreenshotUrl,
-        };
+    // ⚠️ MERGED, NEVER OVERWRITTEN. User edits win and derived values fill the
+    // gaps, so a re-import can never clobber hand-curated copy. On the claim
+    // path the existing row is empty, so this is a plain write — but the rule
+    // has to be the same rule, or the two paths mean different things.
+    if (feedstock && !feedstock.declined) {
+      const merged = mergeFeedstock(brandingRecord, feedstock);
+      update.positioning_notes = merged.positioning_notes;
+      update.brand_voice_examples = merged.brand_voice_examples;
+    }
 
-        if (Array.isArray(analysis.colors) && analysis.colors.length) {
-          update.brand_colors = {
-            primary: analysis.colors[0] ? [{ hex: analysis.colors[0] }] : [null],
-            secondary: analysis.colors[1] ? [{ hex: analysis.colors[1] }] : [null],
-            // ⚠️ THE COLOUR THE BRAND'S OWN PAGES SIT ON, and it used to be thrown
-            // away. The analyser keeps neutrals out of PRIMARY/SECONDARY, which is
-            // right — they are not accents. Nothing then captured them, so a white
-            // site with two accent colours was recorded as a brand that IS those two
-            // colours, and every generated ad was painted edge to edge in them.
-            // Live 2026-08-19 on blot.dev.
-            ...(analysis.ground_color ? { neutral: [{ hex: analysis.ground_color }] } : {}),
-          };
-        }
-        if (analysis.typography_hints?.length) {
-          update.typography_styles = ["styles", ...analysis.typography_hints];
-        }
-        if (analysis.voice && Object.keys(analysis.voice).length) {
-          update.brand_voice = Object.values(analysis.voice);
-        }
-        // Clamped like an owner's edit, so the "What you sell" tab never opens
-        // on more than it lets anyone save.
-        if (analysis.tagline) update.tagline = cleanTagline(analysis.tagline);
-        if (analysis.value_props?.length) update.value_props = cleanValueProps(analysis.value_props);
-        if (analysis.words_to_avoid?.length) update.words_to_avoid = analysis.words_to_avoid;
-
-        // ⚠️ MERGED, NEVER OVERWRITTEN. User edits win and derived values fill the
-        // gaps, so a re-import can never clobber hand-curated copy. On the claim
-        // path the existing row is empty, so this is a plain write — but the rule
-        // has to be the same rule, or the two paths mean different things.
-        if (feedstock && !feedstock.declined) {
-          const merged = mergeFeedstock(brandingRecord, feedstock);
-          update.positioning_notes = merged.positioning_notes;
-          update.brand_voice_examples = merged.brand_voice_examples;
-        }
-
-        return supabase.from("branding").update(update).eq("id", brandingRecord.id);
-      }),
-  );
+    work.push(supabase.from("branding").update(update).eq("id", brandingRecord.id));
+  }
 
   await Promise.all(work);
   return { businessProfileId: profileId };

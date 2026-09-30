@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Input } from "@/components/ui";
 
-export default function WordsToAvoid({ words = [], onChange }) {
+export default function WordsToAvoid({ words = [], onChange, action = null }) {
   const [input, setInput] = useState("");
 
   const handleKeyDown = (e) => {
@@ -22,9 +22,12 @@ export default function WordsToAvoid({ words = [], onChange }) {
 
   return (
     <div>
-      <h4 className="text-xs uppercase tracking-wider text-slate mb-3">
-        Words to Avoid
-      </h4>
+      <div className="flex items-center gap-1 mb-3">
+        <h4 className="text-xs uppercase tracking-wider text-slate">
+          Words to Avoid
+        </h4>
+        {action}
+      </div>
       <div className="flex flex-wrap gap-2 mb-2">
         {words.map((word) => (
           <span

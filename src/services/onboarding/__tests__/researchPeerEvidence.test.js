@@ -83,9 +83,9 @@ describe("selfBlock", () => {
     expect(out).toContain("Who buys it: Owner-operators");
   });
 
-  it("falls back to a tagline when there is no description", () => {
+  it("falls back to the first thing it does when there is no description", () => {
     const out = selfBlock({
-      brand: { analysis: { business_name: "Blot", tagline: "Your media buyer, on tap" } },
+      brand: { analysis: { business_name: "Blot", value_props: ["Your media buyer, on tap"] } },
     });
     expect(out).toContain("What they sell: Your media buyer, on tap");
   });

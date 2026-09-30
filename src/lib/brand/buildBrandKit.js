@@ -44,7 +44,7 @@ export async function buildBrandKit(supabase, userId) {
   const [brandingResult, assetsResult, economics] = await Promise.all([
     supabase
       .from("branding")
-      .select("id, brand_colors, typography_styles, brand_voice, visual_style_tags, value_props, tagline, tone_descriptors, photography_style, visual_profile, ad_guidance, scraped_pages, homepage_screenshot_url, words_to_avoid, learning_signals, brand_voice_examples, restricted_topics, positioning_notes, key_materials")
+      .select("id, brand_colors, typography_styles, brand_voice, visual_style_tags, value_props, tone_descriptors, photography_style, visual_profile, ad_guidance, scraped_pages, homepage_screenshot_url, words_to_avoid, learning_signals, brand_voice_examples, restricted_topics, positioning_notes, key_materials")
       .eq("business_id", bp.id)
       .single(),
     supabase
@@ -115,7 +115,6 @@ export async function buildBrandKit(supabase, userId) {
     business_description: bp.business_description,
     target_audience: bp.target_audience,
     website_url: bp.source_url,
-    tagline: branding.tagline,
     aov_cents: aovCents,
     aov_source: aovSource,
     aov_sample_size: aovSampleSize,
@@ -228,7 +227,6 @@ export async function buildBrandKitFromBrandingId(supabase, brandingId, userId) 
     business_description: bp.business_description,
     target_audience: bp.target_audience,
     website_url: bp.source_url,
-    tagline: branding.tagline,
     aov_cents: aovCentsFromBranding,
     profit_margin_percent: profitMarginFromBranding,
     industry_benchmarks: bp.industry_benchmarks || null,

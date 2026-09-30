@@ -1,5 +1,5 @@
 /**
- * The brand kit's "What you sell" tab edits `tagline` and `value_props`, and the
+ * The brand kit's "What you sell" tab edits `value_props`. The tagline and the
  * retired buyer fields no longer travel either way. These go through the real
  * route with a stubbed database, so the whitelist and the clamp are both tested.
  */
@@ -39,9 +39,9 @@ beforeEach(() => {
 });
 
 describe("saving what they sell", () => {
-  it("persists the tagline, trimmed and capped at 160 characters", async () => {
-    await post({ tagline: `  ${"a".repeat(200)}  ` });
-    expect(state.brandingUpdate.tagline).toBe("a".repeat(160));
+  it("no longer saves a tagline", async () => {
+    await post({ tagline: "Wool shoes" });
+    expect(state.brandingUpdate).not.toHaveProperty("tagline");
   });
 
   it("persists at most 8 value props, each trimmed, capped, de-duplicated, blanks dropped", async () => {
@@ -71,7 +71,7 @@ describe("saving what they sell", () => {
   it("does not send the retired buyer fields back out", async () => {
     state.brandingRow = { pain_points: ["x"], use_cases: ["y"], brand_story: "z", tagline: "T", value_props: ["v"] };
     const body = await (await GET()).json();
-    expect(body.tagline).toBe("T");
+    expect(body).not.toHaveProperty("tagline");
     expect(body.value_props).toEqual(["v"]);
     for (const key of ["pain_points", "use_cases", "brand_story"]) expect(body).not.toHaveProperty(key);
   });

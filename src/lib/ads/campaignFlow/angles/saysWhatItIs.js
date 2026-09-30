@@ -114,7 +114,7 @@ function namesAndNumbers(text, name) {
 export function distinctiveTerms(research) {
   const brand = research?.sections?.brand || {};
   const name = new Set(String(brand.business?.name || "").toLowerCase().split(/\s+/).filter(Boolean));
-  const prose = [brand.business?.description, brand.business?.tagline, ...(brand.business?.value_props || [])].filter(Boolean);
+  const prose = [brand.business?.description, ...(brand.business?.value_props || [])].filter(Boolean);
 
   const terms = new Set();
   for (const source of prose) for (const word of namesAndNumbers(source, name)) terms.add(word);

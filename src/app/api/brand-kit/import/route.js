@@ -9,6 +9,8 @@ import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { classifyIndustry } from "@/lib/ai/agents/brand/classifyIndustry";
 import { deriveBrandFeedstock } from "@/services/firecrawl/deriveBrandFeedstock";
 import { fetchAndSaveLogo, persistBrandKit } from "@/services/brand/persistBrandKit";
+import { readUserLocks } from "@/services/brand/brandingLocks";
+import { isLocked } from "@/lib/brand/lockedFields";
 import { paletteFromLogoUrl } from "@/services/brand/logoPalette";
 import { allMarkdownFrom, scrapedPagesFrom } from "@/services/brand/crawlToBrandInput";
 import { brandAnalysisFrom } from "@/services/brand/brandAnalysisRecord";
@@ -294,6 +296,10 @@ export async function POST(request) {
         }
       };
 
+      // The owner's locks, read alongside the crawl. Only the logo is decided
+      // here; persistBrandKit reads them again for the columns it writes.
+      const locksPromise = user ? readUserLocks(supabase, user.id) : Promise.resolve(null);
+
       try {
         // ── Phase 1: Crawl ──
         send({ type: "progress", step: "crawl", status: "Crawling website..." });
@@ -432,7 +438,9 @@ export async function POST(request) {
         // Always re-fetch the logo on import. fetchAndSaveLogo demotes prior
         // logos to is_logo:false before inserting the new one, so re-scrapes
         // refresh the displayed logo even when the URL is unchanged (the file
-        // behind a CDN URL can update without the URL changing).
+        // behind a CDN URL can update without the URL changing). Unless the owner
+        // locked their logo, in which case the one they chose stays.
+        const logoLocked = isLocked(await locksPromise, "logo");
         const [imageClassResult, logoResult] = await Promise.all([
           hasImages
             ? runWithUsageMeter(_usageMeter, () => classifyImagesForSelection(crawlResult.allImages, analysis, prefilteredImages))
@@ -441,7 +449,7 @@ export async function POST(request) {
                   return { classifiedImages: [], photography_style: null };
                 })
             : Promise.resolve({ classifiedImages: [], photography_style: null }),
-          logoUrl
+          logoUrl && !logoLocked
             ? fetchAndSaveLogo(logoUrl, user.id, analysis?.business_name, supabase)
             : Promise.resolve({ success: false, data: null, error: null }),
         ]);

@@ -124,7 +124,6 @@ export function formatBrandKitAsContext(kit) {
    * the same two angles every time. The framing line below is what keeps those apart.
    */
   const feedstock = [];
-  if (kit.tagline) feedstock.push(`Tagline: ${kit.tagline}`);
   if (kit.positioning_notes) feedstock.push(`Positioning: ${truncate(kit.positioning_notes, 600)}`);
   if (kit.brand_voice_examples?.length) {
     feedstock.push(`How the brand actually writes: ${asList(kit.brand_voice_examples.slice(0, 5))}`);

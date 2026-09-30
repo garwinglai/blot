@@ -10,8 +10,8 @@ import { formatBrandKitAsContext } from "../data-context";
  * dropping the rest of the feedstock buildBrandKit already loads on every turn.
  *
  * The kit's pain points, use cases and origin story were retired 2026-09-29 (angles
- * were copied from the pain points verbatim), so what remains to carry is the tagline,
- * the positioning and the voice examples, and the retired fields must stay out.
+ * were copied from the pain points verbatim), so what remains to carry is the
+ * positioning and the voice examples, and the retired fields must stay out.
  *
  * Verified against the live 2026-09-10 run: both shipped angles' stored `anchor_quote`
  * values were `value_props[1]` and `value_props[0]`, character for character, and all
@@ -45,7 +45,7 @@ describe("[BUSINESS CONTEXT] carries the material an angle can actually be writt
   it("renders the feedstock that remains", () => {
     expect(out).toContain("Sits between DIY ad tools and a full agency retainer");
     expect(out).toContain("No AI slop.");
-    expect(out).toContain("The AI agent for founders running Meta Ads");
+    expect(out).not.toContain("Tagline:");
   });
 
   it("never renders the retired buyer fields, even when an old row holds them", () => {

@@ -19,7 +19,6 @@ const research = (over = {}) => ({
       business: {
         name: "Blot",
         description: "Blot is an AI agent that plans, builds and manages Meta (Facebook & Instagram) ad campaigns for founders.",
-        tagline: "The AI agent for founders running Meta Ads",
         value_props: [],
         ...over,
       },

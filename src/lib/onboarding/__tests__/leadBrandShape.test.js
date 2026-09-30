@@ -121,26 +121,25 @@ describe("leadFeedstock", () => {
 });
 
 describe("leadWhatYouSell", () => {
-  it("reads the tagline and what it does off the analysis", () => {
+  it("reads what it does off the analysis, and no tagline", () => {
     expect(leadWhatYouSell(brandJson.analysis)).toEqual({
-      tagline: "Kettles for slow mornings",
       valueProps: ["Hand-hammered copper", "Lifetime repairs"],
     });
   });
 
-  it("defaults to an empty string and an empty list", () => {
-    expect(leadWhatYouSell({})).toEqual({ tagline: "", valueProps: [] });
+  it("defaults to an empty list", () => {
+    expect(leadWhatYouSell({})).toEqual({ valueProps: [] });
     expect(leadWhatYouSell({ value_props: "not a list" }).valueProps).toEqual([]);
   });
 });
 
 describe("leadScrapeInput", () => {
-  it("hands the gap reading the tagline and value props, and no retired buyer fields", () => {
+  it("hands the gap reading the value props, and no tagline or retired buyer fields", () => {
     const input = leadScrapeInput({
       ...brandJson,
       feedstock: { ...brandJson.feedstock, pain_points: ["old"], use_cases: ["old"] },
     });
-    expect(input.tagline).toBe("Kettles for slow mornings");
+    expect(input).not.toHaveProperty("tagline");
     expect(input.value_props).toEqual(["Hand-hammered copper", "Lifetime repairs"]);
     expect(input).not.toHaveProperty("pain_points");
     expect(input).not.toHaveProperty("use_cases");

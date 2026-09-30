@@ -26,7 +26,6 @@ const FIELDS = {
   brand_voice: (kit) => isEmptyList(kit.brand_voice),
   brand_voice_examples: (kit) => isEmptyList(kit.brand_voice_examples),
   positioning_notes: (kit) => isBlankText(kit.positioning_notes),
-  tagline: (kit) => isBlankText(kit.tagline),
   value_props: (kit) => isEmptyList(kit.value_props),
 };
 
@@ -46,7 +45,7 @@ const SCOPE_LABELS = {
   },
   brand: { brand_voice: "tone of voice" },
   voice: { brand_voice_examples: "brand voice examples", positioning_notes: "positioning" },
-  avatar: { tagline: "tagline", value_props: "what it does" },
+  avatar: { value_props: "what it does" },
 };
 
 /**

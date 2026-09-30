@@ -11,6 +11,7 @@ import BrandTab from "./BrandTab";
 import VoiceTab from "./VoiceTab";
 import AvatarTab from "./AvatarTab";
 import BrandKitSkeleton from "./BrandKitSkeleton";
+import ReimportConfirmModal from "./ReimportConfirmModal";
 
 // Ordered as the work is done: what the business IS, how it LOOKS, how it
 // SOUNDS, what it SELLS, and who it can be shown TO.
@@ -22,7 +23,7 @@ export const TABS = [
   { key: "brand", label: "Brand" },
   { key: "voice", label: "Voice" },
   // Key stays "avatar" for saved links. It held the buyer fields until they
-  // were retired; the tab now holds the tagline and what the product does.
+  // were retired; the tab now holds what the product does.
   { key: "avatar", label: "What you sell" },
 ];
 
@@ -51,6 +52,15 @@ export function BrandKitSection({ initialTab = "business" }) {
   // settings detail. Users can still collapse manually via the chevron-up.
   // During import, force expanded so progress shows regardless.
   const [importExpanded, setImportExpanded] = useState(true);
+
+  // A re-import replaces every field the owner has not locked, so it asks first.
+  const [pendingUrl, setPendingUrl] = useState(null);
+  const startImport = (url) => (hasExistingData ? setPendingUrl(url) : handleImport(url));
+  const confirmImport = () => {
+    const url = pendingUrl;
+    setPendingUrl(null);
+    handleImport(url);
+  };
   const showImport = importExpanded || isImporting;
 
   if (brandKit.error) {
@@ -65,7 +75,7 @@ export function BrandKitSection({ initialTab = "business" }) {
         {showImport ? (
           <div className="border-2 border-plum/40 relative rounded-md px-4 py-3">
             <ImportHero
-              onImport={handleImport}
+              onImport={startImport}
               onCancel={cancelImport}
               isLoading={isImporting}
               hasExistingData={hasExistingData}
@@ -128,6 +138,12 @@ export function BrandKitSection({ initialTab = "business" }) {
           </div>
         )}
       </div>
+
+      <ReimportConfirmModal
+        isOpen={Boolean(pendingUrl)}
+        onConfirm={confirmImport}
+        onCancel={() => setPendingUrl(null)}
+      />
 
       <div className="mt-auto sticky bottom-0 left-0 right-0 py-2 text-center text-sm bg-paper/90 backdrop-blur-sm border-t border-silver/10">
         <span className={`inline-flex items-center gap-2 ${brandKit.saveStatus === "error" ? "text-apricot" : "text-slate"}`}>

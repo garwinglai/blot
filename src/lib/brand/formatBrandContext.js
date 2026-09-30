@@ -29,7 +29,6 @@ export function formatBrandContext(kit, opts = {}) {
   if (kit.business_description) lines.push(`Description: ${kit.business_description}`);
   if (kit.target_audience) lines.push(`Target audience: ${kit.target_audience}`);
   if (kit.website_url) lines.push(`Website: ${kit.website_url}`);
-  if (kit.tagline) lines.push(`Tagline: ${kit.tagline}`);
 
   // ── Colors ───────────────────────────────────────────────────────
   if (kit.colors?.length) {
