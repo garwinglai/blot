@@ -200,7 +200,7 @@ export const ownerIdeaSchema = z.object({
 
 export const strategyInputSchema = z.object(Object.fromEntries(Object.entries(strategySchema.shape).flatMap(([key, value]) => (key === "ads"
   ? [
-    [key, z.array(adCopySchema).min(1).max(12).describe("One entry per ad in [CONCEPTS], in that order: the copy that runs with its hook.")],
+    [key, z.array(adCopySchema).max(12).describe("One entry per ad in [CONCEPTS] that has no drafted copy, in that order: the copy that runs with its hook. An ad with drafted copy needs no entry, except to replace a line propose_strategy sent back. Empty when every ad is drafted.")],
     ["owner_ideas", z.array(ownerIdeaSchema).max(6).describe("One entry per owner's idea in [CONCEPTS] (the ids starting with o). Empty when there are none.")],
   ]
   : [[key, value]]))));

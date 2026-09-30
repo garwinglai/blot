@@ -27,14 +27,17 @@ export const offerSchema = z.object({
   ),
   has_none: z.boolean().describe("True when they said there is no offer to run."),
   /**
-   * ⚠️ WHAT THEY OFFER A NEW CUSTOMER, THE FREE TRIAL INCLUDED. Owner call 2026-09-28: Blot
-   * proposes what their page already offers and the owner confirms, adds to it or swaps it.
+   * ⚠️ MONEY OFF, NEVER WHAT THEY ALREADY GIVE AND NEVER THE GOAL. The step has been money-off
+   * only since 2026-09-29 (a trial, guarantee or free shipping on their page is Blot's to use
+   * per ad without asking), but this field still invited "a free trial". Dogfood 2026-09-30
+   * (1b59f049): the owner's goal "free trial signups" was saved as the confirmed offer and
+   * both the angle and build prompts were told to run it.
    */
   offer: z.string().nullable().describe(
-    "The offer this campaign runs, one short line under 120 characters, or null. Anything they give a new "
-    + "customer counts: a free trial, money off, a bonus, a bundle, free shipping, a guarantee, or several "
-    + "together. When the owner confirms an offer Blot put to them (\"yes\", \"keep it\", a tab like \"Run the "
-    + "7-day free trial\"), it is that offer in Blot's words, plus anything they added. Null when they named none.",
+    "The promotion this campaign runs that costs the business money: a discount, a coupon code, a sale price, a bundle "
+    + "deal or a bonus, one short line under 120 characters. Null when they named none. What they want more of (signups, "
+    + "trials, sales, leads) is their goal, never an offer. A free trial, guarantee or free shipping the business already "
+    + "gives every customer is not a promotion for this campaign either.",
   ),
   quote: z.string().nullable().describe("The owner's own words this was read from, copied exactly from their message. Null when they named nothing."),
 });
@@ -94,9 +97,10 @@ export async function extractOffer({ transcript = [], meter } = {}) {
     const { object } = await generateObjectWithFallback("fast", {
       schema: offerSchema,
       system:
-        "You are reading a campaign conversation to find the OFFER the advertiser wants this campaign to run: "
-        + "a free trial, money off, a bonus, a bundle, free shipping, a guarantee, or a mix. It counts when they "
-        + "name one or confirm one Blot put to them. Report only what they actually said or agreed to.",
+        "You are reading a campaign conversation for one thing: a promotion the advertiser wants this campaign to run "
+        + "that costs them money, such as a discount, a coupon code, a sale price, a bundle deal or a bonus. It counts "
+        + "when they name one or confirm one Blot put to them. Their goal (signups, trials, sales) is not a promotion, "
+        + "and neither is a free trial or guarantee the business already gives everyone. Report only what they said.",
       prompt: recent,
       temperature: 0,
       meter,

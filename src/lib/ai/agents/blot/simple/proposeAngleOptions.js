@@ -36,7 +36,7 @@ import {
 import { persistConcepts } from "@/lib/ads/campaignFlow/concepts/conceptsRecord";
 import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
 import { readOfferRecord, offerText } from "@/lib/ads/campaignFlow/offer/offerRecord";
-import { checkHooks, checkV2Concepts, missingOutput } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
+import { checkHooks, checkV2Concepts } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
 import { recordCheckRejection } from "@/lib/ads/campaignFlow/checkRejections";
 import { angleCount, menuConcepts, defaultPicks, conceptsOnMenu, appendToMenu } from "@/lib/ads/campaignFlow/angles/menuPicks";
 import { ownerTyped } from "./ownerQuote";
@@ -78,16 +78,16 @@ export function createProposeAngleOptionsTool(ctx) {
   const v2 = creativeV2On(ctx.userId);
   return tool({
     description: v2
-      ? `Put the ads worth testing to the owner so they can choose, grouped under ${MIN_ANGLE_OPTIONS} or more angles, strongest first. `
-        + "Each concept is a whole ad: the picture, the words on it, how it is rendered, and its drafted headline and primary text. "
-        + "Returns what was recorded, or fix_these when the set does not hold up."
+      ? "Put the ads worth testing to the owner so they can choose, grouped under the argument each makes, strongest first. "
+        + "Each concept is a whole ad: the picture, the words on it, how it is rendered, and its drafted headline, primary text and description. "
+        + "Returns what was recorded, or fix_these when something in it is not true or not allowed."
       : `Put the angles worth testing to the owner so they can choose, ${MIN_ANGLE_OPTIONS} at least, strongest first, `
       + "each with two concepts: the line an ad opens on and how it makes the case. The owner picks concepts, and "
       + "an angle is chosen by keeping one of its concepts. No copy and no pictures, which wait for the build. "
       + "Call it again with a different set when they want to see other options. Returns what was recorded, or "
       + "fix_these when the set does not hold up.",
     inputSchema: v2 ? angleOptionsInputV2Schema : angleOptionsInputSchema,
-    execute: async ({ options, buyer_read: buyerRead, heard, change_summary: changeSummary, what_it_makes: whatItMakes = null }) => {
+    execute: async ({ options, buyer_read: buyerRead, heard, change_summary: changeSummary }) => {
       const productId = ctx.mentionScope?.activeProductId || null;
       if (!ctx.supabase || !ctx.userId || !productId) {
         return JSON.stringify({ recorded: false, fix_these: ["No product is in focus for this campaign."] });
@@ -106,9 +106,9 @@ export function createProposeAngleOptionsTool(ctx) {
           offer: offerText(readOfferRecord(ctx.conversation, { productId })),
           typed: ownerTyped(ctx.history),
         }),
-        // Would Meta see them as different ads? See conceptSpread.
-        ...checkConceptSpread(concepts, defaultPicks(concepts, research, options.length, slots)),
-        ...(v2 ? missingOutput(whatItMakes, concepts) : []),
+        // Would Meta see them as different ads? See conceptSpread. On v2 that is the brief's to
+        // steer, not a refusal (checkV2Concepts says why).
+        ...(v2 ? [] : checkConceptSpread(concepts, defaultPicks(concepts, research, options.length, slots))),
       ];
       if (hookFaults.length) {
         await recordCheckRejection({ ...io, tool: "propose_angle_options", errors: hookFaults });
@@ -257,7 +257,7 @@ export function createAddAngleOptionsTool(ctx) {
       const fixThese = [
         ...conceptChecks(v2)(merged.added, research, { offer: offerText(readOfferRecord(ctx.conversation, { productId })), typed: ownerTyped(ctx.history) }),
         ...checkRepeatedLines(upNow, merged.added),
-        ...checkConceptSpread(merged.concepts),
+        ...(v2 ? [] : checkConceptSpread(merged.concepts)),
       ];
       if (fixThese.length) {
         await recordCheckRejection({ ...io, tool: "add_angle_options", errors: fixThese });

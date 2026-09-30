@@ -4,7 +4,9 @@
  * Short on purpose. It names the job and the one or two things that make it go right;
  * how Blot reasons and writes is left to Blot. Pure.
  */
-import { CONCEPT_CRAFT_V2, BUYER_FIRST } from "@/lib/ads/creative/v2/conceptCraft";
+import { CONCEPT_CRAFT_V2, BUYER_FIRST, REVIEW_THE_SET } from "@/lib/ads/creative/v2/conceptCraft";
+import { deriveAdCapacity } from "../angles/adCapacity";
+import { isV2 } from "@/lib/ads/creative/v2/flag";
 import { USE_DISCOUNT_TEXT, LEAVE_DISCOUNT_TEXT } from "../offer/offerRecord";
 import { findPageDiscount } from "../offer/pageDiscount";
 import { GENERATE_ALL_TEXT, CONFIRM_BUILD_TEXT } from "../images/imagesRecord";
@@ -345,6 +347,33 @@ Use only numbers this business actually has. Who the buyer is was the owner's to
 const CONCEPTS_HEARD = "Fill `heard` with one short sentence saying back the angles they chose, in your own words. Say nothing else in your reply: the message they read is assembled from what you record.";
 
 /**
+ * How many ads the v2 menu holds: what the budget runs (or the slots their own ads leave), plus
+ * two alternates the owner can swap in. Owner call 2026-09-30.
+ */
+function adsToWrite({ ownAds, research }) {
+  const runs = creativePlan({ ownAds, research })?.slots || deriveAdCapacity(research)?.max_ads || 2;
+  return { runs, write: runs + 2 };
+}
+
+function anglePickV2Brief(ctx) {
+  const { runs, write } = adsToWrite(ctx);
+  return [
+    BUYER_FIRST,
+    "THINK WIDE, THEN CHOOSE. [RESEARCH] is what you know about the business, the buyer and what has run before; the ideas are yours."
+    + " Before writing any ad, weigh many possible bets: different people, pains, desires, moments and proofs.",
+    `Then write the ${write} strongest as finished ads and put them up with propose_angle_options, grouped under the argument each`
+    + ` makes, strongest first. The budget runs ${runs}, so the top ${runs} are what runs if the owner hands the choice back:`
+    + " make them the best and the most different from each other. The other two are alternates the owner can swap in.",
+    "An angle is the argument in one plain sentence a customer would recognise. One ad under an angle is fine.",
+    CONCEPT_CRAFT_V2,
+    "Fill `heard` with one short sentence saying back what they just told you and what you will do with it."
+    + " It is printed first, and it is the only place an acknowledgement can go.",
+    "Say nothing else in your reply. The message the owner reads is assembled from what you record.",
+    REVIEW_THE_SET,
+  ].join("\n\n");
+}
+
+/**
  * [THIS STEP] for the angle menu: pick the arguments WITH the owner, before writing any ad.
  *
  * ⚠️ THE LIST IS RENDERED FROM THE RECORD, SO DO NOT WRITE IT OUT. A model retelling its
@@ -355,12 +384,12 @@ const CONCEPTS_HEARD = "Fill `heard` with one short sentence saying back the ang
  * often in the same order, because the step was handed a checklist (a motivation menu, the
  * brand kit's pain points one per angle). [RESEARCH] is what Blot knows; the ideas are its own.
  */
-function anglePickBrief({ anglePick, concepts, creativeV2 = false }) {
+function anglePickBrief({ anglePick, concepts, creativeV2 = false, ...ctx }) {
   const options = currentAngleOptions(anglePick);
   const craft = creativeV2 ? CONCEPT_CRAFT_V2 : CONCEPT_CRAFT;
+  if (!options && creativeV2) return anglePickV2Brief(ctx);
   if (!options) {
     return [
-      creativeV2 ? BUYER_FIRST : null,
       "WHAT WOULD YOU TEST ON THIS BUYER? Come up with the angles yourself. [RESEARCH] is what you know about"
       + " the business, the buyer and what its campaigns have run before; the ideas are yours.",
       `Put them up with propose_angle_options, ${MIN_ANGLE_OPTIONS} at least, in your order of preference:`
@@ -373,7 +402,7 @@ function anglePickBrief({ anglePick, concepts, creativeV2 = false }) {
       + " It is printed first, and it is the only place an acknowledgement can go.",
       "Say nothing else in your reply. The message the owner reads is assembled from what you record,"
       + " so writing the list out as well would print it twice.",
-    ].filter(Boolean).join("\n\n");
+    ].join("\n\n");
   }
   return [
     "THE ANGLES ARE UP, EACH WITH ITS CONCEPTS, AND THE OWNER IS CHOOSING FROM A CHECKLIST.",
@@ -416,8 +445,11 @@ function chosenAnglesBlock(anglePick) {
 }
 
 /** [THIS STEP] for the concepts: write them, or help the owner choose between them. */
-function conceptsBrief({ anglePick, concepts }) {
+function conceptsBrief({ anglePick, concepts, creativeV2 = false }) {
   const up = currentConcepts(concepts);
+  if (!up && creativeV2) {
+    return [chosenAnglesBlock(anglePick), "Write one or two finished ads for each of these angles, strongest first.", CONCEPT_CRAFT_V2, CONCEPTS_HEARD, REVIEW_THE_SET].filter(Boolean).join("\n\n");
+  }
   if (!up) return [chosenAnglesBlock(anglePick), CONCEPT_CRAFT, CONCEPTS_HEARD, "Call propose_concepts."].filter(Boolean).join("\n\n");
   return [
     chosenAnglesBlock(anglePick),
@@ -454,11 +486,20 @@ function imagesBrief({ concepts, images }) {
   ].join("\n\n");
 }
 
-const WRITE_STRATEGY = `Write the strategy now, from [RESEARCH] and the concepts the owner chose, then build it. This one turn does both: the creative is settled, so what they get back is the campaign.
+const WRITE_STRATEGY_HEAD = `Write the strategy now, from [RESEARCH] and the concepts the owner chose, then build it. This one turn does both: the creative is settled, so what they get back is the campaign.
 THE ADS ARE [CONCEPTS], ONE AD EACH, in the order it lists them. For each, write only its copy under its concept_id: the hook, the angle and the picture are already settled and are filled in from the record. The owner's own ads run as they are, so their copy fits what the picture already shows and says. The owner's own ideas (ids starting with o) are theirs in their words only: write each one up in owner_ideas too, true to what they asked for. What the test compares, the offer's ad index and structure_why refer to the ads by that position.
-Anything the owner told you in this chat outranks what a record or a page says, so a price or a name they corrected is the one the copy uses.
-The copy opens where the hook leaves off. The hook said what they have lived; the primary text says what this is and what it does for them, in words a stranger understands, and names the product. The headline names the thing itself, because on a feed the picture and the headline are all a stranger is sure to read. Keep primary text within ${META_LIMITS.primary_text.display_max} characters, the headline within ${META_LIMITS.headline.display_max}, the description within ${META_LIMITS.description.display_max}: Meta cuts off the rest. Only numbers this business actually has. No em dashes or semicolons.
-Design the rest the way a strong media buyer would: from what this budget can learn in [RESEARCH], decide what the test has to answer and what judges it, and size the plan to answer it with the ads you have.
+Anything the owner told you in this chat outranks what a record or a page says, so a price or a name they corrected is the one the copy uses.`;
+
+const WRITE_COPY = `The copy opens where the hook leaves off. The hook said what they have lived; the primary text says what this is and what it does for them, in words a stranger understands, and names the product. The headline names the thing itself, because on a feed the picture and the headline are all a stranger is sure to read. Keep primary text within ${META_LIMITS.primary_text.display_max} characters, the headline within ${META_LIMITS.headline.display_max}, the description within ${META_LIMITS.description.display_max}: Meta cuts off the rest. Only numbers this business actually has. No em dashes or semicolons.`;
+
+/**
+ * ⚠️ ON V2 THE COPY IS ALREADY WRITTEN, SO THIS TURN DOES NOT REWRITE IT (owner call 2026-09-30).
+ * WRITE_COPY told the build to open where the hook left off and name the product, which argued
+ * with the concept's own draft: dogfood 1b59f049 rewrote a primary text no check had asked about.
+ */
+const WRITE_COPY_V2 = `The ads with drafted copy in [CONCEPTS] are finished: their copy is carried over as written, so they need no entry in ads. Add an entry for one only to replace a line propose_strategy sent back. Write copy only for the ads without a draft (their own ads and their own ideas), each within ${META_LIMITS.primary_text.display_max} characters of primary text, ${META_LIMITS.headline.display_max} of headline and ${META_LIMITS.description.display_max} of description, with only numbers this business actually has and no em dashes or semicolons.`;
+
+const WRITE_STRATEGY_TAIL = `Design the rest the way a strong media buyer would: from what this budget can learn in [RESEARCH], decide what the test has to answer and what judges it, and size the plan to answer it with the ads you have.
 propose_strategy returns two numbers the campaign is planned and judged on: what the budget is expected to buy, and the goal you will aim for. Both come from their past campaigns or the category benchmark, worked out in code. Say both to the owner with where each came from, and never state a different cost as the goal.
 Every text field you record is read by the owner on the campaign page, so write each one the way you'd brief a busy owner: short sentences in everyday words, each carrying a fact or a decision, with the number in the claim. fix_before_launch and still_open are what they act on, so be specific and concrete in both.
 Call propose_strategy with the whole strategy. It returns the numbers and the tradeoffs, or what to fix first. Fix it and call again until it goes through.`;
@@ -650,12 +691,13 @@ function reviewBrief({ moved = [], claimedAFix = false }) {
   ].filter(Boolean).join("\n\n");
 }
 
-function buildBrief({ strategy, research }) {
+function buildBrief({ strategy, research, concepts }) {
   const resumed = Boolean(currentStrategy(strategy));
+  const drafted = chosenConcepts(concepts).some(isV2);
   return [
     resumed
       ? "The strategy is already on record in [STRATEGY] — this turn was resumed, so do NOT write it again. Call build_campaign now."
-      : WRITE_STRATEGY,
+      : [WRITE_STRATEGY_HEAD, drafted ? WRITE_COPY_V2 : WRITE_COPY, WRITE_STRATEGY_TAIL].join("\n"),
     resumed ? null : BUILD_IT,
     assumedFrom(research),
     HANDOFF,

@@ -118,6 +118,11 @@ export function deriveStatus(creative) {
   return allRequired ? "complete" : "in_progress";
 }
 
+/** The rows a creative still needs before it counts as complete, [] when it is. Same rule as deriveStatus. */
+export function missingForComplete(creative) {
+  return REQUIRED_FOR_COMPLETE.filter((k) => !isRowFilled(creative, k));
+}
+
 /**
  * Whether a creative has any USER-COMMITTED content yet — an image, a CTA,
  * or any copy text. Seeded boxes carry an angle + the plan-level landing_url

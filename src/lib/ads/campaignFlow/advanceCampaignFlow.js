@@ -339,9 +339,10 @@ async function advanceOffer({ io, productId, transcript, meter, extractTheOffer,
    * ⚠️ READ ONLY WHEN IT COULD BE AN OFFER. The step is now asked only about money off, so on
    * most turns before the build nobody has asked, and a Haiku read of every one of them would
    * be paid for nothing. An owner who volunteers an offer ("run 20% off") says a word this
-   * catches, and is still heard on the turn they say it.
+   * catches, and is still heard on the turn they say it. Money-off words only: "free trial
+   * signups" is a goal, and reading it as an offer is how one got saved (dogfood 2026-09-30).
    */
-  if (!/%|\boff\b|discount|coupon|code|deal|offer|promo|sale|free|trial|bonus|bundle|guarantee|shipping/i.test(said)) return;
+  if (!/%|\boff\b|discount|coupon|\bcode\b|deal|offer|promo|\bsale\b|bonus|bundle/i.test(said)) return;
   const offer = await extractTheOffer({ transcript, meter });
   // `undefined` is "they have not answered" and leaves the step open. `null` is "there is
   // no promotion", which is a real answer and closes it. Collapsing the two asks forever.

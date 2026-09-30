@@ -34,8 +34,8 @@ function ownAdLines(c) {
 
 /**
  * A v2 ad (creative/v2) arrives whole: the picture, its words and its copy were written together
- * at the concept step and the owner picked it on that basis. The build keeps the drafted copy
- * unless a check sends it back, and never adds words to the picture.
+ * at the concept step and the owner picked it on that basis. The build copies the drafted lines
+ * unless a fact check sends one back, and never adds words to the picture.
  */
 function v2Lines(head, c) {
   return [
@@ -45,7 +45,8 @@ function v2Lines(head, c) {
     `  words on it: ${c.hook ? `"${c.hook}"` : "none"}`,
     c.draft?.headline ? `  drafted headline: "${c.draft.headline}"` : null,
     c.draft?.primary_text ? `  drafted primary text: "${c.draft.primary_text}"` : null,
-    "  keep the drafted copy as it is unless a check sends it back; write a description that says something the picture and headline do not",
+    c.draft?.description ? `  drafted description: "${c.draft.description}"` : null,
+    "  finished: its copy is carried over, so write no entry for it unless propose_strategy sends a line back",
   ].filter(Boolean).join("\n");
 }
 

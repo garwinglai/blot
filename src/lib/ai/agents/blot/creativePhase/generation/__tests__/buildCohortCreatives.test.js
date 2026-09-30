@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { runPool, resolveBoxMode, pictureWordsForBox } from "../buildCohortCreatives";
+import { runPool, resolveBoxMode, pictureWordsForBox, ctaFor } from "../buildCohortCreatives";
 
 describe("runPool", () => {
   it("processes every item, index-aligned to the input", async () => {
@@ -184,5 +184,13 @@ describe("pictureWordsForBox", () => {
   it("is null when neither pass wrote any", () => {
     expect(pictureWordsForBox({ ad_index: 1, approved_scene: null }, briefs)).toBeNull();
     expect(pictureWordsForBox(null, null)).toBeNull();
+  });
+});
+
+describe("ctaFor", () => {
+  it("ships the button agreed with the copy, and the generated one only when none was", () => {
+    expect(ctaFor({ agreed_copy: { headline: "h", cta: "SIGN_UP" } }, "SHOP_NOW")).toBe("SIGN_UP");
+    expect(ctaFor({ agreed_copy: { headline: "h" } }, "SHOP_NOW")).toBe("SHOP_NOW");
+    expect(ctaFor(null, null)).toBeNull();
   });
 });

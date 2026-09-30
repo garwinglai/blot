@@ -25,6 +25,7 @@ export function adHtmlBrief({ ad, brand, width, height, hasLogo, logoTone = null
       ? `Brand: ${brand.name}. Its colors are ${brand.colors}: use them as accents (pills, highlighted words, buttons inside a depicted screen, the logo). Choose the rest of the palette yourself so the ad looks designed and sits well with them.`
       : `Brand: ${brand.name}. It has no colors on file, so choose a palette that fits it.`,
     ad.design.ground ? `The ad's ground is ${ad.design.ground}.` : null,
+    ad.label ? `The ad argues: ${ad.label}.${ad.buyer_reason ? ` Why this buyer acts on it: ${ad.buyer_reason}` : ""}` : null,
     `Kind of picture: ${ad.design.format}.`,
     `What the image shows: ${ad.design.picture}`,
     ad.hook ? `Words on the image, exactly and only these: "${ad.hook}"` : "No words on the image beyond what lives inside a depicted screen or conversation.",
@@ -41,7 +42,7 @@ export function adHtmlBrief({ ad, brand, width, height, hasLogo, logoTone = null
     "A depicted screen, chat or table is cropped close to the moment that matters and scaled up to fill most of the frame. Its words are real and at least 22px, so it reads on a phone; show fewer rows rather than smaller ones.",
     "Size a depicted screen or card to what it holds, so it carries no empty space of its own.",
     "The ad carries only the words above, the logo, and what lives inside a depicted screen: no extra labels, eyebrows, taglines or buttons of its own.",
-    overflow.length ? `The last version had these faults: ${overflow.join("; ")}. Fix every one: every line fits inside the frame, only the images named here are used, and no button is drawn outside a depicted screen.` : null,
+    overflow.length ? `The last version had these problems: ${overflow.join("; ")}. Fix every one, keeping every line inside the frame, using only the images named here, and drawing no button outside a depicted screen.` : null,
     "Google Fonts via <link> are fine. The only images are the ones named above (PHOTO_URL, PRODUCT_URL, LOGO_URL); anything else is drawn in HTML and CSS. Output only the HTML in one ```html block.",
   ].filter(Boolean).join("\n");
 }

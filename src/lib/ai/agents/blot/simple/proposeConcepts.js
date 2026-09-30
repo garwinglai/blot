@@ -14,7 +14,9 @@ import {
 import { readAnglePickRecord, chosenAngles } from "@/lib/ads/campaignFlow/angles/anglePickRecord";
 import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
 import { readOfferRecord, offerText } from "@/lib/ads/campaignFlow/offer/offerRecord";
-import { checkHooks } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
+import { checkHooks, checkV2Concepts } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
+import { conceptsInputV2Schema } from "@/lib/ads/campaignFlow/angles/anglePickSchema";
+import { creativeV2On } from "@/lib/ads/creative/v2/flag";
 import { checkConceptSpread } from "@/lib/ads/campaignFlow/angles/conceptSpread";
 import { recordCheckRejection } from "@/lib/ads/campaignFlow/checkRejections";
 import { ownerTyped } from "./ownerQuote";
@@ -24,11 +26,14 @@ const io = (ctx) => ({ supabase: ctx.supabase, userId: ctx.userId, conversationI
 const refuse = (why) => JSON.stringify({ recorded: false, fix_these: [why] });
 
 export function createProposeConceptsTool(ctx) {
+  const v2 = creativeV2On(ctx.userId);
   return tool({
-    description:
-      "Put up two or three concepts for each angle the owner chose: the line the ad opens on and how it makes the case. "
+    description: v2
+      ? "Put up one or two finished ads for each angle the owner chose: the picture, the words on it, how it is rendered, and its "
+        + "drafted headline, primary text and description. Call it again with a new set when they want different ones. Returns what was recorded, or fix_these."
+      : "Put up two or three concepts for each angle the owner chose: the line the ad opens on and how it makes the case. "
       + "Call it again with a new set when they want different ones. Returns what was recorded, or fix_these.",
-    inputSchema: conceptsInputSchema,
+    inputSchema: v2 ? conceptsInputV2Schema : conceptsInputSchema,
     execute: async ({ concepts, heard, change_summary: changeSummary }) => {
       const productId = ctx.mentionScope?.activeProductId || null;
       if (!ctx.supabase || !ctx.userId || !productId) return refuse("No product is in focus for this campaign.");
@@ -40,13 +45,12 @@ export function createProposeConceptsTool(ctx) {
       const bare = angles.filter((_, i) => !numbered.some((c) => c.angle_index === i));
       if (bare.length) return refuse(`Every chosen angle needs concepts. None for: ${bare.map((a) => `"${a}"`).join(", ")}.`);
 
-      const fixThese = [
-        ...checkHooks(numbered, readResearch(ctx.conversation, { productId }), {
-          offer: offerText(readOfferRecord(ctx.conversation, { productId })),
-          typed: ownerTyped(ctx.history),
-        }),
-        ...checkConceptSpread(numbered),
-      ];
+      const facts = { offer: offerText(readOfferRecord(ctx.conversation, { productId })), typed: ownerTyped(ctx.history) };
+      const research = readResearch(ctx.conversation, { productId });
+      // Facts only on v2, as at the menu (checkV2Concepts says why).
+      const fixThese = v2
+        ? checkV2Concepts(numbered, research, facts)
+        : [...checkHooks(numbered, research, facts), ...checkConceptSpread(numbered)];
       if (fixThese.length) {
         await recordCheckRejection({ ...io(ctx), tool: "propose_concepts", errors: fixThese });
         return JSON.stringify({ recorded: false, fix_these: fixThese });

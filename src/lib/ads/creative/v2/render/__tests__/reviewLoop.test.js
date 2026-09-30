@@ -1,0 +1,69 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const draws = [];
+vi.mock("../writeAdHtml", () => ({ writeAdHtml: vi.fn(async ({ overflow }) => { draws.push(overflow); return `<html>${draws.length}</html>`; }) }));
+vi.mock("../htmlToPng", () => ({ htmlToPng: vi.fn() }));
+vi.mock("../reviewAd", async (importOriginal) => ({ ...(await importOriginal()), reviewAd: vi.fn() }));
+vi.mock("../inspectRender", () => ({ logoTone: vi.fn(async () => null) }));
+vi.mock("@/services/fal/upload", () => ({ uploadToFal: vi.fn(async () => "https://fal/ad.png") }));
+vi.mock("@/lib/ai/agents/blot/creativePhase/generation/renderCreativeChecked", () => ({ renderCreativeChecked: vi.fn() }));
+
+const { renderV2Creative } = await import("../renderV2Creative");
+const { htmlToPng } = await import("../htmlToPng");
+const { reviewAd, reviewBrief } = await import("../reviewAd");
+
+const ad = { label: "Straight answers", hook: "Why is my CPA up?", design: { format: "chat_demo", render: "designed", picture: "A chat.", photo: null, ground: "#FFFFFF" } };
+const run = () => renderV2Creative({ ad, brand: { name: "Blot" } });
+
+describe("draw, look, redraw once", () => {
+  beforeEach(() => { draws.length = 0; vi.mocked(htmlToPng).mockReset(); vi.mocked(reviewAd).mockReset(); });
+
+  it("ships a clean layout the review passes, after one look", async () => {
+    vi.mocked(htmlToPng).mockResolvedValue({ png: Buffer.from("a"), overflow: [] });
+    vi.mocked(reviewAd).mockResolvedValue([]);
+    await run();
+    expect(draws).toEqual([[]]);
+    expect(reviewAd).toHaveBeenCalledTimes(1);
+  });
+
+  it("redraws once with the review's fixes, and does not look again", async () => {
+    vi.mocked(htmlToPng).mockResolvedValue({ png: Buffer.from("a"), overflow: [] });
+    vi.mocked(reviewAd).mockResolvedValue(["the chat text is too small to read on a phone"]);
+    await run();
+    expect(draws).toEqual([[], ["the chat text is too small to read on a phone"]]);
+    expect(reviewAd).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends measured faults straight back without a look, and keeps a clean first draw over a broken redraw", async () => {
+    vi.mocked(htmlToPng).mockResolvedValueOnce({ png: Buffer.from("first"), overflow: ['"$79" runs outside its box'] })
+      .mockResolvedValueOnce({ png: Buffer.from("second"), overflow: [] });
+    vi.mocked(reviewAd).mockResolvedValue([]);
+    const out = await run();
+    expect(reviewAd).not.toHaveBeenCalled();
+    expect(out.overflow).toEqual([]);
+
+    draws.length = 0;
+    vi.mocked(htmlToPng).mockReset();
+    vi.mocked(htmlToPng).mockResolvedValueOnce({ png: Buffer.from("clean"), overflow: [] })
+      .mockResolvedValueOnce({ png: Buffer.from("broken"), overflow: ["an image failed to load"] });
+    vi.mocked(reviewAd).mockResolvedValue(["crowded"]);
+    expect((await run()).overflow).toEqual([]);
+  });
+
+  it("gives a layout that keeps breaking one more redraw, with every fault seen so far", async () => {
+    vi.mocked(htmlToPng).mockResolvedValueOnce({ png: Buffer.from("1"), overflow: ['"One shoe." runs outside its box'] })
+      .mockResolvedValueOnce({ png: Buffer.from("2"), overflow: ['"Weekend" runs outside its box'] })
+      .mockResolvedValueOnce({ png: Buffer.from("3"), overflow: [] });
+    const out = await run();
+    expect(draws).toHaveLength(3);
+    expect(draws[2]).toEqual(['"One shoe." runs outside its box', '"Weekend" runs outside its box']);
+    expect(out.overflow).toEqual([]);
+    expect(reviewAd).not.toHaveBeenCalled();
+  });
+
+  it("tells the reviewer what the ad was meant to be", () => {
+    const brief = reviewBrief({ ad, brand: { name: "Blot" } });
+    expect(brief).toContain('exactly: "Why is my CPA up?"');
+    expect(brief).toContain("The ad argues: Straight answers.");
+  });
+});

@@ -30,3 +30,22 @@ describe("creative v2 render", () => {
     expect(bare).toContain('Set "Blot" small');
   });
 });
+
+describe("numbers the layout added", () => {
+  it("names a figure on the canvas that the ad's own words never had, and nothing else", async () => {
+    const { inventedOnCanvas } = await import("../inventedOnCanvas");
+    const words = ["Work. Travel. Weekend. One shoe.", "The shoe with three short lines beneath."];
+    expect(inventedOnCanvas("Work. Travel. Weekend. One shoe. $110 MERINO WOOL RUNNER", words)[0]).toContain('"$110"');
+    expect(inventedOnCanvas("Agency-level ads for $79 a month", ["Agency-level ads for $79 a month"])).toEqual([]);
+    expect(inventedOnCanvas("anything $5", null)).toEqual([]);
+    // The product's own price is a fact the render is handed, so a true "$98" stays.
+    expect(inventedOnCanvas("One shoe. $98", [...words, "$98.00"])).toEqual([]);
+  });
+
+  it("names an em dash or semicolon the layout drew, and leaves an en dash alone", async () => {
+    const { punctuationOnCanvas } = await import("../inventedOnCanvas");
+    expect(punctuationOnCanvas("Agencies said no.\nSorry — your budget's too small for us to take on.")[0]).toContain("Sorry");
+    expect(punctuationOnCanvas("Fast; simple")).toHaveLength(1);
+    expect(punctuationOnCanvas("Cold Traffic – Video 2\nTurn this ad off.")).toEqual([]);
+  });
+});

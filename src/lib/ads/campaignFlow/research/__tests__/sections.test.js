@@ -76,6 +76,16 @@ describe("buildBrandSection", () => {
 });
 
 describe("buildPageSection", () => {
+  it("strips the chrome and drops what an earlier page already said", () => {
+    const home = "![hero](https://cdn/x.webp)\n# The AI agent for founders\nStart for free\n[Pricing](https://blot.dev/pricing)";
+    const pricing = `${home}\nLight $79 a month`;
+    const { site_copy: copy } = buildPageSection({ scrapedPages: [{ url: "/", markdown: home }, { url: "/pricing", markdown: pricing }, { url: "/reviews", markdown: home }] });
+    expect(copy.map((p) => p.url)).toEqual(["/", "/pricing"]);
+    expect(copy[0].text).not.toContain("cdn/x.webp");
+    expect(copy[0].text).toContain("Pricing");
+    expect(copy[1].text).toBe("Light $79 a month");
+  });
+
   it("separates no link from a failed read", () => {
     expect(buildPageSection({}).reason).toBe("no_url");
     expect(buildPageSection({ url: "https://a.com", audit: { status: "error", error: "timeout" } }).reason).toBe("timeout");

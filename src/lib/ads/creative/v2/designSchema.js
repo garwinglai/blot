@@ -13,6 +13,7 @@
 import { z } from "zod";
 import { conceptSchema } from "@/lib/ads/campaignFlow/concepts/conceptsSchema";
 import { conceptTagsSchema, FORMATS } from "@/lib/ads/creative/creativeTags";
+import { META_CTAS } from "@/lib/ai/agents/blot/creativePhase/generation/singleAdSchema";
 
 export { FORMATS };
 
@@ -46,6 +47,12 @@ export const designSchema = z.object({
 export const draftSchema = z.object({
   headline: z.string().describe("Under 40 characters, shown under the image."),
   primary_text: z.string().describe("Under 125 characters, shown above the image. Carries what the picture cannot."),
+  description: z.string().describe("Under 27 characters, shown under the headline. Says something the picture and headline do not."),
+  cta: z.enum(META_CTAS).describe(
+    "The button Meta puts under the ad: the one this buyer is ready to press for what the page offers. A free trial or a signup "
+    + "is SIGN_UP, a purchase SHOP_NOW or ORDER_NOW, a booking BOOK_NOW, a quote GET_QUOTE, and LEARN_MORE when they are not "
+    + "ready to act yet. Never a buy button on a campaign that is not selling.",
+  ),
 });
 
 export const conceptV2Schema = conceptSchema.extend({
@@ -53,7 +60,7 @@ export const conceptV2Schema = conceptSchema.extend({
     `The exact words on the image, ${MAX_IMAGE_WORDS} words at most, and "" when the picture needs none. Only what the picture `
     + "cannot say by itself.",
   ),
-  idea: z.string().describe("Who it speaks to and why it stops their scroll, in one sentence."),
+  idea: z.string().describe("Who it speaks to, and what this ad tests that the others do not, in one sentence."),
   design: designSchema,
   draft: draftSchema,
   tags: conceptTagsSchema.extend({
