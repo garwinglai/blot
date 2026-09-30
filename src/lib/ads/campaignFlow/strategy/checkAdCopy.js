@@ -15,6 +15,8 @@ import { adLabel } from "@/lib/ads/creative/adNumbering";
 import { META_LIMITS } from "@/lib/ai/agents/blot/creativePhase/generation/metaLimits";
 import { figuresIn, figureValue } from "@/lib/ads/creative/figures";
 import { distinctiveTerms, carriesWhatItIs } from "../angles/saysWhatItIs";
+import { MAX_IMAGE_WORDS } from "@/lib/ads/creative/v2/designSchema";
+import { isV2 } from "@/lib/ads/creative/v2/flag";
 
 const COPY_FIELDS = [["hook", "hook"], ["primary_text", "primary text"], ["headline", "headline"], ["description", "description"]];
 
@@ -124,10 +126,31 @@ export function checkHooks(concepts, research, { offer = null, typed = "" } = {}
   ];
 }
 
+const wordCount = (text) => String(text || "").trim().split(/\s+/).filter(Boolean).length;
+
+/**
+ * A v2 concept (creative/v2): the words on the picture and the drafted copy, held to the truth
+ * checks the old road runs, plus the owner's ceiling on words drawn into the picture. Nothing
+ * here judges whether the ad is good; that stays Blot's call and the owner's.
+ */
+export function checkV2Concepts(concepts, research, { offer = null, typed = "" } = {}) {
+  const name = (i) => concepts[i].id || `Concept ${i + 1}`;
+  const items = concepts.map((c) => ({ angle: c.angle, hook: c.hook, headline: c.draft?.headline, primary_text: c.draft?.primary_text }));
+  const tooMany = items.flatMap((item, i) => (wordCount(item.hook) <= MAX_IMAGE_WORDS ? [] : [
+    `${name(i)} puts ${wordCount(item.hook)} words on the picture. Keep it to ${MAX_IMAGE_WORDS} or fewer and let the headline and primary text carry the rest.`,
+  ]));
+  return [
+    ...tooMany, ...echoesAngle(items, name), ...machinePunctuation(items, name),
+    ...usesBannedWords(items, research, name), ...inventedFigures(items, research, { offer, typed }, name),
+  ];
+}
+
 /** The whole ad as it will run, named by position (Ad 1). */
 export function checkAdCopy(ads, research, { offer = null, typed = "" } = {}) {
   return [
-    ...checkLengths(ads), ...namesTheProduct(ads, research), ...headlineSaysWhatItIs(ads, research),
+    // v2 ads keep the headline their concept drafted: this check forced every one into the
+    // same "<Name> does X" sentence (six near-identical headlines on 2026-09-30).
+    ...checkLengths(ads), ...namesTheProduct(ads, research), ...(ads.some(isV2) ? [] : headlineSaysWhatItIs(ads, research)),
     ...machinePunctuation(ads, adLabel), ...usesBannedWords(ads, research, adLabel), ...inventedFigures(ads, research, { offer, typed }, adLabel),
   ];
 }

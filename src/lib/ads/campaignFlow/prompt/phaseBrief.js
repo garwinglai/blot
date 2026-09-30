@@ -4,6 +4,7 @@
  * Short on purpose. It names the job and the one or two things that make it go right;
  * how Blot reasons and writes is left to Blot. Pure.
  */
+import { CONCEPT_CRAFT_V2, BUYER_FIRST } from "@/lib/ads/creative/v2/conceptCraft";
 import { USE_DISCOUNT_TEXT, LEAVE_DISCOUNT_TEXT } from "../offer/offerRecord";
 import { findPageDiscount } from "../offer/pageDiscount";
 import { GENERATE_ALL_TEXT, CONFIRM_BUILD_TEXT } from "../images/imagesRecord";
@@ -354,10 +355,12 @@ const CONCEPTS_HEARD = "Fill `heard` with one short sentence saying back the ang
  * often in the same order, because the step was handed a checklist (a motivation menu, the
  * brand kit's pain points one per angle). [RESEARCH] is what Blot knows; the ideas are its own.
  */
-function anglePickBrief({ anglePick, concepts }) {
+function anglePickBrief({ anglePick, concepts, creativeV2 = false }) {
   const options = currentAngleOptions(anglePick);
+  const craft = creativeV2 ? CONCEPT_CRAFT_V2 : CONCEPT_CRAFT;
   if (!options) {
     return [
+      creativeV2 ? BUYER_FIRST : null,
       "WHAT WOULD YOU TEST ON THIS BUYER? Come up with the angles yourself. [RESEARCH] is what you know about"
       + " the business, the buyer and what its campaigns have run before; the ideas are yours.",
       `Put them up with propose_angle_options, ${MIN_ANGLE_OPTIONS} at least, in your order of preference:`
@@ -365,12 +368,12 @@ function anglePickBrief({ anglePick, concepts }) {
       "An option is the argument: what the ad would claim, and why this buyer acts on it. Under each, two"
       + " concepts. The owner picks concepts, and keeping one is how an angle gets chosen, so every option's"
       + " concepts have to be ones you would run.",
-      CONCEPT_CRAFT,
+      craft,
       "Fill `heard` with one short sentence saying back what they just told you and what you will do with it."
       + " It is printed first, and it is the only place an acknowledgement can go.",
       "Say nothing else in your reply. The message the owner reads is assembled from what you record,"
       + " so writing the list out as well would print it twice.",
-    ].join("\n\n");
+    ].filter(Boolean).join("\n\n");
   }
   return [
     "THE ANGLES ARE UP, EACH WITH ITS CONCEPTS, AND THE OWNER IS CHOOSING FROM A CHECKLIST.",
@@ -385,7 +388,7 @@ function anglePickBrief({ anglePick, concepts }) {
     "They want a whole different set → call propose_angle_options again with a new set, and say what changed.",
     "They asked a question about one of them → just answer it. Record nothing, and do not put the list up again.",
     "They ask to see the angles, the options or the picker again → call show_angle_picker and say nothing else.",
-    CONCEPT_CRAFT,
+    craft,
     CONCEPTS_HEARD,
   ].join("\n\n");
 }

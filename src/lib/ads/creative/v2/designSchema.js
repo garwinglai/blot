@@ -1,0 +1,55 @@
+/**
+ * What a v2 concept carries beyond today's: the whole ad, decided together.
+ *
+ * ⚠️ THE PICTURE IS DECIDED WITH THE WORDS, BY THE SAME MIND. The old road wrote a hook
+ * here and let three later passes (cohort brief, art director, type menu) decide what the
+ * picture was and what else got printed on it. The 2026-09-29 experiment wrote the picture,
+ * the image words and the copy in one call and beat that road on every brand.
+ *
+ * ⚠️ `render` IS THE ROUTE, NOT A STYLE. Photographs of people and products come out best
+ * from the image model; numbers, charts, comparisons and product demos come out best set in
+ * HTML by code, where every letter is real type (owner read of the same experiment).
+ */
+import { z } from "zod";
+import { conceptSchema } from "@/lib/ads/campaignFlow/concepts/conceptsSchema";
+import { conceptTagsSchema, FORMATS } from "@/lib/ads/creative/creativeTags";
+
+export { FORMATS };
+
+export const RENDERS = Object.freeze(["photo", "designed"]);
+
+/** The most words that may sit on the picture. The owner's rule: a picture says the rest. */
+export const MAX_IMAGE_WORDS = 8;
+
+export const designSchema = z.object({
+  format: z.enum(FORMATS).describe("What kind of picture this is."),
+  picture: z.string().describe(
+    "What the image shows, in one or two sentences a designer could build from. For a demo, the actual exchange or screen, "
+    + "with the real words in it.",
+  ),
+  render: z.enum(RENDERS).describe(
+    "photo: a real-looking photograph (people, the product in use, a place). designed: a clean graphic a designer would make "
+    + "(a chat, the product's screen, a comparison, a chart, one big number, a text thread).",
+  ),
+  photo: z.string().nullable().describe(
+    "Only when render is photo: the photograph alone, with no words, logos or text in it, under 50 words. Null otherwise.",
+  ),
+});
+
+export const draftSchema = z.object({
+  headline: z.string().describe("Under 40 characters, shown under the image."),
+  primary_text: z.string().describe("Under 125 characters, shown above the image. Carries what the picture cannot."),
+});
+
+export const conceptV2Schema = conceptSchema.extend({
+  hook: z.string().describe(
+    `The exact words on the image, ${MAX_IMAGE_WORDS} words at most, and "" when the picture needs none. Only what the picture `
+    + "cannot say by itself.",
+  ),
+  idea: z.string().describe("Who it speaks to and why it stops their scroll, in one sentence."),
+  design: designSchema,
+  draft: draftSchema,
+  tags: conceptTagsSchema.extend({
+    picture: z.enum(FORMATS).describe("The same as design.format. Results pool by it, so ads of one format add up."),
+  }),
+});

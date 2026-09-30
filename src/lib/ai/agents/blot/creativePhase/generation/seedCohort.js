@@ -228,6 +228,9 @@ export function toBoxAngle(angle) {
     // hook opens, the offer it leads with. The picture decides the generated layout
     // (techniqueFor) and the whole set is stamped on the live ad, so results pool by it.
     tags: angle.tags || null,
+    // The whole ad as its concept drew it (creative/v2): picture, render route, photo prompt.
+    // generateOneCreative takes the v2 road when this is here.
+    design: angle.design || null,
     // Blot's grounded format pick for this angle (image | video | carousel).
     // Captured with the angle so it's surfaced in the plan/editor. The box's
     // actual media_type stays the generator default (single image); a

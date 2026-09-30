@@ -47,12 +47,14 @@ export function renderCampaignTail({
   // What the review step read out of the owner's own words this turn: the priced facts that
   // moved, and whether they claimed to have fixed something. See reviewBrief.
   moved = [], claimedAFix = false,
+  // Creative v2 (creative/v2/flag.js): the concept step writes whole ads from the short brief.
+  creativeV2 = false,
 } = {}) {
-  const brief = renderPhaseBrief(phase, { productTitle, productType, intake, productCheck, research, closedGaps, strategy, offer, ownAds, anglePick, concepts, images, sharedImages, intakeUnread, firstFlowTurn, moved, claimedAFix });
+  const brief = renderPhaseBrief(phase, { productTitle, productType, intake, productCheck, research, closedGaps, strategy, offer, ownAds, anglePick, concepts, images, sharedImages, intakeUnread, firstFlowTurn, moved, claimedAFix, creativeV2 });
   if (!brief) return "";
   return [
     RESEARCH_IN.has(phase)
-      ? renderResearchBlock(research, { productTitle, sharedImages, scope: RESEARCH_SCOPE_BY_PHASE[phase] || RESEARCH_SCOPES.FULL })
+      ? renderResearchBlock(research, { productTitle, sharedImages, scope: RESEARCH_SCOPE_BY_PHASE[phase] || RESEARCH_SCOPES.FULL, creativeV2 })
       : "",
     OFFER_IN.has(phase) ? renderOfferBlock(offer) : "",
     CONCEPTS_IN.has(phase) ? renderConceptsBlock({ concepts, images, ownAds, research }) : "",

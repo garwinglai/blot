@@ -30,6 +30,9 @@ export function adCount(research, optionCount) {
   return Math.max(Number.isInteger(max) && max > 0 ? max : angles, angles);
 }
 
+/** A v2 concept's whole-ad fields (creative/v2), carried onto the record untouched; {} on the old road. */
+const v2Fields = (c) => (c?.design ? { design: c.design, draft: c.draft || null } : {});
+
 /**
  * Every option's concepts, flat and numbered 1, 2, 3 in the menu's own order (owner call
  * 2026-09-29: plain numbers, not "1a, 2b"). The ids are what the owner sees and taps, so they
@@ -38,7 +41,7 @@ export function adCount(research, optionCount) {
 export function menuConcepts(options) {
   let n = 0;
   return (options || []).flatMap((option, i) => (option?.concepts || []).map((c) => ({
-    angle: option.label, hook: c.hook, idea: c.idea, tags: c.tags || null, id: String(++n), angle_index: i,
+    angle: option.label, hook: c.hook, idea: c.idea, tags: c.tags || null, id: String(++n), angle_index: i, ...v2Fields(c),
   })));
 }
 
@@ -144,7 +147,7 @@ export function appendToMenu({ options = [], concepts = [], newAngles = [], newC
   let n = Math.max(0, ...concepts.map((c) => Number.parseInt(c.id, 10)).filter(Number.isFinite));
   const added = newConcepts.map((c) => {
     const i = indexOf(c.angle);
-    return { angle: merged[i].label, hook: c.hook, idea: c.idea, tags: c.tags || null, id: String(++n), angle_index: i };
+    return { angle: merged[i].label, hook: c.hook, idea: c.idea, tags: c.tags || null, id: String(++n), angle_index: i, ...v2Fields(c) };
   });
   return { options: merged, concepts: [...concepts, ...added], added };
 }

@@ -158,7 +158,7 @@ function rawBrand(brand) {
   };
 }
 
-export function renderResearchBlock(research, { productTitle = null, sharedImages = [], scope = RESEARCH_SCOPES.FULL } = {}) {
+export function renderResearchBlock(research, { productTitle = null, sharedImages = [], scope = RESEARCH_SCOPES.FULL, creativeV2 = false } = {}) {
   if (!research?.sections) return "";
   const s = research.sections;
   const creativeOnly = scope === RESEARCH_SCOPES.CREATIVE;
@@ -233,7 +233,9 @@ export function renderResearchBlock(research, { productTitle = null, sharedImage
         creativeHistory(s.history),
       )
       : section("THIS PRODUCT'S PAST CAMPAIGNS IN BLOT", s.history),
-    creativeOnly ? section("CAMPAIGNS BLOT HAS BUILT FOR THIS PRODUCT BEFORE, and the angles each ran", { campaigns: s.past_campaigns }) : null,
+    // ⚠️ NOT ON THE V2 ROAD. None of these ever ran, so they are Blot's own untested menus, and
+    // handed back as research they came back as the same menu in the same order (2026-09-29).
+    creativeOnly && !creativeV2 ? section("CAMPAIGNS BLOT HAS BUILT FOR THIS PRODUCT BEFORE, and the angles each ran", { campaigns: s.past_campaigns }) : null,
     section("CREATIVES THEY SHARED", creatives),
     creativeOnly ? capacitySection(research) : null,
   ];

@@ -15,6 +15,7 @@
  *   5. Translate yields to SSE, mirror streamHandler's persistence + metadata.
  */
 
+import { creativeV2On } from "@/lib/ads/creative/v2/flag";
 import { randomUUID } from "crypto";
 import { logEvent } from "@/lib/utils/eventLog";
 import { debitLLM } from "@/lib/billing/credits";
@@ -664,6 +665,7 @@ async function runBlotImpl(args) {
     moved: flowStep.moved, claimedAFix: flowStep.claimedAFix,
     productTitle: activeProduct?.title || null, productType: activeProduct?.product_type || null,
     sharedImages, currency: adCurrency, firstFlowTurn,
+    creativeV2: creativeV2On(userId),
   });
   // The awareness stage the set is written for, so the shot menu sorts toward what this
   // buyer already knows.

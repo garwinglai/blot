@@ -6,6 +6,7 @@
  * angle and what it works on come from their angle pick, the hook from the concept word for
  * word, and the picture's source from what they said at the images step. Pure.
  */
+import { isV2 } from "@/lib/ads/creative/v2/flag";
 import { conceptOrder } from "../concepts/conceptsRecord";
 import { imageChoiceFor } from "../images/imagesRecord";
 
@@ -54,13 +55,16 @@ export function adsFromConcepts({ concepts = [], angles = [], images = null, wri
         angle_strategy: angle?.angle_strategy ?? c.angle_strategy ?? null,
         buyer_reason: angle?.buyer_reason ?? null,
         awareness: angle?.awareness ?? null,
-        hook: idea?.hook || c.hook || copy.headline,
+        // A v2 picture with no words is a chosen outcome: falling back to the headline would print it.
+        hook: isV2(c) ? c.hook || "" : idea?.hook || c.hook || copy.headline,
         primary_text: copy.primary_text,
         headline: copy.headline,
         description: copy.description,
         from_owner: Boolean(c.from_owner || angle?.from_owner),
         concept_id: c.id,
         tags: idea?.tags || c.tags || null,
+        // The whole ad as its concept drew it (creative/v2): the render reads it; null on the old road.
+        design: c.design || null,
         // What the owner provided carries its own picture (run as it is, a reference, their
         // description); every other picture is what the images step said.
         ...(c.source ? pictureFields(c) : pictureFields(imageChoiceFor(images, c.id))),
