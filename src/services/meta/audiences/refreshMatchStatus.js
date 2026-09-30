@@ -18,7 +18,6 @@
  */
 
 import { getAudienceDetails } from "../customAudiences";
-import { refreshMetaTokenIfNeeded } from "@/services/integrations/meta/refreshToken";
 import { classifyAudienceStateLoose } from "@/lib/audiences/state";
 
 /**
@@ -34,7 +33,6 @@ export async function refreshAudienceMatchStatus({ supabase, userId, listId }) {
   }
 
   // 1. Read the list row + the user's Meta integration for the access token.
-  // Pull token_expires_at + id so refreshMetaTokenIfNeeded can renew if needed.
   // We read the new delivery_status / operation_status / is_floor fields so
   // the response state reflects Meta's authoritative signals when present
   // and falls back to match_count for legacy rows.
@@ -51,7 +49,7 @@ export async function refreshAudienceMatchStatus({ supabase, userId, listId }) {
       .maybeSingle(),
     supabase
       .from("user_integrations")
-      .select("id, user_id, access_token, token_expires_at")
+      .select("id, user_id, access_token")
       .eq("user_id", userId)
       .eq("platform", "meta")
       .eq("is_active", true)
@@ -91,25 +89,7 @@ export async function refreshAudienceMatchStatus({ supabase, userId, listId }) {
     };
   }
 
-  // Refresh token if expiring within 7 days. Mirrors the cron's behavior so
-  // user-triggered "Check audience" doesn't silently fail with a stale token
-  // while the cron succeeds.
-  let token = integration.access_token;
-  try {
-    const { refreshStatus, integration: updated } = await refreshMetaTokenIfNeeded(supabase, integration);
-    if (refreshStatus === "expired" || refreshStatus === "failed") {
-      return {
-        match_count: list.meta_match_count ?? null,
-        status: list.status,
-        state: classifyAudienceStateLoose(looseArgs),
-        refreshed: false,
-      };
-    }
-    token = updated.access_token || token;
-  } catch (err) {
-    console.warn("[refreshAudienceMatchStatus] token refresh failed:", err.message);
-    // Fall through with original token — Meta may still accept it.
-  }
+  const token = integration.access_token;
 
   // 2. Hit Meta for fresh details. Failure here returns stored values —
   // don't break the strategist flow if Meta is having a bad minute.

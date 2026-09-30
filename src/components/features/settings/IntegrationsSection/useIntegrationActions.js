@@ -47,6 +47,14 @@ export default function useIntegrationActions() {
     if (event.origin !== window.location.origin) return;
     if (event.data?.type !== "oauth_callback") return;
 
+    /**
+     * ⚠️ One result, handled once. The callback page both posts this message and
+     * leaves a copy in localStorage for the poll below, so a message that arrived
+     * clears the copy. Handled twice, the second pass cleared the Meta cache under
+     * the defaults flow's read and it skipped the default-account dialog.
+     */
+    try { localStorage.removeItem("oauth_callback_result"); } catch { /* storage off */ }
+
     const { integration, status, error, message, accounts } = event.data;
     if (integration) setConnecting((prev) => ({ ...prev, [integration]: false }));
 

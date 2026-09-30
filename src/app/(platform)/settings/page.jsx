@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 // and the integration status params that useIntegrationActions reads.
 //
 // ⚠️ Every connect route redirects here on failure
-// (`/settings?error=meta_connect_failed`) with no tab, so those land on the
+// (`/settings?error=canva_connect_failed`) with no tab, so those land on the
 // Integrations tab where the status handler can react.
 export default async function Settings({ searchParams }) {
   const sp = (await searchParams) ?? {};

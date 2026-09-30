@@ -5,8 +5,7 @@ import { CheckCircleIcon } from "@heroicons/react/24/solid";
 import { MinusCircleIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui";
 import TutorialDoneRow from "./TutorialDoneRow";
-import { INTEGRATIONS } from "@/data/integrations";
-import { openOAuthPopup } from "@/lib/integrations/oauthPopup";
+import { startMetaConnectHandoff } from "@/lib/integrations/meta/embeddedSignup";
 import { useTutorial } from "@/contexts/TutorialContext";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import TutorialGlow from "./TutorialGlow";
@@ -21,11 +20,13 @@ import TutorialGlow from "./TutorialGlow";
  * a campaign through. The signal comes from /api/tutorial, and
  * TutorialContext polls for it while this step is open.
  *
- * The popup opens from this click, synchronously, and has to: browsers
+ * The Meta window opens from this click, synchronously, and has to: browsers
  * refuse a window opened after an await or from an effect, so opening the
- * Integrations panel and starting OAuth on mount would be popup-blocked
- * every time, since the panel is a dynamic import and the gesture is gone
- * by the time it mounts.
+ * Integrations panel and connecting on mount would be blocked every time,
+ * since the panel is a dynamic import and the gesture is gone by the time it
+ * mounts. It is the same Login for Business connect Settings runs, and the
+ * panel picks the result up for the default account and pixel dialogs. See
+ * startMetaConnectHandoff.
  *
  * The skip appears only after a connect has actually failed, since this is
  * the step the whole product waits on and offering it from the first
@@ -64,12 +65,8 @@ export default function TutorialConnectCard({ card }) {
 
   const handleConnect = () => {
     setFailed(null);
-    // Synchronous, before anything else — see the note above.
-    const popup = openOAuthPopup("meta_oauth", INTEGRATIONS.meta.connectUrl);
-    // No `location.href` fallback here: the settings panel redirects the
-    // whole tab when the popup is blocked, but that would navigate out of
-    // the tutorial mid-walkthrough. Say so instead and let them retry or skip.
-    if (!popup) setFailed("blocked");
+    // Synchronous, before anything else. See the note above.
+    startMetaConnectHandoff({ onFailed: (message) => setFailed(message || "Connection failed") });
     openPanel(card.feature);
   };
 
@@ -79,9 +76,9 @@ export default function TutorialConnectCard({ card }) {
       <div className="relative rounded-xl border border-slate/25 bg-raised p-4">
         <Button size="sm" onClick={handleConnect}>{card.label}</Button>
 
-        {failed === "blocked" && (
+        {failed && (
           <p className="mt-2 text-[12px] text-apricot">
-            Your browser blocked the Meta window. Allow popups for this site and try again, or connect from the Integrations panel.
+            Meta did not connect. {failed}
           </p>
         )}
 

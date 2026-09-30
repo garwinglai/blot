@@ -49,3 +49,36 @@ async function handleLoginResponse(response, { onSuccess, onError, onCancel }) {
     onError?.(err.message || "Connection failed");
   }
 }
+
+/**
+ * Connect Meta from outside the Integrations panel, and hand the result to it.
+ *
+ * The panel's useIntegrationActions owns what follows a connect: the default
+ * account and pixel dialogs, the cache refresh, the tutorial tick. It polls
+ * `oauth_callback_result` in localStorage, the same drop the popup callback page
+ * uses, so the result is picked up even when the panel mounts after this returns.
+ * A cancel is dropped too, so the panel stops showing its connecting state.
+ *
+ * ⚠️ Call straight from the click. FB.login opens a window, and browsers refuse
+ * one opened after an await. See oauthPopup.js.
+ *
+ * @param {Function} onFailed Told the reason when the connect failed (not a cancel).
+ */
+export function startMetaConnectHandoff({ onFailed } = {}) {
+  const drop = (data) => {
+    try {
+      localStorage.setItem(
+        "oauth_callback_result",
+        JSON.stringify({ type: "oauth_callback", integration: "meta", ...data, timestamp: Date.now() }),
+      );
+    } catch { /* storage off: the tutorial still ticks over on its own poll */ }
+  };
+  startMetaEmbeddedSignup({
+    onSuccess: (result) => drop({ status: "connected", accounts: result?.accounts || null }),
+    onError: (message) => {
+      drop({ error: "meta_failed", message });
+      onFailed?.(message);
+    },
+    onCancel: () => drop({ error: "meta_denied", message: "user_denied" }),
+  });
+}
