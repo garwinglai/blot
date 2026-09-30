@@ -36,7 +36,7 @@ export default function CampaignTabView({ campaign, datePreset, activeView, onVi
   }, [campaign?.id, datePreset]);
 
   return (
-    <div className="flex gap-4 @min-[560px]:gap-8 pt-2 pb-12">
+    <div className="flex gap-4 @min-[560px]:gap-8 pt-5 pb-12">
       <CampaignSubNav views={VIEWS} active={activeView} onChange={onViewChange} />
 
       {/* @container so the tab bodies (breakdowns, cards, tables) measure their

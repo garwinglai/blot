@@ -5,6 +5,8 @@ import {
 } from "@/components/features/ads/AdCampaign/CampaignDetailPage/SettingsKit";
 import { useMetaPages } from "@/hooks/meta/useMetaPages";
 import { usePlanUpdate } from "@/hooks/plan/usePlanUpdate";
+import { useFieldLock } from "../adFormSource";
+import { AD_FIELDS } from "@/lib/ads/meta/liveEditability";
 import { buildIdentityUpdate } from "@/lib/ads/plan/planEditTransforms";
 import { getPlanAdAccountId, getPlanInstagramMode } from "@/lib/ads/plan/planAccessors";
 
@@ -29,7 +31,10 @@ export function formatIdentity(planData, connectedPageName) {
   return planData?.identity?.page_name || connectedPageName || "Your connected Page";
 }
 
-export default function AdIdentitySection({ plan = null, planId = null, planData, isEditable = true }) {
+export default function AdIdentitySection({ plan = null, planId = null, planData, isEditable: editable = true }) {
+  // A live ad (Setup tab) reads these but cannot change them. See adFormSource.
+  const lock = useFieldLock(AD_FIELDS.IDENTITY);
+  const isEditable = editable && !lock;
   const pinnedPageId = planData?.identity?.page_id || null;
   // Scoped to the campaign's own ad account: these are the Pages that account
   // may advertise, which is the list Meta would offer.
@@ -104,6 +109,7 @@ export default function AdIdentitySection({ plan = null, planId = null, planData
   return (
     <SettingsSection title="Identity">
       <SettingField
+        lock={lock}
         label="Facebook Page"
         info="The Facebook Page your ad appears under, using its name and picture. Comments and follows go to that Page. This covers every ad in the campaign, not just this one."
       >
@@ -123,6 +129,7 @@ export default function AdIdentitySection({ plan = null, planId = null, planData
           "the account linked to this Page" leaves the owner to go and check
           which one that is, which is the work this row exists to save. */}
       <SettingField
+        lock={lock}
         label="Instagram profile"
         info={hasLinkedAccount || !knowInstagram
           ? "Which account your ad appears under on Instagram. Use the linked Instagram account and a tap opens that profile. Use the Page instead and a tap opens your Facebook Page."
@@ -159,6 +166,7 @@ export default function AdIdentitySection({ plan = null, planId = null, planData
           runs — shown rather than left off, because a buyer checking this
           against Ads Manager would otherwise find a row missing. */}
       <SettingField
+        lock={lock}
         label="Threads profile"
         info="Meta can show your ad on Threads. There is no separate Threads account to pick, so it appears under the Instagram account above."
       >

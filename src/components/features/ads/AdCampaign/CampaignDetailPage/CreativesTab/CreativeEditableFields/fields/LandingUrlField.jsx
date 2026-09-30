@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { PencilSquareIcon } from "@heroicons/react/24/outline";
 import { useFieldSaver } from "../useFieldSaver";
+import { useFieldLock } from "../adFormSource";
+import { AD_FIELDS } from "@/lib/ads/meta/liveEditability";
 import FieldShell from "./FieldShell";
 import InstantFormEditorModal from "../../InstantFormEditor";
 import { normalizePrivacyUrl } from "@/lib/ads/leadForm/normalizePrivacyUrl";
@@ -83,7 +85,8 @@ function InstantFormDestination({ planId, adIndex, creative, leadFormName, leadF
 }
 
 function WebsiteLandingUrl({ planId, adIndex, creative, required, needed = false, onSaved }) {
-  const { value, onChange, saving, error } = useFieldSaver({
+  const lock = useFieldLock(AD_FIELDS.DESTINATION);
+  const { value, onChange, commit, saving, error } = useFieldSaver({
     planId, adIndex, rowKey: "landing_url",
     currentValue: creative.landing_url ?? "",
     onSaved,
@@ -99,11 +102,14 @@ function WebsiteLandingUrl({ planId, adIndex, creative, required, needed = false
       saving={saving}
       error={error}
       required={required}
+      lock={lock}
     >
       <input
         type="url"
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
         placeholder="https://"
         aria-invalid={required && empty ? true : undefined}
         className={`w-full text-[12px] px-3 py-2 rounded-md border bg-card text-ink focus:outline-none focus:ring-2 focus:ring-plum/30 ${required && empty ? "border-apricot-deep/60" : "border-slate/25"}`}

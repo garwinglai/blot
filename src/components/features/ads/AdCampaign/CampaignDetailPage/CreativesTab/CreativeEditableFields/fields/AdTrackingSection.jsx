@@ -12,6 +12,8 @@ import { getAdSets, getCreativeAdSetIndex } from "@/lib/ads/plan/adSetAccessors"
 import { resolveAdSetEvent } from "@/lib/ads/plan/resolveOptimization";
 import { labelEvent } from "@/lib/ads/plan/optimizationEventLabels";
 import { usePlanUpdate } from "@/hooks/plan/usePlanUpdate";
+import { useAdFormSource, useFieldLock } from "../adFormSource";
+import { AD_FIELDS } from "@/lib/ads/meta/liveEditability";
 import { usePixels } from "@/hooks/plan/usePixels";
 
 /**
@@ -40,7 +42,13 @@ import { usePixels } from "@/hooks/plan/usePixels";
  * USES. Reading the stored field directly is how a page comes to name an event
  * that Meta was never sent.
  */
-export default function AdTrackingSection({ creative, plan, planId, planData, campaignName, isEditable = true }) {
+export default function AdTrackingSection({ creative, plan, planId, planData, campaignName, isEditable: editable = true }) {
+  // A live ad (Setup tab) reads these but cannot change them. See adFormSource.
+  const lock = useFieldLock(AD_FIELDS.TRACKING);
+  const isEditable = editable && !lock;
+  // Blot does not read a live ad's URL parameters back from Meta, so a live ad
+  // shows the pixel only rather than a "0 parameters" that may be false.
+  const { live } = useAdFormSource();
   const [open, setOpen] = useState(false);
   // The ad page is not handed the id the plan was cached under, so the updater
   // matches the key by shape. Same optimistic write as campaign and ad set.
@@ -58,6 +66,7 @@ export default function AdTrackingSection({ creative, plan, planId, planData, ca
   return (
     <SettingsSection title="Tracking">
       <SettingField
+        lock={lock}
         label="Website events"
         info="The dataset that counts the sales and signups this ad brings in. Meta stores it on the ad set, so choosing a different one moves every ad in this ad set with it."
       >
@@ -82,29 +91,34 @@ export default function AdTrackingSection({ creative, plan, planId, planData, ca
         )}
       </SettingField>
 
-      <SettingField
-        label="URL parameters"
-        info="Extra text added to this ad's link so you can tell its clicks apart in Google Analytics. Every ad carries its own id, so two similar ads never blur into one line in your reports."
-      >
-        <DrawerField
-          value={formatTrackingParams(planData)}
-          disabled={!isEditable}
-          onOpen={() => setOpen(true)}
-        />
-        {/* The rows themselves, under the control rather than inside it: the
-            control truncates, and "4 parameters" on its own never said WHICH.
-            The block sets its own type and ground — see TrackingParamsSummary. */}
-        <div className="mt-1.5">
-          <TrackingParamsSummary planData={planData} campaignName={campaignName} />
-        </div>
-      </SettingField>
+      {!live && (
+        <>
+          <SettingField
+            lock={lock}
+            label="URL parameters"
+            info="Extra text added to this ad's link so you can tell its clicks apart in Google Analytics. Every ad carries its own id, so two similar ads never blur into one line in your reports."
+          >
+            <DrawerField
+              value={formatTrackingParams(planData)}
+              disabled={!isEditable}
+              onOpen={() => setOpen(true)}
+            />
+            {/* The rows themselves, under the control rather than inside it: the
+                control truncates, and "4 parameters" on its own never said WHICH.
+                The block sets its own type and ground — see TrackingParamsSummary. */}
+            <div className="mt-1.5">
+              <TrackingParamsSummary planData={planData} campaignName={campaignName} />
+            </div>
+          </SettingField>
 
-      <TrackingParamsEditor
-        isOpen={open}
-        onClose={() => setOpen(false)}
-        planData={planData}
-        onSave={(rows) => savePlan(buildTrackingParamsUpdate(planData, rows))}
-      />
+          <TrackingParamsEditor
+            isOpen={open}
+            onClose={() => setOpen(false)}
+            planData={planData}
+            onSave={(rows) => savePlan(buildTrackingParamsUpdate(planData, rows))}
+          />
+        </>
+      )}
     </SettingsSection>
   );
 }

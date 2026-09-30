@@ -16,3 +16,4 @@ export { default as SettingsDrawer } from "./SettingsDrawer";
 export { default as DrawerBoundary, useDrawerBoundary } from "./DrawerBoundary";
 export { default as DrawerField, OptionList, SelectDrawer } from "./DrawerField";
 export { InlineToggle, ReadOnlyValue } from "./InlineControls";
+export { default as PaneHeader } from "./PaneHeader";

@@ -6,7 +6,7 @@ import BudgetScheduleSection from "../PlanAdSetsTab/AdSetSettings/BudgetSchedule
 import AudienceSection from "../PlanAdSetsTab/AdSetSettings/AudienceSection";
 import DeliverySection from "../PlanAdSetsTab/AdSetSettings/DeliverySection";
 import AdSetPickers from "../PlanAdSetsTab/AdSetSettings/AdSetPickers";
-import { EditableName } from "../SettingsKit";
+import { PaneHeader } from "../SettingsKit";
 import { adSetLocks } from "@/lib/ads/meta/liveEditability";
 import { ageSummary, minimumAgeSummary } from "@/lib/ads/plan/adSetSummaries";
 import { useBudgetSchedules } from "@/hooks/meta";
@@ -37,7 +37,7 @@ const metaWontTakeIt = () => {};
  * ⚠️ EVERY TARGETING SAVE RESTARTS LEARNING AND THE PAGE SAYS SO ONCE, AT THE TOP. Fourteen
  * copies of the same warning is how a warning stops being read.
  */
-export default function SetupAdSetPane({ adSet, planAdSet, campaign, index, statusControl, onChanged, onGoToCampaign }) {
+export default function SetupAdSetPane({ adSet, planAdSet, campaign, index, plan = null, onChanged, onGoToCampaign }) {
   const [picker, setPicker] = useState(null);
   const [proposedBudget, setProposedBudget] = useState(null);
   const { confirm, modal } = useSetupConfirm();
@@ -102,23 +102,21 @@ export default function SetupAdSetPane({ adSet, planAdSet, campaign, index, stat
 
   return (
     <div className="min-w-0">
-      <div className="mb-4 flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-[15px] font-semibold text-ink">Ad set {index + 1}</h2>
-          <div className="mt-0.5 text-[12.5px] text-slate">
-            <EditableName
-              value={adSet?.name || ""}
-              title="Click to rename this ad set on Meta"
-              onSave={(name) => write({ edit: "name", name })}
-            />
-          </div>
-        </div>
-        {statusControl}
-      </div>
+      <PaneHeader
+        title={`Ad set ${index + 1}`}
+        name={{
+          value: adSet?.name || "",
+          title: "Click to rename this ad set on Meta",
+          onSave: (name) => write({ edit: "name", name }),
+        }}
+      />
 
       <div className="@container/form min-w-0 space-y-5">
+        {/* `plan` only names the ad account whose pixels to list, which is why a campaign
+            Blot imported (no plan) shows the pixel by id rather than by name. */}
         <ConversionSection
           adSet={planAdSetWithSchedules}
+          plan={plan}
           planData={planData}
           destination={planAdSet?.conversion_location}
           isLeads={isLeads}

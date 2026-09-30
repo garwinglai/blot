@@ -4,10 +4,10 @@ import { useState } from "react";
 import { useMetaPages } from "@/hooks/meta/useMetaPages";
 import CampaignDetailsSection from "../CampaignSettings/CampaignDetailsSection";
 import CampaignBudgetSection from "../CampaignSettings/CampaignBudgetSection";
-import { formatSchedule } from "@/lib/ads/plan/scheduleSummary";
+import { campaignBudgetValues } from "@/lib/ads/plan/campaignBudgetValues";
 import { useBudgetSchedules } from "@/hooks/meta";
 import BudgetSchedulesEditor from "../PlanBriefView/v5/PlanContext/editors/BudgetSchedulesEditor";
-import { EditableName } from "../SettingsKit";
+import { PaneHeader } from "../SettingsKit";
 import { campaignLocks } from "@/lib/ads/meta/liveEditability";
 import { normalizeAdAccountId } from "@/services/meta/utils";
 import { editCampaign } from "./liveWrite";
@@ -40,7 +40,7 @@ const metaWontTakeIt = () => {};
  * it opens the modal that states the change and what it costs first. PRODUCTION-GRADE names
  * budget changes as a human-in-the-loop step.
  */
-export default function SetupCampaignPane({ campaignId, campaign, adSets, onChanged }) {
+export default function SetupCampaignPane({ campaignId, campaign, adSets, planShape, onChanged }) {
   const [picker, setPicker] = useState(null);
   // The amount they typed in the budget row, held until the modal confirms it.
   const [proposed, setProposed] = useState(null);
@@ -58,30 +58,26 @@ export default function SetupCampaignPane({ campaignId, campaign, adSets, onChan
   const { schedules: budgetSchedules, mutate: mutateSchedules } = useBudgetSchedules(campaignId);
 
   const locks = campaignLocks(campaign);
-  const campaignHoldsBudget = !!(campaign?.dailyBudget || campaign?.lifetimeBudget);
-  const isLifetime = campaignHoldsBudget
-    ? !!campaign?.lifetimeBudget
-    : adSets.some((a) => a?.lifetimeBudget);
-  const amountCents = campaignHoldsBudget
-    ? campaign?.dailyBudget || campaign?.lifetimeBudget
-    : null;
-  const adSetTotalCents = adSets.reduce((sum, a) => sum + (a?.dailyBudget || a?.lifetimeBudget || 0), 0);
+  // The same read the draft's budget section uses, over the tab's live plan shape.
+  // Only the budget periods come from elsewhere: Meta's own list, loaded above.
+  const values = campaignBudgetValues(planShape);
+  const isLifetime = values.period === "lifetime";
+  const campaignHoldsBudget = values.budgetLevel === "campaign";
+  const amountCents = campaignHoldsBudget ? (isLifetime ? values.lifetimeCents : values.dailyCents) : null;
 
   const saved = async (promise) => { await promise; onChanged?.(); };
 
   return (
     <div className="min-w-0">
-      <div className="mb-5">
-        <h2 className="text-[15px] font-semibold text-ink">Campaign</h2>
-        <div className="mt-0.5 text-[12.5px] text-slate">
-          <EditableName
-            value={campaign?.name || ""}
-            display={campaign?.name || "Not named yet"}
-            title="Click to rename this campaign on Meta"
-            onSave={(name) => saved(editCampaign(campaignId, { edit: "name", name }))}
-          />
-        </div>
-      </div>
+      <PaneHeader
+        title="Campaign"
+        name={{
+          value: campaign?.name || "",
+          display: campaign?.name || "Not named yet",
+          title: "Click to rename this campaign on Meta",
+          onSave: (name) => saved(editCampaign(campaignId, { edit: "name", name })),
+        }}
+      />
 
       <div className="@container/form min-w-0 max-w-[46rem] space-y-6">
         <CampaignDetailsSection
@@ -99,22 +95,11 @@ export default function SetupCampaignPane({ campaignId, campaign, adSets, onChan
         />
 
         <CampaignBudgetSection
-          budgetLevel={campaignHoldsBudget ? "campaign" : "adset"}
-          adSetCount={adSets.length}
-          adSetTotalCents={adSetTotalCents}
-          budgetSharing={false}
-          period={isLifetime ? "lifetime" : "daily"}
-          dailyCents={isLifetime ? null : amountCents}
-          lifetimeCents={isLifetime ? amountCents : null}
-          durationDays={null}
-          /* ⚠️ A ROLLUP, AND READ-ONLY, BECAUSE META DERIVES IT. The campaign's start_time is a
-           merge of its ad sets' — writing it here returned success and changed nothing, and
-           nothing read it back to notice. The dates are edited on each ad set now. */
-        scheduleSummary={campaignScheduleSummaryFrom(campaign, adSets)}
-        budgetSchedules={budgetSchedules}
-          bidStrategy={campaign?.bidStrategy || "LOWEST_COST_WITHOUT_CAP"}
-          bidCapCents={null}
-          spendCapCents={campaign?.spendCap || null}
+          {...values}
+          /* ⚠️ READ-ONLY, BECAUSE META DERIVES IT. The campaign's start_time is a merge of
+             its ad sets' — writing it here returned success and changed nothing. The dates
+             are edited on each ad set. */
+          budgetSchedules={budgetSchedules}
           isEditable
           locks={locks}
           onSaveBudgetLevel={metaWontTakeIt}
@@ -174,25 +159,4 @@ export default function SetupCampaignPane({ campaignId, campaign, adSets, onChan
       {modal}
     </div>
   );
-}
-
-/**
- * The campaign's flight, as its ad sets actually run it.
- *
- * ⚠️ IT SAYS "VARIES" RATHER THAN PICKING ONE. Meta's campaign start_time is a merge of the
- * ad sets' and reads as a single range even when they disagree, so showing it as the
- * campaign's own dates would hide a retargeting set that starts a week later. Different
- * flights get named as different flights, which is what sends someone to the ad set.
- */
-function campaignScheduleSummaryFrom(campaign, adSets = []) {
-  const day = (iso) => (iso ? String(iso).slice(0, 10) : null);
-  const flights = new Set(adSets.map((a) => `${day(a?.startTime)}|${day(a?.endTime)}`));
-  if (flights.size > 1) return `Varies by ad set · ${adSets.length} flights`;
-  const start = day(adSets[0]?.startTime) || day(campaign?.startTime);
-  const end = day(adSets[0]?.endTime) || day(campaign?.endTime);
-  if (!start && !end) return "—";
-  const durationDays = start && end
-    ? Math.max(1, Math.round((new Date(end) - new Date(start)) / 86_400_000))
-    : null;
-  return formatSchedule({ start_date: start, end_date: end, duration_days: durationDays });
 }

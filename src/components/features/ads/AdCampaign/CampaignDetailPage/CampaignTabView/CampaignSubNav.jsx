@@ -1,16 +1,13 @@
 "use client";
 
-// Sticky left rail inside the Campaign tab. Visually mirrors CampaignTOC but
-// behaves as a page switcher (replaces content) instead of an in-page anchor.
-// Always visible — unlike the Overview TOC, this is the only navigation
-// affordance for the sub-views.
-export default function CampaignSubNav({ views, active, onChange, width = "w-20" }) {
+// Sticky left rail inside the Meta's Data tab. A page switcher (replaces the
+// content), styled exactly like the Setup tab's structure rail — same row
+// height, radius and plum selection — so the two left menus in the campaign
+// panel read as one system. No "On this page" heading: it switches pages, it
+// does not jump within one.
+export default function CampaignSubNav({ views, active, onChange, width = "w-28" }) {
   return (
-    <nav
-      aria-label="Campaign sections"
-      className={`sticky top-6 self-start shrink-0 ${width} whitespace-nowrap`}
-    >
-      <p className="text-[10px] uppercase tracking-wide text-slate mb-2">On this page</p>
+    <nav aria-label="Campaign sections" className={`sticky top-6 self-start shrink-0 ${width}`}>
       <ul className="space-y-0.5">
         {views.map(({ id, label }) => (
           <li key={id}>
@@ -18,10 +15,8 @@ export default function CampaignSubNav({ views, active, onChange, width = "w-20"
               type="button"
               onClick={() => onChange(id)}
               aria-current={active === id ? "page" : undefined}
-              className={`block w-full text-left text-[12px] py-1 pl-3 pr-4 border-l-2 transition-colors ${
-                active === id
-                  ? "border-ink/40 text-ink font-medium"
-                  : "border-transparent text-slate hover:text-ink hover:border-slate/20"
+              className={`w-full truncate rounded-md px-2 py-1.5 text-left text-[12px] transition-colors ${
+                active === id ? "bg-plum/10 font-medium text-plum" : "text-ink hover:bg-slate/5"
               }`}
             >
               {label}

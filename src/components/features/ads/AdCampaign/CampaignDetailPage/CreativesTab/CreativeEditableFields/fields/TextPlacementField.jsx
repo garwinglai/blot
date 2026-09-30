@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { mutate as globalMutate } from "swr";
 import { Toggle } from "@/components/ui/Toggle";
 import FieldShell from "./FieldShell";
+import { persistCohortDraft } from "../adFormSource";
 import { resolveTextPlacement } from "@/lib/ads/creative/textPlacement";
 
 /**
@@ -51,13 +52,7 @@ export default function TextPlacementField({ planId, adIndex, creative, planPlac
     setBusy(true);
     setPending(value === null ? null : value);
     try {
-      const res = await fetch(`/api/cohort-drafts/${planId}/rows/${adIndex}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ row_key: "text_placement", value }),
-      });
-      if (!res.ok) throw new Error("save failed");
-      const { draft } = await res.json();
+      const { draft } = await persistCohortDraft({ planId, adIndex, rowKey: "text_placement", value });
       if (typeof planId === "string") {
         globalMutate(["cohort-draft", planId], { draft }, { revalidate: false });
       }

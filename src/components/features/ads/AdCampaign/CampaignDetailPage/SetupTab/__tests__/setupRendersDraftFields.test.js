@@ -50,6 +50,7 @@ const AD_SET = {
 
 const campaignHtml = () =>
   renderToStaticMarkup(createElement(SetupCampaignPane, {
+    planShape: planShapeFromLive(CAMPAIGN, [AD_SET]),
     campaignId: "c1", campaign: CAMPAIGN, adSets: [AD_SET], onChanged: () => {},
   }));
 

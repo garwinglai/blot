@@ -12,21 +12,23 @@ const render = (creative, props = {}) =>
  * the same kind of page each time.
  */
 describe("AdTitleBar", () => {
-  it("leads with which ad it is, and names it underneath", () => {
+  // ⚠️ THE NAME IS THE HEADING, THE ORDINAL ITS LABEL. "Ad 1" is the same on every
+  // campaign; the name is what tells two ads apart. See PaneHeader.
+  it("labels which ad it is, and titles it with its name", () => {
     const html = render({ ad_index: 0, angle: { label: "Time saved" }, metadata: { media_type: "image" } });
-    expect(html).toContain(">Ad 1</h3>");
-    expect(html).toMatch(/Time saved/);
+    expect(html).toContain(">Ad 1</p>");
+    expect(html).toMatch(/<h2[^>]*>[\s\S]*Time saved[\s\S]*<\/h2>/);
   });
 
   it("counts from the ad's own index, not from one", () => {
-    expect(render({ ad_index: 2, name_override: "Hero ad" })).toContain(">Ad 3</h3>");
+    expect(render({ ad_index: 2, name_override: "Hero ad" })).toContain(">Ad 3</p>");
   });
 
   // ⚠️ buildAdName FALLS BACK TO THE ORDINAL until the ad has an angle, so the
   // two lines would otherwise read "Ad 3" twice.
   it("says what is true instead of repeating itself on an unbuilt ad", () => {
     const html = render({ ad_index: 2 });
-    expect(html).toContain(">Ad 3</h3>");
+    expect(html).toContain(">Ad 3</p>");
     expect(html).toContain("Not built yet");
     expect(html.match(/Ad 3/g)).toHaveLength(1);
   });

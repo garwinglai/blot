@@ -4,7 +4,7 @@ import { useCohortDraft } from "@/hooks/cohort/useCohortDraft";
 import { getPhaseState, PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhase/phaseState";
 import { usePlanUpdate } from "@/hooks/plan/usePlanUpdate";
 import CampaignSettings from "../../CampaignSettings";
-import { EditableName } from "../../SettingsKit";
+import { PaneHeader } from "../../SettingsKit";
 import PlanNumbers from "./PlanNumbers";
 
 /**
@@ -30,24 +30,23 @@ export default function PlanBriefV5({ plan, vm, v5, cacheCampaignId, onRenameCam
 
   return (
     <div className="min-w-0">
-      <div className="mb-5">
-        <h2 className="text-[15px] font-semibold text-ink">Campaign</h2>
-        {/* ⚠️ RENAMED THROUGH THE CALLER'S WRITE, WHICH MOVES BOTH NAMES. The
+      {/* ⚠️ RENAMED THROUGH THE CALLER'S WRITE, WHICH MOVES BOTH NAMES. The
             campaign is a row in the campaigns table AND a campaign_name on the
             plan; writing only the plan here would leave the panel header and the
             Campaigns list showing the old one. A campaign has no automatic name
             to fall back to, so a blank one is refused rather than cleared. */}
-        <div className="mt-0.5 text-[12.5px] text-slate">
-          <EditableName
-            value={plan?.plan_data?.campaign_name || ""}
-            display={plan?.plan_data?.campaign_name || "Not named yet"}
-            disabled={!isEditable || !onRenameCampaign}
-            title="Click to rename this campaign"
-            onSave={(name) => onRenameCampaign(name)}
-          />
-        </div>
+      <PaneHeader
+        title="Campaign"
+        name={{
+          value: plan?.plan_data?.campaign_name || "",
+          display: plan?.plan_data?.campaign_name || "Not named yet",
+          disabled: !isEditable || !onRenameCampaign,
+          title: "Click to rename this campaign",
+          onSave: (name) => onRenameCampaign(name),
+        }}
+      >
         <PlanNumbers planData={plan?.plan_data} />
-      </div>
+      </PaneHeader>
       <CampaignSettings plan={plan} vm={vm} v5={v5} isEditable={isEditable} updatePlan={updatePlan} />
     </div>
   );

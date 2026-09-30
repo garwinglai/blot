@@ -15,6 +15,7 @@ import AdIdentitySection from "./fields/AdIdentitySection";
 import AdTrackingSection from "./fields/AdTrackingSection";
 import { SettingsSection, MoreOptionsSection } from "@/components/features/ads/AdCampaign/CampaignDetailPage/SettingsKit";
 import { missingForAd } from "@/lib/ads/plan/completeness";
+import { useAdFormSource } from "./adFormSource";
 
 /**
  * Editable form for one creative_cohort_drafts row.
@@ -26,15 +27,15 @@ import { missingForAd } from "@/lib/ads/plan/completeness";
  * tracking is per-field — a stream write to ad 3's headline won't clobber
  * the user's in-progress edit on the same ad.
  *
- * Grouped and ordered as Ads Manager's own ad step — Identity, Ad setup, Ad
- * creative, Tracking — so the three settings pages read as one form split across
- * campaign, ad set and ad.
+ * Ordered Ad setup, Ad creative, Identity, Destination, Tracking: the ad itself
+ * first, then who it posts as and where the click goes, then what it counts.
  *
- * ⚠️ DESTINATION COMES SECOND, DIRECTLY AFTER IDENTITY, BECAUSE IT IS THE ONLY FIELD ON THIS
- * PAGE THAT CAN WASTE THE WHOLE BUDGET. Who the ad posts as and where the click goes are the
- * two facts that decide whether a click is worth anything; everything below them is the
- * argument for taking it. It used to sit at the bottom of "Ad creative", under four copy
- * fields, which put the most expensive mistake on the page in the least-read position.
+ * ⚠️ THE SETUP TAB RENDERS THIS SAME FORM FOR A LIVE AD. Where the values save and
+ * which fields are locked come from adFormSource; nothing here branches on it
+ * except three things a live ad genuinely lacks: launch-readiness marks (it has
+ * launched), the text-placement switch (Blot does not read Meta's setting, and a
+ * guessed one would be worse than none), and Tracking's URL parameters (same
+ * reason, handled inside AdTrackingSection).
  *
  * ⚠️ ONE FIELD IS HIDDEN AND ONLY ONE: THE DISPLAY LINK. Every field Meta will PUBLISH is on
  * the page — the description used to sit behind "More options" and an owner checking an ad
@@ -48,10 +49,11 @@ import { missingForAd } from "@/lib/ads/plan/completeness";
  * value per campaign and writes it to every ad, so these fields say where they
  * are set rather than offering an edit that would quietly change every other ad.
  */
-export default function CreativeEditableFields({ creative, planId, planData = null, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, onSaved, onPreviewChange }) {
+export default function CreativeEditableFields({ creative, planId, planData = null, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, onSaved, onPreviewChange, onOpenPreview = null }) {
   const adIndex = creative?.ad_index;
 
   const [switching, setSwitching] = useState(false);
+  const source = useAdFormSource();
 
   if (!creative) return null;
   const shared = { planId, adIndex, creative, onSaved, onPreviewChange };
@@ -59,7 +61,7 @@ export default function CreativeEditableFields({ creative, planId, planData = nu
   // What this ad still needs, from the same module the nav tree's ⚠ and the
   // launch footer read. `copy` covers both the primary text and the headline,
   // so both carry the mark until the pair is written.
-  const needs = new Set(
+  const needs = new Set(source.live ? [] :
     missingForAd(creative, planData, {
       needsLeadForm: leadDestination === "INSTANT_FORM",
       planFormSpec: leadFormSpec,
@@ -67,6 +69,39 @@ export default function CreativeEditableFields({ creative, planId, planData = nu
   );
   return (
     <div className="space-y-5">
+      <SettingsSection title="Ad setup">
+        <MediaTypeField {...shared} onBusyChange={setSwitching} />
+      </SettingsSection>
+
+      <SettingsSection title="Ad creative">
+        {/* Carousel replaces the single asset + per-ad headline/description with a
+            cards editor (each card owns its image + headline + description). The
+            shared primary text, CTA, and destination stay creative-level. While the
+            format PATCH is in flight, show a skeleton so the swap has feedback. */}
+        {switching ? (
+          <FormatSwitchSkeleton />
+        ) : isCarousel ? (
+          <CarouselCardsField {...shared} onOpenPreview={onOpenPreview} />
+        ) : (
+          <AssetField {...shared} needed={needs.has("asset")} onOpenPreview={onOpenPreview} />
+        )}
+        <PrimaryTextField {...shared} needed={needs.has("copy")} />
+        {!isCarousel && <HeadlineField {...shared} needed={needs.has("copy")} />}
+        {!isCarousel && <DescriptionField {...shared} />}
+        <CtaField {...shared} needed={needs.has("cta")} />
+        {/* Last, because it governs the copy above it rather than adding to it.
+            Carousel copy lives on the cards, and Meta does not offer this there. */}
+        {!isCarousel && !source.live && (
+          <TextPlacementField
+            planId={planId}
+            adIndex={adIndex}
+            creative={creative}
+            planPlacement={planData?.creative_settings?.text_placement || null}
+            onSaved={onSaved}
+          />
+        )}
+      </SettingsSection>
+
       <AdIdentitySection planId={planId} planData={planData} />
 
       <SettingsSection title="Destination">
@@ -87,39 +122,6 @@ export default function CreativeEditableFields({ creative, planId, planData = nu
           <MoreOptionsSection compact label="More destination options" defaultOpen={!!creative.display_link}>
             <DisplayLinkField planId={planId} adIndex={adIndex} creative={creative} onSaved={onSaved} />
           </MoreOptionsSection>
-        )}
-      </SettingsSection>
-
-      <SettingsSection title="Ad setup">
-        <MediaTypeField {...shared} onBusyChange={setSwitching} />
-        {/* Carousel replaces the single asset + per-ad headline/description with a
-            cards editor (each card owns its image + headline + description). The
-            shared primary text, CTA, and destination stay creative-level. While the
-            format PATCH is in flight, show a skeleton so the swap has feedback. */}
-        {switching ? (
-          <FormatSwitchSkeleton />
-        ) : isCarousel ? (
-          <CarouselCardsField {...shared} />
-        ) : (
-          <AssetField {...shared} needed={needs.has("asset")} />
-        )}
-      </SettingsSection>
-
-      <SettingsSection title="Ad creative">
-        <PrimaryTextField {...shared} needed={needs.has("copy")} />
-        {!isCarousel && <HeadlineField {...shared} needed={needs.has("copy")} />}
-        {!isCarousel && <DescriptionField {...shared} />}
-        <CtaField {...shared} needed={needs.has("cta")} />
-        {/* Last, because it governs the copy above it rather than adding to it.
-            Carousel copy lives on the cards, and Meta does not offer this there. */}
-        {!isCarousel && (
-          <TextPlacementField
-            planId={planId}
-            adIndex={adIndex}
-            creative={creative}
-            planPlacement={planData?.creative_settings?.text_placement || null}
-            onSaved={onSaved}
-          />
         )}
       </SettingsSection>
 

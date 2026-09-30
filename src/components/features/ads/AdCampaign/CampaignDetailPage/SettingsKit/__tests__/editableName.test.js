@@ -31,4 +31,16 @@ describe("EditableName", () => {
   it("is plain text when the caller has no write to offer", () => {
     expect(render({ value: "Hero ad" })).not.toContain("<button");
   });
+
+  // ⚠️ A TITLE THAT TRUNCATES HIDES THE PART THAT TELLS TWO AD SETS APART.
+  it("wraps a long name instead of cutting it off", () => {
+    const html = render({ value: "Retargeting · US · 25–54 · Site visitors 30 days", onSave: vi.fn() });
+    expect(html).not.toContain("truncate");
+    expect(html).toContain("break-words");
+  });
+
+  it("sets a stand-in apart from a real name", () => {
+    expect(render({ value: "", display: "Not built yet", onSave: vi.fn() })).toContain("text-slate");
+    expect(render({ value: "Hero ad", onSave: vi.fn() })).not.toContain("text-slate font-normal");
+  });
 });

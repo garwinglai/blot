@@ -13,6 +13,9 @@ import AssetPickerModal from "./AssetPickerModal";
 import AssetPreviewModal from "./AssetPreviewModal";
 import ThumbImage from "./ThumbImage";
 import MediaSkeleton from "../../MediaSkeleton";
+import PreviewButton from "./PreviewButton";
+import { useAdFormSource, useFieldLock } from "../adFormSource";
+import { AD_FIELDS } from "@/lib/ads/meta/liveEditability";
 
 // Default display size of the primary (editable) creative image. Big enough to
 // judge the ad at a glance without opening the enlarge modal.
@@ -29,11 +32,13 @@ const PRIMARY_SIZE = 208;
  * opens the canvas editor; any extra aspect variants show as small thumbnails
  * beside it. Legacy boxes (no variants) show the single asset large.
  */
-export default function AssetField({ planId, adIndex, creative, needed = false, onSaved, onPreviewChange }) {
+export default function AssetField({ planId, adIndex, creative, needed = false, onSaved, onPreviewChange, onOpenPreview = null }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [enlarged, setEnlarged] = useState(null); // { url, label, asset } | null
   const { rawAssets, isLoading: assetsLoading } = useAssets();
   const { openCanvasModal } = useWorkspace();
+  const lock = useFieldLock(AD_FIELDS.ASSET);
+  const { onReplaceAsset } = useAdFormSource();
 
   const { value, onChange, saving, error } = useFieldSaver({
     planId, adIndex, rowKey: "asset",
@@ -87,6 +92,10 @@ export default function AssetField({ planId, adIndex, creative, needed = false, 
   } else if (value) {
     const a = assetById[value];
     if (a?.url) thumbs.push({ label: null, url: a.url, asset: a });
+  } else if (creative.asset_url) {
+    // A live ad: Meta hands back the picture's url (a video's thumbnail), not a
+    // library row, so it is drawn as an image either way.
+    thumbs.push({ label: null, url: creative.asset_url, asset: { url: creative.asset_url, mime_type: "image/jpeg" } });
   }
 
   const primary = thumbs[0] || null;
@@ -108,14 +117,20 @@ export default function AssetField({ planId, adIndex, creative, needed = false, 
         saving={saving}
         updating={swapping}
         error={error}
-        hint={<ChangeButton onClick={() => setPickerOpen(true)} hasAsset={Boolean(value)} />}
+        info={lock}
+        hint={
+          <span className="flex items-center gap-1.5">
+            {!lock && <ChangeButton onClick={() => setPickerOpen(true)} hasAsset={Boolean(value)} />}
+            <PreviewButton onClick={onOpenPreview} />
+          </span>
+        }
       >
         {primary && !swapping ? (
           <div className="flex items-start gap-3">
             <PrimaryAsset
               thumb={primary}
               onEnlarge={() => setEnlarged(primary)}
-              onEdit={() => handleEdit(primary)}
+              onEdit={lock ? null : () => handleEdit(primary)}
             />
             {secondaries.length > 0 && (
               <div className="flex items-end gap-2.5 pt-1">
@@ -132,6 +147,13 @@ export default function AssetField({ planId, adIndex, creative, needed = false, 
           >
             <MediaSkeleton aspectRatio="1 / 1" />
           </div>
+        ) : lock ? (
+          <div
+            className="flex items-center justify-center rounded-md border border-dashed border-slate/30 bg-paper text-[11px] text-slate"
+            style={{ width: PRIMARY_SIZE, aspectRatio: "1 / 1" }}
+          >
+            No image on this ad
+          </div>
         ) : (
           <button
             type="button"
@@ -140,6 +162,17 @@ export default function AssetField({ planId, adIndex, creative, needed = false, 
           >
             <PhotoIcon className="w-6 h-6" />
             <span className="text-[11px] font-medium">+ Asset</span>
+          </button>
+        )}
+        {/* A live ad's picture is swapped by Blot making a new one with the owner,
+            so the way to change it is a conversation, not the picker. */}
+        {lock && onReplaceAsset && (
+          <button
+            type="button"
+            onClick={onReplaceAsset}
+            className="mt-2 text-[12px] text-plum underline underline-offset-2 hover:text-plum/80"
+          >
+            Build a replacement with Blot
           </button>
         )}
       </FieldShell>
@@ -224,7 +257,7 @@ function PrimaryAsset({ thumb, onEnlarge, onEdit }) {
           {/* Video marker — bottom-LEFT so it never collides with Edit. */}
           {!isImage && <VideoBadge />}
         </button>
-        {isImage && (
+        {isImage && onEdit && (
           <button
             type="button"
             onClick={onEdit}
@@ -289,7 +322,7 @@ function ChangeButton({ onClick, hasAsset }) {
     <button
       type="button"
       onClick={onClick}
-      className="text-[11px] font-medium text-plum hover:text-plum/80 transition-colors"
+      className="rounded-md border border-slate/30 bg-card px-2 py-1 text-[11.5px] font-medium text-ink transition-colors hover:border-slate"
     >
       {hasAsset ? "Change" : "+ Add image"}
     </button>

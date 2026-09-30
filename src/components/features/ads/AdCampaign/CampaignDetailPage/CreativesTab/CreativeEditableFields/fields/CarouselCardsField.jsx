@@ -8,6 +8,7 @@ import { MIN_CAROUSEL_CARDS, MAX_CAROUSEL_CARDS } from "@/lib/ads/cohortDraft/co
 import { useFieldSaver } from "../useFieldSaver";
 import { useRegenPulse } from "../useRegenPulse";
 import FieldShell from "./FieldShell";
+import PreviewButton from "./PreviewButton";
 import AssetPickerModal from "./AssetPickerModal";
 import AssetPreviewModal from "./AssetPreviewModal";
 import CarouselCardRow from "./CarouselCardRow";
@@ -19,7 +20,7 @@ import CarouselCardRow from "./CarouselCardRow";
  * same debounced saver every other field uses. Meta needs 2–10 cards; below 2
  * image-bearing cards the ad can't complete (surfaced as a hint).
  */
-export default function CarouselCardsField({ planId, adIndex, creative, onSaved, onPreviewChange }) {
+export default function CarouselCardsField({ planId, adIndex, creative, onSaved, onPreviewChange, onOpenPreview = null }) {
   const { rawAssets, isLoading: assetsLoading } = useAssets();
   const { openCanvasModal } = useWorkspace();
   const [pickerFor, setPickerFor] = useState(null); // card index being (re)imaged, or null
@@ -84,7 +85,12 @@ export default function CarouselCardsField({ planId, adIndex, creative, onSaved,
         saving={saving}
         updating={swapping}
         error={error}
-        hint={`${cards.length}/${MAX_CAROUSEL_CARDS}`}
+        hint={
+          <span className="flex items-center gap-2">
+            <span className="text-slate">{cards.length}/{MAX_CAROUSEL_CARDS}</span>
+            <PreviewButton onClick={onOpenPreview} />
+          </span>
+        }
       >
         <div className="space-y-2.5">
           {cards.map((card, i) => {

@@ -26,13 +26,15 @@ export function useSetupConfirm() {
    * @param {string} ask.summary   the change in the owner's words, from → to
    * @param {boolean} ask.relearns whether it restarts the ad set's learning phase
    * @param {Function} ask.run     the write, which may throw the message to show
+   * @param {Function} [ask.onCancel] called when the owner closes without saving, so a
+   *   field that already shows the new value can put the old one back
    */
   const confirm = (ask) => setPending(ask);
 
   const modal = (
     <PlanFieldModal
       isOpen={!!pending}
-      onClose={() => setPending(null)}
+      onClose={() => { pending?.onCancel?.(); setPending(null); }}
       title={pending?.title || ""}
       onSave={async () => { await pending.run(); setPending(null); }}
       saveLabel="Save to Meta"

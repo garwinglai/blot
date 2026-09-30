@@ -5,6 +5,7 @@ import { PauseIcon, PlayIcon } from "@heroicons/react/24/outline";
 import PlanFieldModal from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/PlanFieldModal";
 import { revalidateAfterAction } from "@/components/features/chat/CampaignActionApprovalCard/revalidateAfterAction";
 import Tooltip from "@/components/ui/Tooltip";
+import { Button } from "@/components/ui/Button";
 
 const NOUN = { campaign: "campaign", adset: "ad set", ad: "ad" };
 
@@ -69,14 +70,17 @@ export default function SetupStatusControl({ entityType, entityId, entity, onSav
 
   return (
     <>
-      <button
-        type="button"
+      {/* ⚠️ RESUME IS THE LOUD ONE. A paused campaign, ad set or ad spends nothing and
+          learns nothing, so turning it back on is the action the page exists to offer, in
+          plum. Pause stays quiet: it is a brake, and it should not read as the next step. */}
+      <Button
+        variant={pausing ? "secondary" : "primary"}
+        size="sm"
+        icon={pausing ? PauseIcon : PlayIcon}
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12px] text-slate transition-colors hover:bg-plum/5 hover:text-plum"
       >
-        {pausing ? <PauseIcon className="w-3.5 h-3.5" /> : <PlayIcon className="w-3.5 h-3.5" />}
-        {pausing ? "Pause" : "Resume"}
-      </button>
+        {pausing ? `Pause ${noun}` : `Resume ${noun}`}
+      </Button>
 
       <PlanFieldModal
         isOpen={open}

@@ -22,6 +22,11 @@ import { NeedsInput } from "@/components/features/ads/AdCampaign/CampaignDetailP
  * lib/ads/plan/completeness, the same read the nav tree and the launch footer
  * use. A field can be required and already filled, and then it carries no mark.
  *
+ * `lock` (optional): the sentence saying why this field is read-only here (a
+ * live ad, see adFormSource). It leads the "i" note, the same way SettingField
+ * does, and everything inside the field is disabled by a fieldset, so each
+ * input does not need to be taught about it.
+ *
  * `saving` vs `updating`: saving is the user's own keystrokes going out;
  * updating is an approved Blot change coming in. Different directions, so they
  * say different things — "the field went quiet for a second" should never be
@@ -37,9 +42,16 @@ export default function FieldShell({
   as = "label",
   required = false,
   needed = false,
+  lock = null,
   children,
 }) {
   const Wrapper = as;
+  const note = lock && info ? (
+    <>
+      <span className="block text-ink/85">{lock}</span>
+      <span className="mt-1.5 block">{info}</span>
+    </>
+  ) : (lock || info);
 
   return (
     <Wrapper className="block">
@@ -49,7 +61,7 @@ export default function FieldShell({
           {required && (
             <span className="text-apricot ml-0.5" aria-hidden="true">*</span>
           )}
-          {info && <span className="ml-1.5"><InfoTip label={label}>{info}</InfoTip></span>}
+          {note && <span className="ml-1.5"><InfoTip label={label}>{note}</InfoTip></span>}
         </span>
         <span className="shrink-0 flex items-baseline gap-2 text-[11px]">
           {needed && !saving && !updating && <NeedsInput />}
@@ -70,7 +82,9 @@ export default function FieldShell({
       </div>
       {/* Same ring the settings pages use, so a blocked field looks identical
           whichever of the three pages it is on. */}
-      <div className={needed ? "rounded-lg ring-2 ring-apricot-deep/60" : undefined}>{children}</div>
+      <div className={needed ? "rounded-lg ring-2 ring-apricot-deep/60" : undefined}>
+        {lock ? <fieldset disabled className="m-0 min-w-0 border-0 p-0">{children}</fieldset> : children}
+      </div>
     </Wrapper>
   );
 }

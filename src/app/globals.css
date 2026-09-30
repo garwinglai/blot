@@ -993,3 +993,45 @@ gmp-place-autocomplete input::-webkit-search-cancel-button:hover {
   .product-row-grid > [data-cell="margin"] input { flex: 1; min-width: 0; text-align: right; }
   .product-row-grid .product-type-select { width: 100%; text-align: center; }
 }
+
+/* Brand scrollbar for the campaign panel's scrollers (every [data-page-scroll] plus
+   anything opting in with .blot-scroll).
+   ⚠️ STYLING THE WEBKIT PSEUDO-ELEMENTS IS WHAT STOPS THE OVERLAY. macOS draws overlay
+   scrollbars that float over the content's right edge, on top of fields and text.
+   A styled ::-webkit-scrollbar is a classic scrollbar: it takes its own 6px lane, and
+   `scrollbar-gutter: stable` reserves that lane even when nothing scrolls, so content
+   does not shift sideways as a pane grows past the fold.
+   ⚠️ THE STANDARD PROPERTIES ARE FIREFOX-ONLY ON PURPOSE. Chrome honours
+   scrollbar-width/scrollbar-color too, and once they are set it ignores the webkit
+   styling below, so they sit behind a @supports that only Firefox passes.
+   Hairline for the thumb (the same warm edge the fields use), slate on hover: a
+   quiet line that is findable, never a grey slab. */
+[data-page-scroll],
+.blot-scroll {
+  scrollbar-gutter: stable;
+}
+[data-page-scroll]::-webkit-scrollbar,
+.blot-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+[data-page-scroll]::-webkit-scrollbar-track,
+.blot-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+[data-page-scroll]::-webkit-scrollbar-thumb,
+.blot-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--color-hairline);
+  border-radius: 9999px;
+}
+[data-page-scroll]::-webkit-scrollbar-thumb:hover,
+.blot-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--color-slate) 70%, transparent);
+}
+@supports not selector(::-webkit-scrollbar) {
+  [data-page-scroll],
+  .blot-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-hairline) transparent;
+  }
+}

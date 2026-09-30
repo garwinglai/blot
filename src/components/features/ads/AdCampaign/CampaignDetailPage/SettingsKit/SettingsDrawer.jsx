@@ -122,7 +122,7 @@ export default function SettingsDrawer({
           </div>
         </header>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        <div className="blot-scroll min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
 
         {error && (
           <p className="shrink-0 border-t border-apricot/30 bg-apricot/10 px-5 py-3 text-[12.5px] text-apricot-deep">

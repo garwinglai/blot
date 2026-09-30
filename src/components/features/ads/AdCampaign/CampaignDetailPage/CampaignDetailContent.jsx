@@ -17,6 +17,7 @@ import { getIndustryByLabel, resolveMetaSpecialCategories } from "@/playbooks/in
 import CampaignHeader from "./CampaignHeader";
 import PlanLinkFooter from "./PlanLinkFooter";
 import { statusToastFor } from "./shared";
+import { DrawerBoundary } from "./SettingsKit";
 import CampaignTabs from "./CampaignTabs";
 import { HeaderActionSlotProvider } from "./headerActionSlot";
 import ReportTab from "./ReportTab";
@@ -1209,12 +1210,21 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
         </div>
       )}
       {/* Setup owns its own scrolling: the structure rail has to stay put while the pane
-          beside it scrolls, which cannot happen if the whole tab scrolls as one block. */}
+          beside it scrolls, which cannot happen if the whole tab scrolls as one block.
+          The side inset lives here, once, so the three tabs cannot drift apart. The
+          analysis is a read, centred in wide margins. Meta's Data and Setup open on a
+          left menu, and a menu belongs on the edge, lined up under the tab labels
+          (px-3, the header's inset), so only their right side takes the wide margin.
+          Each tab starts 20px (pt-5) below the tabs.
+          The boundary is what a drawer opened from a tab (Setup's ad preview) covers:
+          the panel below the tabs, not the whole screen. It sits OUTSIDE the scroller
+          so the drawer stays put while the page under it scrolls. */}
+      <DrawerBoundary className={`flex-1 min-h-0 flex flex-col ${showBrief ? "hidden" : ""}`}>
       <div
         ref={scrollRef}
         data-page-scroll=""
         hidden={showBrief}
-        className={`flex-1 px-3 ${activeTab === "setup" ? "min-h-0 overflow-hidden" : "overflow-y-auto"}`}
+        className={`flex-1 min-h-0 ${activeTab === "report" ? "px-4 sm:px-10" : "pl-3 pr-4 sm:pr-10"} ${activeTab === "setup" ? "min-h-0 overflow-hidden" : "overflow-y-auto"}`}
       >
         {/* Report tab — live campaigns only. The on-demand analysis as a memo:
             the read, the recommended moves, then the numbers as collapsed evidence. */}
@@ -1246,6 +1256,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
           <SetupTab
             campaignId={metaIdForFetch}
             campaign={campaign}
+            plan={plan}
             onChanged={() => { mutateMetaCampaign(); refreshHealth(); }}
           />
         )}
@@ -1259,6 +1270,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
           />
         )}
       </div>
+      </DrawerBoundary>
       {/* The way back to the plan this campaign was built from, and the agent watching it.
           ⚠️ THE AGENT BELONGS ON THIS SIDE TOO, not only in the draft builder. A campaign
           imported from Meta has no plan and so never passed through the builder at all, which
@@ -1271,7 +1283,6 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
           honest answer for a campaign Blot has not synced yet. */}
       {!showBrief && (
         <PlanLinkFooter
-          statusLabel={campaign?.name}
           onViewPlan={plan?.id ? handleViewPlan : null}
           autoAgent={dbRecord?.id ? (
             <AutoAgentChip campaign={dbRecord} fallbackName={campaign?.name || null} />

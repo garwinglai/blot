@@ -1,6 +1,8 @@
 "use client";
 
 import { useFieldSaver } from "../useFieldSaver";
+import { useFieldLock } from "../adFormSource";
+import { AD_FIELDS } from "@/lib/ads/meta/liveEditability";
 import FieldShell from "./FieldShell";
 
 /** The domain Meta would print on its own, so the placeholder shows the real default. */
@@ -27,7 +29,8 @@ function domainOf(url) {
  * owner for an answer they do not need to give.
  */
 export default function DisplayLinkField({ planId, adIndex, creative, onSaved }) {
-  const { value, onChange, saving, error } = useFieldSaver({
+  const lock = useFieldLock(AD_FIELDS.DISPLAY_LINK);
+  const { value, onChange, commit, saving, error } = useFieldSaver({
     planId, adIndex, rowKey: "display_link",
     currentValue: creative.display_link || "",
     onSaved,
@@ -41,13 +44,15 @@ export default function DisplayLinkField({ planId, adIndex, creative, onSaved })
       info="The web address printed on the ad. The button and the headline still go to the Destination above — this only changes what people read, so it has to describe the same place or Meta rejects the ad."
       saving={saving}
       error={error}
+      lock={lock}
     >
       <input
         type="text"
         value={value ?? ""}
         onChange={(e) => onChange(e.target.value)}
+        onBlur={commit}
         placeholder={fallback ? `${fallback} (what Meta shows now)` : "yourbrand.com/offer"}
-        className="w-full rounded-md border border-slate/25 bg-card px-3 py-2 text-[12px] text-ink focus:outline-none focus:ring-2 focus:ring-plum/30"
+        className="w-full rounded-md border border-slate/25 bg-card px-3 py-2 text-[12px] text-ink focus:outline-none focus:ring-2 focus:ring-plum/30 disabled:bg-slate/5 disabled:text-ink/70"
       />
     </FieldShell>
   );

@@ -4,6 +4,8 @@ import { useCallback, useMemo, useState } from "react";
 import { mutate as globalMutate } from "swr";
 import { useAssets } from "@/hooks/brand";
 import FieldShell from "./FieldShell";
+import { persistCohortDraft, useFieldLock } from "../adFormSource";
+import { AD_FIELDS } from "@/lib/ads/meta/liveEditability";
 import { SelectDrawer, ReadOnlyValue } from "@/components/features/ads/AdCampaign/CampaignDetailPage/SettingsKit";
 
 const OPTIONS = [
@@ -53,13 +55,16 @@ export default function MediaTypeField({ planId, adIndex, creative, onSaved, onP
   // before the PATCH round-trip lands. Reconciles to the saved value on finish.
   const [pending, setPending] = useState(null);
 
+  const lock = useFieldLock(AD_FIELDS.FORMAT);
   const { rawAssets } = useAssets();
   const boundIsVideo = useMemo(() => {
+    // A live ad carries its media as a url and a type, not a library row.
+    if (creative?.is_video) return true;
     const id = creative?.asset_id;
     if (!id) return false;
     const a = (rawAssets || []).find((x) => x.id === id);
     return (a?.mime_type || "").startsWith("video/");
-  }, [rawAssets, creative?.asset_id]);
+  }, [rawAssets, creative?.asset_id, creative?.is_video]);
 
   const actual =
     creative?.media_type === "carousel" ? "carousel" : boundIsVideo ? "video" : "image";
@@ -67,13 +72,7 @@ export default function MediaTypeField({ planId, adIndex, creative, onSaved, onP
 
   const patch = useCallback(
     async (rowKey, value) => {
-      const res = await fetch(`/api/cohort-drafts/${planId}/rows/${adIndex}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ row_key: rowKey, value }),
-      });
-      if (!res.ok) throw new Error(`PATCH ${rowKey} failed`);
-      const { draft } = await res.json();
+      const { draft } = await persistCohortDraft({ planId, adIndex, rowKey, value });
       if (typeof planId === "string") {
         globalMutate(["cohort-draft", planId], { draft }, { revalidate: false });
       }
@@ -111,6 +110,14 @@ export default function MediaTypeField({ planId, adIndex, creative, onSaved, onP
 
   // Video: locked. The format follows the asset, so there is nothing to choose —
   // say so plainly (fix the label, not the tooltip) and point at the asset field.
+  if (lock) {
+    return (
+      <FieldShell label="Format" as="div" lock={lock}>
+        <ReadOnlyValue>{OPTIONS.find((o) => o.value === current)?.label}</ReadOnlyValue>
+      </FieldShell>
+    );
+  }
+
   if (current === "video") {
     return (
       <FieldShell

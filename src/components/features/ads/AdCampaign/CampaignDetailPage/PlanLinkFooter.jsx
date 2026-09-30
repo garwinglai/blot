@@ -3,8 +3,9 @@
 import { Button } from "@/components/ui";
 
 /**
- * The pinned bar on the campaign page: the campaign's name, the agent watching it, and the way
- * back to the plan it was built from.
+ * The pinned bar on the campaign page: the agent watching it, and the way back to the plan it
+ * was built from. No campaign name: the panel header already says it, and repeated here it
+ * was a second copy of the title in the one bar meant for actions.
  *
  * ⚠️ NO CAMPAIGN START/STOP CONTROL HERE, ON PURPOSE. A page-level button could only ever act
  * on the whole campaign, while the thing an owner wants to stop is usually one ad set or one
@@ -19,13 +20,12 @@ import { Button } from "@/components/ui";
  * owner most wants to put an agent on. Empty is still nothing: with neither half there is no
  * bar.
  */
-export default function PlanLinkFooter({ statusLabel, onViewPlan, autoAgent = null }) {
+export default function PlanLinkFooter({ onViewPlan, autoAgent = null }) {
   if (!onViewPlan && !autoAgent) return null;
 
   return (
     <div className="shrink-0 border-t border-ink/10 bg-paper/95 px-3 py-2.5 backdrop-blur">
-      <div className="flex items-center justify-between gap-3">
-        <p className="min-w-0 flex-1 truncate text-[12px] text-slate">{statusLabel}</p>
+      <div className="flex items-center justify-end gap-3">
         {/* ⚠️ THE AGENT SITS BESIDE THE ACTION, the same grouping the builder's footer uses. On
             the far left it reads as a separate feature with a lake of empty bar between it and
             everything else. `min-w-0` here and `shrink-0` on the button is what truncates the

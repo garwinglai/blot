@@ -8,7 +8,7 @@ import {
   buildBudgetUpdate, convertBudgetCadence, buildSpecialAdCategoriesUpdate,
   buildBudgetSchedulesUpdate,
 } from "@/lib/ads/plan/planEditTransforms";
-import { campaignScheduleSummary } from "@/lib/ads/plan/scheduleSummary";
+import { campaignBudgetValues } from "@/lib/ads/plan/campaignBudgetValues";
 import { buildAdSetBudgetsUpdate } from "@/lib/ads/plan/adSetEditTransforms";
 import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
 import { missingForCampaign } from "@/lib/ads/plan/completeness";
@@ -53,12 +53,9 @@ export default function CampaignSettings({ plan, vm, v5, isEditable, updatePlan 
   const objective = campaign?.objective || v5?.objective;
   const budget = pickBudgetContext({ planData, vm });
 
-  const period = planData.budget_period === "lifetime" || planData.budget_period === "total" ? "lifetime" : "daily";
-  const lifetimeCents = planData.lifetime_budget_cents
-    ?? (period === "lifetime" ? planData.budget_cents : null) ?? null;
-  const budgetLevel = campaign?.budget_level || planData.budget_level || "campaign";
-  const adSets = getAdSets(planData);
-  const adSetTotalCents = adSets.reduce((sum, a) => sum + (Number(a?.budget_cents) || 0), 0);
+  // What the budget section shows, from the same read the Setup tab uses.
+  const values = campaignBudgetValues(planData, { dailyCents: budget.dailyCents, durationDays: budget.durationDays });
+  const { period, lifetimeCents } = values;
 
   /**
    * ⚠️ FLIPPING TO AD SET BUDGETS SEEDS THE AMOUNTS AND THEN ASKS. Meta will not
@@ -130,22 +127,7 @@ export default function CampaignSettings({ plan, vm, v5, isEditable, updatePlan 
       />
 
       <CampaignBudgetSection
-        budgetLevel={budgetLevel}
-        adSetCount={adSets.length}
-        adSetTotalCents={adSetTotalCents}
-        budgetSharing={campaign?.adset_budget_sharing ?? planData.adset_budget_sharing ?? false}
-        period={period}
-        dailyCents={budget.dailyCents}
-        lifetimeCents={lifetimeCents}
-        durationDays={budget.durationDays}
-        /* ⚠️ THE ROLLUP, NOT THE PLAN'S OWN FIELD. Meta derives a campaign's dates from its
-           ad sets, so this says what the ad sets come to — and says so plainly when they
-           disagree, rather than showing the first one's flight as if it were the campaign's. */
-        scheduleSummary={campaignScheduleSummary(planData, adSets)}
-        budgetSchedules={planData.budget_schedules}
-        bidStrategy={campaign?.bid_strategy || "LOWEST_COST_WITHOUT_CAP"}
-        bidCapCents={campaign?.bid_amount_cents ?? null}
-        spendCapCents={campaign?.spend_cap_cents ?? planData.spend_cap_cents ?? null}
+        {...values}
         needsBudget={missing.has("budget")}
         isEditable={isEditable}
         onSaveBudgetLevel={saveBudgetLevel}

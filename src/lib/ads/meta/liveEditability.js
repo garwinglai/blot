@@ -69,6 +69,8 @@ export const AD_FIELDS = {
   PRIMARY_TEXT: "primary_text",
   DESCRIPTION: "description",
   BUTTON: "button",
+  DISPLAY_LINK: "display_link",
+  TRACKING: "tracking",
 };
 
 /**
@@ -200,6 +202,12 @@ export function adLocks(ad) {
       "The Facebook Page and Instagram account an ad posts as are fixed when it is created.",
     [AD_FIELDS.ASSET]:
       "Meta lets you swap the picture, but a new one is something Blot makes with you rather than a field to fill in. Ask in chat and the replacement lands back here.",
+    // ⚠️ SHOWN SO THE LIVE AD PAGE MATCHES THE DRAFT'S, LOCKED BECAUSE NOTHING WRITES THEM.
+    // editAd changes copy, the button and the destination only.
+    [AD_FIELDS.DISPLAY_LINK]:
+      "Blot does not change the display link on a live ad yet. Meta prints the destination's domain when it is blank.",
+    [AD_FIELDS.TRACKING]:
+      "The pixel belongs to the ad set, and Blot does not move a live ad set to a different one yet.",
   };
   // Advantage+ / flexible creatives keep their copy in asset_feed_spec as lists of variants
   // Meta mixes at delivery. Editing one of those through a single text box would silently

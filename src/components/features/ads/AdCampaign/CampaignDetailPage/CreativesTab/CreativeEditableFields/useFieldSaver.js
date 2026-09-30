@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { mutate as globalMutate } from "swr";
 import { shouldSettleFlush } from "./fieldSaverSync";
+import { useAdFormSource } from "./adFormSource";
 
 /**
  * Per-field debounced PATCH + dirty tracking.
@@ -24,11 +25,21 @@ import { shouldSettleFlush } from "./fieldSaverSync";
  *
  * Returns a saver function the field components call onChange + a dirty
  * map the parent can read.
+ *
+ * Where the value goes comes from adFormSource. A draft saves on a debounce. A
+ * live ad (Setup tab) saves only on `commit` — a text field's blur, a picker's
+ * choice — because each save is a confirmed write to Meta, and a refused or
+ * cancelled one puts the field back to what the ad actually says.
  */
 const DEBOUNCE_MS = 600;
 
 export function useFieldSaver({ planId, adIndex, rowKey, currentValue, onSaved, onLocalChange }) {
+  const source = useAdFormSource();
+  const sourceRef = useRef(source);
+  useEffect(() => { sourceRef.current = source; }, [source]);
   const [value, setValue] = useState(currentValue);
+  const currentRef = useRef(currentValue);
+  currentRef.current = currentValue;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const dirtyRef = useRef(false);
@@ -76,7 +87,7 @@ export function useFieldSaver({ planId, adIndex, rowKey, currentValue, onSaved, 
   }, [currentValue]);
 
   const flush = useCallback(async () => {
-    if (!planId || adIndex == null || !rowKey) return;
+    if (!rowKey) return;
     const seq = ++seqRef.current;
     // Snapshot exactly what we're sending so we can tell, on resolve, whether
     // the user has typed past it.
@@ -84,16 +95,7 @@ export function useFieldSaver({ planId, adIndex, rowKey, currentValue, onSaved, 
     setSaving(true);
     setError(null);
     try {
-      const res = await fetch(`/api/cohort-drafts/${planId}/rows/${adIndex}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ row_key: rowKey, value: sent }),
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body?.error || `PATCH failed (${res.status})`);
-      }
-      const { draft } = await res.json();
+      const { draft } = await sourceRef.current.persist({ planId, adIndex, rowKey, value: sent });
 
       // Only settle (clear dirty + push the fresh draft into the cohort-draft
       // SWR cache) when this response is the latest AND the user hasn't typed
@@ -101,15 +103,24 @@ export function useFieldSaver({ planId, adIndex, rowKey, currentValue, onSaved, 
       // let the adopt-server effect revert the newer keystrokes.
       if (shouldSettleFlush({ responseSeq: seq, latestSeq: seqRef.current, sentValue: sent, currentValue: valueRef.current })) {
         dirtyRef.current = false;
-        if (typeof planId === "string") {
+        if (draft && typeof planId === "string") {
           globalMutate(["cohort-draft", planId], { draft }, { revalidate: false });
         }
       }
       // else: keep dirty=true — the pending debounce will flush the newer value.
       onSavedRef.current?.(draft);
     } catch (err) {
-      // Only the latest flush owns the visible error/saving state.
-      if (seq === seqRef.current) setError(err?.message || "Save failed");
+      // A live save the owner cancelled, or Meta refused: the field goes back to
+      // what the ad says. A field showing text the ad does not is the worst outcome.
+      if (sourceRef.current.commitOnBlur && seq === seqRef.current) {
+        dirtyRef.current = false;
+        setValue(currentRef.current);
+        valueRef.current = currentRef.current;
+        onLocalChangeRef.current?.(currentRef.current);
+      }
+      // Only the latest flush owns the visible error/saving state. A cancel is
+      // not an error.
+      if (seq === seqRef.current && !err?.cancelled) setError(err?.message || "Save failed");
     } finally {
       if (seq === seqRef.current) setSaving(false);
     }
@@ -121,16 +132,25 @@ export function useFieldSaver({ planId, adIndex, rowKey, currentValue, onSaved, 
     valueRef.current = next;
     onLocalChangeRef.current?.(next);
     if (timerRef.current) clearTimeout(timerRef.current);
+    if (sourceRef.current.commitOnBlur) return;
     timerRef.current = setTimeout(() => { flush(); }, DEBOUNCE_MS);
+  }, [flush]);
+
+  // Save now rather than after the debounce: a text field's blur, a picker's
+  // choice. On a draft this only brings the save forward.
+  const commit = useCallback(() => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    if (dirtyRef.current) flush();
   }, [flush]);
 
   // Flush on unmount so a fast tab-away (or switching ads) doesn't lose the
   // last keystroke. `flush` identity is stable (deps: planId/adIndex/rowKey),
   // so this only runs on real unmount or when the field's target changes.
+  // Never on a live ad: that write needs the owner's yes, and they have left.
   useEffect(() => () => {
     if (timerRef.current) clearTimeout(timerRef.current);
-    if (dirtyRef.current) flush();
+    if (dirtyRef.current && !sourceRef.current.commitOnBlur) flush();
   }, [flush]);
 
-  return { value, onChange, saving, error, isDirty: () => dirtyRef.current };
+  return { value, onChange, commit, saving, error, isDirty: () => dirtyRef.current };
 }

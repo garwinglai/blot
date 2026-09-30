@@ -2,25 +2,13 @@
 
 import { useState } from "react";
 import { useBrandKit } from "@/hooks/brand";
-import { FeedAdPreview, StoriesAdPreview, ReelsAdPreview } from "../CreativesTab/PlacementPreviews";
-import { EditableName } from "../SettingsKit";
-import SetupAdFields from "./SetupAdFields";
-import { AD_PREVIEW_WIDTH } from "../adPaneMetrics";
+import AdPreviewDrawer from "../CreativesTab/AdPreviewDrawer";
+import CreativeEditableFields from "../CreativesTab/CreativeEditableFields";
+import { AdFormSourceProvider } from "../CreativesTab/CreativeEditableFields/adFormSource";
+import { PaneHeader } from "../SettingsKit";
 import { useSetupConfirm } from "./SetupConfirm";
 import { editAd } from "./liveWrite";
-
-// Same three the draft's CreativePreviewArea offers. Meta adapts one asset across
-// placements at delivery, so these are views of one ad, not per-placement editors.
-const PLACEMENT_TABS = [
-  { id: "feed", label: "Feed" },
-  { id: "stories", label: "Stories" },
-  { id: "reels", label: "Reels" },
-];
-
-// Matches the draft pane, from the same rule: the preview scales with the panel rather than
-// sitting at a fixed width, floored so it never collapses and capped so it cannot crowd out
-// the settings.
-const PREVIEW_WIDTH = AD_PREVIEW_WIDTH;
+import { liveAdSource, toFormCreative } from "./liveAdSource";
 
 /**
  * Map a LIVE Meta ad onto the preview components' props.
@@ -46,16 +34,16 @@ export function toPreviewProps(ad, brand) {
 }
 
 /**
- * One live ad: the placement preview beside its settings, the way the draft's ad pane
- * arranges them.
+ * One live ad, in the draft's own ad form: same header, same sections, same order,
+ * same preview drawer. What differs is where a change goes (Meta, after a confirm)
+ * and which fields Meta will take — both handed to the form by liveAdSource.
  *
- * ⚠️ IT IS THE HEADING FORM THE OTHER TWO PANES USE, NOT A CARD. Setup used to wrap every
- * pane in its own titled box, which is a chrome the draft does not have, so clicking down the
- * tree moved between two different-looking pages. The name, the kind and the status control
- * now sit exactly where the campaign and ad set panes put them.
+ * `ordinal` is the ad's position down the tree, so it reads "Ad 3" as the draft
+ * does. `planData` is the tab's live plan shape, which the Identity and Tracking
+ * rows read.
  */
-export default function SetupAdPane({ ad, adSetName, onReplace, statusControl = null, onChanged }) {
-  const [tab, setTab] = useState("feed");
+export default function SetupAdPane({ ad, ordinal = 1, adSetIndex = 0, planData = null, planId = null, adSetName, onReplace, onChanged }) {
+  const [previewOpen, setPreviewOpen] = useState(false);
   const { brandKit } = useBrandKit();
   const { confirm, modal } = useSetupConfirm();
   const props = toPreviewProps(ad, {
@@ -64,49 +52,48 @@ export default function SetupAdPane({ ad, adSetName, onReplace, statusControl = 
     name: brandKit?.business_name || brandKit?.brand_name || brandKit?.business?.name || null,
     avatar_url: brandKit?.logo_url || null,
   });
-
-  const Preview = tab === "stories" ? StoriesAdPreview : tab === "reels" ? ReelsAdPreview : FeedAdPreview;
+  // The drawer's shape. A live ad arrives resolved, so nothing is loading.
+  const preview = {
+    media: props.asset,
+    copy: props.copy,
+    cta: props.cta,
+    destination: props.destinationUrl,
+    isCarousel: false,
+    cards: [],
+    mediaLoading: false,
+    mediaMissing: false,
+  };
+  const creative = toFormCreative(ad, { adIndex: ordinal - 1, adSetIndex });
+  // The Page the ad posts as lives on its creative, not on the ad set.
+  const formPlanData = { ...planData, identity: { page_id: ad?.creative?.objectStorySpec?.page_id || null } };
 
   return (
-    <div className="@container/setupad min-w-0">
-      <div className="mb-4 flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-[15px] font-semibold text-ink">Ad</h2>
-          <div className="mt-0.5 text-[12.5px] text-slate">
-            <EditableName
-              value={ad?.name || ""}
-              title="Click to rename this ad on Meta"
-              onSave={async (name) => { await editAd(ad.id, { edit: "name", name }); onChanged?.(); }}
-            />
-            {adSetName && <span className="text-slate/60"> · in {adSetName}</span>}
-          </div>
-        </div>
-        {statusControl}
-      </div>
-
-      <div className="flex flex-col gap-5 @min-[720px]/setupad:flex-row @min-[720px]/setupad:items-start">
-        <div className="min-w-0 flex-1">
-          <SetupAdFields ad={ad} onReplace={onReplace} onChanged={onChanged} confirm={confirm} />
-        </div>
-
-        <div className="shrink-0" style={{ width: PREVIEW_WIDTH }}>
-          <div className="mb-2 inline-flex rounded-lg bg-slate/8 p-0.5">
-            {PLACEMENT_TABS.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setTab(t.id)}
-                className={`rounded-md px-2.5 py-1 text-[12px] transition-colors ${
-                  tab === t.id ? "bg-paper text-ink shadow-sm font-medium" : "text-slate hover:text-ink"
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-          <Preview {...props} width="100%" aspectRatio={tab === "feed" ? "auto" : "9/16"} />
-        </div>
-      </div>
+    <div className="min-w-0">
+      <PaneHeader
+        title={`Ad ${ordinal}`}
+        name={{
+          value: ad?.name || "",
+          title: "Click to rename this ad on Meta",
+          onSave: async (name) => { await editAd(ad.id, { edit: "name", name }); onChanged?.(); },
+        }}
+        context={adSetName ? `in ${adSetName}` : null}
+      />
+      <AdFormSourceProvider value={liveAdSource({ ad, confirm, onChanged, onReplace })}>
+        <CreativeEditableFields
+          creative={creative}
+          // Only read: it names the ad account whose pixels Tracking lists. The live
+          // source never writes to the plan.
+          planId={planId}
+          planData={formPlanData}
+          onOpenPreview={() => setPreviewOpen(true)}
+        />
+      </AdFormSourceProvider>
+      <AdPreviewDrawer
+        isOpen={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        preview={preview}
+        brand={{ business_name: props.brand.name, avatar_url: props.brand.avatar_url }}
+      />
       {modal}
     </div>
   );

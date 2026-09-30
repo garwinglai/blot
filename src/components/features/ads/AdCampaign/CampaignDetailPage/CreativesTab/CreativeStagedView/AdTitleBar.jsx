@@ -1,7 +1,7 @@
 "use client";
 
 import { buildAdName } from "@/lib/ads/plan/naming";
-import { EditableName } from "@/components/features/ads/AdCampaign/CampaignDetailPage/SettingsKit";
+import { PaneHeader } from "@/components/features/ads/AdCampaign/CampaignDetailPage/SettingsKit";
 import { overrideFor } from "@/components/features/ads/AdCampaign/CampaignDetailPage/DraftBuilder/nodeEdit";
 import { renameAd } from "@/components/features/ads/AdCampaign/CampaignDetailPage/DraftBuilder/nodeRequests";
 
@@ -35,24 +35,21 @@ export default function AdTitleBar({ creative, planId = null, planData = null, r
   const adIndex = creative?.ad_index;
   const canRename = !readOnly && planId && Number.isInteger(adIndex);
 
+  // The draft ad pane has no pane inset of its own (its form scrolls under the
+  // title), so the header brings its own.
   return (
-    <div className="shrink-0 px-4 pt-4 pb-1 min-w-0 flex items-start justify-between gap-3">
-      <div className="min-w-0">
-        <h3 className="truncate text-[15px] font-semibold text-ink">{ordinal}</h3>
-        <div className="mt-0.5 text-[12.5px] text-slate">
-          <EditableName
-            value={name === ordinal ? "" : name}
-            display={name === ordinal ? "Not built yet" : name}
-            placeholder={autoName}
-            disabled={!canRename}
-            title="Click to rename this ad"
-            onSave={(next) => renameAd(planId, adIndex, overrideFor(next, autoName))}
-          />
-        </div>
-      </div>
-      {!readOnly && children && (
-        <div className="shrink-0 flex items-center gap-2">{children}</div>
-      )}
-    </div>
+    <PaneHeader
+      className="shrink-0 px-4 pt-4 pb-1"
+      title={ordinal}
+      name={{
+        value: name === ordinal ? "" : name,
+        display: name === ordinal ? "Not built yet" : name,
+        placeholder: autoName,
+        disabled: !canRename,
+        title: "Click to rename this ad",
+        onSave: (next) => renameAd(planId, adIndex, overrideFor(next, autoName)),
+      }}
+      actions={children}
+    />
   );
 }

@@ -1,6 +1,8 @@
 "use client";
 
 import { useFieldSaver } from "../useFieldSaver";
+import { useFieldLock } from "../adFormSource";
+import { AD_FIELDS } from "@/lib/ads/meta/liveEditability";
 import { useRegenPulse } from "../useRegenPulse";
 import FieldShell from "./FieldShell";
 import { SelectDrawer } from "@/components/features/ads/AdCampaign/CampaignDetailPage/SettingsKit";
@@ -13,7 +15,8 @@ const PRETTY = (s) =>
   s.split("_").map((w) => w[0] + w.slice(1).toLowerCase()).join(" ");
 
 export default function CtaField({ planId, adIndex, creative, needed = false, onSaved, onPreviewChange }) {
-  const { value, onChange, saving, error } = useFieldSaver({
+  const lock = useFieldLock(AD_FIELDS.BUTTON);
+  const { value, onChange, commit, saving, error } = useFieldSaver({
     planId, adIndex, rowKey: "cta",
     currentValue: creative.cta || "",
     onSaved,
@@ -29,6 +32,7 @@ export default function CtaField({ planId, adIndex, creative, needed = false, on
       saving={saving}
       updating={isPending}
       error={error}
+      lock={lock}
       info="The words on the ad's button. People expect the page to do what the button says, so pick the one that matches."
     >
       <div className={isPulsing ? "animate-blot-field-pulse rounded-lg" : undefined}>
@@ -39,7 +43,7 @@ export default function CtaField({ planId, adIndex, creative, needed = false, on
           options={META_CTAS.map((c) => ({ value: c, label: PRETTY(c) }))}
           display={value ? PRETTY(value) : "Pick the button label for this ad"}
           disabled={isPending}
-          onChange={(next) => onChange(next || null)}
+          onChange={(next) => { onChange(next || null); commit(); }}
         />
       </div>
     </FieldShell>

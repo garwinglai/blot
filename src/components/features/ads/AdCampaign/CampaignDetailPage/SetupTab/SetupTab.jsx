@@ -13,7 +13,7 @@ import SetupAddMoreModal from "./SetupAddMoreModal";
 import SetupCampaignPane from "./SetupCampaignPane";
 import SetupAdSetPane from "./SetupAdSetPane";
 import SetupAdPane from "./SetupAdPane";
-import SetupStatusControl from "./SetupStatusControl";
+import SetupStatusBar from "./SetupStatusBar";
 
 /**
  * Setup — the live campaign in the draft builder's own screen: the structure on the left,
@@ -41,7 +41,7 @@ import SetupStatusControl from "./SetupStatusControl";
  * no plan, take the same path. Before launch the plan is the truth and this tab does not
  * render.
  */
-export default function SetupTab({ campaignId, campaign, onChanged }) {
+export default function SetupTab({ campaignId, campaign, plan = null, onChanged }) {
   // Settings only — insights would be a second, slower payload rendered nowhere.
   // ⚠️ The hook returns `adsets`, lowercase; `adSets` silently yields undefined.
   const { adsets, isLoading: adSetsLoading, mutate: mutateAdSets } = useMetaAdSets({ campaignId, includeInsights: false });
@@ -80,6 +80,15 @@ export default function SetupTab({ campaignId, campaign, onChanged }) {
   const adSetIndex = node.kind === "adset" ? sets.findIndex((a) => a.id === node.id) : -1;
   const selectedAdSet = adSetIndex >= 0 ? sets[adSetIndex] : null;
   const selectedAd = node.kind === "ad" ? (ads || []).find((a) => a.id === node.id) : null;
+  // "Ad 3" counts down the tree, ad set by ad set, the way the draft numbers its ads.
+  const treeAds = sets.flatMap((s) => adsByAdSet.get(s.id) || []);
+  const selectedAdSetIndex = selectedAd ? sets.findIndex((a) => a.id === selectedAd.adsetId) : -1;
+
+  const statusEntity = selectedAdSet
+    ? { type: "adset", entity: selectedAdSet }
+    : selectedAd
+      ? { type: "ad", entity: selectedAd }
+      : { type: "campaign", entity: campaign };
 
   let pane;
   if (selectedAdSet) {
@@ -93,8 +102,8 @@ export default function SetupTab({ campaignId, campaign, onChanged }) {
         campaign={campaign}
         schedule={planShape.schedule}
         index={adSetIndex}
+        plan={plan}
         onGoToCampaign={() => setNode({ kind: "campaign" })}
-        statusControl={<SetupStatusControl entityType="adset" entityId={selectedAdSet.id} entity={selectedAdSet} onSaved={refresh} />}
         onChanged={refresh}
       />
     );
@@ -103,8 +112,11 @@ export default function SetupTab({ campaignId, campaign, onChanged }) {
       <SetupAdPane
         key={selectedAd.id}
         ad={selectedAd}
-        adSetName={sets.find((a) => a.id === selectedAd.adsetId)?.name}
-        statusControl={<SetupStatusControl entityType="ad" entityId={selectedAd.id} entity={selectedAd} onSaved={refresh} />}
+        ordinal={treeAds.findIndex((a) => a.id === selectedAd.id) + 1 || 1}
+        adSetIndex={Math.max(selectedAdSetIndex, 0)}
+        planData={planShape}
+        planId={plan?.id || null}
+        adSetName={sets[selectedAdSetIndex]?.name}
         onReplace={() => askBlot(`I want to replace the ad "${selectedAd.name}". What should we change about it?`)}
         onChanged={refresh}
       />
@@ -115,13 +127,14 @@ export default function SetupTab({ campaignId, campaign, onChanged }) {
         campaignId={campaignId}
         campaign={campaign}
         adSets={sets}
+        planShape={planShape}
         onChanged={refresh}
       />
     );
   }
 
   return (
-    <div className="h-full min-h-0 flex flex-col">
+    <div className="h-full min-h-0 flex flex-col pt-5">
       <div className="flex-1 min-h-0 flex overflow-hidden">
         {/* ⚠️ `data-page-scroll` ON BOTH SCROLLERS. This tab is the reason the header's shadow
             is not wired to a single ref: the rail has to stay put while the pane beside it
@@ -144,17 +157,16 @@ export default function SetupTab({ campaignId, campaign, onChanged }) {
         <div data-page-scroll="" className="relative flex-1 min-w-0 min-h-0 overflow-y-auto">
           {/* ⚠️ THE SAME INSET AND MEASURE THE BUILDER'S paneBox GIVES ITS PANES, so clicking
               between a draft and a live campaign does not move the page under the reader.
-              The ad pane opts out of the measure for the same reason it does there: it is a
-              two-column layout that fills the pane. */}
+              The ad pane opts out of the measure for the same reason it does there: the ad
+              form fills the pane. */}
           <div className={`@container/pane px-4 pt-4 pb-8 ${node.kind === "ad" ? "" : "max-w-2xl"}`}>
-            {/* ⚠️ SAID ONCE, HERE, RATHER THAN ON FOURTEEN FIELDS. Every save on this page
-                reaches Meta immediately, and every targeting or placement change restarts the
-                learning phase. Repeating that on each row is how a warning stops being read. */}
-            <p className="mb-4 text-[12px] leading-relaxed text-slate">
-              This campaign is live on Meta. Anything you change here takes effect right away,
-              and a change to targeting, placements or bidding restarts Meta&apos;s learning phase.
-              Settings Meta fixes when a campaign is created are shown but cannot be edited.
-            </p>
+            {/* The selected node's state and its Pause/Resume, above every pane. */}
+            <SetupStatusBar
+              key={statusEntity.type + (statusEntity.entity?.id || "")}
+              entityType={statusEntity.type}
+              entity={statusEntity.entity}
+              onSaved={refresh}
+            />
             {pane}
           </div>
         </div>

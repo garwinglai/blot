@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import BlotMark from "@/components/ui/BlotMark/BlotMark";
+import { GlowEffect } from "@/components/ui";
+import { GLOW_COLORS } from "@/constants/glowColors";
 import ScheduleModal from "@/components/features/settings/SchedulerSection/ScheduleModal";
 import DeleteAgentModal from "@/components/features/settings/SchedulerSection/DeleteAgentModal";
 import { useSchedules } from "@/hooks/scheduler";
@@ -112,10 +114,26 @@ export default function AutoAgentChip({ campaign = null, campaignEntityId = null
 
   return (
     <>
+      {/* The chat composer's rotating ring, clipped to a 2px band by the same
+          content-box mask (see ComposerPill), so the agent reads as the one live
+          thing in the footer. Colours come from the --glow-* custom properties,
+          which globals.css sets per theme, so light and dark each get their own. */}
+      <div className="relative flex min-w-0">
+      <div
+        className="pointer-events-none absolute -inset-[1.5px] rounded-[10px] p-[2px]"
+        aria-hidden="true"
+        style={{
+          WebkitMask: "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
+          WebkitMaskComposite: "xor",
+          maskComposite: "exclude",
+        }}
+      >
+        <GlowEffect colors={GLOW_COLORS} mode="rotate" blur="none" duration={5} style={{ borderRadius: "10px" }} />
+      </div>
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="group flex min-w-0 items-center gap-2.5 rounded-lg border border-plum/25 bg-plum/[0.07] px-3 py-2 text-left transition-colors hover:border-plum/45 hover:bg-plum/[0.12] focus:outline-none focus-visible:ring-2 focus-visible:ring-plum/60"
+        className="relative group flex min-w-0 items-center gap-2.5 rounded-lg border border-plum/25 bg-plum/[0.07] px-3 py-2 text-left transition-colors hover:border-plum/45 hover:bg-plum/[0.12] focus:outline-none focus-visible:ring-2 focus-visible:ring-plum/60"
         // The full sentence is the label. Naming the state twice (once here, once in a title
         // attribute) is how a screen reader ends up reading the row back as two rows.
         aria-label={`${title}: ${statusWord}. ${full}`}
@@ -123,6 +141,7 @@ export default function AutoAgentChip({ campaign = null, campaignEntityId = null
         <BlotMark size={15} />
         <Words title={title} status={statusWord} detail={detail} tone={tone} accent />
       </button>
+      </div>
 
       <ScheduleModal
         isOpen={open}
