@@ -197,27 +197,6 @@ export function createMetaClient(accessToken) {
 }
 
 /**
- * Exchange authorization code for access token
- */
-export async function exchangeCodeForToken(code, baseUrl) {
-  const appId = process.env.META_APP_ID;
-  const appSecret = process.env.META_APP_SECRET;
-  if (!appId || !appSecret) throw new Error("META_APP_ID and META_APP_SECRET must be configured");
-
-  const url = new URL(`${META_API_BASE}/oauth/access_token`);
-  url.searchParams.set("client_id", appId);
-  url.searchParams.set("client_secret", appSecret);
-  url.searchParams.set("redirect_uri", `${baseUrl}/api/integrations/meta/callback`);
-  url.searchParams.set("code", code);
-
-  const response = await fetch(url.toString());
-  const data = await response.json();
-  if (data.error) throw new Error(data.error.message || "Failed to exchange code for token");
-
-  return { accessToken: data.access_token, tokenType: data.token_type, expiresIn: data.expires_in };
-}
-
-/**
  * Exchange Embedded Signup code for a (System User, Never Expire) access token.
  * Embedded Signup with override_default_response_type=true does not perform a
  * real redirect, so redirect_uri must be omitted from the exchange.
@@ -237,46 +216,4 @@ export async function exchangeEmbeddedSignupCode(code) {
   if (data.error) throw new Error(data.error.message || "Failed to exchange embedded-signup code");
 
   return { accessToken: data.access_token, tokenType: data.token_type, expiresIn: data.expires_in };
-}
-
-/**
- * Exchange short-lived token for long-lived token (60 days)
- */
-export async function getLongLivedToken(shortLivedToken) {
-  const url = new URL(`${META_API_BASE}/oauth/access_token`);
-  url.searchParams.set("grant_type", "fb_exchange_token");
-  url.searchParams.set("client_id", process.env.META_APP_ID);
-  url.searchParams.set("client_secret", process.env.META_APP_SECRET);
-  url.searchParams.set("fb_exchange_token", shortLivedToken);
-
-  const response = await fetch(url.toString());
-  const data = await response.json();
-  if (data.error) throw new Error(data.error.message || "Failed to get long-lived token");
-
-  return { accessToken: data.access_token, tokenType: data.token_type, expiresIn: data.expires_in };
-}
-
-/**
- * Build OAuth authorization URL
- */
-export function buildAuthUrl(state) {
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-  // pages_manage_ads → create the Instant Form (leadgen_forms) at push;
-  // leads_retrieval → read the leads that form collects. Both are required for
-  // lead campaigns. The primary connect path (embedded signup) grants these via
-  // the Login for Business configuration in the Meta dashboard, NOT here — this
-  // scope list only drives the redirect-OAuth fallback.
-  const scopes = [
-    "ads_management", "ads_read", "business_management",
-    "pages_read_engagement", "pages_show_list", "pages_manage_ads", "leads_retrieval",
-  ].join(",");
-
-  const url = new URL("https://www.facebook.com/v25.0/dialog/oauth");
-  url.searchParams.set("client_id", process.env.META_APP_ID);
-  url.searchParams.set("redirect_uri", `${baseUrl}/api/integrations/meta/callback`);
-  url.searchParams.set("state", state);
-  url.searchParams.set("scope", scopes);
-  url.searchParams.set("response_type", "code");
-
-  return url.toString();
 }

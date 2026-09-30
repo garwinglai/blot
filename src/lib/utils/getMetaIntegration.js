@@ -4,7 +4,6 @@
  */
 
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { getLongLivedToken, expiresAtIso, isTokenExpired } from "@/services/integrations";
 import { touchLastSynced } from "@/lib/utils/touchLastSynced";
 import { rowsForUser } from "@/lib/ads/pixel/pixelIntegrationRows";
 import { defaultAdAccountRow } from "@/lib/ads/meta/defaultAdAccount";
@@ -90,57 +89,6 @@ export async function getMetaIntegration(adAccountId = null) {
       error: "No access token. Please reconnect Meta.",
       status: 400,
     };
-  }
-
-  // Never-expire system user tokens (Embedded Signup) skip refresh + expiry checks.
-  if (integration.token_expires_at) {
-    const REFRESH_THRESHOLD_DAYS = 7;
-    const expiresAt = new Date(integration.token_expires_at);
-    const now = new Date();
-    const daysUntilExpiry = (expiresAt - now) / (1000 * 60 * 60 * 24);
-
-    if (daysUntilExpiry > 0 && daysUntilExpiry <= REFRESH_THRESHOLD_DAYS) {
-      try {
-        const { accessToken, expiresIn } = await getLongLivedToken(
-          integration.access_token
-        );
-        // ⚠️ NULL WHEN META RETURNS A NON-EXPIRING TOKEN. The old arithmetic
-        // threw a RangeError on the missing expires_in, which the catch below
-        // swallowed as "refresh failed" — so a row that Meta was willing to
-        // renew could never be renewed, and it hard-expired at the check below.
-        const newExpiresAt = expiresAtIso(expiresIn);
-
-        await supabase
-          .from("user_integrations")
-          .update({
-            access_token: accessToken,
-            token_expires_at: newExpiresAt,
-          })
-          .eq("id", integration.id);
-
-        integration.access_token = accessToken;
-        integration.token_expires_at = newExpiresAt;
-      } catch (refreshErr) {
-        console.warn(
-          "[getMetaIntegration] Token refresh failed:",
-          refreshErr.message
-        );
-      }
-    }
-
-    if (isTokenExpired(integration.token_expires_at)) {
-      await supabase.from("user_integrations").update({
-        metadata: { ...integration.metadata, needs_reconnection: true },
-      }).eq("id", integration.id);
-
-      return {
-        user,
-        integration: null,
-        supabase,
-        error: "Token expired. Please reconnect Meta in Settings → Integrations.",
-        status: 401,
-      };
-    }
   }
 
   touchLastSynced(supabase, integration);

@@ -8,7 +8,6 @@ export const INTEGRATIONS = {
     name: "Meta Ads",
     description: "Run ads, analyze campaigns and optimize spend",
     logo: "/integrations/greyscale/meta_greyscale.png",
-    connectUrl: "/api/integrations/meta/connect",
     disconnectUrl: "/api/integrations/meta/disconnect",
     refreshUrl: "/api/integrations/meta/refresh-accounts",
     requiresAdAccount: true,

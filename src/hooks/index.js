@@ -15,6 +15,7 @@ export { useBrandKit, useAssets } from "./brand";
 // Meta Marketing API
 export {
   useMetaAccounts,
+  readMetaAccounts,
   useMetaCampaigns,
   useMetaCampaign,
   useMetaAdSets,

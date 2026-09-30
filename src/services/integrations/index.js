@@ -2,15 +2,12 @@
 export { getValidToken, markIntegrationNeedsReconnect } from "./getValidToken";
 
 // Shared token-expiry contract (null means never expires)
-export { expiresAtIso, isTokenExpired } from "./tokenExpiry";
+export { expiresAtIso } from "./tokenExpiry";
 
 // Meta
 export {
   createMetaClient,
-  exchangeCodeForToken,
   exchangeEmbeddedSignupCode,
-  getLongLivedToken,
-  buildAuthUrl,
   filterAccessibleAdAccounts,
   extractGrantedBusinessIds,
 } from "./meta";

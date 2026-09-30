@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useMetaAccounts } from "@/hooks";
+import { useMetaAccounts, readMetaAccounts } from "@/hooks";
 import { useMetaModalHold } from "@/components/features/tutorial/useMetaModalHold";
 import AdAccountSelectorModal from "./AdAccountSelectorModal";
 import PixelSelectorModal from "./PixelSelectorModal";
@@ -44,14 +44,15 @@ export default function MetaDefaultsFlow({ open, accountsFromConnect = null, sta
      * ⚠️ Never the cached list after a connect. The connect rewrote every Meta row, and
      * the Integrations tab has just cleared the whole Meta cache, so the cache holds
      * either nothing or the accounts from before. The connect's own list is written
-     * over it instead. With no list (Change on the card, a redirect return), read it.
+     * over it instead. With no list (Change on the card, a popup connect), read it
+     * directly, never through `mutate()`. See readMetaAccounts.
      */
-    if (accountsFromConnect) {
-      mutate(accountsFromConnect, { revalidate: false });
-      begin(accountsFromConnect);
-    } else {
-      mutate().then(begin);
-    }
+    const seed = (data) => {
+      if (data && !cancelled) mutate(data, { revalidate: false });
+      begin(data);
+    };
+    if (accountsFromConnect) seed(accountsFromConnect);
+    else readMetaAccounts().then(seed);
     return () => { cancelled = true; };
   }, [open, accountsFromConnect, startAt, mutate]);
 
@@ -68,7 +69,7 @@ export default function MetaDefaultsFlow({ open, accountsFromConnect = null, sta
         // Only a default the owner actually picked. Pre-selecting the oldest account
         // would let a click-through choose for them.
         defaultAccountId={accounts.find((a) => a.isDefault)?.id || null}
-        onSaved={async () => { await mutate(); setStep("pixel"); }}
+        onSaved={async () => { const data = await readMetaAccounts(); if (data) mutate(data, { revalidate: false }); setStep("pixel"); }}
         onClose={finish}
       />
       <PixelSelectorModal

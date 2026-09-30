@@ -8,7 +8,7 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { createMetaClient, filterAccessibleAdAccounts, isTokenExpired } from "@/services/integrations";
+import { createMetaClient, filterAccessibleAdAccounts } from "@/services/integrations";
 
 export async function POST() {
   try {
@@ -38,17 +38,6 @@ export async function POST() {
       return NextResponse.json(
         { error: "No access token. Please reconnect Meta." },
         { status: 400 }
-      );
-    }
-
-    // ⚠️ Not `new Date(token_expires_at) < new Date()`. A null expiry means the
-    // token never expires, and `new Date(null)` is the epoch — so the naive
-    // check told owners with a non-expiring token to reconnect a working
-    // account. See services/integrations/tokenExpiry.
-    if (isTokenExpired(integration.token_expires_at)) {
-      return NextResponse.json(
-        { error: "Token expired. Please reconnect Meta." },
-        { status: 401 }
       );
     }
 
