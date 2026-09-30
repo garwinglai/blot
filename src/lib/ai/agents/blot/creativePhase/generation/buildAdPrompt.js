@@ -360,9 +360,6 @@ export function creativeBrandContext(ctx) {
       words_to_avoid: brand.words_to_avoid,
       ad_guidance: brand.ad_guidance,
       brand_voice_examples: brand.voice_examples,
-      pain_points: brand.pain_points,
-      use_cases: brand.use_cases,
-      brand_story: brand.story,
       positioning_notes: brand.positioning,
       restricted_topics: brand.restricted_topics,
     },
@@ -599,7 +596,7 @@ function renderPriorAds(priorAds) {
 export function renderGaps(gaps) {
   if (!gaps.length) return "";
   const out = ["", "## Be careful — these signals are missing"];
-  if (gaps.includes("no_reviews")) out.push("- No real customer reviews available. Don't fabricate quotes or testimonials. Do NOT state any customer count, star rating, score, ranking, or 'loved by / thousands of' claim — there is no data behind it, and no angle (especially social_proof) may make a numeric popularity claim. Draw your HOOK and PROOF from pain_points / landing_page / product specs, not user voice.");
+  if (gaps.includes("no_reviews")) out.push("- No real customer reviews available. Don't fabricate quotes or testimonials. Do NOT state any customer count, star rating, score, ranking, or 'loved by / thousands of' claim — there is no data behind it, and no angle (especially social_proof) may make a numeric popularity claim. Draw your HOOK and PROOF from the landing page and the product specs, not user voice.");
   if (gaps.includes("first_campaign")) out.push("- No past campaign data. Don't claim 'best-seller' or 'most popular' without evidence.");
   if (gaps.includes("sparse_brand_voice")) out.push("- Limited brand voice signal. Stay close to value props verbatim. Conservative tone.");
   if (gaps.includes("no_scraped_pages")) out.push("- No landing page content scraped.");

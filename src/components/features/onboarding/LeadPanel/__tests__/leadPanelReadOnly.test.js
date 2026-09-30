@@ -4,6 +4,7 @@ import { createElement as h } from "react";
 import { ReadOnlyFields } from "@/components/ui";
 import BusinessContextSection from "@/components/features/brand/BusinessContextSection/BusinessContextSection";
 import VoiceTab from "@/components/features/settings/BrandKitSection/VoiceTab";
+import AvatarTab from "@/components/features/settings/BrandKitSection/AvatarTab";
 import { useLeadBrandKit } from "@/hooks/onboarding/useLeadBrandKit";
 
 /**
@@ -33,11 +34,10 @@ const brandKit = {
   updatePositioningNotes: () => {},
   restrictedTopics: [],
   updateRestrictedTopics: () => {},
-  painPoints: [],
-  updatePainPoints: () => {},
-  useCases: [],
-  updateUseCases: () => {},
-  withheld: [],
+  tagline: "Think different.",
+  updateTagline: () => {},
+  valueProps: ["All-day battery"],
+  updateValueProps: () => {},
   voice: [],
   colors: [],
 };
@@ -46,9 +46,10 @@ const render = (node, { readOnly }) =>
   renderToStaticMarkup(readOnly ? h(ReadOnlyFields, null, node) : node);
 
 const businessSection = (opts) =>
-  render(h(BusinessContextSection, { business, onUpdate: () => {}, hideAudience: true, hideAddress: true }), opts);
+  render(h(BusinessContextSection, { business, onUpdate: () => {}, hideAddress: true }), opts);
 
 const voice = (opts) => render(h(VoiceTab, { brandKit }), opts);
+const sells = (opts) => render(h(AvatarTab, { brandKit }), opts);
 
 describe("the brand kit at /start takes no edits", () => {
   it("marks every text field read-only", () => {
@@ -86,6 +87,16 @@ describe("the brand kit at /start takes no edits", () => {
     expect(open).toContain(">Add<");
   });
 
+  it("shows what they sell without the add box or the remove crosses", () => {
+    const locked = sells({ readOnly: true });
+    expect(locked).toContain("Think different.");
+    expect(locked).toContain("All-day battery");
+    expect(locked).toMatch(/<input[^>]*readOnly/i);
+    expect(locked).not.toContain("Remove All-day battery");
+    expect(locked).not.toContain(">Add<");
+    expect(sells({ readOnly: false })).toContain(">Add<");
+  });
+
   it("does not let the industry picker open", () => {
     const locked = businessSection({ readOnly: true });
     expect(locked).toContain("Electronics &amp; Gadgets");
@@ -114,8 +125,8 @@ describe("useLeadBrandKit in read-only mode writes nothing", () => {
     renderToStaticMarkup(h(Probe));
 
     kit.updateBusiness({ business_name: "Not Apple" });
-    kit.updatePainPoints(["invented"]);
-    kit.updateUseCases(["invented"]);
+    kit.updateTagline("invented");
+    kit.updateValueProps(["invented"]);
     kit.updatePositioningNotes("invented");
     kit.updateBrandVoiceExamples(["invented"]);
     expect(calls).toBe(0);

@@ -19,8 +19,8 @@ const FULL_CRAWL = {
   brand_voice: ["warm"],
   brand_voice_examples: ["Sleep like a baby"],
   positioning_notes: "Premium, not luxury",
-  pain_points: ["night waking"],
-  use_cases: ["first crib"],
+  tagline: "Beds that grow with them",
+  value_props: ["Converts from crib to toddler bed"],
 };
 
 describe("reading the crawl", () => {
@@ -42,18 +42,19 @@ describe("reading the crawl", () => {
     expect(scrapeGapsFrom(undefined)).toEqual([]);
   });
 
-  it("does not count a withheld field as missing", () => {
-    // /start strips pain points and use cases server-side, so empty there does
-    // not mean Blot found nothing.
-    const gaps = scrapeGapsFrom({ ...FULL_CRAWL, pain_points: [], use_cases: [] }, {
-      withheld: ["painPoints", "useCases"],
-    });
+  it("names an empty tagline and an empty what-it-does list", () => {
+    const gaps = scrapeGapsFrom({ ...FULL_CRAWL, tagline: "", value_props: [] });
+    expect(gaps).toEqual(["tagline", "value_props"]);
+  });
+
+  it("no longer reports the retired buyer fields", () => {
+    const gaps = scrapeGapsFrom({ ...FULL_CRAWL, pain_points: [], use_cases: [], brand_story: "" });
     expect(gaps).toEqual([]);
   });
 
   /**
    * ⚠️ The banner is a claim about the owner's WEBSITE. When the call that
-   * reads these four fields never produced a reading, the claim has no
+   * reads these two fields never produced a reading, the claim has no
    * evidence behind it and must not be made.
    */
   it("blames nothing on the site when the derivation never ran", () => {
@@ -61,8 +62,6 @@ describe("reading the crawl", () => {
       ...FULL_CRAWL,
       brand_voice_examples: [],
       positioning_notes: "",
-      pain_points: [],
-      use_cases: [],
     };
     expect(scrapeGapsFrom(empty, { derivationFailed: true })).toEqual([]);
   });
@@ -84,15 +83,15 @@ describe("reading the crawl", () => {
 
 describe("naming gaps on a tab", () => {
   it("shows a tab only the fields it can fix", () => {
-    const gaps = ["business_description", "brand_voice_examples", "pain_points"];
+    const gaps = ["business_description", "brand_voice_examples", "value_props"];
     expect(gapLabelsForScope(gaps, "voice")).toEqual(["brand voice examples"]);
     expect(gapLabelsForScope(gaps, "business")).toEqual(["description"]);
-    expect(gapLabelsForScope(gaps, "avatar")).toEqual(["pain points"]);
+    expect(gapLabelsForScope(gaps, "avatar")).toEqual(["what it does"]);
   });
 
-  it("calls the audience what the tab it lands on calls it", () => {
+  it("names the audience once, on the Business tab it lives on", () => {
     expect(gapLabelsForScope(["target_audience"], "business")).toEqual(["audience"]);
-    expect(gapLabelsForScope(["target_audience"], "avatar")).toEqual(["who they are"]);
+    expect(gapLabelsForScope(["target_audience"], "avatar")).toEqual([]);
   });
 
   it("says nothing for an unknown scope or an absent reading", () => {
@@ -120,12 +119,12 @@ describe("the banner", () => {
   });
 
   /**
-   * The reported bug: clear every example on Voice or Your Buyer and the banner
+   * The reported bug: clear every example on Voice or What you sell and the banner
    * blamed the scrape. It cannot any more — the component is handed a reading
    * and has no access to the live fields to re-derive one from.
    */
   it("cannot see live fields at all, so deleting content can never raise it", () => {
-    const emptiedByHand = { brandVoiceExamples: [], positioningNotes: "", painPoints: [], useCases: [] };
+    const emptiedByHand = { brandVoiceExamples: [], positioningNotes: "", tagline: "", valueProps: [] };
     expect(render({ gaps: [], scope: "voice", brandKit: emptiedByHand })).toBe("");
     expect(render({ gaps: [], scope: "avatar", brandKit: emptiedByHand })).toBe("");
   });

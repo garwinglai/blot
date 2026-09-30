@@ -3,9 +3,6 @@
  *
  * Takes scraped markdown (homepage + about + product pages, plus
  * optional review text) and asks an LLM to extract:
- *   - pain_points: what the BUYER was living with before they found this (see below)
- *   - use_cases: situations the product is used in
- *   - brand_story: founder / origin narrative (one paragraph)
  *   - positioning_notes: premium vs mass, science vs story, etc.
  *   - brand_voice_examples: 3-5 actual sentences showing how the brand sounds
  *
@@ -13,36 +10,21 @@
  * should be user-declared, not LLM-inferred (the cost of a false
  * restriction is silently degrading creative).
  *
+ * ⚠️ IT NO LONGER DERIVES pain_points, use_cases OR brand_story (2026-09-29).
+ * The angle step copied the kit's pain points verbatim into angles, the
+ * ad-writing step never saw them anyway, and extracting them added seconds to
+ * every scan. The columns still exist on `branding`; nothing reads or writes
+ * them. What the owner edits instead is `tagline` and `value_props`, which
+ * analyzeBrandFromContent already fills.
+ *
  * Conservative defaults: when the model isn't confident in a field,
  * it omits it. The caller merges derived output with existing brand
  * kit values rather than overwriting.
- *
- * ⚠️ A PAIN POINT IS THE BUYER'S EXPERIENCE, NOT THE PRODUCT'S JOB, AND THE DIFFERENCE ONLY
- * SHOWS UP FOR SOME BUSINESSES. This asked for "problems the product solves", which is the
- * same sentence as the buyer's experience whenever the problem is physically felt — live on
- * allbirds.com it returned "socks that slip or show above low-cut sneakers" and "feet tired
- * after everyday wear", which is exactly right and needs no translation.
- *
- * It breaks for a product whose value is INFORMATION, because there the problem it solves is
- * by definition something the buyer has not noticed. Live on blot.dev, same code, same
- * instruction: "not knowing when to scale, pause, or kill an ad based on performance data",
- * "ad creative fatigue hitting in as few as 5 days", "Meta attribution changes making numbers
- * unreliable". Every one true about the product, and none of them a sentence anybody has ever
- * said about their own week. Five of eight came back like that, the ads step read them as the
- * buyer's voice, and cold ads opened on instrument readings — "$0 left. Still running." — for
- * people who have never seen the instrument.
- *
- * So the ask is the buyer's side of it. For shoes that changes nothing. For an instrument it
- * is the whole difference between "you can't see where your budget went" (the product's
- * claim) and "spent $500, got nothing" (theirs). Still evidence-bound: what the content
- * supports, never a guess at a feeling.
  */
 
 import { z } from "zod";
 import { generateObjectWithFallback } from "@/lib/ai/core/router";
 
-const MAX_PAIN_POINTS = 8;
-const MAX_USE_CASES = 8;
 const MAX_VOICE_EXAMPLES = 5;
 
 const MAX_PAGES = 6;
@@ -98,15 +80,15 @@ const PAGE_CHAR_CAP = 6000;
  * which learned them the hard way first. This file never got the memo:
  *
  *   - LENGTH CAPS REJECT, THEY DO NOT TRIM. One voice example quoted at 300
- *     characters and Zod throws away the whole object — all five quotes, both
- *     lists, the story and the positioning. A cap belongs in the description
+ *     characters and Zod throws away the whole object — all five quotes and
+ *     the positioning. A cap belongs in the description
  *     (where overshooting is free) and in the clamp below.
  *   - `.min()` IS THE SAME TRAP POINTING THE OTHER WAY. `min(10)` on a voice
  *     example rejects everything over one short verbatim quote, and quoting
  *     short lines is exactly what a brand like this gives you.
  *   - `.optional()` AND `.default()` BOTH MAKE A FIELD OPTIONAL IN THE EMITTED
  *     JSON SCHEMA. The structured-output modes these tiers route through require
- *     `required` to list every property, so seven optional fields is seven ways
+ *     `required` to list every property, so every optional field is one more way
  *     for the call to fail before it starts. `.nullable()` is the tool.
  *
  * Ask for every field every time, take whatever comes back, and shape it in code
@@ -120,22 +102,6 @@ export const FeedstockResultSchema = z.object({
     .string()
     .nullable()
     .describe("Null unless declined is true. One short sentence saying what was missing."),
-  pain_points: z
-    .array(z.string())
-    .describe(
-      `3 to ${MAX_PAIN_POINTS} problems in the BUYER'S OWN EXPERIENCE, each one short sentence under 200 characters: `
-      + "what they were living with BEFORE they found this, said the way they would say it, not the way the product "
-      + 'describes what it fixes. Concrete beats abstract: "dry skin that flares with fragrance", not "skin issues". '
-      + "When the product's value is information, the two come apart and the buyer's side is the one to write: "
-      + '"not knowing when to scale or kill an ad" is what the tool measures, "spent the budget and got nothing back" '
-      + "is what happened to them. Only what the content actually evidences. Empty array if it does not say.",
-    ),
-  use_cases: z
-    .array(z.string())
-    .describe(`3 to ${MAX_USE_CASES} situations the product is used in, each under 200 characters. Concrete moments, settings or behaviours. Empty array if the content does not say.`),
-  brand_story: z
-    .string()
-    .describe("One paragraph of 50 to 200 words of origin or founder narrative, if the content carries one. Empty string if it does not, and never invent one."),
   positioning_notes: z
     .string()
     .describe("One to three sentences under 1000 characters. Premium versus mass, science versus story, the key differentiator. Empty string if the content does not say."),
@@ -171,9 +137,6 @@ function _shape(object) {
   return {
     declined: Boolean(object?.declined),
     decline_reason: line(object?.decline_reason, 500) || undefined,
-    pain_points: list(object?.pain_points, MAX_PAIN_POINTS, 200),
-    use_cases: list(object?.use_cases, MAX_USE_CASES, 200),
-    brand_story: line(object?.brand_story, 2000),
     positioning_notes: line(object?.positioning_notes, 1000),
     brand_voice_examples: list(object?.brand_voice_examples, MAX_VOICE_EXAMPLES, 280),
   };
@@ -188,17 +151,12 @@ You receive:
   - Optional review excerpts
 
 You extract:
-  - pain_points: 3-8 problems in the BUYER'S experience before they found this product, in their words rather than the product's. Prefer customer phrasing from reviews when available. Concrete > abstract.
-  - use_cases: 3-8 situations the product is used in. Concrete moments / settings / behaviors.
-  - brand_story: 1 paragraph (50-200 words) of origin / founder narrative if discoverable. Empty string if not.
   - positioning_notes: 1-3 sentences of free-form positioning text. Premium vs mass, science vs story, key differentiator.
   - brand_voice_examples: 3-5 actual sentences quoted from the source content that exemplify how the brand sounds. Verbatim only — do not invent.
 
 HARD RULES:
   - NEVER invent specifics. If the content doesn't tell you, return "" or [].
   - brand_voice_examples must be VERBATIM strings from the source content. Quote, don't paraphrase.
-  - pain_points should be concrete (e.g. "dry skin that flares with fragrance"), not abstract ("skin issues").
-  - pain_points are the BUYER'S side, not the product's. Ask: could they have said this sentence last month, before they knew this product existed? For a physical product that is usually the same sentence either way. For a product whose value is information it is not — what it measures ("frequency doubled", "when to scale or kill", "attribution is unreliable") is not what they feel ("spent the budget and got nothing", "it takes my whole weekend to launch anything"). Write what they feel, where the content supports it.
   - Decline (declined=true) if the content is too thin to derive anything useful (e.g. only a contact form, only navigation).
 
 Output: structured JSON matching the schema.`;
@@ -322,8 +280,8 @@ export async function deriveBrandFeedstock({
        * ⚠️ `maxTokens` WAS HERE AND IT HAS BEEN DEAD SINCE THE AI SDK v6 UPGRADE,
        * which renamed it `maxOutputTokens`. The router never read it, so this
        * call has always been unbounded — removed rather than renamed, because
-       * reviving a 2000 token ceiling over eight pain points, eight use cases, a
-       * paragraph of story and five quotes is how a structured call starts
+       * reviving a 2000 token ceiling over a positioning note and five quotes
+       * is how a structured call starts
        * failing with `finishReason: "length"` and no object at all. That failure
        * looks exactly like the schema rejection this file just came back from.
        */
@@ -354,9 +312,6 @@ function _emptyResult({ decline_reason }) {
     declined: true,
     derivation_failed: true,
     decline_reason,
-    pain_points: [],
-    use_cases: [],
-    brand_story: "",
     positioning_notes: "",
     brand_voice_examples: [],
   };
@@ -390,12 +345,6 @@ export function mergeFeedstock(existing, derived) {
   };
 
   return {
-    pain_points: mergeList(existing?.pain_points, derived.pain_points, MAX_PAIN_POINTS),
-    use_cases: mergeList(existing?.use_cases, derived.use_cases, MAX_USE_CASES),
-    brand_story:
-      (existing?.brand_story && existing.brand_story.trim().length > 0)
-        ? existing.brand_story
-        : derived.brand_story || "",
     positioning_notes:
       (existing?.positioning_notes && existing.positioning_notes.trim().length > 0)
         ? existing.positioning_notes

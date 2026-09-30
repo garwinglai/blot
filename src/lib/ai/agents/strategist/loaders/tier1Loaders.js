@@ -29,11 +29,8 @@ export function loadBusiness({ brandKit, businessProfile }) {
   const sourceUrl = brandKit?.website_url || brandKit?.source_url || null;
   const learningSignals = brandKit?.learning_signals || null;
   const adGuidance = brandKit?.ad_guidance || null;
-  const painPoints = brandKit?.pain_points || null;
-  const useCases = brandKit?.use_cases || null;
   const brandVoiceExamples = brandKit?.brand_voice_examples || [];
   const restrictedTopics = brandKit?.restricted_topics || null;
-  const brandStory = brandKit?.brand_story || null;
   const positioningNotes = brandKit?.positioning_notes || null;
   const keyMaterials = brandKit?.key_materials || null;
   const scrapedPages = brandKit?.scraped_pages || null;
@@ -49,11 +46,8 @@ export function loadBusiness({ brandKit, businessProfile }) {
     source_url: sourceUrl,
     learning_signals: learningSignals,
     ad_guidance: adGuidance,
-    pain_points: painPoints,
-    use_cases: useCases,
     brand_voice_examples: brandVoiceExamples,
     restricted_topics: restrictedTopics,
-    brand_story: brandStory,
     positioning_notes: positioningNotes,
     key_materials: keyMaterials,
     scraped_pages: scrapedPages,

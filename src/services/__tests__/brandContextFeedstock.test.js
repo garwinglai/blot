@@ -7,9 +7,11 @@ import { formatBrandKitAsContext } from "../data-context";
  * The cause was not templating in the backend. It was starvation at the front.
  * `formatBrandKitAsContext` renders [BUSINESS CONTEXT], the only brand material in the
  * prompt at the moment angles are written, and it rendered `value_props` while silently
- * dropping `pain_points`, `use_cases`, `positioning_notes`, `brand_story`,
- * `brand_voice_examples` and `tagline` — every one of which buildBrandKit already loads
- * on every turn and labels "feedstock for creative-phase prompts".
+ * dropping the rest of the feedstock buildBrandKit already loads on every turn.
+ *
+ * The kit's pain points, use cases and origin story were retired 2026-09-29 (angles
+ * were copied from the pain points verbatim), so what remains to carry is the tagline,
+ * the positioning and the voice examples, and the retired fields must stay out.
  *
  * Verified against the live 2026-09-10 run: both shipped angles' stored `anchor_quote`
  * values were `value_props[1]` and `value_props[0]`, character for character, and all
@@ -29,33 +31,28 @@ const LIVE_KIT = {
     "Automates Meta ads planning, building, and management",
     "Delivers agency-level recommendations at 10× the speed",
   ],
-  pain_points: [
-    "Ad creative fatigue hitting in as few as 5 days, requiring constant refreshes",
-    "Not knowing when to scale, pause, or kill an ad based on performance data",
-    "Re-briefing an AI or agency from scratch every time a new campaign is needed",
-  ],
-  use_cases: ["Launching a new product with no past ad data"],
   positioning_notes: "Sits between DIY ad tools and a full agency retainer.",
-  brand_story: "Built after watching founders burn budget on agencies that never reported back.",
   brand_voice_examples: ["No AI slop.", "You approve every move."],
+  // Retired fields an old branding row still holds. Nothing may render them.
+  pain_points: ["Ad creative fatigue hitting in as few as 5 days"],
+  use_cases: ["Launching a new product with no past ad data"],
+  brand_story: "Built after watching founders burn budget on agencies that never reported back.",
 };
 
 describe("[BUSINESS CONTEXT] carries the material an angle can actually be written from", () => {
   const out = formatBrandKitAsContext(LIVE_KIT);
 
-  it("renders the pain points that were sitting one table away from the prompt", () => {
-    // These three are the strong, non-obvious angles that never reached the model.
-    expect(out).toContain("Ad creative fatigue hitting in as few as 5 days");
-    expect(out).toContain("Not knowing when to scale, pause, or kill an ad");
-    expect(out).toContain("Re-briefing an AI or agency from scratch");
-  });
-
-  it("renders the rest of the feedstock too", () => {
-    expect(out).toContain("Launching a new product with no past ad data");
+  it("renders the feedstock that remains", () => {
     expect(out).toContain("Sits between DIY ad tools and a full agency retainer");
-    expect(out).toContain("burn budget on agencies that never reported back");
     expect(out).toContain("No AI slop.");
     expect(out).toContain("The AI agent for founders running Meta Ads");
+  });
+
+  it("never renders the retired buyer fields, even when an old row holds them", () => {
+    expect(out).not.toContain("Ad creative fatigue");
+    expect(out).not.toContain("Launching a new product with no past ad data");
+    expect(out).not.toContain("burn budget on agencies");
+    expect(out).not.toMatch(/Problems this product|Situations it gets used|Origin story/);
   });
 
   it("still renders what it always did, so nothing was traded away", () => {
@@ -89,17 +86,17 @@ describe("[BUSINESS CONTEXT] carries the material an angle can actually be writt
   it("bounds a long list so one brand cannot eat the prompt", () => {
     const many = formatBrandKitAsContext({
       business_name: "Many",
-      pain_points: Array.from({ length: 40 }, (_, i) => `pain number ${i}`),
+      brand_voice_examples: Array.from({ length: 40 }, (_, i) => `line number ${i}`),
     });
-    expect(many).toContain("pain number 0");
-    expect(many).not.toContain("pain number 39");
+    expect(many).toContain("line number 0");
+    expect(many).not.toContain("line number 39");
   });
 
   it("is safe on a null kit and on malformed entries", () => {
     expect(formatBrandKitAsContext(null)).toBeNull();
     const messy = formatBrandKitAsContext({
       business_name: "Messy",
-      pain_points: [null, "", "   ", "a real one"],
+      brand_voice_examples: [null, "", "   ", "a real one"],
     });
     expect(messy).toContain("a real one");
   });

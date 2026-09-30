@@ -327,43 +327,25 @@ export function toPublicAudit(audit, { claimed = false } = {}) {
 /**
  * The brand read as a browser is allowed to see it before signup.
  *
- * ⚠️ WHAT BLOT OBSERVED IS FREE; WHAT IT INFERRED ABOUT THE BUYER IS NOT. The
- * business name, the description, the colours, the voice and the audience
- * sentence are all restatements of what the site already says — the visitor
- * could read them off their own homepage, and showing them is what proves the
- * crawl happened. `pain_points` and `use_cases` are different in kind: nothing
- * on a homepage lists what its buyers struggle with, so those are Blot's own
- * conclusions about the customer, and they are the feedstock every ad angle is
- * later built from. That is the work, and the work is what signing up buys.
- *
- * ⚠️ STRIPPED HERE RATHER THAN HIDDEN IN THE PANEL, for the same reason the
- * audit findings are: a field rendered behind a lock icon still holds its text
- * in the DOM, and one devtools panel walks through it. These never reach the
- * browser at all.
- *
- * The COUNTS travel, so the lock can say how much is behind it instead of
- * bluffing.
+ * Everything in it now is a restatement of what the site already says, so it
+ * travels whole. The one exception is the buyer fields a lead read before
+ * 2026-09-29 still carries (`pain_points`, `use_cases`, `brand_story`): they
+ * are retired, nothing renders them, and they are dropped here so an old row
+ * does not ship them to a browser that has no use for them.
  */
+const RETIRED_FEEDSTOCK_KEYS = ["pain_points", "use_cases", "brand_story"];
+
 export function toPublicBrand(brand, { claimed = false } = {}) {
   if (!brand || typeof brand !== "object") return null;
   if (claimed) return brand;
 
   const feedstock = brand.feedstock || {};
-  const pains = Array.isArray(feedstock.pain_points) ? feedstock.pain_points : [];
-  const uses = Array.isArray(feedstock.use_cases) ? feedstock.use_cases : [];
-  if (!pains.length && !uses.length) return brand;
+  if (!RETIRED_FEEDSTOCK_KEYS.some((key) => key in feedstock)) return brand;
 
-  const { pain_points: _p, use_cases: _u, ...restFeedstock } = feedstock;
-  return {
-    ...brand,
-    feedstock: {
-      ...restFeedstock,
-      pain_points: [],
-      use_cases: [],
-      locked_pain_points: pains.length,
-      locked_use_cases: uses.length,
-    },
-  };
+  const rest = Object.fromEntries(
+    Object.entries(feedstock).filter(([key]) => !RETIRED_FEEDSTOCK_KEYS.includes(key)),
+  );
+  return { ...brand, feedstock: rest };
 }
 
 /**

@@ -109,10 +109,9 @@ export function formatBrandKitAsContext(kit) {
    * paraphrases of four capability statements, on every run, forever. That is not
    * templating in the backend — it is starvation at the front.
    *
-   * Meanwhile `pain_points` on that same account held "Ad creative fatigue hitting in as
-   * few as 5 days", "Not knowing when to scale, pause or kill an ad", "Re-briefing an AI
-   * or agency from scratch every time" — three sharp, non-obvious angles, sitting one
-   * table away from a prompt that never saw them.
+   * (This block used to carry the kit's pain points, use cases and origin story too.
+   * Those were retired 2026-09-29: angles were being copied from the pain points
+   * verbatim. What is left is what the site says and how the brand writes.)
    *
    * ## ⚠️ RAW MATERIAL TO INVENT FROM, NOT FINDINGS TO READ BACK
    *
@@ -126,14 +125,7 @@ export function formatBrandKitAsContext(kit) {
    */
   const feedstock = [];
   if (kit.tagline) feedstock.push(`Tagline: ${kit.tagline}`);
-  if (kit.pain_points?.length) {
-    feedstock.push(`Problems this product is said to solve: ${asList(kit.pain_points)}`);
-  }
-  if (kit.use_cases?.length) {
-    feedstock.push(`Situations it gets used in: ${asList(kit.use_cases)}`);
-  }
   if (kit.positioning_notes) feedstock.push(`Positioning: ${truncate(kit.positioning_notes, 600)}`);
-  if (kit.brand_story) feedstock.push(`Origin story: ${truncate(kit.brand_story, 600)}`);
   if (kit.brand_voice_examples?.length) {
     feedstock.push(`How the brand actually writes: ${asList(kit.brand_voice_examples.slice(0, 5))}`);
   }

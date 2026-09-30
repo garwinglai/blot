@@ -434,11 +434,8 @@ export async function loadStrategistContext({
       // Extended feedstock for creative-phase prompts. Read by
       // buildCreativePhaseContext to populate voice anchors + gap detection.
       ad_guidance: businessIdentity.ad_guidance || null,
-      pain_points: businessIdentity.pain_points || null,
-      use_cases: businessIdentity.use_cases || null,
       brand_voice_examples: businessIdentity.brand_voice_examples || [],
       restricted_topics: businessIdentity.restricted_topics || null,
-      brand_story: businessIdentity.brand_story || null,
       positioning_notes: businessIdentity.positioning_notes || null,
       key_materials: businessIdentity.key_materials || null,
       scraped_pages: businessIdentity.scraped_pages || null,

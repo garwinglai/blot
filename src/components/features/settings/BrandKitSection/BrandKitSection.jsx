@@ -14,7 +14,7 @@ import AudienceTab from "./AudienceTab";
 import BrandKitSkeleton from "./BrandKitSkeleton";
 
 // Ordered as the work is done: what the business IS, how it LOOKS, how it
-// SOUNDS, who it is FOR, and who it can be shown TO.
+// SOUNDS, what it SELLS, and who it can be shown TO.
 //
 // ⚠️ The keys are deep-link targets stored in panelData. Renaming one breaks
 // saved links. BrandKitPanel.mapLegacyTab maps old keys onto current ones.
@@ -22,9 +22,9 @@ export const TABS = [
   { key: "business", label: "Business" },
   { key: "brand", label: "Brand" },
   { key: "voice", label: "Voice" },
-  // Key stays "avatar" for saved links. The label avoids jargon that reads as a
-  // profile picture.
-  { key: "avatar", label: "Your Buyer" },
+  // Key stays "avatar" for saved links. It held the buyer fields until they
+  // were retired; the tab now holds the tagline and what the product does.
+  { key: "avatar", label: "What you sell" },
   { key: "audience", label: "Audience" },
 ];
 

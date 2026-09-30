@@ -7,6 +7,7 @@ import {
   leadBusiness,
   leadFeedstock,
   leadScrapeInput,
+  leadWhatYouSell,
 } from "@/lib/onboarding/leadBrandShape";
 import { scrapeGapsFrom } from "@/lib/brand/scrapeGaps";
 
@@ -90,20 +91,8 @@ export function useLeadBrandKit({ lead, patchLead, readOnly = false }) {
   );
 
   const feedstockSetter = (field) => (readOnly ? noop : setFeedstock(field));
-
-  /**
-   * ⚠️ Withheld is not missing. leadStore.toPublicBrand empties `pain_points`
-   * and `use_cases` before the row reaches the browser, because signing up
-   * unlocks them. An empty array there does not mean Blot found nothing.
-   * Anything that reasons about emptiness checks this list first.
-   */
-  const withheld = useMemo(
-    () => [
-      ...(brand?.feedstock?.locked_pain_points > 0 ? ["painPoints"] : []),
-      ...(brand?.feedstock?.locked_use_cases > 0 ? ["useCases"] : []),
-    ],
-    [brand?.feedstock],
-  );
+  const analysisSetter = (key) => (readOnly ? noop : (value) => queue("analysis", { [key]: value }));
+  const sells = leadWhatYouSell(analysis);
 
   /**
    * What the crawl came back without, read off the STORED brand rather than
@@ -113,15 +102,13 @@ export function useLeadBrandKit({ lead, patchLead, readOnly = false }) {
    */
   const scrapeGaps = useMemo(
     () => scrapeGapsFrom(leadScrapeInput(brand), {
-      withheld,
       // ⚠️ Our failure, not theirs. See DERIVED_COLUMNS in scrapeGaps.
       derivationFailed: Boolean(brand?.feedstock?.derivation_failed),
     }),
-    [brand, withheld],
+    [brand],
   );
 
   return {
-    withheld,
     scrapeGaps,
     loading: !lead,
     error: null,
@@ -135,10 +122,10 @@ export function useLeadBrandKit({ lead, patchLead, readOnly = false }) {
       [queue, readOnly],
     ),
 
-    painPoints: feedstock.painPoints,
-    updatePainPoints: feedstockSetter("painPoints"),
-    useCases: feedstock.useCases,
-    updateUseCases: feedstockSetter("useCases"),
+    tagline: sells.tagline,
+    updateTagline: analysisSetter("tagline"),
+    valueProps: sells.valueProps,
+    updateValueProps: analysisSetter("value_props"),
     positioningNotes: feedstock.positioningNotes,
     updatePositioningNotes: feedstockSetter("positioningNotes"),
     brandVoiceExamples: feedstock.brandVoiceExamples,

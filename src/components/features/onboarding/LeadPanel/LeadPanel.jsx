@@ -183,8 +183,6 @@ export default function LeadPanel({ lead, patchLead, progress, streaming, onUnlo
                 brandKit={brandKit}
                 logoUrl={lead.brand?.logo_url}
                 colors={lead.brand?.analysis?.colors}
-                feedstock={lead.brand?.feedstock}
-                onUnlock={onUnlock}
               />
             )}
             {tab === "page" && <LeadAuditReport audit={lead.audit} onUnlock={onUnlock} />}

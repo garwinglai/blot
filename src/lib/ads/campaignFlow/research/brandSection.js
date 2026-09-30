@@ -1,10 +1,13 @@
 /**
  * Business, buyer and voice, read from the brand kit (the server's flat shape).
  *
- * The buyer fields were first written by a scrape at onboarding and at least one live
- * account holds another brand's pain points in them. So they are passed as the brand
- * kit's record, not as truth: the strategy checks them against the product and the
- * page, and a contradiction is a finding worth telling the owner. Pure.
+ * These fields were first written by a scrape at onboarding and can be wrong for the
+ * business. So they are passed as the brand kit's record, not as truth: the strategy
+ * checks them against the product and the page, and a contradiction is a finding worth
+ * telling the owner. Pure.
+ *
+ * The kit's retired buyer fields (pain_points, use_cases, brand_story) are not read:
+ * angles were being copied from the pain points verbatim. See deriveBrandFeedstock.
  */
 import { getIndustryByLabel } from "@/playbooks/industriesMeta";
 
@@ -40,14 +43,11 @@ export function buildBrandSection(brandKit) {
     industry: text(kit.industry, 80),
     website: text(kit.website_url, 300),
     tagline: text(kit.tagline, 160),
-    value_props: list(kit.value_props, 6),
-    story: text(kit.brand_story, 600),
+    value_props: list(kit.value_props, 8),
   };
 
   const buyer = {
     who: text(kit.target_audience, 600),
-    pain_points: list(kit.pain_points),
-    use_cases: list(kit.use_cases),
   };
 
   const voice = {
@@ -60,7 +60,7 @@ export function buildBrandSection(brandKit) {
 
   const missing = [];
   if (!business.description) missing.push("business_description");
-  if (!buyer.who && !buyer.pain_points.length) missing.push("buyer");
+  if (!buyer.who) missing.push("buyer");
   if (!voice.examples.length && !voice.tone.length) missing.push("voice");
 
   return { found: Boolean(brandKit), business, buyer, voice, special_ad_categories: specialAdCategoriesFor(business.industry), missing };

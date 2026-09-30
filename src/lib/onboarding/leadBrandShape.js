@@ -10,8 +10,8 @@
  * stranger is deciding whether the product works.
  *
  * The two sides it bridges:
- *   analyzeBrandFromUrl  → { analysis: {business_name, ...}, feedstock: {pain_points, ...} }
- *   the tabs             → { business: {...}, painPoints, useCases, positioningNotes, ... }
+ *   analyzeBrandFromUrl  → { analysis: {business_name, tagline, ...}, feedstock: {positioning_notes, ...} }
+ *   the tabs             → { business: {...}, tagline, valueProps, positioningNotes, ... }
  */
 
 /**
@@ -46,6 +46,17 @@ export function businessPatch(next = {}) {
 }
 
 /**
+ * The "What you sell" fields. They live on the analysis, not the feedstock,
+ * because analyzeBrandFromContent is what reads them off the site.
+ */
+export function leadWhatYouSell(analysis = {}) {
+  return {
+    tagline: typeof analysis.tagline === "string" ? analysis.tagline : "",
+    valueProps: Array.isArray(analysis.value_props) ? analysis.value_props : [],
+  };
+}
+
+/**
  * The feedstock fields, defaulted so a tab never receives undefined where it
  * expects a list. `.map` on undefined is a blank panel and a console error.
  *
@@ -56,8 +67,6 @@ export function businessPatch(next = {}) {
  */
 export function leadFeedstock(feedstock = {}) {
   return {
-    painPoints: Array.isArray(feedstock.pain_points) ? feedstock.pain_points : [],
-    useCases: Array.isArray(feedstock.use_cases) ? feedstock.use_cases : [],
     positioningNotes: feedstock.positioning_notes || "",
     brandVoiceExamples: Array.isArray(feedstock.brand_voice_examples)
       ? feedstock.brand_voice_examples
@@ -67,8 +76,6 @@ export function leadFeedstock(feedstock = {}) {
 
 /** The reverse: a tab's camelCase update, back into the stored snake_case. */
 export const FEEDSTOCK_KEYS = {
-  painPoints: "pain_points",
-  useCases: "use_cases",
   positioningNotes: "positioning_notes",
   brandVoiceExamples: "brand_voice_examples",
 };
@@ -97,9 +104,9 @@ export function leadScrapeInput(brand) {
       industry: analysis.industry,
     },
     brand_voice: analysis.brand_voice,
+    tagline: analysis.tagline,
+    value_props: analysis.value_props,
     brand_voice_examples: feedstock.brand_voice_examples,
     positioning_notes: feedstock.positioning_notes,
-    pain_points: feedstock.pain_points,
-    use_cases: feedstock.use_cases,
   };
 }

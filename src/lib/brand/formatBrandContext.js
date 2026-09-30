@@ -13,8 +13,7 @@ import { countProductAssets } from "./productAssets";
  * @param {import("./schema").BrandKit} kit - Structured brand kit
  * @param {Object} [opts]
  * @param {"default"|"creative"} [opts.mode] - "creative" includes extended
- *   feedstock (pain_points, use_cases, brand_voice_examples, brand_story,
- *   positioning_notes, restricted_topics). Default omits to keep
+ *   feedstock (brand_voice_examples, positioning_notes, restricted_topics). Default omits to keep
  *   non-creative system prompts compact.
  * @returns {string|null} Formatted text or null if kit is empty
  */
@@ -124,15 +123,6 @@ export function formatBrandContext(kit, opts = {}) {
       for (const ex of kit.brand_voice_examples) {
         lines.push(`  - ${ex}`);
       }
-    }
-    if (kit.pain_points && (Array.isArray(kit.pain_points) ? kit.pain_points.length : true)) {
-      lines.push(`Pain points: ${stringifyJson(kit.pain_points)}`);
-    }
-    if (kit.use_cases && (Array.isArray(kit.use_cases) ? kit.use_cases.length : true)) {
-      lines.push(`Use cases: ${stringifyJson(kit.use_cases)}`);
-    }
-    if (kit.brand_story) {
-      lines.push(`Brand story: ${kit.brand_story}`);
     }
     if (kit.positioning_notes) {
       lines.push(`Positioning: ${kit.positioning_notes}`);

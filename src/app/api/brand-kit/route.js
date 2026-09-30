@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { parseTypographyFromStorage, formatTypographyForStorage } from "@/lib/utils/typography";
+import { cleanTagline, cleanValueProps } from "@/lib/brand/whatYouSell";
 import { getOrCreateBusinessEconomics, upsertBusinessEconomics, getBusinessEconomics } from "@/lib/db/businessEconomics";
 
 const BUSINESS_PROFILE_SELECT =
@@ -94,9 +95,6 @@ async function buildBrandKitResponse(supabase, userId, businessProfileId) {
     value_props: branding.value_props || [],
     words_to_avoid: branding.words_to_avoid || [],
     // Angle feedstock for the LLM creative pipeline.
-    pain_points: branding.pain_points || [],
-    use_cases: branding.use_cases || [],
-    brand_story: branding.brand_story || "",
     positioning_notes: branding.positioning_notes || "",
     restricted_topics: branding.restricted_topics || [],
     brand_voice_examples: branding.brand_voice_examples || [],
@@ -166,9 +164,6 @@ export async function POST(request) {
       value_props,
       words_to_avoid,
       // Angle feedstock
-      pain_points,
-      use_cases,
-      brand_story,
       positioning_notes,
       restricted_topics,
       brand_voice_examples,
@@ -268,14 +263,12 @@ export async function POST(request) {
     }
     if (visual_style_tags !== undefined) brandingUpdate.visual_style_tags = visual_style_tags;
     if (brand_voice !== undefined) brandingUpdate.brand_voice = brand_voice;
-    if (tagline !== undefined) brandingUpdate.tagline = tagline;
-    if (value_props !== undefined) brandingUpdate.value_props = value_props;
+    // Edited on the brand kit's "What you sell" tab, so clamped like any typed field.
+    if (tagline !== undefined) brandingUpdate.tagline = cleanTagline(tagline);
+    if (value_props !== undefined) brandingUpdate.value_props = cleanValueProps(value_props);
     if (words_to_avoid !== undefined) brandingUpdate.words_to_avoid = words_to_avoid;
     // Feedstock fields. Each is independent so partial updates from the panel
     // don't clobber sibling fields.
-    if (pain_points !== undefined) brandingUpdate.pain_points = pain_points;
-    if (use_cases !== undefined) brandingUpdate.use_cases = use_cases;
-    if (brand_story !== undefined) brandingUpdate.brand_story = brand_story;
     if (positioning_notes !== undefined) brandingUpdate.positioning_notes = positioning_notes;
     if (restricted_topics !== undefined) brandingUpdate.restricted_topics = restricted_topics;
     if (brand_voice_examples !== undefined) brandingUpdate.brand_voice_examples = brand_voice_examples;

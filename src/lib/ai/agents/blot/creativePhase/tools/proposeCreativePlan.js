@@ -30,6 +30,10 @@ import { MAX_CAROUSEL_CARDS } from "@/lib/ads/cohortDraft/cohortDraftShape";
  * field can be answered honestly. `value_prop` is deliberately listed LAST and called
  * out in the description, because an angle anchored on a capability line is the weakest
  * kind and naming it should feel like an admission.
+ *
+ * `pain_point` and `use_case` were among them until 2026-09-29, when the brand kit
+ * stopped deriving and rendering those fields. An option with no source behind it is
+ * the same false answer pointing the other way, so they went with the fields.
  */
 export const ANCHOR_SOURCE_TYPES = [
   "review",
@@ -37,8 +41,6 @@ export const ANCHOR_SOURCE_TYPES = [
   "past_winner",
   "landing_page",
   "page_finding",
-  "pain_point",
-  "use_case",
   "positioning",
   "owner_said",
   "product_description",
@@ -73,7 +75,7 @@ export const angleProposalSchema = z.object({
   anchor_quote: z.string().min(8)
     .describe("Verbatim snippet from the anchor source that powers this angle. Must be real text from [ANCHORS] — never fabricate. PREFER unique anchors across the cohort. If you reuse an anchor, the angle_strategy MUST be different from the other angle using the same anchor."),
   anchor_source: z.enum(ANCHOR_SOURCE_TYPES)
-    .describe("Where the quote actually came from. Name it HONESTLY — if you took the line from the brand's value propositions, say value_prop, do not say product_description. 'page_finding', 'pain_point', 'use_case' and 'positioning' are in the [ANGLE FEEDSTOCK] and [THE DIAGNOSIS] blocks; 'owner_said' is something the user typed in this thread. ⚠️ value_prop is the WEAKEST anchor there is — it is the company describing itself, so an ad built on one reads like a brochure. If more than one angle in the set is anchored on a value_prop, go back to the feedstock and find a real buyer reason instead."),
+    .describe("Where the quote actually came from. Name it HONESTLY — if you took the line from the brand's value propositions, say value_prop, do not say product_description. 'page_finding' and 'positioning' are in the [ANGLE FEEDSTOCK] and [THE DIAGNOSIS] blocks; 'owner_said' is something the user typed in this thread. ⚠️ value_prop is the WEAKEST anchor there is — it is the company describing itself, so an ad built on one reads like a brochure. If more than one angle in the set is anchored on a value_prop, go back to the feedstock and find a real buyer reason instead."),
   // Differentiation forcing function — answers 'why can't a competitor in
   // this category claim this same angle?' If you can't answer this in one
   // sentence, the angle is generic slop and shouldn't be proposed.

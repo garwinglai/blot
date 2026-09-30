@@ -181,7 +181,7 @@ describe("deriveGaps", () => {
     // — and the "tell me when you're done" line hangs off that button. Typing still works.
     expect(byId.margin.fix).toMatchObject({ kind: "panel", label: "Add product profit margin", field: "profit margin" });
     expect(byId.margin.fix.href).toMatch(/^\/panel\/products/);
-    expect(byId.buyer.fix.href).toBe("/panel/brandkit?tab=avatar");
+    expect(byId.buyer.fix.href).toBe("/panel/brandkit?tab=business");
     expect(byId.meta_connection.fix.href).toBe("/panel/integrations");
   });
 

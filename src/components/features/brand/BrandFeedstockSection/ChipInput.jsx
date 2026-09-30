@@ -12,6 +12,7 @@ export default function ChipInput({
   onChange,
   placeholder = "Type and press Enter to add",
   maxItems = 20,
+  maxLength,
 }) {
   const [input, setInput] = useState("");
   const readOnly = useFieldsReadOnly();
@@ -79,6 +80,7 @@ export default function ChipInput({
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
+          maxLength={maxLength}
           disabled={atMax}
           className="flex-1"
         />

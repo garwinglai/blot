@@ -9,7 +9,6 @@ import { RestrictedTopicsField } from "../../brand/ComplianceSection";
 
 /**
  * Brand Kit → Voice. How this brand SOUNDS, and what it will not say.
- * Pain points and use cases live on the Avatar tab.
  */
 export default function VoiceTab({ brandKit, scrapeGaps = null }) {
   return (

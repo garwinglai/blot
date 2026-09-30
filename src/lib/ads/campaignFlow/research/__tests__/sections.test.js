@@ -48,10 +48,25 @@ describe("buildBrandSection", () => {
     expect(buildBrandSection({}).missing).toEqual(["business_description", "buyer", "voice"]);
   });
 
-  it("accepts pain points alone as a buyer", () => {
-    const s = buildBrandSection({ business_description: "x", pain_points: ["slow ads"], tone_descriptors: ["plain"] });
+  it("takes the buyer from the owner's own audience sentence", () => {
+    const s = buildBrandSection({ business_description: "x", target_audience: "busy founders", tone_descriptors: ["plain"] });
     expect(s.missing).toEqual([]);
-    expect(s.buyer.pain_points).toEqual(["slow ads"]);
+    expect(s.buyer).toEqual({ who: "busy founders" });
+  });
+
+  it("no longer reads the retired buyer fields, so they cannot stand in for a buyer", () => {
+    const s = buildBrandSection({
+      business_description: "x", tone_descriptors: ["plain"],
+      pain_points: ["slow ads"], use_cases: ["launch day"], brand_story: "Started in a garage.",
+    });
+    expect(s.missing).toEqual(["buyer"]);
+    expect(JSON.stringify(s)).not.toMatch(/slow ads|launch day|garage/);
+  });
+
+  it("carries the tagline and up to eight value props", () => {
+    const s = buildBrandSection({ tagline: "Wool shoes", value_props: Array.from({ length: 10 }, (_, i) => `v${i}`) });
+    expect(s.business.tagline).toBe("Wool shoes");
+    expect(s.business.value_props).toHaveLength(8);
   });
 });
 

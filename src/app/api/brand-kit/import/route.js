@@ -347,7 +347,7 @@ export async function POST(request) {
         };
 
         // Persist the raw scraped markdown alongside the URL so derived
-        // feedstock fields (pain_points, use_cases, voice examples, etc.) can
+        // feedstock fields (positioning notes, voice examples) can
         // be regenerated without re-scraping, and so the angle generation
         // pipeline can cite landing-page text verbatim as anchors.
         //
@@ -366,8 +366,7 @@ export async function POST(request) {
 
         // Visual profile already started via onHomepageReady callback — runs in parallel with Phase 1 Steps 2-3.
         // deriveBrandFeedstock runs here too so the LLM feedstock derivation
-        // (pain_points, use_cases, brand_story, positioning_notes,
-        // brand_voice_examples) doesn't add sequential latency. brand_name +
+        // (positioning_notes, brand_voice_examples) doesn't add sequential latency. brand_name +
         // industry are passed as null since we don't have the analysis result
         // yet — the LLM extracts directly from scraped content, so the names
         // are nice-to-have context rather than load-bearing.
@@ -384,14 +383,13 @@ export async function POST(request) {
             console.error("[Brand Import] Feedstock derivation failed:", err.message);
             // `derivation_failed` so the brand kit does not tell the owner their
             // site was missing these. See _emptyResult in deriveBrandFeedstock.
-            return { declined: true, derivation_failed: true, decline_reason: err.message, pain_points: [], use_cases: [], brand_story: "", positioning_notes: "", brand_voice_examples: [] };
+            return { declined: true, derivation_failed: true, decline_reason: err.message, positioning_notes: "", brand_voice_examples: [] };
           }),
         ]));
 
         console.log(`[Brand Import] Phase 2 (analysis): ${((Date.now() - phase2Start) / 1000).toFixed(1)}s`, {
           feedstock_declined: derivedFeedstock?.declined || false,
-          pain_points: derivedFeedstock?.pain_points?.length || 0,
-          use_cases: derivedFeedstock?.use_cases?.length || 0,
+          positioning: Boolean(derivedFeedstock?.positioning_notes),
           voice_examples: derivedFeedstock?.brand_voice_examples?.length || 0,
         });
         const contentLength = allMarkdown.length.toLocaleString();

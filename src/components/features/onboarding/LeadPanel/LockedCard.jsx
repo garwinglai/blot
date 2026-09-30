@@ -7,36 +7,18 @@ import { SCRIPT } from "@/content/onboardingScript";
  * The shape of something Blot has and the visitor has not paid for yet. One
  * shell for every wall in the lead flow, so they read as one boundary.
  *
- * ⚠️ The bars are fake on purpose. A blurred or clipped DOM node still hands its
+ * ⚠️ Whatever is drawn inside is fake on purpose. A blurred or clipped DOM node still hands its
  * text to devtools, so leadStore strips real content server-side (toPublicAudit,
- * toPublicBrand, toPublicCompetitors). Never put real content in here.
+ * toPublicCompetitors). Never put real content in here.
  *
  * The button label comes from SCRIPT.ready.cta, never from a caller, so every
  * door out says the same words.
  */
 
-// Ragged on purpose. Bars of equal width read as a loading skeleton, which
-// promises the content is about to arrive on its own.
-const SHAPES = ["82%", "66%", "74%", "58%"];
-
-/**
- * @param {object} props
- * @param {number} [props.count]  how many bars to draw, clamped to what looks like a list
- */
-export function Ghosts({ count = 3 }) {
-  return (
-    <ul className="mt-2.5 space-y-1.5" aria-hidden="true">
-      {SHAPES.slice(0, Math.max(1, Math.min(count, SHAPES.length))).map((w, i) => (
-        <li key={i} className="h-2.5 rounded bg-ink/10" style={{ width: w }} />
-      ))}
-    </ul>
-  );
-}
-
 /**
  * @param {object} props
  * @param {string} props.text      what is behind the wall, in one or two sentences
- * @param {React.ReactNode} [props.children]  the shape of it, usually Ghosts
+ * @param {React.ReactNode} [props.children]  the shape of it
  * @param {boolean} [props.busy]   disables the button while a write is in flight
  * @param {() => void} props.onUnlock
  */

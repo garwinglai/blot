@@ -62,7 +62,7 @@ const GAP_RULES = {
   product_type: (s) => ({ label: "What kind of product this is", why: "you pick the campaign type and how the ads sell from it", fix: panel(productHref(s.product), "Add what kind of product this is", "type") }),
   customer_lifetime: () => ({ label: "How long a subscriber stays", why: "a subscriber keeps paying, so pricing one on a single payment makes a campaign that pays off look like a loss. Roughly how many months they stay, or what one is worth in total, both work", fix: ask() }),
   business_description: () => ({ label: "What the business does", why: "the strategy has nothing to position against", fix: panel("/panel/brandkit?tab=business", "Describe your business") }),
-  buyer: () => ({ label: "Who buys", why: "every angle is written for a specific buyer", fix: panel("/panel/brandkit?tab=avatar", "Describe your buyer") }),
+  buyer: () => ({ label: "Who buys", why: "every angle is written for a specific buyer", fix: panel("/panel/brandkit?tab=business", "Describe your buyer") }),
   voice: () => ({ label: "Brand voice", why: "hooks and copy should sound like them", fix: panel("/panel/brandkit?tab=voice", "Add your voice") }),
   meta_connection: () => ({ label: "Meta ad account", why: "past campaigns and pixel data are how the plan uses their real costs instead of benchmarks", fix: panel("/panel/integrations", "Connect Meta") }),
   ad_account_choice: () => ({ label: "Which ad account", why: "reading the wrong account would plan off another business's numbers", fix: picker("ad_account_selection") }),

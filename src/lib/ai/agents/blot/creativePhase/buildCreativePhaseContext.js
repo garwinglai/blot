@@ -8,9 +8,9 @@
  * Output shape:
  *   {
  *     business: { name, industry, target_audience, source_url },
- *     brand:    { voice, tone_descriptors, examples[], pain_points,
- *                 use_cases, story, positioning, value_props, words_to_avoid,
- *                 ad_guidance, restricted_topics, visual: {...} },
+ *     brand:    { voice, tone_descriptors, examples[], positioning,
+ *                 value_props, words_to_avoid, ad_guidance, restricted_topics,
+ *                 visual: {...} },
  *     product:  { id, title, description, price_cents, aov_cents, margin_pct,
  *                 product_url, review_summary } | null,
  *     plan:     { id, objective, hypothesis, target_cpa_cents,
@@ -113,9 +113,6 @@ export async function buildCreativePhaseContext({
       voice: brandKit?.brand_voice || [],
       tone_descriptors: brandKit?.tone_descriptors || [],
       voice_examples: brandKit?.brand_voice_examples || [],
-      pain_points: brandKit?.pain_points || null,
-      use_cases: brandKit?.use_cases || null,
-      story: brandKit?.brand_story || null,
       positioning: brandKit?.positioning_notes || null,
       value_props: brandKit?.value_props || [],
       words_to_avoid: brandKit?.words_to_avoid || [],

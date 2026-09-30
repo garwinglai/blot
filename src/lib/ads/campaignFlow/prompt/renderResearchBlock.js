@@ -125,6 +125,11 @@ export const RESEARCH_SCOPES = Object.freeze({ FULL: "full", CREATIVE: "creative
 /**
  * The brand kit with its CONCLUSIONS taken out, for the step that writes the arguments.
  *
+ * Today that is only `business.value_props`. The other two conclusion fields, the buyer's
+ * `pain_points` and `use_cases`, were retired from the brand kit on 2026-09-29 (after the
+ * measurement below) and brandSection no longer reads them, so there is nothing of theirs
+ * left to strip. The history stays because it is why value_props is still stripped here.
+ *
  * ⚠️ THE INSTRUCTION AND THE MENU WERE TWO LINES APART. The header said "evidence to reason
  * from and never a list of angles to pick off", and directly under it sat six finished
  * problem statements. An instruction competing with its own context loses, and it did:
@@ -143,17 +148,16 @@ export const RESEARCH_SCOPES = Object.freeze({ FULL: "full", CREATIVE: "creative
  * never the problem. A written conclusion is a menu whatever shape it is printed in.
  *
  * What stays is everything the conclusions were drawn FROM — what the business says it
- * does, its tagline and industry, who the owner says the buyer is, how they speak, what
+ * is, its tagline and industry, who the owner says the buyer is, how they speak, what
  * their page says, what has already been tested. The arguments are Blot's to make from
  * that, which is the whole of what this step is for. Every other scope keeps the full kit:
  * the pricing and the handoff read those fields as facts, not as prompts to invent from.
  */
 function rawBrand(brand) {
   if (!brand || typeof brand !== "object") return brand;
-  const { buyer, business, ...rest } = brand;
+  const { business, ...rest } = brand;
   return {
     ...rest,
-    ...(buyer ? { buyer: (({ pain_points, use_cases, ...who }) => who)(buyer) } : {}),
     ...(business ? { business: (({ value_props, ...b }) => b)(business) } : {}),
   };
 }
@@ -217,8 +221,8 @@ export function renderResearchBlock(research, { productTitle = null, sharedImage
          * deliberately. Sharpening what moves that buyer is the work; swapping them out is
          * planning a campaign for someone else's customers.
          *
-         * The rest of the kit stays evidence: the pain points and voice examples are
-         * things somebody wrote down once, and an angle copied off them is transcription.
+         * The rest of the kit stays evidence: the voice examples are things somebody
+         * wrote down once, and an angle copied off them is transcription.
          */
         ? "BRAND KIT (their own record of the business). ⚠️ WHO THE BUYER IS is the owner's own answer and stands: write to THEM, and sharpen what moves them rather than deciding they are somebody else. What hurts them and what this is worth are NOT here — those are yours to work out from what the business says it does, what its page says, and how it speaks"
         : "BRAND KIT (their own record). ⚠️ WHO THE BUYER IS is the owner's own answer and stands; everything else is evidence to weigh against the product and the page",

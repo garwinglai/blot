@@ -23,6 +23,7 @@
 
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
 import { mergeFeedstock } from "@/services/firecrawl/deriveBrandFeedstock";
+import { cleanTagline, cleanValueProps } from "@/lib/brand/whatYouSell";
 import { getImageExtension } from "@/services/assets";
 
 /** Logo import error codes, for debugging a failure that is deliberately non-fatal. */
@@ -291,7 +292,7 @@ export async function persistBrandKit({
   work.push(
     supabase
       .from("branding")
-      .select("id, pain_points, use_cases, brand_story, positioning_notes, brand_voice_examples")
+      .select("id, positioning_notes, brand_voice_examples")
       .eq("business_id", profileId)
       .single()
       .then(({ data: brandingRecord }) => {
@@ -324,8 +325,10 @@ export async function persistBrandKit({
         if (analysis.voice && Object.keys(analysis.voice).length) {
           update.brand_voice = Object.values(analysis.voice);
         }
-        if (analysis.tagline) update.tagline = analysis.tagline;
-        if (analysis.value_props?.length) update.value_props = analysis.value_props;
+        // Clamped like an owner's edit, so the "What you sell" tab never opens
+        // on more than it lets anyone save.
+        if (analysis.tagline) update.tagline = cleanTagline(analysis.tagline);
+        if (analysis.value_props?.length) update.value_props = cleanValueProps(analysis.value_props);
         if (analysis.words_to_avoid?.length) update.words_to_avoid = analysis.words_to_avoid;
 
         // ⚠️ MERGED, NEVER OVERWRITTEN. User edits win and derived values fill the
@@ -334,9 +337,6 @@ export async function persistBrandKit({
         // has to be the same rule, or the two paths mean different things.
         if (feedstock && !feedstock.declined) {
           const merged = mergeFeedstock(brandingRecord, feedstock);
-          update.pain_points = merged.pain_points;
-          update.use_cases = merged.use_cases;
-          update.brand_story = merged.brand_story;
           update.positioning_notes = merged.positioning_notes;
           update.brand_voice_examples = merged.brand_voice_examples;
         }

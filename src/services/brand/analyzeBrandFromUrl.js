@@ -73,9 +73,8 @@ export async function analyzeBrandFromUrl(url, { onProgress = () => {} } = {}) {
      * before and after this line went in, and replaying the fixed feedstock
      * over each (2026-09-25):
      *
-     *     7 pages (3 product) → 7 pain points, 8 use cases, 5 voice examples
-     *     4 pages (no product) → 6 pain points, 8 use cases, 5 voice examples,
-     *                            and a LONGER positioning note and brand story
+     *     7 pages (3 product) → 5 voice examples
+     *     4 pages (no product) → 5 voice examples and a LONGER positioning note
      *
      * The collection and shop pages already carry the copy. What was actually
      * starving the feedstock was the truncation inside deriveBrandFeedstock,
@@ -147,10 +146,8 @@ export async function analyzeBrandFromUrl(url, { onProgress = () => {} } = {}) {
    * analyzeBrandFromContent on `fast`, the visual profile on `vision`, feedstock
    * on `chat` — and Promise.all reports only the slowest. `deriveBrandFeedstock`
    * is the one under suspicion: it is a Sonnet-class structured call over every
-   * page crawled, and leadStore.toPublicBrand strips its two headline outputs
-   * (`pain_points`, `use_cases`) before the row reaches a browser, exactly like
-   * the page audit's findings were. If these lines say it dominates, it belongs
-   * at claim time rather than in front of a waiting stranger.
+   * page crawled. If these lines say it dominates, it belongs at claim time
+   * rather than in front of a waiting stranger.
    *
    * Grep `[analyzeBrandFromUrl] timing`.
    */
@@ -178,7 +175,7 @@ export async function analyzeBrandFromUrl(url, { onProgress = () => {} } = {}) {
       console.error("[analyzeBrandFromUrl] feedstock failed:", err.message);
       // `derivation_failed` so the brand kit does not tell the owner their site
       // was missing these. See _emptyResult in deriveBrandFeedstock.
-      return { declined: true, derivation_failed: true, decline_reason: err.message, pain_points: [], use_cases: [], brand_story: "", positioning_notes: "", brand_voice_examples: [] };
+      return { declined: true, derivation_failed: true, decline_reason: err.message, positioning_notes: "", brand_voice_examples: [] };
     }), "feedstock"),
   ]);
 

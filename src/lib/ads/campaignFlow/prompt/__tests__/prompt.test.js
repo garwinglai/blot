@@ -452,7 +452,7 @@ describe("renderCampaignTail", () => {
     const withKit = { ...research, sections: { ...research.sections,
       brand: {
         found: true,
-        buyer: { who: "founders running their own ads", pain_points: ["$500 spent, no conversions", "creative fatigue in 5 days"], use_cases: ["building a campaign from scratch"] },
+        buyer: { who: "founders running their own ads" },
         business: { name: "Blot", description: "An AI agent that runs Meta ads.", value_props: ["Agency-level recommendations at 10x the speed"] },
       },
     } };
@@ -556,17 +556,17 @@ describe("renderCampaignTail", () => {
 
     /**
      * ⚠️ THE KIT'S CONCLUSIONS STAY OUT OF THE STEPS THAT WRITE THE ARGUMENTS. Across twelve
-     * real runs the pain points became the angles in 12 of 12. What they were drawn FROM stays.
+     * real runs the pain points became the angles in 12 of 12. Those were retired from the kit
+     * (2026-09-29); the value props are the conclusion left, and what they were drawn FROM stays.
      */
     it("keeps the kit's conclusions out of the steps that write the arguments", () => {
       for (const phase of [PHASES.ANGLE_PICK, PHASES.CONCEPTS]) {
         const tail = renderCampaignTail({ phase, research: withKit });
-        expect(tail, phase).not.toContain("$500 spent, no conversions");
         expect(tail, phase).not.toContain("Agency-level recommendations at 10x the speed");
         expect(tail, phase).toContain("founders running their own ads");
       }
       const build = renderCampaignTail({ phase: PHASES.BUILD, research: withKit, ...settled });
-      expect(build).toContain("$500 spent, no conversions");
+      expect(build).toContain("Agency-level recommendations at 10x the speed");
     });
 
     // The buyer is the owner's own answer; everything else in the kit is evidence.

@@ -5,6 +5,8 @@ import {
   businessPatch,
   leadBusiness,
   leadFeedstock,
+  leadScrapeInput,
+  leadWhatYouSell,
 } from "../leadBrandShape";
 
 /**
@@ -26,10 +28,10 @@ const brandJson = {
     industry: "Ecommerce",
     target_audience: "Slow-coffee people",
     colors: ["#111111", "#eeeeee"],
+    tagline: "Kettles for slow mornings",
+    value_props: ["Hand-hammered copper", "Lifetime repairs"],
   },
   feedstock: {
-    pain_points: ["Cheap kettles leak"],
-    use_cases: ["Pour-over at home"],
     positioning_notes: "The last kettle you buy.",
     brand_voice_examples: ["Built to outlive you."],
   },
@@ -96,8 +98,6 @@ describe("businessPatch", () => {
 describe("leadFeedstock", () => {
   it("maps snake_case storage onto the camelCase the tabs read", () => {
     expect(leadFeedstock(brandJson.feedstock)).toEqual({
-      painPoints: ["Cheap kettles leak"],
-      useCases: ["Pour-over at home"],
       positioningNotes: "The last kettle you buy.",
       brandVoiceExamples: ["Built to outlive you."],
     });
@@ -105,8 +105,6 @@ describe("leadFeedstock", () => {
 
   it("defaults lists to arrays, because .map on undefined is a blank panel", () => {
     const empty = leadFeedstock({});
-    expect(empty.painPoints).toEqual([]);
-    expect(empty.useCases).toEqual([]);
     expect(empty.brandVoiceExamples).toEqual([]);
     expect(empty.positioningNotes).toBe("");
   });
@@ -114,11 +112,38 @@ describe("leadFeedstock", () => {
   it("coerces a non-array to an array rather than passing it through", () => {
     // deriveBrandFeedstock declines on some sites and returns a decline object;
     // a string where a list belongs must not reach a .map.
-    expect(leadFeedstock({ pain_points: "not a list" }).painPoints).toEqual([]);
+    expect(leadFeedstock({ brand_voice_examples: "not a list" }).brandVoiceExamples).toEqual([]);
   });
 
   it("survives being handed nothing", () => {
     expect(() => leadFeedstock(undefined)).not.toThrow();
+  });
+});
+
+describe("leadWhatYouSell", () => {
+  it("reads the tagline and what it does off the analysis", () => {
+    expect(leadWhatYouSell(brandJson.analysis)).toEqual({
+      tagline: "Kettles for slow mornings",
+      valueProps: ["Hand-hammered copper", "Lifetime repairs"],
+    });
+  });
+
+  it("defaults to an empty string and an empty list", () => {
+    expect(leadWhatYouSell({})).toEqual({ tagline: "", valueProps: [] });
+    expect(leadWhatYouSell({ value_props: "not a list" }).valueProps).toEqual([]);
+  });
+});
+
+describe("leadScrapeInput", () => {
+  it("hands the gap reading the tagline and value props, and no retired buyer fields", () => {
+    const input = leadScrapeInput({
+      ...brandJson,
+      feedstock: { ...brandJson.feedstock, pain_points: ["old"], use_cases: ["old"] },
+    });
+    expect(input.tagline).toBe("Kettles for slow mornings");
+    expect(input.value_props).toEqual(["Hand-hammered copper", "Lifetime repairs"]);
+    expect(input).not.toHaveProperty("pain_points");
+    expect(input).not.toHaveProperty("use_cases");
   });
 });
 

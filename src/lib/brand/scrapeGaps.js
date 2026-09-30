@@ -26,16 +26,17 @@ const FIELDS = {
   brand_voice: (kit) => isEmptyList(kit.brand_voice),
   brand_voice_examples: (kit) => isEmptyList(kit.brand_voice_examples),
   positioning_notes: (kit) => isBlankText(kit.positioning_notes),
-  pain_points: (kit) => isEmptyList(kit.pain_points),
-  use_cases: (kit) => isEmptyList(kit.use_cases),
+  tagline: (kit) => isBlankText(kit.tagline),
+  value_props: (kit) => isEmptyList(kit.value_props),
 };
 
 /**
  * Which fields each tab can actually fix, and what that tab calls them. A scope
  * names only its own: pointing at a field the page does not have is a dead end.
  *
- * `target_audience` appears twice on purpose. It is "audience" beside the
- * business description and "who they are" beside the pain points.
+ * `avatar` is the "What you sell" tab (the key is older than the tab). The
+ * audience is not on it: it moved back to Business when the buyer fields it sat
+ * beside were retired, so it is named once, as "audience".
  */
 const SCOPE_LABELS = {
   business: {
@@ -45,38 +46,26 @@ const SCOPE_LABELS = {
   },
   brand: { brand_voice: "tone of voice" },
   voice: { brand_voice_examples: "brand voice examples", positioning_notes: "positioning" },
-  avatar: { target_audience: "who they are", pain_points: "pain points", use_cases: "use cases" },
+  avatar: { tagline: "tagline", value_props: "what it does" },
 };
 
 /**
- * ⚠️ A withheld field is not a gap. On /start the pain points and use cases are
- * stripped server-side before the row reaches the browser, so both arrays
- * arrive empty even when Blot found them. Named as the lead panel lists them.
- */
-const WITHHELD_COLUMNS = { painPoints: "pain_points", useCases: "use_cases" };
-
-/**
- * The four fields deriveBrandFeedstock is the only writer of.
+ * The two fields deriveBrandFeedstock is the only writer of.
  *
  * ⚠️ A field nobody read is not a field the site was missing. When that call
  * errors — a provider 500, a schema rejection, a caller that handed it no
- * pages — all four come back empty, and naming them here would tell an owner
+ * pages — both come back empty, and naming them here would tell an owner
  * their website is thin because our request failed. `derivationFailed` is the
  * caller's answer to "did anything actually look?", and it is a FAILURE flag,
  * not a decline: a model that read the pages and judged them too thin IS
  * evidence about the site, and those gaps stay named.
  */
-const DERIVED_COLUMNS = [
-  "brand_voice_examples",
-  "positioning_notes",
-  "pain_points",
-  "use_cases",
-];
+const DERIVED_COLUMNS = ["brand_voice_examples", "positioning_notes"];
 
 /** The crawl's empty fields, as column keys. `null` input means no crawl ran. */
-export function scrapeGapsFrom(kit, { withheld = [], derivationFailed = false } = {}) {
+export function scrapeGapsFrom(kit, { derivationFailed = false } = {}) {
   if (!kit) return [];
-  const hidden = new Set(withheld.map((key) => WITHHELD_COLUMNS[key] || key));
+  const hidden = new Set();
   if (derivationFailed) DERIVED_COLUMNS.forEach((key) => hidden.add(key));
   return Object.keys(FIELDS).filter((key) => !hidden.has(key) && FIELDS[key](kit));
 }

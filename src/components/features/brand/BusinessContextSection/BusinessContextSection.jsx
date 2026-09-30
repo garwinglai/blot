@@ -51,10 +51,6 @@ export default function BusinessContextSection({
   // categories are resolved from it. The hidden fields aren't lost — they're
   // editable later in Settings, and Blot asks for what it needs in chat.
   essentialsOnly = false,
-  // Brand Kit renders the audience on its own Avatar tab, alongside the pain
-  // points and use cases that answer the same question. Onboarding keeps it
-  // here (default false) — it has no tabs to move it to.
-  hideAudience = false,
   // The pre-signup panel at /start drops the address block. A street address is
   // a local-targeting setting, not part of "here is what I learned about your
   // business", and asking a stranger for one before they have an account reads
@@ -75,7 +71,7 @@ export default function BusinessContextSection({
   const hasScraped = !!business?.source_url;
   const hasMissingFields =
     !business?.business_description?.trim() ||
-    (!hideAudience && !business?.target_audience?.trim()) ||
+    !business?.target_audience?.trim() ||
     !business?.industry?.trim();
   const showGapBanner = hasScraped && hasMissingFields && !isGapFilling && !suppressGapBanner;
 
@@ -132,7 +128,7 @@ export default function BusinessContextSection({
           )}
         </div>
 
-        {!essentialsOnly && !hideAudience && (
+        {!essentialsOnly && (
           <div>
             <SectionHeader label="Audience" subtitle="Who are you talking to?" />
             {showSkeleton("target_audience") ? <FieldSkeleton tall /> : (

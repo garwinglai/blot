@@ -5,39 +5,27 @@ const { buildFeedstockUserPrompt, readablePageText, _emptyResult, PAGE_CHAR_CAP 
 
 describe("mergeFeedstock", () => {
   it("returns existing unchanged when derived is declined", () => {
-    const existing = { pain_points: ["x"], brand_story: "story" };
+    const existing = { positioning_notes: "Premium", brand_voice_examples: ["x"] };
     const out = mergeFeedstock(existing, { declined: true });
     expect(out).toBe(existing);
   });
 
   it("deduplicates list fields (case-insensitive)", () => {
-    const existing = { pain_points: ["Dry skin"] };
-    const derived = { declined: false, pain_points: ["dry skin", "Redness flare"] };
+    const existing = { brand_voice_examples: ["Just do it."] };
+    const derived = { declined: false, brand_voice_examples: ["just do it.", "Run."] };
     const out = mergeFeedstock(existing, derived);
-    expect(out.pain_points).toEqual(["Dry skin", "Redness flare"]);
+    expect(out.brand_voice_examples).toEqual(["Just do it.", "Run."]);
   });
 
-  it("preserves existing brand_story when present (never overwrites user value)", () => {
-    const existing = { brand_story: "User wrote this." };
-    const derived = { declined: false, brand_story: "LLM wrote this." };
-    const out = mergeFeedstock(existing, derived);
-    expect(out.brand_story).toBe("User wrote this.");
+  it("preserves existing positioning_notes when present (never overwrites user value)", () => {
+    const existing = { positioning_notes: "User wrote this." };
+    const derived = { declined: false, positioning_notes: "LLM wrote this." };
+    expect(mergeFeedstock(existing, derived).positioning_notes).toBe("User wrote this.");
   });
 
-  it("uses derived brand_story when existing is empty", () => {
-    const existing = { brand_story: "" };
-    const derived = { declined: false, brand_story: "LLM wrote this." };
-    const out = mergeFeedstock(existing, derived);
-    expect(out.brand_story).toBe("LLM wrote this.");
-  });
-
-  it("caps pain_points at MAX_PAIN_POINTS (8)", () => {
-    const derived = {
-      declined: false,
-      pain_points: Array.from({ length: 12 }, (_, i) => `p${i}`),
-    };
-    const out = mergeFeedstock({}, derived);
-    expect(out.pain_points.length).toBeLessThanOrEqual(8);
+  it("uses derived positioning_notes when existing is empty", () => {
+    const derived = { declined: false, positioning_notes: "LLM wrote this." };
+    expect(mergeFeedstock({ positioning_notes: "" }, derived).positioning_notes).toBe("LLM wrote this.");
   });
 
   it("caps brand_voice_examples at 5", () => {
@@ -50,21 +38,33 @@ describe("mergeFeedstock", () => {
   });
 
   it("drops empty / whitespace-only entries from arrays", () => {
-    const derived = {
-      declined: false,
-      pain_points: ["valid", "  ", "", "another"],
-    };
-    const out = mergeFeedstock({}, derived);
-    expect(out.pain_points).toEqual(["valid", "another"]);
+    const derived = { declined: false, brand_voice_examples: ["valid", "  ", "", "another"] };
+    expect(mergeFeedstock({}, derived).brand_voice_examples).toEqual(["valid", "another"]);
   });
 
-  it("never returns undefined keys (always shape-stable)", () => {
-    const out = mergeFeedstock({}, { declined: false });
-    expect(out).toHaveProperty("pain_points");
-    expect(out).toHaveProperty("use_cases");
-    expect(out).toHaveProperty("brand_story");
-    expect(out).toHaveProperty("positioning_notes");
-    expect(out).toHaveProperty("brand_voice_examples");
+  it("returns exactly the two feedstock fields, and none of the retired buyer ones", () => {
+    const derived = { declined: false, pain_points: ["x"], use_cases: ["y"], brand_story: "z" };
+    const out = mergeFeedstock({ pain_points: ["old"] }, derived);
+    expect(Object.keys(out).sort()).toEqual(["brand_voice_examples", "positioning_notes"]);
+  });
+});
+
+describe("the retired buyer fields", () => {
+  const RETIRED = ["pain_points", "use_cases", "brand_story"];
+
+  it("are not asked for in the schema", () => {
+    for (const key of RETIRED) expect(FeedstockResultSchema.shape).not.toHaveProperty(key);
+  });
+
+  it("are not asked for in the system prompt", () => {
+    for (const key of RETIRED) expect(__test__.SYSTEM_PROMPT).not.toContain(key);
+  });
+
+  it("are not returned, even when a model sends them anyway", () => {
+    const out = __test__._shape({ pain_points: ["x"], use_cases: ["y"], brand_story: "z" });
+    for (const key of RETIRED) expect(out).not.toHaveProperty(key);
+    const empty = _emptyResult({ decline_reason: "no content" });
+    for (const key of RETIRED) expect(empty).not.toHaveProperty(key);
   });
 });
 
@@ -207,7 +207,7 @@ describe("_emptyResult", () => {
     const r = _emptyResult({ decline_reason: "no content" });
     expect(r.declined).toBe(true);
     expect(r.decline_reason).toBe("no content");
-    expect(r.pain_points).toEqual([]);
+    expect(r.brand_voice_examples).toEqual([]);
   });
 });
 
@@ -216,7 +216,7 @@ describe("_emptyResult", () => {
  * DIFFERENT BUG ENTIRELY. Live on nike.com, 2026-09-06, the schema rejected what
  * the model returned — twice, across two providers, after nineteen seconds — and
  * the owner saw "We couldn't pull these from your site: brand voice examples,
- * positioning" over an empty Your Buyer section. Nothing was wrong with their
+ * positioning" over an empty section. Nothing was wrong with their
  * website and nothing in the logs said "schema" unless you went looking.
  *
  * The rules are the ones written at the top of auditLandingPage's schema. These
@@ -226,9 +226,6 @@ describe("FeedstockResultSchema takes what the model gives it", () => {
   const full = {
     declined: false,
     decline_reason: null,
-    pain_points: ["shoes that wear out before the season ends"],
-    use_cases: ["training on pavement in the rain"],
-    brand_story: "A track coach and a runner started it in a garage.",
     positioning_notes: "Premium performance rather than budget basics.",
     brand_voice_examples: ["Just do it."],
     reasoning: null,
@@ -236,13 +233,13 @@ describe("FeedstockResultSchema takes what the model gives it", () => {
 
   it("accepts a voice example far past the old 280 character cap", () => {
     // The cap rejected the WHOLE object, so one long quote cost all five of
-    // them, both lists, the story and the positioning.
+    // them and the positioning.
     const long = { ...full, brand_voice_examples: ["x".repeat(600)] };
     expect(FeedstockResultSchema.safeParse(long).success).toBe(true);
   });
 
   it("accepts more list entries than the old .max() allowed", () => {
-    const many = { ...full, pain_points: Array.from({ length: 30 }, (_, i) => `p${i}`) };
+    const many = { ...full, brand_voice_examples: Array.from({ length: 30 }, (_, i) => `p${i}`) };
     expect(FeedstockResultSchema.safeParse(many).success).toBe(true);
   });
 
@@ -275,18 +272,18 @@ describe("_shape clamps instead of rejecting", () => {
   });
 
   it("caps each list at its maximum", () => {
-    const out = _shape({ pain_points: Array.from({ length: 30 }, (_, i) => `pain ${i}`) });
-    expect(out.pain_points).toHaveLength(8);
+    const out = _shape({ brand_voice_examples: Array.from({ length: 30 }, (_, i) => `line ${i}`) });
+    expect(out.brand_voice_examples).toHaveLength(5);
   });
 
   it("drops blank entries rather than throwing the object away", () => {
-    const out = _shape({ use_cases: ["", "   ", "a", "running in the rain"] });
-    expect(out.use_cases).toEqual(["running in the rain"]);
+    const out = _shape({ brand_voice_examples: ["", "   ", "a", "running in the rain"] });
+    expect(out.brand_voice_examples).toEqual(["running in the rain"]);
   });
 
   it("survives a null or malformed object", () => {
     expect(() => _shape(null)).not.toThrow();
-    expect(_shape(null)).toMatchObject({ declined: false, pain_points: [], brand_story: "" });
-    expect(_shape({ pain_points: "not an array" }).pain_points).toEqual([]);
+    expect(_shape(null)).toMatchObject({ declined: false, brand_voice_examples: [], positioning_notes: "" });
+    expect(_shape({ brand_voice_examples: "not an array" }).brand_voice_examples).toEqual([]);
   });
 });

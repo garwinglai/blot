@@ -275,47 +275,37 @@ describe("the /start page source", () => {
 
 
 /**
- * ⚠️ THE THIRD WALL: WHAT BLOT CONCLUDED ABOUT THE BUYER.
+ * The brand read before signup.
  *
- * The rest of the brand kit is observation — the name, the description, the
- * colours, the voice, the audience sentence are all restatements of what the
- * site already says, and showing them is what proves the crawl happened.
- * Nothing on a homepage lists what its buyers struggle with, so `pain_points`
- * and `use_cases` are Blot's own conclusions, and they are the feedstock every
- * ad angle is later built from. If they reach the browser, the brand tab gives
- * away the part worth signing up for.
+ * Everything in it is a restatement of what the site already says, so it
+ * travels. The buyer fields (`pain_points`, `use_cases`, `brand_story`) were
+ * retired 2026-09-29; a lead read before then still stores them, and they are
+ * dropped rather than shipped to a browser that renders nothing of theirs.
  */
 const brand = {
-  analysis: { business_name: "NomoHaus", industry: "Pets & Animals", colors: ["#400C0C"] },
+  analysis: { business_name: "NomoHaus", industry: "Pets & Animals", colors: ["#400C0C"], tagline: "Pet goods for nice rooms" },
   feedstock: {
     positioning_notes: "Design-led pet goods",
     pain_points: ["Pet beds are ugly and ruin a living room", "Cooling mats look medical"],
     use_cases: ["Summer heat in a flat with no aircon"],
+    brand_story: "Two designers who could not find a bed they liked.",
   },
 };
 
-describe("the buyer wall", () => {
+describe("the public brand read", () => {
   it("sends everything the site already said", () => {
     const out = toPublicBrand(brand, { claimed: false });
     expect(out.analysis.business_name).toBe("NomoHaus");
+    expect(out.analysis.tagline).toBe("Pet goods for nice rooms");
     expect(out.feedstock.positioning_notes).toBe("Design-led pet goods");
   });
 
-  it("never sends a pain point or a use case", () => {
-    const serialized = JSON.stringify(toPublicBrand(brand, { claimed: false }));
-    for (const line of [...brand.feedstock.pain_points, ...brand.feedstock.use_cases]) {
-      expect(serialized, line).not.toContain(line);
-    }
-  });
-
-  it("says how many there are, so the lock is not a bluff", () => {
+  it("drops the retired buyer fields an old row still holds", () => {
     const out = toPublicBrand(brand, { claimed: false });
-    expect(out.feedstock.locked_pain_points).toBe(2);
-    expect(out.feedstock.locked_use_cases).toBe(1);
-  });
-
-  it("hands them over once the lead is claimed", () => {
-    expect(toPublicBrand(brand, { claimed: true }).feedstock.pain_points).toHaveLength(2);
+    for (const key of ["pain_points", "use_cases", "brand_story"]) {
+      expect(out.feedstock).not.toHaveProperty(key);
+    }
+    expect(out.feedstock).not.toHaveProperty("locked_pain_points");
   });
 
   it("goes through publicLead too, not just when called directly", () => {
@@ -324,54 +314,16 @@ describe("the buyer wall", () => {
     expect(serialized).toContain("NomoHaus");
   });
 
-  it("leaves a brand with nothing to lock exactly as it was", () => {
-    const bare = { analysis: { business_name: "X" } };
+  it("leaves a brand with nothing retired in it exactly as it was", () => {
+    const bare = { analysis: { business_name: "X" }, feedstock: { positioning_notes: "p" } };
     expect(toPublicBrand(bare, { claimed: false })).toBe(bare);
   });
 });
 
-/**
- * ⚠️ THE WALL MUST NOT MAKE BLOT LOOK INCOMPETENT.
- *
- * A stripped field arrives as an empty array, and every consumer that asks "is
- * this empty?" concludes Blot found nothing. ScrapeGapsBanner did exactly that
- * and printed "We couldn't pull these from your site: pain points, use cases"
- * directly above a lock reading "PAIN POINTS 6 · USE CASES 7". Two claims, one
- * screen, flatly contradicting each other — and the wrong one is the one that
- * says the product failed.
- *
- * Structural, because the contradiction is between a server function and a
- * client heuristic that never meet in a test: both were individually correct.
- */
-describe("a withheld field is not a missing one", () => {
-  const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
-
-  it("marks what it withheld, so consumers can tell the two apart", () => {
-    const hook = read("../../../hooks/onboarding/useLeadBrandKit.js");
-    expect(hook).toContain("withheld");
-    expect(hook).toContain("locked_pain_points");
-    expect(hook).toContain("locked_use_cases");
-  });
-
-  it("stops the gaps reading claiming a gap it never looked for", () => {
-    const stripped = { business: {}, pain_points: [], use_cases: [] };
-    const gaps = scrapeGapsFrom(stripped, { withheld: ["painPoints", "useCases"] });
+describe("the gaps reading on /start", () => {
+  it("never names a retired buyer field, so an old row cannot raise a banner", () => {
+    const gaps = scrapeGapsFrom({ business: {}, pain_points: [], use_cases: [] });
     expect(gaps).not.toContain("pain_points");
     expect(gaps).not.toContain("use_cases");
-  });
-
-  it("still calls an empty field missing on the signed-in tab, where it is", () => {
-    // ⚠️ `withheld` is empty there, and nothing strips those columns, so an
-    // empty array really does mean the crawl found nothing.
-    const gaps = scrapeGapsFrom({ business: {}, pain_points: [], use_cases: [] });
-    expect(gaps).toContain("pain_points");
-    expect(gaps).toContain("use_cases");
-  });
-
-  it("hands the withheld list to the reading, or the two never meet", () => {
-    const hook = read("../../../hooks/onboarding/useLeadBrandKit.js");
-    // ⚠️ Matched across lines: the options object also carries
-    // `derivationFailed` now, so the call no longer fits on one.
-    expect(hook).toMatch(/scrapeGapsFrom\([\s\S]*?\bwithheld\b[\s\S]*?\)/);
   });
 });

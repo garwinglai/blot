@@ -7,7 +7,6 @@ import AvatarTab from "@/components/features/settings/BrandKitSection/AvatarTab"
 import { ReadOnlyFields } from "@/components/ui";
 import LeadSectionRail from "./LeadSectionRail";
 import LeadBrandMarks from "./LeadBrandMarks";
-import LockedStruggles from "./LockedStruggles";
 
 /**
  * What Blot learned about the business, before they have an account.
@@ -32,10 +31,10 @@ import LockedStruggles from "./LockedStruggles";
 const SECTIONS = [
   { id: "lead-business", label: "Business" },
   { id: "lead-voice", label: "Voice" },
-  { id: "lead-avatar", label: "Your Buyer" },
+  { id: "lead-avatar", label: "What you sell" },
 ];
 
-export default function LeadBrandKit({ brandKit, logoUrl, colors, feedstock, onUnlock }) {
+export default function LeadBrandKit({ brandKit, logoUrl, colors }) {
   const scrollRef = useRef(null);
 
   return (
@@ -62,11 +61,6 @@ export default function LeadBrandKit({ brandKit, logoUrl, colors, feedstock, onU
             checked in a glance rather than read. See LeadBrandMarks. */}
         <LeadBrandMarks logoUrl={logoUrl} colors={colors} />
 
-        {/* ⚠️ The unlock button inside AvatarTab's locked half is unaffected:
-            this context only reaches components that ask for it — the text
-            primitives and the four feedstock composers — so a control that
-            never consumed it, like LockedCard's button, stays live. It's the
-            door out of this flow and has to keep working. */}
         <ReadOnlyFields>
         <section id="lead-business" className="scroll-mt-4">
           {/* ⚠️ The headings match VoiceTab's own h2 ("Your Voice"). Business
@@ -77,9 +71,6 @@ export default function LeadBrandKit({ brandKit, logoUrl, colors, feedstock, onU
           <BusinessContextSection
             business={brandKit.business}
             onUpdate={brandKit.updateBusiness}
-            // The audience question lives on Avatar below, next to the pain
-            // points and use cases that answer the same thing.
-            hideAudience
             hideAddress
           />
         </section>
@@ -89,22 +80,8 @@ export default function LeadBrandKit({ brandKit, logoUrl, colors, feedstock, onU
         </section>
 
         <section id="lead-avatar" className="mt-10 scroll-mt-4 border-t border-silver/20 pt-8">
-          <h2 className="mb-4 text-lg font-medium text-ink">Your Buyer</h2>
-          {/* ⚠️ The only walled half of the brand kit, split observed versus
-              inferred — see LockedStruggles. AvatarTab takes this as a prop
-              rather than being forked, so the signed-in tab and this one stay
-              the same file. */}
-          <AvatarTab
-            brandKit={brandKit}
-            scrapeGaps={brandKit.scrapeGaps}
-            lockedStruggles={
-              <LockedStruggles
-                painCount={feedstock?.locked_pain_points || 0}
-                useCount={feedstock?.locked_use_cases || 0}
-                onUnlock={onUnlock}
-              />
-            }
-          />
+          <h2 className="mb-4 text-lg font-medium text-ink">What you sell</h2>
+          <AvatarTab brandKit={brandKit} scrapeGaps={brandKit.scrapeGaps} />
         </section>
         </ReadOnlyFields>
       </div>
