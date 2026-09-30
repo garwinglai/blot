@@ -854,3 +854,14 @@ describe("the review step", () => {
     expect(brief).toContain("WHAT THEY GAVE YOU");
   });
 });
+
+describe("one question at a time after a disagreement", () => {
+  it("holds the step's own question when the opening raised a disagreement, and says so last", async () => {
+    const { renderPhaseBrief } = await import("../phaseBrief");
+    const first = renderPhaseBrief("gaps", { firstFlowTurn: true, research: { sections: {}, gaps: [] } });
+    expect(first.trim().endsWith("ask this step's own question on your next turn, after they answer.")).toBe(true);
+    expect(first).toContain("it is the only question this turn");
+    const later = renderPhaseBrief("gaps", { firstFlowTurn: false, research: { sections: {}, gaps: [] } });
+    expect(later).not.toContain("THIS TURN'S ONLY QUESTION");
+  });
+});

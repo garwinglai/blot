@@ -122,7 +122,7 @@ function openingBrief({ productTitle, intake, research }) {
       ? `The line says two things and then stops: what they asked you for (${heardLine(intake || research?.intake, productTitle)}), and what you have already read (${joinAnd(sources)}).`
       : `The line says one thing and then stops: what they asked you for (${heardLine(intake, productTitle)}). Nothing has been read yet, so do not suggest anything has.`,
     "Name the sources and report nothing they said. No finding, no figure, no cost, no verdict on their page: all of that is the handoff's, once there is a draft for it to be about.",
-    `The one exception comes after that line, as its own short paragraph. ${SOURCES_DISAGREE} Say it here, before the step's question, so the ads are written with the right one. Otherwise say nothing about what you read.`,
+    `The one exception comes after that line, as its own short paragraph. ${SOURCES_DISAGREE} When you raise one, it is the only question this turn: end the message on it and leave the step's own question for your next turn, once they have answered, so they answer one thing at a time. Otherwise say nothing about what you read.`,
     "One line. No list, no heading, no tour of the steps to come, nothing about Meta or about what is and is not spent yet. They asked for a campaign, so they do not need the product explained back to them.",
     "Write it in your own words for this business. It is one sentence of acknowledgement, not a receipt read back field by field.",
   ].join("\n");
@@ -668,6 +668,8 @@ function buildBrief({ strategy, research }) {
  * again on the second ask is worse than none at all. Its own gate is the right one there,
  * because at intake there is nothing saved to tell the two turns apart.
  */
+const ONE_QUESTION_AFTER_A_DISAGREEMENT = "IF YOUR OPENING RAISED SOMETHING YOU READ THAT DISAGREES, THAT IS THIS TURN'S ONLY QUESTION. End the message on it, and ask this step's own question on your next turn, after they answer.";
+
 const opensTheCampaign = (phase, ctx) => Boolean(ctx.firstFlowTurn) && phase !== PHASES.INTAKE;
 
 /**
@@ -700,5 +702,9 @@ export function renderPhaseBrief(phase, ctx = {}) {
   // The opening first, so the step's own job is still the last thing read.
   const opens = opensTheCampaign(phase, ctx);
   const heard = !opens && HEARS_AN_ANSWER.has(phase) ? HEARD_THEM : "";
-  return [opens ? openingBrief(ctx) : heard, `[THIS STEP: ${phase}]\n${body}`].filter(Boolean).join("\n\n");
+  // Said last because the step's own question is the loudest thing above it. Owner call
+  // 2026-09-30: a price check and the close-rate question in one message made them answer two
+  // unrelated things at once.
+  const oneAtATime = opens ? ONE_QUESTION_AFTER_A_DISAGREEMENT : "";
+  return [opens ? openingBrief(ctx) : heard, `[THIS STEP: ${phase}]\n${body}`, oneAtATime].filter(Boolean).join("\n\n");
 }
