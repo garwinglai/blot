@@ -15,8 +15,10 @@ const pick = (text) => {
 export function adHtmlBrief({ ad, brand, width, height, hasLogo, hasPhoto, hasProduct = false, overflow = [] }) {
   return [
     `Build this Meta feed ad as one self-contained HTML file, exactly ${width}x${height} px (body margin 0, overflow hidden).`,
-    `Brand: ${brand.name}. Colors: ${brand.colors || "choose a palette that fits the brand"}.`,
-    ad.design.ground ? `The ad's ground is ${ad.design.ground}. Build the rest of the palette around it.` : null,
+    brand.colors
+      ? `Brand: ${brand.name}. Its colors are ${brand.colors}: use them as accents (pills, highlighted words, buttons inside a depicted screen, the logo). Choose the rest of the palette yourself so the ad looks designed and sits well with them.`
+      : `Brand: ${brand.name}. It has no colors on file, so choose a palette that fits it.`,
+    ad.design.ground ? `The ad's ground is ${ad.design.ground}.` : null,
     `Kind of picture: ${ad.design.format}.`,
     `What the image shows: ${ad.design.picture}`,
     ad.hook ? `Words on the image, exactly and only these: "${ad.hook}"` : "No words on the image beyond what lives inside a depicted screen or conversation.",

@@ -148,13 +148,16 @@ export const RESEARCH_SCOPES = Object.freeze({ FULL: "full", CREATIVE: "creative
  * that, which is the whole of what this step is for. Every other scope keeps the full kit:
  * the pricing and the handoff read those fields as facts, not as prompts to invent from.
  */
-function rawBrand(brand) {
+function rawBrand(brand, { keepWhatItDoes = false } = {}) {
   if (!brand || typeof brand !== "object") return brand;
   const { buyer, business, ...rest } = brand;
   return {
     ...rest,
     ...(buyer ? { buyer: (({ pain_points, use_cases, ...who }) => who)(buyer) } : {}),
-    ...(business ? { business: (({ value_props, ...b }) => b)(business) } : {}),
+    // ⚠️ ON THE V2 ROAD WHAT IT DOES STAYS. value_props are what the product does, a fact the
+    // concept has to show; the measurement above moved angles off PAIN, and with them hidden
+    // Blot never once showed the ads it makes (2026-09-30), because only one clause said so.
+    ...(business ? { business: keepWhatItDoes ? business : (({ value_props, ...b }) => b)(business) } : {}),
   };
 }
 
@@ -222,7 +225,7 @@ export function renderResearchBlock(research, { productTitle = null, sharedImage
          */
         ? "BRAND KIT (their own record of the business). ⚠️ WHO THE BUYER IS is the owner's own answer and stands: write to THEM, and sharpen what moves them rather than deciding they are somebody else. What hurts them and what this is worth are NOT here — those are yours to work out from what the business says it does, what its page says, and how it speaks"
         : "BRAND KIT (their own record). ⚠️ WHO THE BUYER IS is the owner's own answer and stands; everything else is evidence to weigh against the product and the page",
-      creativeOnly ? rawBrand(s.brand) : s.brand,
+      creativeOnly ? rawBrand(s.brand, { keepWhatItDoes: creativeV2 }) : s.brand,
     ),
     section("LANDING PAGE", creativeOnly ? creativePage(s.page) : s.page),
     creativeOnly ? null : section("META ACCOUNT", s.account),

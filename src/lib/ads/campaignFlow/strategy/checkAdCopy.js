@@ -17,6 +17,7 @@ import { figuresIn, figureValue } from "@/lib/ads/creative/figures";
 import { distinctiveTerms, carriesWhatItIs } from "../angles/saysWhatItIs";
 import { MAX_IMAGE_WORDS } from "@/lib/ads/creative/v2/designSchema";
 import { isV2 } from "@/lib/ads/creative/v2/flag";
+import { resolveBusinessType } from "@/lib/ai/agents/blot/creativePhase/generation/businessTypeRegisters";
 
 const COPY_FIELDS = [["hook", "hook"], ["primary_text", "primary text"], ["headline", "headline"], ["description", "description"]];
 
@@ -140,9 +141,28 @@ export function checkV2Concepts(concepts, research, { offer = null, typed = "" }
     `${name(i)} puts ${wordCount(item.hook)} words on the picture. Keep it to ${MAX_IMAGE_WORDS} or fewer and let the headline and primary text carry the rest.`,
   ]));
   return [
-    ...tooMany, ...oneGround(concepts), ...echoesAngle(items, name), ...machinePunctuation(items, name),
+    ...tooMany, ...oneGround(concepts), ...softwareUnsaid(concepts, research, name), ...echoesAngle(items, name), ...machinePunctuation(items, name),
     ...usesBannedWords(items, research, name), ...inventedFigures(items, research, { offer, typed }, name),
   ];
+}
+
+/** Formats whose picture shows the software working, so the picture itself says what it is. */
+const SHOWS_THE_PRODUCT = new Set(["product_demo", "chat_demo"]);
+
+/**
+ * Software a picture does not show has to be said (owner call 2026-09-30). A product photo or a
+ * demo tells a stranger what is sold; "$59 a month" on a purple field does not. The line may be
+ * the words on the image or the headline, and each ad says it its own way, which is why this is
+ * not headlineSaysWhatItIs (that one forced six headlines into one sentence).
+ */
+function softwareUnsaid(concepts, research, name) {
+  const business = research?.sections?.brand?.business || {};
+  const type = resolveBusinessType({ industry: business.industry, description: business.description });
+  if (type !== "saas" && type !== "app") return [];
+  const terms = distinctiveTerms(research);
+  return concepts.flatMap((c, i) => (SHOWS_THE_PRODUCT.has(c.design?.format) || carriesWhatItIs(`${c.hook || ""} ${c.draft?.headline || ""}`, terms) ? [] : [
+    `${name(i)} never shows the software working and never says what it is, so a stranger cannot tell what is sold. Say what it is and what it does in the words on the image or the headline, in a few words of this ad's own.`,
+  ]));
 }
 
 /** A set that all sits on one color reads as one ad to Meta and to the eye (Blot, 2026-09-30: 8 of 8 on one purple). */

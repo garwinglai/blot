@@ -37,8 +37,9 @@ export const designSchema = z.object({
     + "only when everything in the picture is type, a screen, a chart or numbers.",
   ),
   ground: z.string().describe(
-    "The background this ad sits on, as one hex color: from the brand's palette, a deeper or lighter shade of it, or a neutral that "
-    + "suits it. Chosen per ad, so the set does not all sit on one color.",
+    "The background this ad sits on, as one hex color, chosen by you so the ad looks designed and sits well with the brand's colors. "
+    + "The brand's colors are the accents (pills, highlighted words, buttons inside a depicted screen), not necessarily the ground. "
+    + "Chosen per ad, so the set does not all sit on one color.",
   ),
 });
 

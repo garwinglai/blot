@@ -20,7 +20,8 @@ PICTURES LOOK REAL OR LOOK DESIGNED. A believable photograph of real people, the
 WHEN THE PRODUCT MAKES SOMETHING, SHOW WHAT IT MADE. The thing a buyer gets out of it is often the most convincing picture there is, more than the steps that produce it.
 SOFTWARE SHOWS HOW IT WORKS. With no screenshots, design the demo yourself as a clean graphic of the product doing its job, cropped close to the one moment that matters so it reads on a phone.
 REAL THINGS ARE PHOTOGRAPHED. Whenever the picture shows the product, a person, a place, or a before and after of real things, it needs a photograph, even inside a comparison or a split. Type, screens, charts and numbers are designed.
-EACH AD PICKS ITS OWN GROUND. The set should not all sit on one color: use the brand's palette, deeper or lighter shades of it, and neutrals that suit it.
+THE BRAND'S COLORS ARE ACCENTS. Use them for pills, highlighted words and the buttons inside a depicted screen. Choose each ad's ground and the rest of its palette yourself, so it looks designed and sits well with them, and so the set does not all sit on one color.
+SAY WHAT IT IS WHEN THE PICTURE CANNOT. A photograph of a product or a demo of the software shows what is sold. When the picture does neither, the words on the image or the headline say what this is and what it does, in a few words of its own, so a stranger is never left guessing.
 USE ONLY WHAT IS TRUE. Every number, price and claim comes from [RESEARCH], [OFFER] or what the owner said. Where you have no figure, make the point without one.
 LEAN ON WHAT HAS WON. When [RESEARCH] shows results from this product's past ads, build on the winners with new pictures, and keep one ad on something untested.
 Who the buyer is was the owner's to say, so write to that buyer.`;

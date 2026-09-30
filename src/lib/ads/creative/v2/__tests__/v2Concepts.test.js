@@ -50,6 +50,17 @@ describe("v2 concept", () => {
     expect(faults.some((f) => f.includes('"$4,000"'))).toBe(true);
   });
 
+  it("asks software ads that show no demo to say what they are", () => {
+    const research = { sections: { brand: { business: { name: "Blot", industry: "Technology & SaaS", description: "An AI agent that runs Meta ads for founders." } } } };
+    const big = (hook, headline) => concept({ id: "9", hook, design: { ...design, format: "big_number" }, draft: { headline, primary_text: "p" } });
+    const unsaid = (c) => checkV2Concepts([c], research).some((f) => f.includes("never says what it is"));
+    expect(unsaid(big("$79 a month.", "No retainer"))).toBe(true);
+    expect(unsaid(big("$79 a month.", "Your Meta ads, run by AI"))).toBe(false);
+    expect(unsaid(concept({ id: "8" }))).toBe(false); // a chat demo shows it
+    const shoes = { sections: { brand: { business: { name: "Allbirds", industry: "Fashion & Apparel", description: "Shoes." } } } };
+    expect(checkV2Concepts([big("Feels like nothing", "Light")], shoes).some((f) => f.includes("never says what it is"))).toBe(false);
+  });
+
   it("sends back a set that all sits on one ground, and passes a varied one", () => {
     const on = (ground) => concept({ design: { ...design, ground } });
     expect(checkV2Concepts([on("#9D7FD4"), on("#9d7fd4"), on("#9D7FD4")], {}).some((f) => f.startsWith("Every ad sits on"))).toBe(true);

@@ -28,7 +28,7 @@ export const BLOT_PICKS = "<blot picks the angles>";
 /** The offer step's way out: no promotion runs with this campaign. */
 export const NO_OFFER = "<no offer>";
 
-const BLOT = { email: "garwing@blot.dev", productId: "5791ddc2-c3a1-42fe-a69a-428f15ddca5d", title: "Blot", priceCents: 5900 };
+const BLOT = { email: "garwing@blot.dev", productId: "5791ddc2-c3a1-42fe-a69a-428f15ddca5d", title: "Blot", priceCents: 7900 };
 /** Its scenarios save margin and product type, so each run gets its own copy of the product. */
 const ALLBIRDS = { email: "research-e2e@blot.dev", productId: "ac828aaa-6113-4046-8ca7-d20de5be2cbe", title: "Merino Wool Runner", priceCents: 9800, cloneProduct: true };
 /** Made by seedServiceAccount.mjs. */
