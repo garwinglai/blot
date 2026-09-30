@@ -51,8 +51,8 @@ export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls 
   let overflow = [];
   let png = null;
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    html = await writeAdHtml({ ad, brand, width, height, hasLogo: Boolean(logoUrl), hasPhoto: Boolean(photo), overflow });
-    const filled = html.replaceAll("PHOTO_URL", photo?.result.url || "").replaceAll("LOGO_URL", logoUrl || "");
+    html = await writeAdHtml({ ad, brand, width, height, hasLogo: Boolean(logoUrl), hasPhoto: Boolean(photo), hasProduct: productUrls.length > 0, overflow });
+    const filled = html.replaceAll("PHOTO_URL", photo?.result.url || "").replaceAll("PRODUCT_URL", productUrls[0] || "").replaceAll("LOGO_URL", logoUrl || "");
     ({ png, overflow } = await htmlToPng(filled, { width, height }));
     if (!overflow.length) break;
   }

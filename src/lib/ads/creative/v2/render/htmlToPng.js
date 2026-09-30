@@ -4,7 +4,8 @@
  * ⚠️ THE LAYOUT IS CHECKED IN THE DOM, NOT BY A VISION MODEL. The experiment's worst code
  * render was "11 min a day" running off the frame, and whether a line escapes its box is
  * a measurement: any element whose text is wider than its box or reaches past the canvas
- * edge is named, so the writer can be told exactly what to fix.
+ * edge is named, so the writer can be told exactly what to fix. So is an image that did not
+ * load: live 2026-09-30 three designed ads shipped a made-up product src as a broken icon.
  */
 import { getBrowser } from "./browser";
 
@@ -14,14 +15,22 @@ function findOverflow() {
   const W = document.documentElement.clientWidth;
   const H = document.documentElement.clientHeight;
   const out = [];
-  for (const el of document.querySelectorAll("body *")) {
-    const text = (el.childNodes.length && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) ? el.textContent.trim() : "";
+  // ⚠️ THE TEXT, NOT ITS BOX. Live 2026-09-30 "$59/mo" ran off the right edge from a heading whose
+  // box sat inside the frame, so every text run is measured where it actually paints.
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node.textContent.trim();
     if (!text) continue;
-    const r = el.getBoundingClientRect();
-    if (!r.width || !r.height) continue;
-    const clipped = el.scrollWidth > el.clientWidth + 2 && getComputedStyle(el).overflow !== "visible";
-    const offCanvas = r.right > W + 1 || r.bottom > H + 1 || r.left < -1 || r.top < -1;
-    if (clipped || offCanvas) out.push(text.slice(0, 60));
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const offCanvas = [...range.getClientRects()].some((r) => r.width && (r.right > W + 1 || r.bottom > H + 1 || r.left < -1 || r.top < -1));
+    const el = node.parentElement;
+    const clipped = el && el.scrollWidth > el.clientWidth + 2 && getComputedStyle(el).overflow !== "visible";
+    if (offCanvas || clipped) out.push(text.slice(0, 60));
+  }
+  // An image that did not load is a hole in the ad (a made-up src, a dead link).
+  for (const img of document.querySelectorAll("img")) {
+    if (!img.complete || img.naturalWidth === 0) out.push(`image that failed to load (${(img.getAttribute("src") || "").slice(0, 40) || "no src"})`);
   }
   return [...new Set(out)].slice(0, 6);
 }

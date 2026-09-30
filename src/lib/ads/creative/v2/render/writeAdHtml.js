@@ -12,7 +12,7 @@ const pick = (text) => {
   return (m ? m[1] : String(text || "")).trim();
 };
 
-export function adHtmlBrief({ ad, brand, width, height, hasLogo, hasPhoto, overflow = [] }) {
+export function adHtmlBrief({ ad, brand, width, height, hasLogo, hasPhoto, hasProduct = false, overflow = [] }) {
   return [
     `Build this Meta feed ad as one self-contained HTML file, exactly ${width}x${height} px (body margin 0, overflow hidden).`,
     `Brand: ${brand.name}. Colors: ${brand.colors || "choose a palette that fits the brand"}.`,
@@ -20,15 +20,18 @@ export function adHtmlBrief({ ad, brand, width, height, hasLogo, hasPhoto, overf
     `What the image shows: ${ad.design.picture}`,
     ad.hook ? `Words on the image, exactly and only these: "${ad.hook}"` : "No words on the image beyond what lives inside a depicted screen or conversation.",
     hasPhoto ? "The photograph is at PHOTO_URL. Make it the main visual (object-fit: cover) and set the words over or beside it in real type, readable on a phone." : null,
+    !hasPhoto && hasProduct ? "The product's own photo is at PRODUCT_URL. Wherever the ad shows the product, use that image (object-fit: contain), never a drawing of it." : null,
+    !hasPhoto && !hasProduct ? "There is no product photo, so show the product through its own screen, its words or type, never an image of it." : null,
     hasLogo
       ? "The logo is at LOGO_URL and already contains the brand's name, so place it small on its own, without the name set again beside it."
       : `There is no logo file. Set "${brand.name}" small in type as the sign-off.`,
-    "Make it look like a senior designer built it in Figma: one focal point, generous space, large confident type.",
+    "Make it look like a senior designer built it in Figma: one focal point, large confident type, and the whole frame composed, with the focal element filling it rather than floating in empty space.",
+    "Every word and the logo sit on a ground with strong contrast.",
     "Anything inside a depicted screen, chat or table uses real words and is at least 22px, so it reads on a phone; show fewer rows rather than smaller ones.",
     "Size a depicted screen or card to what it holds, so it carries no empty space of its own.",
     "The ad carries only the words above, the logo, and what lives inside a depicted screen: no extra labels, eyebrows, taglines or buttons of its own.",
-    overflow.length ? `The last version broke: this text ran outside its box or off the canvas: ${overflow.map((t) => `"${t}"`).join(", ")}. Make every line fit inside the frame.` : null,
-    "Google Fonts via <link> are fine. No external images except PHOTO_URL and LOGO_URL. Output only the HTML in one ```html block.",
+    overflow.length ? `The last version broke: ${overflow.map((t) => `"${t}"`).join(", ")} ran outside its box, off the canvas, or failed to load. Make every line fit inside the frame and use only the images named here.` : null,
+    "Google Fonts via <link> are fine. The only images are the ones named above (PHOTO_URL, PRODUCT_URL, LOGO_URL); anything else is drawn in HTML and CSS. Output only the HTML in one ```html block.",
   ].filter(Boolean).join("\n");
 }
 

@@ -79,7 +79,7 @@ const versionOf = (record) => record?.current || 0;
 const currentOf = (record, key) => (record?.versions || []).find((v) => v.n === record?.current)?.[key] || [];
 
 /** What a real owner taps when the script runs out on a step. */
-const FALLBACK = { gaps: CONTINUE, product: CONTINUE, offer: NO_OFFER, angle_pick: BLOT_PICKS, concepts: CONCEPT_PICKS, images: NO_IMAGES };
+const FALLBACK = { gaps: CONTINUE, product: CONTINUE, offer: NO_OFFER, own_ads: NO_IMAGES, angle_pick: BLOT_PICKS, concepts: CONCEPT_PICKS, images: NO_IMAGES };
 
 // Built from the product's constants, so a renamed tab can never read as a missing one.
 const exact = (text) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i");
@@ -235,6 +235,9 @@ async function runScenario(scenario) {
        * so this is the tap the harness refuses to make unless --build asks for it.
        */
       if (stepAfter === "images" && !BUILD_PATH) { stopped = "pictures asked"; break; }
+      // ⚠️ AND WITH THE MENU ON SCREEN. The flat picker's "Generate N ads" goes straight to the
+      // build (2026-09-29), so the menu is now the last free thing to read.
+      if (stepAfter === "angle_pick" && turn.anglesUp && !BUILD_PATH) { stopped = "ads on the menu"; break; }
       // The build writes the plan and seeds the ads in one turn, and records the plan id
       // on the strategy. There is nothing left for the owner to say after that.
       if (stepAfter === "build" && now.meta.campaign_strategy?.built_plan_id) { stopped = "campaign built"; break; }
