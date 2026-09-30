@@ -4,7 +4,8 @@
  *   photo    → the image model makes the photograph with no words in it (checked and
  *              rerolled like every campaign image), then code sets the words over it.
  *   designed → Blot lays the whole ad out as HTML and code renders it: chats, screens,
- *              comparisons, charts and numbers, where every letter must be real type.
+ *              comparisons, charts and numbers, where every letter must be real type. A
+ *              layout that shows something real gets its photograph made first.
  *
  * ⚠️ THE IMAGE MODEL NEVER DRAWS LETTERS ON THIS ROAD. Words set in HTML cannot come back
  * misspelled, and the owner's approved words are the ones that run. A layout whose text
@@ -42,7 +43,9 @@ async function photoFor({ ad, brand, productUrls, ctx, aspectRatio, meter }) {
 export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls = [], ctx = null, aspectRatio = "4:5", meter = null }) {
   const { width, height } = sizeFor(aspectRatio);
   let photo = null;
-  if (ad.design.render === "photo") {
+  // Any ad that shows something real gets a photograph, whether it fills the frame or sits in a
+  // layout (a comparison, a before and after). Drawing real things in HTML shipped blank boxes.
+  if (ad.design.render === "photo" || ad.design.photo) {
     photo = await photoFor({ ad, brand, productUrls, ctx, aspectRatio, meter });
     if (!photo.result?.ok || !photo.result.url) return { imageResult: photo.result, instruction: photo.prompt, overflow: [] };
   }

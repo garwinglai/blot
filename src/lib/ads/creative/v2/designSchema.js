@@ -28,11 +28,17 @@ export const designSchema = z.object({
     + "with the real words in it.",
   ),
   render: z.enum(RENDERS).describe(
-    "photo: a real-looking photograph (people, the product in use, a place). designed: a clean graphic a designer would make "
-    + "(a chat, the product's screen, a comparison, a chart, one big number, a text thread).",
+    "photo: the photograph fills the frame and the words sit on it. designed: a laid-out graphic (a chat, the product's screen, "
+    + "a comparison, a chart, one big number, a text thread), which may hold a photograph as one of its parts.",
   ),
   photo: z.string().nullable().describe(
-    "Only when render is photo: the photograph alone, with no words, logos or text in it, under 50 words. Null otherwise.",
+    "The photograph this ad needs, whenever the picture shows anything real (the product, a person, a place, a before and after "
+    + "of real things), whichever render it is: the photograph alone, with no words, logos or text in it, under 50 words. Null "
+    + "only when everything in the picture is type, a screen, a chart or numbers.",
+  ),
+  ground: z.string().describe(
+    "The background this ad sits on, as one hex color: from the brand's palette, a deeper or lighter shade of it, or a neutral that "
+    + "suits it. Chosen per ad, so the set does not all sit on one color.",
   ),
 });
 

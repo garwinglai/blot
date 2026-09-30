@@ -7,7 +7,7 @@ import { pickBlock } from "@/lib/ads/campaignFlow/prompt/pickBlock";
 import { renderConceptsBlock } from "@/lib/ads/campaignFlow/prompt/renderConceptsBlock";
 import { adsFromConcepts } from "@/lib/ads/campaignFlow/strategy/adsFromConcepts";
 
-const design = { format: "chat_demo", picture: "A founder asks why their cost per sale went up and gets a plain answer.", render: "designed", photo: null };
+const design = { format: "chat_demo", picture: "A founder asks why their cost per sale went up and gets a plain answer.", render: "designed", photo: null, ground: "#1F1A2E" };
 const concept = (over = {}) => ({
   hook: "", idea: "Founders who live in Ads Manager.", design,
   draft: { headline: "A straight answer, not a dashboard", primary_text: "Ask Blot about your ads and get a plain answer." },
@@ -48,6 +48,12 @@ describe("v2 concept", () => {
     expect(faults.some((f) => f.startsWith("1 puts 9 words"))).toBe(true);
     expect(faults.some((f) => f.includes("guesswork"))).toBe(true);
     expect(faults.some((f) => f.includes('"$4,000"'))).toBe(true);
+  });
+
+  it("sends back a set that all sits on one ground, and passes a varied one", () => {
+    const on = (ground) => concept({ design: { ...design, ground } });
+    expect(checkV2Concepts([on("#9D7FD4"), on("#9d7fd4"), on("#9D7FD4")], {}).some((f) => f.startsWith("Every ad sits on"))).toBe(true);
+    expect(checkV2Concepts([on("#9D7FD4"), on("#1F1A2E"), on("#FFFFFF")], {}).some((f) => f.startsWith("Every ad sits on"))).toBe(false);
   });
 });
 

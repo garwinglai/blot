@@ -140,9 +140,16 @@ export function checkV2Concepts(concepts, research, { offer = null, typed = "" }
     `${name(i)} puts ${wordCount(item.hook)} words on the picture. Keep it to ${MAX_IMAGE_WORDS} or fewer and let the headline and primary text carry the rest.`,
   ]));
   return [
-    ...tooMany, ...echoesAngle(items, name), ...machinePunctuation(items, name),
+    ...tooMany, ...oneGround(concepts), ...echoesAngle(items, name), ...machinePunctuation(items, name),
     ...usesBannedWords(items, research, name), ...inventedFigures(items, research, { offer, typed }, name),
   ];
+}
+
+/** A set that all sits on one color reads as one ad to Meta and to the eye (Blot, 2026-09-30: 8 of 8 on one purple). */
+function oneGround(concepts) {
+  const grounds = concepts.map((c) => String(c.design?.ground || "").toLowerCase().match(/#[0-9a-f]{3,6}/)?.[0]).filter(Boolean);
+  if (grounds.length < 3 || new Set(grounds).size > 1) return [];
+  return [`Every ad sits on ${grounds[0]}. Give each ad its own ground from the brand's palette, its shades, or a neutral that suits it.`];
 }
 
 /** The whole ad as it will run, named by position (Ad 1). */

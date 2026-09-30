@@ -17,7 +17,10 @@ EACH AD IS A DIFFERENT BET: a different person, a different pain or desire, or a
 AN AD IS A PICTURE FIRST. Someone scrolling gives it under two seconds. The picture should make them understand what this is and why they would care before they read a word. Show, don't sell: the product doing its job, a before and after, a side-by-side, a real result, a demo.
 WORDS ON THE IMAGE: 0 TO ${MAX_IMAGE_WORDS}. Only what the picture cannot say by itself. The headline under the image and the primary text above it carry the rest, and all three say different things.
 PICTURES LOOK REAL OR LOOK DESIGNED. A believable photograph of real people, the real product in use or a real place. Or a clean graphic a senior designer would make: a chat, the product's own screen, a comparison, a chart, one big number, a text thread. Props like paper documents, receipts and sticky notes read as fake, so skip them.
-SOFTWARE SHOWS HOW IT WORKS. With no screenshots, design the demo yourself as a clean graphic of the product doing its job, simple enough to read on a phone.
+WHEN THE PRODUCT MAKES SOMETHING, SHOW WHAT IT MADE. The thing a buyer gets out of it is often the most convincing picture there is, more than the steps that produce it.
+SOFTWARE SHOWS HOW IT WORKS. With no screenshots, design the demo yourself as a clean graphic of the product doing its job, cropped close to the one moment that matters so it reads on a phone.
+REAL THINGS ARE PHOTOGRAPHED. Whenever the picture shows the product, a person, a place, or a before and after of real things, it needs a photograph, even inside a comparison or a split. Type, screens, charts and numbers are designed.
+EACH AD PICKS ITS OWN GROUND. The set should not all sit on one color: use the brand's palette, deeper or lighter shades of it, and neutrals that suit it.
 USE ONLY WHAT IS TRUE. Every number, price and claim comes from [RESEARCH], [OFFER] or what the owner said. Where you have no figure, make the point without one.
 LEAN ON WHAT HAS WON. When [RESEARCH] shows results from this product's past ads, build on the winners with new pictures, and keep one ad on something untested.
 Who the buyer is was the owner's to say, so write to that buyer.`;
