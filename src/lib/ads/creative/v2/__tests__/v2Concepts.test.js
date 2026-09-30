@@ -19,13 +19,11 @@ describe("creative v2 flag", () => {
   const before = process.env.CREATIVE_V2;
   afterEach(() => { process.env.CREATIVE_V2 = before; });
 
-  it("is off by default, on for listed users or all", () => {
+  it("is on for everyone, and off only when switched off", () => {
     delete process.env.CREATIVE_V2;
+    expect(creativeV2On("u1")).toBe(true);
+    process.env.CREATIVE_V2 = "off";
     expect(creativeV2On("u1")).toBe(false);
-    process.env.CREATIVE_V2 = "u1, u2";
-    expect([creativeV2On("u1"), creativeV2On("u3")]).toEqual([true, false]);
-    process.env.CREATIVE_V2 = "all";
-    expect(creativeV2On("anyone")).toBe(true);
   });
 
   it("marks a concept v2 only when it carries a picture", () => {
