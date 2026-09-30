@@ -7,6 +7,7 @@ import Matchup from "../../StrategyDoc/Matchup";
 import PickPanel from "../PickPanel";
 import PickComposer from "../PickComposer";
 import PickList from "../../StrategyDoc/PickList";
+import PickRow from "../PickRow";
 import { pickBlock } from "@/lib/ads/campaignFlow/prompt/pickBlock";
 import { idsOnlyReply } from "@/lib/ads/campaignFlow/concepts/conceptsRecord";
 
@@ -178,5 +179,13 @@ describe("the pictures the chat shows back", () => {
     expect(html).toContain('aria-label="Enlarge spring"');
     expect(html).toContain("w-36");
     expect(html).not.toContain("object-cover");
+  });
+});
+
+describe("a v2 row", () => {
+  it("shows the ad's copy between its line and its picture", () => {
+    const html = renderToStaticMarkup(createElement(PickRow, { id: "1", text: "Why is my CPA up?", copy: "A straight answer · Ask Blot.", detail: "a chat demo: A chat.", checked: false, onToggle: () => {} }));
+    expect(html.indexOf("Why is my CPA up?")).toBeLessThan(html.indexOf("A straight answer"));
+    expect(html.indexOf("A straight answer")).toBeLessThan(html.indexOf("a chat demo"));
   });
 });

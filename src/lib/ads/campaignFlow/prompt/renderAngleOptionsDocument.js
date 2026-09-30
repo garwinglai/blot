@@ -133,8 +133,11 @@ function renderPickMenu({ version, options, concepts, research, plan, again = fa
   const count = fill
     ? `**${ads(plan.target)}** are recommended for your budget. Since you already shared ${plan.own}, pick ${n === 1 ? "another angle" : `${n} more`} you'd like to test. ${mine} already checked.`
     : `${measured ? "With your budget, we can reliably test" : "I'd start by testing"} **${ads(n)}**. Select ${angles} you'd like to test. I've checked my recommendations already.`;
+  // Said back so they can correct who the ads are for before choosing (anglePickSchema buyer_read).
+  const buyerRead = again ? "" : String(version.buyer_read || "").trim();
   return [
     opener,
+    buyerRead ? `Who I wrote these for:\n\n> ${buyerRead.replace(/\n+/g, " ").replace(/\s*[—;]\s*/g, ", ")}` : null,
     "**How would you like to advertise?** Here are some directions I recommend.",
     count,
     pickBlock({ concepts, picked, max: n, flat: true }),

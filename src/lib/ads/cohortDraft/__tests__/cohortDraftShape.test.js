@@ -518,3 +518,17 @@ describe("normalizeOverlay does not silently rewrite approved words", () => {
     expect(normalizeOverlay(null)).toBeNull();
   });
 });
+
+describe("missingForComplete", () => {
+  it("names the rows a bound box still needs, by the same rule as deriveStatus", async () => {
+    const { missingForComplete, deriveStatus } = await import("../cohortDraftShape");
+    const bound = {
+      angle: { label: "Straight answers" }, asset_id: "a1", cta: null,
+      copy: { primary_texts: [{ text: "Ask Blot.", length: 9 }], headlines: [{ text: "Plain answers", length: 13 }], descriptions: [] },
+    };
+    expect(missingForComplete(bound)).toEqual(["cta"]);
+    expect(deriveStatus(bound)).not.toBe("complete");
+    expect(missingForComplete({ ...bound, cta: "SHOP_NOW" })).toEqual([]);
+    expect(deriveStatus({ ...bound, cta: "SHOP_NOW" })).toBe("complete");
+  });
+});

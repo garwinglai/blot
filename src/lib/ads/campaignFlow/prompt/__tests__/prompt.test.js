@@ -486,7 +486,8 @@ describe("renderCampaignTail", () => {
       const budgetLines = tail.split("\n").filter((l) => l.includes("$300"));
       expect(budgetLines).toHaveLength(1);
       expect(budgetLines[0]).toContain("realistically funds");
-      expect(tail).toContain("A subscription for ads");
+      // The audit's summary is its verdict in prose, so it stays with the build too.
+      expect(tail).not.toContain("A subscription for ads");
       expect(tail).toContain("Ads that run themselves");
     });
 

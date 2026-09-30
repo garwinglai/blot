@@ -8,6 +8,7 @@
  * price other than the product's own is marked with the price on record. Pure.
  */
 import { formatMoney } from "@/lib/utils/money";
+import { readablePageText } from "@/lib/utils/readablePageText";
 const MAX_PAGES = 3;
 const MAX_PAGE_CHARS = 1500;
 const AMOUNT = "\\$(\\d[\\d,]*(?:\\.\\d{2})?)";
@@ -32,13 +33,21 @@ function speedLabel(speed) {
   return `${verdict}: ${(ms / 1000).toFixed(1)}s to show the main content on a phone`;
 }
 
+/**
+ * ⚠️ STRIPPED AND DEDUPED BEFORE THE CAP. Dogfood 2026-09-30: blot.dev/pricing and /reviews
+ * came back as the homepage, so the ads were written from the same 1,500 characters three
+ * times, each cut off mid-word, with image URLs taking most of it. A line an earlier page
+ * already carried is dropped, so a page that repeats another adds only what is new on it.
+ */
 function siteCopy(scrapedPages) {
   if (!Array.isArray(scrapedPages)) return [];
-  return scrapedPages.slice(0, MAX_PAGES).map((p) => ({
-    url: p?.url || null,
-    title: p?.title || null,
-    text: String(p?.markdown || p?.text || p?.content || "").slice(0, MAX_PAGE_CHARS),
-  })).filter((p) => p.text);
+  const seen = new Set();
+  return scrapedPages.slice(0, MAX_PAGES).map((p) => {
+    const lines = readablePageText(p?.markdown || p?.text || p?.content || "").split("\n")
+      .filter((line) => line && !seen.has(line.toLowerCase()));
+    for (const line of lines) seen.add(line.toLowerCase());
+    return { url: p?.url || null, title: p?.title || null, text: lines.join("\n").slice(0, MAX_PAGE_CHARS) };
+  }).filter((p) => p.text);
 }
 
 export function buildPageSection({ url = null, audit = null, reused = false, scrapedPages = null, priceCents = null, currency = "USD" } = {}) {

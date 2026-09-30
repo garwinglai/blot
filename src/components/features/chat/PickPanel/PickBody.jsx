@@ -45,7 +45,7 @@ export default function PickBody({ id, open, groups, chosen, onToggle, ideas = [
             {/* The flat picker has no headings: the owner picks concepts, not angles. */}
             {group.label && <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-plum">{group.label}</p>}
             {group.items.map((item) => (
-              <PickRow key={item.id} id={item.id} text={item.text} detail={item.detail} checked={chosen.has(item.id)} onToggle={() => onToggle(item.id)} />
+              <PickRow key={item.id} id={item.id} text={item.text} copy={item.copy} detail={item.detail} checked={chosen.has(item.id)} onToggle={() => onToggle(item.id)} />
             ))}
           </div>
         ))}

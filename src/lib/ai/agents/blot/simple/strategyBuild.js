@@ -63,6 +63,8 @@ export function seedStrategyBoxes({ record, angles, assetMapping, referenceUrls 
       // primary text had not claimed. One brain writes the whole ad at the ads step, and
       // the owner approves all of it before a picture is paid for.
       description: ads[box.ad_index].description,
+      // The button agreed with those lines, when a v2 concept picked one.
+      ...(ads[box.ad_index].cta ? { cta: ads[box.ad_index].cta } : {}),
     },
   }));
   return { boxes, mapping };

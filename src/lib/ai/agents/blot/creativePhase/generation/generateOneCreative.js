@@ -63,6 +63,7 @@ import { measureImageRatio } from "@/lib/ads/creative/measureImageRatio";
 import { DEFAULT_AD_IMAGE_ASPECT } from "@/lib/ads/creative/aspectRatio";
 import { isV2 } from "@/lib/ads/creative/v2/flag";
 import { renderV2Creative } from "@/lib/ads/creative/v2/render/renderV2Creative";
+import { objectiveCta } from "@/lib/ads/creative/objectiveCta";
 
 const hasOwnerScene = (scenePrompt) => typeof scenePrompt === "string" && scenePrompt.trim().length > 0;
 
@@ -507,7 +508,14 @@ async function generateOneCreativeImpl({
   // ground on the same brand/product facts. Kick off copy immediately so it runs
   // in parallel with the visual concept + image.
   const resolvedCtx = await ctxPromise;
-  const copyPromise = skipCopy
+  /**
+   * ⚠️ CREATIVE V2 WRITES NO COPY HERE. The concept drafted the ad's copy and the box carries it
+   * as agreed_copy, which replaces anything generated and drops every alternate (copyVariants),
+   * so this call's only surviving field was the CTA — one Sonnet copy pass per ad paid for a
+   * button, now set by the objective in code (objectiveCta). Owner call 2026-09-30.
+   */
+  const v2Route = isV2(angle) && !suppressOverlayText && !cardScene && !hasOwnerScene(scenePrompt) && !approvedScene?.scene && !angle.picture_direction;
+  const copyPromise = skipCopy || v2Route
     ? Promise.resolve(null)
     : generateSingleAd({
         ctx: resolvedCtx,
@@ -532,18 +540,20 @@ async function generateOneCreativeImpl({
    * register, frame division, art director) runs. A picture the owner described or asked to
    * copy, a video frame, or a carousel card stays on the old road.
    */
-  if (isV2(angle) && !suppressOverlayText && !cardScene && !hasOwnerScene(scenePrompt) && !approvedScene?.scene && !angle.picture_direction) {
+  if (v2Route) {
     const v2 = await renderV2Creative({
       ad: angle,
       brand: { name: resolvedCtx?.business?.name || null, colors: hexes(resolvedCtx?.brand?.visual?.colors)?.join(", ") || null },
       logoUrl: await resolveBrandLogoUrl(supabase, userId),
       productUrls: hasProductPhoto ? referenceUrls : [],
+      facts: [resolvedCtx?.product?.price_display, (resolvedCtx?.product?.price_cents > 0 ? formatMoney(resolvedCtx.product.price_cents, resolvedCtx?.market?.currency || "USD", { precision: "auto" }) : null), resolvedCtx?.offer?.description],
       ctx, aspectRatio, meter: meterFor(ctx, "image"),
     });
     if (v2.overflow?.length) {
       logEvent({ level: "warn", source: "creative_v2", eventType: "layout_overflow", message: "A designed ad still had text outside its box after one rewrite.", context: { adIndex, overflow: v2.overflow }, userId }).catch(() => {});
     }
-    return { imageResult: v2.imageResult, generatedCopy: await copyPromise, instruction: v2.instruction, technique: angle.design.format, directionSummary: angle.design.picture };
+    // The box's copy and button are its agreed_copy (ctaFor at bind); the objective's button is the fallback.
+    return { imageResult: v2.imageResult, generatedCopy: { cta: objectiveCta(plan?.plan_data?.objective || plan?.objective) }, instruction: v2.instruction, technique: angle.design.format, directionSummary: angle.design.picture };
   }
 
   // DIRECTION. No LLM writes a scene here, on purpose (see angleDirection.js).

@@ -7,6 +7,7 @@
  * All objects created PAUSED. On failure, partially-created campaigns archived.
  */
 
+import { objectiveCta } from "@/lib/ads/creative/objectiveCta";
 import { createCampaign, archiveCampaign } from "./write";
 import { createAdSet } from "@/services/meta/adsets/write";
 import {
@@ -96,12 +97,6 @@ export async function fetchInstagramUserId(accessToken, pageId) {
 // keep working. The definitions live in lib/ads/plan/resolveOptimization.js.
 export { resolveOptimization, resolveAdSetOptimization };
 
-/** Map objective to default Meta CTA type. */
-function defaultCta(objective) {
-  if (objective === "SALES") return "SHOP_NOW";
-  if (objective === "LEADS") return "SIGN_UP";
-  return "LEARN_MORE";
-}
 
 /**
  * The campaign's tracking parameters (UTMs) as a Meta `url_tags` string.
@@ -171,7 +166,7 @@ export async function pushPlanToMeta({
     // whose miss case returns OUTCOME_LEADS, so a plan carrying Meta form would
     // have launched a Sales campaign as Leads. This one accepts either spelling.
     const metaObjective = toMetaObjective(planData.objective);
-    const ctaType = defaultCta(planData.objective);
+    const ctaType = objectiveCta(planData.objective);
     // brandKit carries { industry, sub_niche }. sub_niche is the per-campaign
     // answer (from plan_data) for the 5 ambiguous industries. Together they
     // determine the final special_ad_categories array Meta requires.

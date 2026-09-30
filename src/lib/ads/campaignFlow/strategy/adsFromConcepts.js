@@ -1,7 +1,8 @@
 /**
  * The strategy's ads, one per chosen concept: Blot's copy on top of what the owner settled.
  *
- * Blot writes three lines per ad at the build (adCopySchema). Everything else is already
+ * Blot writes three lines per ad at the build (adCopySchema), except a v2 ad, which carries its
+ * drafted copy (draftOf). Everything else is already
  * decided and is filled here, so nothing the owner chose can drift on the way to Meta: the
  * angle and what it works on come from their angle pick, the hook from the concept word for
  * word, and the picture's source from what they said at the images step. Pure.
@@ -28,11 +29,22 @@ function pictureFields(choice) {
  * Returns { ads } in angle order, or { fix } naming what Blot has to change: a chosen
  * concept with no copy, or copy for a concept nobody chose.
  */
+/**
+ * ⚠️ A V2 AD THAT BLOT DRAWS CARRIES ITS OWN COPY (owner call 2026-09-30). The concept wrote the
+ * headline, primary text and description with its picture, and the owner picked it on that
+ * basis, so the build does not write it again: the draft is used unless Blot sends an entry for
+ * that ad, which it does only when propose_strategy refused one of the drafted lines.
+ */
+const draftOf = (c, images) => {
+  const pic = imageChoiceFor(images, c.id);
+  return isV2(c) && c.draft && (!pic || pic.source === "generate") ? c.draft : null;
+};
+
 export function adsFromConcepts({ concepts = [], angles = [], images = null, written = [], ownerIdeas = [] }) {
   const byId = new Map(written.map((w) => [norm(w.concept_id), w]));
   const ideaById = new Map((ownerIdeas || []).map((w) => [norm(w.concept_id), w]));
   const ids = new Set(concepts.map((c) => c.id));
-  const missing = concepts.filter((c) => !byId.has(c.id)).map((c) => c.id);
+  const missing = concepts.filter((c) => !byId.has(c.id) && !draftOf(c, images)).map((c) => c.id);
   const unknown = written.map((w) => w.concept_id).filter((id) => !ids.has(norm(id)));
   const unwritten = concepts.filter((c) => c.needs_writing && !ideaById.has(c.id)).map((c) => c.id);
   const fix = [
@@ -49,7 +61,8 @@ export function adsFromConcepts({ concepts = [], angles = [], images = null, wri
       // The owner's own idea, as Blot wrote it up at this build.
       const idea = c.needs_writing ? ideaById.get(c.id) : null;
       const angle = idea ? { label: idea.angle, angle_strategy: idea.angle_strategy, awareness: idea.awareness, buyer_reason: null } : angleOf(c);
-      const copy = byId.get(c.id);
+      const draft = draftOf(c, images);
+      const copy = byId.get(c.id) || { primary_text: draft?.primary_text || "", headline: draft?.headline || "", description: draft?.description || "" };
       return {
         angle: angle?.label || c.angle,
         angle_strategy: angle?.angle_strategy ?? c.angle_strategy ?? null,
@@ -60,6 +73,8 @@ export function adsFromConcepts({ concepts = [], angles = [], images = null, wri
         primary_text: copy.primary_text,
         headline: copy.headline,
         description: copy.description,
+        // The button the concept chose with its copy (v2); null lets the objective decide at the build.
+        cta: draft?.cta || null,
         from_owner: Boolean(c.from_owner || angle?.from_owner),
         concept_id: c.id,
         tags: idea?.tags || c.tags || null,

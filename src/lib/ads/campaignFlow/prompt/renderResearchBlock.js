@@ -68,13 +68,14 @@ function section(title, value) {
  * findings, speed, verdict, what is working — is a list of things to fix, which is a
  * different conversation and a later one.
  *
- * `summary_price_note` stays: it is the rule that stops a hook quoting a price the
- * product does not charge, which is a copy-safety check, not a page critique.
+ * ⚠️ NOT THE AUDIT'S SUMMARY EITHER. It is the audit's verdict in prose ("the two things to
+ * fix first are the load time…"), so the ads were written beside a page critique. The owner's
+ * own words are in site_copy; the price the ads may quote is in PRODUCT.
  */
 function creativePage(page) {
   if (!page) return null;
-  const { read, url, page_type: pageType, summary, summary_price_note: priceNote, promotion, site_copy: siteCopy, reason } = page;
-  return { read, url, page_type: pageType, summary, summary_price_note: priceNote, promotion, site_copy: siteCopy, reason };
+  const { read, url, page_type: pageType, promotion, site_copy: siteCopy, reason } = page;
+  return { read, url, page_type: pageType, promotion, site_copy: siteCopy, reason };
 }
 
 /**

@@ -8,14 +8,15 @@
  *              layout that shows something real gets its photograph made first.
  *
  * ⚠️ THE IMAGE MODEL NEVER DRAWS LETTERS ON THIS ROAD. Words set in HTML cannot come back
- * misspelled, and the owner's approved words are the ones that run. A layout whose text
- * escapes its box is rewritten once with the measured fault (htmlToPng).
+ * misspelled, and the owner's approved words are the ones that run. A layout is rewritten once,
+ * with its measured faults (htmlToPng) or, when it measures clean, a look at the finished ad (reviewAd).
  */
 import { renderCreativeChecked } from "@/lib/ai/agents/blot/creativePhase/generation/renderCreativeChecked";
 import { uploadToFal } from "@/services/fal/upload";
 import { writeAdHtml } from "./writeAdHtml";
 import { htmlToPng } from "./htmlToPng";
 import { logoTone } from "./inspectRender";
+import { reviewAd } from "./reviewAd";
 
 const SIZES = { "1:1": [1080, 1080], "4:5": [1080, 1350], "9:16": [1080, 1920] };
 const PHOTO_TIMEOUT_MS = 120000;
@@ -41,7 +42,7 @@ async function photoFor({ ad, brand, productUrls, ctx, aspectRatio, meter }) {
 }
 
 /** @returns {Promise<{ imageResult, instruction, overflow: string[] }>} same shape generateOneCreative returns */
-export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls = [], ctx = null, aspectRatio = "4:5", meter = null }) {
+export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls = [], facts = [], ctx = null, aspectRatio = "4:5", meter = null }) {
   const { width, height } = sizeFor(aspectRatio);
   let photo = null;
   // Any ad that shows something real gets a photograph, whether it fills the frame or sits in a
@@ -52,15 +53,37 @@ export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls 
   }
 
   const tone = logoUrl ? await logoTone(logoUrl) : null;
-  let html = "";
-  let overflow = [];
-  let png = null;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    html = await writeAdHtml({ ad, brand, width, height, hasLogo: Boolean(logoUrl), logoTone: tone, hasPhoto: Boolean(photo), hasProduct: productUrls.length > 0, overflow });
+  // The only figures this ad may show: its own words, already checked against the business's facts,
+  // and those facts themselves (the product's price, the offer), so a true "$98" is never pulled.
+  const allowed = [ad.hook, ad.design.picture, ad.headline, ad.primary_text, ad.description, ad.draft?.headline, ad.draft?.primary_text, ad.draft?.description, ...facts].filter(Boolean);
+  const draw = async (faults) => {
+    const html = await writeAdHtml({ ad, brand, width, height, hasLogo: Boolean(logoUrl), logoTone: tone, hasPhoto: Boolean(photo), hasProduct: productUrls.length > 0, overflow: faults });
     const filled = html.replaceAll("PHOTO_URL", photo?.result.url || "").replaceAll("PRODUCT_URL", productUrls[0] || "").replaceAll("LOGO_URL", logoUrl || "");
-    ({ png, overflow } = await htmlToPng(filled, { width, height, logoUrl }));
-    if (!overflow.length) break;
+    return { html, ...(await htmlToPng(filled, { width, height, logoUrl, allowed })) };
+  };
+
+  /**
+   * Draw, look, redraw. The measured faults come first; a layout that measures clean is then
+   * looked at as a finished ad (reviewAd), once. Either kind of fault goes back to the writer.
+   * A measured fault (text off the frame, a broken image, an invented number) is a defect rather
+   * than a matter of taste, so it earns one more redraw, carrying every fault seen so far so the
+   * writer does not trade one break for another (smoke render 2026-09-30: "One shoe." off the
+   * bottom, then "Weekend" off the right). At most three layouts and one look; the draw with the
+   * fewest measured faults ships.
+   */
+  let drawn = await draw([]);
+  let best = drawn;
+  const seen = [...drawn.overflow];
+  const faults = drawn.overflow.length ? drawn.overflow : await reviewAd({ png: drawn.png, ad, brand, meter });
+  for (let redraws = 0; faults.length && redraws < 2; redraws += 1) {
+    // A clean draw is already in hand (only the review's redraw broke): it ships as it is.
+    if (redraws === 1 && !best.overflow.length) break;
+    drawn = await draw(redraws === 0 ? faults : [...new Set(seen)]);
+    seen.push(...drawn.overflow);
+    if (drawn.overflow.length <= best.overflow.length) best = drawn;
+    if (!drawn.overflow.length) break;
   }
+  const { html, png, overflow } = best;
 
   const url = await uploadToFal(new Blob([png], { type: "image/png" }));
   // What made this picture, so the owner can read why it looks the way it does.

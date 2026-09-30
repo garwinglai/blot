@@ -22,13 +22,20 @@ import { isV2 } from "@/lib/ads/creative/v2/flag";
 import { tagWords } from "@/lib/ads/creative/creativeTags";
 
 /**
- * One row. A v2 ad (creative/v2) is picked as a whole ad, so the row says what the picture is
- * under its line, and a picture with no words leads with its headline instead.
+ * One row. A v2 ad (creative/v2) is picked as a whole ad, so the row carries its copy and what the
+ * picture is under its line, and a picture with no words leads with its headline instead.
  */
 function item(c) {
   if (!isV2(c)) return { id: c.id, text: c.hook };
   const picture = `${tagWords(c.design.format)}: ${c.design.picture}`;
-  return { id: c.id, text: c.hook || c.draft?.headline || c.design.picture, detail: picture.length > 180 ? `${picture.slice(0, 177)}...` : picture };
+  // The owner is choosing whole ads, so the copy that runs with it is shown too (owner call 2026-09-30).
+  const copy = [c.hook ? c.draft?.headline : null, c.draft?.primary_text].filter(Boolean).join(" · ");
+  return {
+    id: c.id,
+    text: c.hook || c.draft?.headline || c.design.picture,
+    ...(copy && { copy }),
+    detail: picture.length > 180 ? `${picture.slice(0, 177)}...` : picture,
+  };
 }
 
 function groups(concepts, flat) {

@@ -12,6 +12,7 @@ import { checkTestPlan } from "./checkTestPlan";
 import { discountIsDerivable } from "@/lib/ads/business/discountImpact";
 import { wrongPrices, repeatedLines } from "./checkCopy";
 import { checkAdCopy } from "./checkAdCopy";
+import { isV2 } from "@/lib/ads/creative/v2/flag";
 import { needsPageLink } from "@/lib/ads/plan/pageLinkRule";
 import { optimizationEventOptions } from "@/lib/ads/plan/resolveOptimization";
 import { TARGETING_RESTRICTED } from "@/lib/ads/business/specialAdCategories";
@@ -96,7 +97,9 @@ export function checkStrategy({ strategy, sections, math, priced, pageUrl = null
   // The copy is Blot's, written this turn, so every check on words that will run is here.
   // The pictures are not: each ad's source is what the owner said at the images step, which
   // verifyImageChoices already held to the pictures they really shared.
-  errors.push(...wrongPrices(strategy, s.product), ...repeatedLines(strategy), ...checkAdCopy(strategy.ads, { sections: s }, { offer, typed }));
+  // A line shared across a v2 set is the concept writer's call (it may be testing the picture alone).
+  const v2 = strategy.ads.some(isV2);
+  errors.push(...wrongPrices(strategy, s.product), ...(v2 ? [] : repeatedLines(strategy)), ...checkAdCopy(strategy.ads, { sections: s }, { offer, typed }));
 
   errors.push(...structureErrors(strategy.structure, s.account?.customers), ...eventErrors(strategy), ...categoryErrors(strategy, s.brand));
 

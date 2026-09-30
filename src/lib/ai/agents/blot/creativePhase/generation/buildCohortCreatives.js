@@ -30,7 +30,7 @@
  */
 
 import { isV2 } from "@/lib/ads/creative/v2/flag";
-import { deriveStatus, applyBind } from "@/lib/ads/cohortDraft/cohortDraftShape";
+import { deriveStatus, applyBind, missingForComplete } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { carriesLine } from "@/lib/ads/creative/ownerPictureWords";
 import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
 import { buildBrandKit } from "@/lib/brand/buildBrandKit";
@@ -234,6 +234,13 @@ function agreedHookFor(box, cohortBriefs) {
   const angle = box?.angle?.hook;
   return typeof angle === "string" && angle.trim() ? angle.trim() : null;
 }
+
+/**
+ * The button this box ships with: the one agreed with its copy, else the generated one.
+ * A v2 concept picks its own (designSchema draft.cta), so a software trial is not handed the
+ * objective's "Shop now" (harness build 2026-09-30).
+ */
+export const ctaFor = (box, generated) => box?.agreed_copy?.cta || generated || null;
 
 export async function buildCohortCreatives(args) {
   // Establish the usage meter for the WHOLE build, not just the per-creative
@@ -449,6 +456,38 @@ async function buildCohortCreativesImpl({
       },
     });
 
+  /**
+   * A bound box counts as built only when it is complete, by the same rule the generation loop
+   * reads (runGeneration counts boxes still not "complete" as work left).
+   *
+   * ⚠️ "SAVED" IS NOT "BUILT". This used to count every bind as filled. Harness build
+   * 2026-09-30: creative v2 bound its boxes with no CTA, so each box was saved, counted as
+   * progress, still open, and drawn again on the next pass, 12 times over, while the barren-pass
+   * stop (MAX_BARREN_ATTEMPTS) never fired because every pass "filled" two. An incomplete bind is
+   * a failure that names what is missing, so the stop works and the gap is visible the first time.
+   */
+  const landed = async (bound, box, mode) => {
+    const saved = (bound || []).find((c) => c?.ad_index === box.ad_index);
+    const missing = missingForComplete(saved);
+    await reportProgress(bound, box);
+    if (!missing.length) {
+      filled++;
+      return { ok: true };
+    }
+    const reason = `incomplete_after_bind: missing ${missing.join(", ")}`;
+    failures++;
+    failedAds.push({ ad_index: box.ad_index, angle: box.angle?.label || null, reason });
+    await logEvent({
+      level: "error",
+      source: "creative-build",
+      eventType: "cohort.box_generation_failed",
+      message: `Ad ${box.ad_index} was saved without ${missing.join(", ")}, so it cannot be complete`,
+      context: { plan_id: planId, ad_index: box.ad_index, mode, reason },
+      userId,
+    }).catch(() => {});
+    return { ok: false };
+  };
+
   const worker = async (box) => {
     // Credits ran out on an earlier box — stop, don't add another failure.
     if (outOfCredits) return { ok: false };
@@ -569,12 +608,10 @@ async function buildCohortCreativesImpl({
             angle: box.angle,
             asset_id: boundAssetId,
             copy: copyForBox(res.generatedCopy, box, { agreedHook: agreedHookFor(box, cohortBriefs) }),
-            cta: res.generatedCopy?.cta || null,
+            cta: ctaFor(box, res.generatedCopy?.cta),
           });
           if (!bound) return { ok: false };
-          filled++;
-          await reportProgress(bound, box);
-          return { ok: true };
+          return landed(bound, box, mode);
         }
         failures++;
         failedAds.push({ ad_index: box.ad_index, angle: box.angle?.label || null, reason: res.error || "video_generation_failed" });
@@ -606,14 +643,12 @@ async function buildCohortCreativesImpl({
           const bound = await bindBox(
             box,
             cards.length >= 2
-              ? { angle: box.angle, media_type: "carousel", cards, copy: shared, cta: cta || null }
+              ? { angle: box.angle, media_type: "carousel", cards, copy: shared, cta: ctaFor(box, cta) }
               // Only one card came back — ship it as a single image, not a 1-card carousel.
-              : { angle: box.angle, asset_id: cards[0].asset_id, copy: shared, cta: cta || null },
+              : { angle: box.angle, asset_id: cards[0].asset_id, copy: shared, cta: ctaFor(box, cta) },
           );
           if (!bound) return { ok: false };
-          filled++;
-          await reportProgress(bound, box);
-          return { ok: true };
+          return landed(bound, box, mode);
         }
         // Zero cards generated — treat as a generation failure (same as below).
         failures++;
@@ -754,7 +789,7 @@ async function buildCohortCreativesImpl({
         angle: box.angle,
         asset_id: assetId,
         copy: copyForBox(generatedCopy, box, { agreedHook: agreedHookFor(box, cohortBriefs) }),
-        cta: generatedCopy?.cta || null,
+        cta: ctaFor(box, generatedCopy?.cta),
         // What this picture SAYS, kept with the ad. A redraw can then offer to
         // keep the ad's words instead of silently returning a wordless photo.
         overlay: { text: directedOverlayText, callouts: directedCallouts, reassurance: directedReassurance },
@@ -779,9 +814,7 @@ async function buildCohortCreativesImpl({
         });
         return { ok: false };
       }
-      filled++;
-      await reportProgress(bound, box);
-      return { ok: true };
+      return landed(bound, box, mode);
     } catch (boxErr) {
       failures++;
       const reason = `threw: ${boxErr?.message || "unknown"}`;
