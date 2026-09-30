@@ -14,7 +14,8 @@ const raw = (angle, hook) => ({ angle, hook, idea: "An idea." });
 describe("numbering", () => {
   it("numbers by the chosen angles' order, not the order written", () => {
     const { concepts } = numberConcepts([raw("Two", "b"), raw("One", "a"), raw("two", "c")], ["One", "Two"]);
-    expect(concepts.map((c) => c.id)).toEqual(["1a", "2a", "2b"]);
+    // Plain numbers in reading order (owner call 2026-09-29), angles first.
+    expect(concepts.map((c) => c.id)).toEqual(["1", "2", "3"]);
     expect(concepts.map((c) => c.angle_index)).toEqual([0, 1, 1]);
   });
 

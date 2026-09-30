@@ -169,8 +169,11 @@ export async function refreshSharedCreatives({
   if (!research) return [];
   const stored = research.sections?.creatives || {};
   const fresh = buildCreativesSection({ sharedImages, referenceUrls });
-  const known = new Set((stored.shared || []).map((c) => c?.asset_id));
-  const grown = fresh.shared.some((c) => !known.has(c.asset_id))
+  const known = new Map((stored.shared || []).map((c) => [c?.asset_id, c]));
+  // A picture read again with more to say (a newer vision read) counts as new too. The url
+  // is left out of the comparison: it is signed afresh on every turn.
+  const richer = (c) => (c.tags && !known.get(c.asset_id)?.tags) || (c.name && !known.get(c.asset_id)?.name);
+  const grown = fresh.shared.some((c) => !known.has(c.asset_id) || richer(c))
     || fresh.references.length > (stored.references || []).length;
   if (!grown) return stored.shared || [];
 

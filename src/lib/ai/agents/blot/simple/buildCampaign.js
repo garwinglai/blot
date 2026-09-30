@@ -304,6 +304,17 @@ export function createBuildCampaignTool(context) {
         // The plan pipeline sizes its own ad count from the budget. The boxes follow the
         // recorded strategy, so a brief that counts differently is said out loud.
         const planAdCount = getAdAndAngleCounts(planData).adCount;
+        /**
+         * ⚠️ ONLY THE PICTURES BLOT MAKES TAKE A FEW MINUTES. Dogfood 2026-09-29: an owner who
+         * brought both of their own ads was told "the images are generating now", when both run
+         * exactly as they shared them and were ready at once. Say what is actually happening.
+         */
+        const making = boxes.filter((b) => b?.provided_image?.use !== "drop_in").length;
+        const pictures = making === 0
+          ? "Every ad uses the owner's own picture as it is, so nothing is generating and the ads are ready now. "
+          : making < boxes.length
+            ? `${boxes.length - making} ad${boxes.length - making === 1 ? " uses" : "s use"} the owner's own picture as it is. The other ${making} ${making === 1 ? "picture is" : "pictures are"} generating now and take a few minutes. `
+            : "The images are generating now and take a few minutes. ";
         return JSON.stringify({
           ...planResult,
           build_started: true,
@@ -313,8 +324,8 @@ export function createBuildCampaignTool(context) {
             "The draft is built and the campaign page beside them is showing it, so do NOT restate the plan. "
             + "Write the handoff: what you built, what decided it, what you assumed, what to fix before launch, what happens next. "
             + "If a viability_note came back, that goes in the handoff BEFORE the build summary: it is whether their money can come back, and they are about to spend it. "
-            + "The images are generating now and take a few minutes. Nothing is on Meta and nothing is spending: "
-            + "when they finish, the owner checks the ads in the campaign panel, clicks Review, then Launch as Drafts in Meta, "
+            + pictures + "Nothing is on Meta and nothing is spending: "
+            + "the owner checks the ads in the campaign panel, clicks Review, then Launch as Drafts in Meta, "
             + "which creates everything paused.",
           ...(planAdCount > 0 && planAdCount !== adCount && {
             ad_count_note:

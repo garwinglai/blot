@@ -56,6 +56,10 @@ import { currentStrategy } from "@/lib/ads/campaignFlow/strategy/strategyRecord"
 import { readCampaignRecords, mergeCampaignRecords, noCampaignRecordsYet } from "@/lib/ads/campaignFlow/campaignRecords";
 import { renderCampaignTail } from "@/lib/ads/campaignFlow/prompt/renderCampaignTail";
 import { composeStepDocument, stepSnapshot } from "@/lib/ads/campaignFlow/prompt/composeStepDocument";
+import { renderMatchupBlock } from "@/lib/ads/campaignFlow/prompt/renderMatchupBlock";
+import { renderAdCountDocument } from "@/lib/ads/campaignFlow/prompt/renderAdCountDocument";
+import { creativePlan } from "@/lib/ads/campaignFlow/ownAds/creativePlan";
+import { persistReconcileAsked } from "@/lib/ads/campaignFlow/ownAds/ownAdsRecord";
 import { withStepWayOut } from "@/lib/ads/campaignFlow/prompt/stepWayOut";
 import { renderTradeoffs } from "@/lib/ads/campaignFlow/prompt/renderTradeoffs";
 import { gapPickerCard } from "@/lib/ads/campaignFlow/gapPicker";
@@ -624,6 +628,9 @@ async function runBlotImpl(args) {
       productId: activeProductId, productTitle: activeProduct?.title || null, currency: adCurrency,
       gatherArgs: {
         brandKit, businessProfile, sharedImages, selectedAdAccountId,
+        // The library images attached to THIS message: at the own-ads step, attaching them is
+        // the answer (advanceOwnAds). References dragged from Research carry no asset id.
+        turnAssetIds: (productImages || []).filter((p) => p?.assetId && !p?.isReference).map((p) => p.assetId),
         referenceUrls: collectReferenceImageUrls({ history: transcript, referenceImageUrls }),
         pinnedCampaignId: conversation?.metadata?.campaign_baseline_id || null,
       },
@@ -634,7 +641,23 @@ async function runBlotImpl(args) {
     records = mergeCampaignRecords(records, flowStep);
   }
   const phase = phaseOf();
-  const phaseRun = phaseSettings(phase, records);
+  const phaseRun = phaseSettings(phase, { ...records, said: userMessageContent });
+  /**
+   * ⚠️ THE OWN-ADS QUESTION IS BLOT'S TO WRITE ON THE TURN RESEARCH RAN. It is the first thing
+   * the owner reads after giving their budget and goal, and it owes them a line on what was
+   * read (openingBrief), which an assembled message cannot say. See composeStepDocument.
+   */
+  if (phase === PHASES.OWN_ADS && flowStep.gathered) phaseRun.assembles = false;
+  /**
+   * ⚠️ AND SO IS THE COUNT STEP, WHEN WHAT THEY PROVIDED EARLIER TAKES THE QUESTION'S PLACE. An
+   * owner who tagged their ads in the same message as their budget lands here on the research
+   * turn, which still owes them its opening line. Blot writes that, and the count message
+   * (what it found, how each will be used, the question) is appended from the record.
+   */
+  if (phase === PHASES.AD_COUNT && flowStep.gathered && phaseRun.assembles) {
+    phaseRun.assembles = false;
+    phaseRun.appendsAdCount = true;
+  }
   const campaignTail = renderCampaignTail({
     phase, ...records,
     intake: flowStep.intake, closedGaps: flowStep.closedGaps, intakeUnread: flowStep.intakeUnread,
@@ -1280,7 +1303,7 @@ async function runBlotImpl(args) {
   // the held text goes out instead so the turn still says something.
   const adsDocument = composes
     ? await composeStepDocument({
-      io: { supabase, userId, conversationId, conversation }, productId: activeProductId, before: stepBefore, assembles,
+      io: { supabase, userId, conversationId, conversation }, productId: activeProductId, before: stepBefore, assembles, phase, reshow: Boolean(ctx.reshowPicker),
     }).catch((err) => { console.error("[runBlot] step document failed:", err?.message || err); return ""; })
     : "";
   if (composes) {
@@ -1322,6 +1345,26 @@ async function runBlotImpl(args) {
   // An assembled message carries its own tab. Adding the phase's too put two under the
   // concepts on the turn the angles were picked (live 2026-09-28): the angle step's tab
   // beside the concepts' own, both reading as "let Blot pick".
+  /**
+   * ⚠️ THE MATCHUP IS APPENDED, NOT REQUESTED, for the reason the tradeoffs are: what the owner
+   * confirms has to be exactly what the record holds. Blot's words say how it read what they
+   * shared; this list, with its thumbnails and the tab, is what "Confirm and build" agrees to.
+   */
+  if (phaseRun.appendsMatchup && finalContent?.trim()) {
+    const now = readCampaignRecords(conversation, { productId: activeProductId });
+    const matchup = renderMatchupBlock({ concepts: now.concepts, images: now.images, research: now.research });
+    if (matchup) finalContent = `${finalContent.trimEnd()}\n\n${matchup}`;
+  }
+  if (phaseRun.appendsAdCount && finalContent?.trim()) {
+    const now = readCampaignRecords(conversation, { productId: activeProductId });
+    const countDoc = renderAdCountDocument({ ownAds: now.ownAds, research: now.research });
+    const plan = creativePlan({ ownAds: now.ownAds, research: now.research });
+    if (countDoc) {
+      finalContent = `${finalContent.trimEnd()}\n\n${countDoc}`;
+      await persistReconcileAsked({ supabase, userId, conversationId, conversation, ownCount: plan.own, target: plan.target })
+        .catch((err) => console.error("[runBlot] count step not recorded:", err?.message || err));
+    }
+  }
   if (finalContent?.trim() && !adsDocument) finalContent = withStepWayOut(finalContent, phase, { sharedImages });
   // Image tools surface their result as a generated-image card; if the model
   // also echoed that image into its prose as markdown, drop the duplicate so

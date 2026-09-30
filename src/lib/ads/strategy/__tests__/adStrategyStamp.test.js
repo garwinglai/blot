@@ -81,9 +81,17 @@ describe("buildAdStrategyStamp", () => {
     const keys = Object.keys(buildAdStrategyStamp({ angle, creative: { ad_index: 0 } }));
     expect(keys.sort()).toEqual([
       "ad_index", "angle_key", "angle_key_source", "angle_label",
-      "awareness", "buyer_reason", "carries_offer", "offer_type",
+      "awareness", "buyer_reason", "carries_offer", "creative_tags", "offer_type",
     ]);
   });
+});
+
+it("stamps the concept's tags, cleaned to the lists, and null without them", () => {
+  const angle = { label: "Save time", angle_strategy: "time_saving" };
+  const tagged = { ...angle, tags: { speaks_to: "owners", picture: "contrast", hook_type: "question", offer: "free_trial", junk: 1 } };
+  expect(buildAdStrategyStamp({ angle: tagged }).creative_tags).toEqual({ speaks_to: "owners", picture: "contrast", hook_type: "question", offer: "free_trial" });
+  expect(buildAdStrategyStamp({ angle: { ...angle, tags: { picture: "not_a_picture" } } }).creative_tags).toBeNull();
+  expect(buildAdStrategyStamp({ angle }).creative_tags).toBeNull();
 });
 
 describe("the stamp survives the real bridge", () => {

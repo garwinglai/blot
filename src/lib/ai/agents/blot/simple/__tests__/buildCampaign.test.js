@@ -172,6 +172,19 @@ describe("build_campaign", () => {
       expect(out.ad_count_note).toBeUndefined();
     });
 
+    /**
+     * ⚠️ Dogfood 2026-09-29: an owner who brought both ads was told their images were
+     * generating. Only the pictures Blot makes take time, and the handoff says which.
+     */
+    it("says which pictures are generating and which are the owner's, ready now", async () => {
+      expect((await run(convo())).say_to_user).toContain("1 ad uses the owner's own picture as it is. The other 2 pictures are generating now");
+      const theirs = [ad("Price", { creative_source: "owner_asset", asset_id: FINISHED })];
+      vi.mocked(runCampaignPlanEmit).mockResolvedValue(okEmit({ test_structure: { ad_count: 1 } }));
+      const out = await run(conversationFor({ ads: theirs }));
+      expect(out.say_to_user).toContain("nothing is generating and the ads are ready now");
+      expect(out.say_to_user).not.toContain("take a few minutes");
+    });
+
     it("gives every box the copy the strategy recorded", async () => {
       await run(convo());
       expect(seededBoxes().map((b) => b.agreed_copy)).toEqual(THREE_ADS.map((a) => ({ primary_text: a.primary_text, headline: a.headline })));

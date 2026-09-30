@@ -2,9 +2,13 @@
  * Where a campaign conversation stands, read from what is saved on it.
  *
  * The steps an owner walks: say what they want (intake), fill in the product's details
- * (product), answer the few things only they know (gaps), pick the angles to test
- * (angle_pick), pick a concept per ad (concepts), say where each picture comes from
- * (images), and then Blot builds. Each step closes on a saved artifact, never on a guess
+ * (product), confirm a discount found on their page (offer, only when there is one), answer
+ * the few things only they know (gaps), share any ads they already have (own_ads), settle a
+ * count that does not match the budget (ad_count, only then), pick the angles to test
+ * (angle_pick), say where each picture comes from (images, only when they want to) and
+ * confirm the matchup (confirm_pictures, only when something is theirs), and then Blot
+ * builds. Owner call 2026-09-29: the common path is budget, goal, product, one tap on the
+ * images question, one tap on the picker, and the campaign is built. Each step closes on a saved artifact, never on a guess
  * about the latest message, so a misread word can't skip a step or reopen one. Pure.
  *
  * ⚠️ THE BUILD IS ONE SHOT, AND THE STEPS BEFORE IT ARE THE ONLY QUESTIONS. Owner call
@@ -29,8 +33,12 @@ import { productCheckOpen } from "./research/productCheck";
 import { currentStrategy } from "./strategy/strategyRecord";
 import { anglePickSettled, currentAngleOptions } from "./angles/anglePickRecord";
 import { conceptsSettled, currentConcepts, chosenConcepts } from "./concepts/conceptsRecord";
-import { imagesSettled, imagesAsked } from "./images/imagesRecord";
+import { imagesSettled, imagesAsked, needsConfirm } from "./images/imagesRecord";
 import { offerSettled } from "./offer/offerRecord";
+import { findPageDiscount } from "./offer/pageDiscount";
+import { ownAdsAnswered, ownAdsAsked } from "./ownAds/ownAdsRecord";
+import { creativePlan } from "./ownAds/creativePlan";
+import { MORE_IDEAS_TEXT } from "./angles/menuPicks";
 
 export const PHASES = Object.freeze({
   CREATIVE: "creative",
@@ -49,6 +57,16 @@ export const PHASES = Object.freeze({
    */
   OFFER: "offer",
   /**
+   * ⚠️ THE FIRST CREATIVE QUESTION, OWNER CALL 2026-09-29: do you already have ads to run?
+   * Attaching them is the answer; "Have Blot generate" is the other. See ownAdsRecord.
+   */
+  OWN_ADS: "own_ads",
+  /**
+   * Only when what they shared does not match what the budget reads: keep, drop one, or have
+   * Blot make the rest. A match skips it and builds. See creativePlan.
+   */
+  AD_COUNT: "ad_count",
+  /**
    * ⚠️ THE ARGUMENT, BEFORE THE EXECUTION. Owner call 2026-09-23: the ads step was deciding
    * what to argue and how to argue it in the same call, so the owner only ever judged
    * finished ads — and a set rejected on its argument still cost a copy pass and an
@@ -66,21 +84,26 @@ export const PHASES = Object.freeze({
    * description, or Blot. Asked per ad, which is only possible once the ads exist.
    */
   IMAGES: "images",
+  /**
+   * After they share pictures, references or descriptions: Blot says back which goes with which
+   * ad and builds on "Confirm and build". Skipped when every picture is Blot's.
+   */
+  CONFIRM: "confirm_pictures",
   BUILD: "build",
   REVIEW: "review",
   MANAGING: "managing",
 });
 
 /** The steps Blot walks while building a campaign, as opposed to reviewing or managing one. */
-const FLOW = new Set([PHASES.INTAKE, PHASES.PRODUCT, PHASES.OFFER, PHASES.GAPS, PHASES.ANGLE_PICK, PHASES.CONCEPTS, PHASES.IMAGES, PHASES.BUILD]);
+const FLOW = new Set([PHASES.INTAKE, PHASES.PRODUCT, PHASES.OFFER, PHASES.GAPS, PHASES.OWN_ADS, PHASES.AD_COUNT, PHASES.ANGLE_PICK, PHASES.CONCEPTS, PHASES.IMAGES, PHASES.CONFIRM, PHASES.BUILD]);
 export const inCampaignFlow = (phase) => FLOW.has(phase);
 
 /**
  * Has anyone asked for a campaign? Artifacts only: an @-mention points at a product,
  * it doesn't ask for a campaign, and the classifier's label is a guess.
  */
-export function hasCampaignIntent({ conversation = null, activePlanId = null, hasCampaignContext = false, research = null, strategy = null, concepts = null, scenes = [] } = {}) {
-  if (activePlanId || hasCampaignContext || research || strategy || concepts || scenes?.length) return true;
+export function hasCampaignIntent({ conversation = null, activePlanId = null, hasCampaignContext = false, research = null, strategy = null, concepts = null, ownAds = null, scenes = [] } = {}) {
+  if (activePlanId || hasCampaignContext || research || strategy || concepts || ownAds || scenes?.length) return true;
   const buildMethod = conversation?.metadata?.build_method;
   return Boolean(buildMethod?.asked_at || buildMethod?.choice);
 }
@@ -93,7 +116,7 @@ export function adsNeedingCreative(strategyRecord) {
 
 export function resolveCampaignPhase({
   hasCampaignContext = false, activePlanId = null, activeProductId = null, campaignIntent = false,
-  productCheck = null, research = null, offer = null, anglePick = null, concepts = null, images = null, strategy = null,
+  productCheck = null, research = null, offer = null, ownAds = null, anglePick = null, concepts = null, images = null, strategy = null,
 } = {}) {
   if (hasCampaignContext) return PHASES.MANAGING;
   if (activePlanId) return PHASES.REVIEW;
@@ -104,23 +127,27 @@ export function resolveCampaignPhase({
   // the choices. Only a gap that stops the build still holds it.
   if (currentStrategy(strategy)) return hasOpenGaps(research) ? PHASES.GAPS : PHASES.BUILD;
   /**
-   * ⚠️ AFTER THE BUDGET AND GOAL, BEFORE THE NUMBERS ARE PRICED. An offer costs margin, so
-   * it moves break-even, which moves the cost per result the whole plan is judged against
-   * — asking after the gaps would price the campaign on a margin the offer has changed.
-   *
-   * Research already exists by here (it is gathered on the turn intake closes), so the
-   * question is asked with their page in view rather than blind.
-   *
-   * ⚠️ ONLY WHILE NO ADS ARE WRITTEN. Once a set exists the copy is decided, and an offer
-   * arriving after it would be a promotion in the plan that no ad mentions. It is also
-   * what keeps a conversation that was mid-flight when this shipped from walking backwards
-   * into a step that did not exist when it started.
+   * ⚠️ A CONVERSATION ALREADY PAST THE ANGLE MENU WHEN THIS SHIPPED keeps walking the way it
+   * started. The new steps come before the menu, and walking an owner back into them would
+   * ask a question about work they have already moved past.
    */
-  if (!offerSettled(offer) && !currentConcepts(concepts)) return PHASES.OFFER;
+  const started = Boolean(currentConcepts(concepts) || currentAngleOptions(anglePick));
+  /**
+   * ⚠️ MONEY OFF ONLY, AND BEFORE THE NUMBERS ARE PRICED. Owner call 2026-09-29: what they
+   * already offer is Blot's to use without asking; a discount on their page is checked once,
+   * because it moves break-even, which moves the cost per result the plan is judged on.
+   */
+  if (!offerSettled(offer) && !started && findPageDiscount(research)) return PHASES.OFFER;
   if (hasOpenGaps(research)) return PHASES.GAPS;
-  if (!anglePickSettled(anglePick)) return PHASES.ANGLE_PICK;
-  if (!conceptsSettled(concepts)) return PHASES.CONCEPTS;
-  if (!imagesSettled(images, chosenConcepts(concepts))) return PHASES.IMAGES;
+  if (!ownAdsAnswered(ownAds) && !started) return PHASES.OWN_ADS;
+  const plan = creativePlan({ ownAds, research });
+  if (plan?.open) return PHASES.AD_COUNT;
+  // No plan is a conversation from before the own-ads step: it always had the picker.
+  if (!plan || plan.needsPicker) {
+    if (!conceptsSettled(concepts)) return anglePickSettled(anglePick) ? PHASES.CONCEPTS : PHASES.ANGLE_PICK;
+    if (!imagesSettled(images, chosenConcepts(concepts))) return PHASES.IMAGES;
+    if (needsConfirm(images)) return PHASES.CONFIRM;
+  }
   return PHASES.BUILD;
 }
 
@@ -130,6 +157,9 @@ const STATUS = {
   [PHASES.INTAKE]: "Working out what to ask...",
   [PHASES.PRODUCT]: "Going over your product details...",
   [PHASES.OFFER]: "Checking what you're running...",
+  [PHASES.OWN_ADS]: "Looking at your ads...",
+  [PHASES.AD_COUNT]: "Looking at your ads...",
+  [PHASES.CONFIRM]: "Matching your pictures to your ads...",
   [PHASES.GAPS]: "Going over what's missing...",
   [PHASES.ANGLE_PICK]: "Working out your angles...",
   [PHASES.CONCEPTS]: "Working out your concepts...",
@@ -180,8 +210,8 @@ const BUILDING_RESUMED = "Building your campaign draft...";
  * still OPEN — once the ads are written, a revision or a question is a normal turn, and
  * forcing a tool there would answer "what's a hook?" by rewriting the ads.
  */
-export function phaseSettings(phase, { strategy = null, anglePick = null, concepts = null, images = null } = {}) {
-  const base = { writesStrategy: false, buildsCampaign: false, mustCall: null, composes: false, assembles: false };
+export function phaseSettings(phase, { strategy = null, anglePick = null, concepts = null, images = null, ownAds = null, research = null, said = "" } = {}) {
+  const base = { writesStrategy: false, buildsCampaign: false, mustCall: null, composes: false, assembles: false, appendsMatchup: false, appendsAdCount: false };
   /**
    * The angles run on the strongest model, and at HIGH effort while the menu is being
    * written: coming up with the ideas is the whole job, the reply is a few lines, and the
@@ -193,14 +223,34 @@ export function phaseSettings(phase, { strategy = null, anglePick = null, concep
    */
   if (phase === PHASES.ANGLE_PICK) {
     const up = Boolean(currentAngleOptions(anglePick));
+    // The picker's "Generate more" is a tap asking for exactly one piece of work.
+    const more = up && String(said || "").trim().toLowerCase() === MORE_IDEAS_TEXT.toLowerCase();
     return {
       ...base,
       effortTier: up ? EFFORT_TIERS.MID : EFFORT_TIERS.HIGH,
       forcedModel: "claude-opus",
-      restingStatus: STATUS[PHASES.ANGLE_PICK],
-      mustCall: up ? null : "propose_angle_options",
+      restingStatus: more ? "Coming up with more angles..." : STATUS[PHASES.ANGLE_PICK],
+      mustCall: more ? "add_angle_options" : up ? null : "propose_angle_options",
       composes: true,
     };
+  }
+  /**
+   * ⚠️ BOTH QUESTIONS ARE ASSEMBLED, WITH NO MODEL CALL, the first time they are put: they are
+   * the same question every time, drawn from the record. A turn after that is the owner saying
+   * something else, which a small model answers.
+   */
+  if (phase === PHASES.OWN_ADS) {
+    const asked = ownAdsAsked(ownAds);
+    return { ...base, effortTier: EFFORT_TIERS.BASE, forcedModel: null, restingStatus: STATUS[PHASES.OWN_ADS], assembles: !asked, composes: !asked };
+  }
+  if (phase === PHASES.AD_COUNT) {
+    const plan = creativePlan({ ownAds, research });
+    const asked = Boolean(ownAds?.reconcile?.asked_at) && ownAds.reconcile.own_count === plan?.own;
+    return { ...base, effortTier: EFFORT_TIERS.BASE, forcedModel: null, restingStatus: STATUS[PHASES.AD_COUNT], assembles: !asked };
+  }
+  /** Blot says back the matchup in its own words; the list and the tab are appended in code. */
+  if (phase === PHASES.CONFIRM) {
+    return { ...base, effortTier: EFFORT_TIERS.BASE, forcedModel: null, restingStatus: STATUS[PHASES.CONFIRM], appendsMatchup: true };
   }
   /** The concepts are the ads' ideas, so the same model writes them. Short, so MID. */
   if (phase === PHASES.CONCEPTS) {

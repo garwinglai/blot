@@ -7,6 +7,7 @@
  * within each angle, strongest first, which is what the hand-it-back tab takes.
  */
 import { z } from "zod";
+import { conceptTagsSchema } from "@/lib/ads/creative/creativeTags";
 
 export const conceptSchema = z.object({
   angle: z.string().describe("The chosen angle this concept executes: its label, word for word."),
@@ -14,7 +15,13 @@ export const conceptSchema = z.object({
     "The line the ad opens on, word for word. It is the line set large on the picture, so it has to stop "
     + "a scroll on its own and read at a glance.",
   ),
-  idea: z.string().describe("One sentence on how this ad makes the angle's case, as an argument, not a picture: where the picture comes from is the owner's next question."),
+  idea: z.string().describe("One sentence on how this ad makes the angle's case: the scene, the contrast or the proof it leans on."),
+  /**
+   * ⚠️ WHAT THE AD IS MADE OF, SO RESULTS ADD UP. Owner call 2026-09-29 (Meta's Andromeda
+   * delivery): an ad is a test of more than its angle. The picture decides the generated
+   * layout, and all four are stamped on the live ad and pooled across campaigns.
+   */
+  tags: conceptTagsSchema,
 });
 
 export const conceptsInputSchema = z.object({
@@ -29,7 +36,7 @@ export const conceptsInputSchema = z.object({
 });
 
 export const conceptChoiceInputSchema = z.object({
-  chosen_ids: z.array(z.string()).describe("The id of each concept the owner chose, as it was put up (1a, 2b). Only what they actually picked."),
+  chosen_ids: z.array(z.string()).describe("The id of each concept the owner chose, as it was put up (1, 2). Only what they actually picked."),
   their_own: z.array(conceptSchema).describe("Concepts the owner described themselves, written up the same way in their words. Empty when they only picked from the list."),
   owner_said: z.string().describe("The owner's own words choosing them, quoted from their message."),
 });

@@ -29,7 +29,9 @@ const settledConcepts = {
   chosen_at: "t", chosen_version: 1, chosen: [concept("1a")], chosen_by: "owner",
 };
 const settledImages = { version: 1, product_id: "p1", asked_at: "t", concept_ids: ["1a"], choices: [{ concept_id: "1a", source: "generate" }] };
-const base = { campaignIntent: true, activeProductId: "p1", offer: settledOffer, anglePick: settledAnglePick, concepts: settledConcepts, images: settledImages };
+/** The owner answered the images question with "Have Blot generate", so the picker runs. */
+const generateAll = { version: 1, product_id: "p1", asked_at: "t", answer: "generate", asset_ids: [], reconcile: null };
+const base = { campaignIntent: true, activeProductId: "p1", offer: settledOffer, ownAds: generateAll, anglePick: settledAnglePick, concepts: settledConcepts, images: settledImages };
 
 describe("resolveCampaignPhase", () => {
   it("walks intake, product, gaps, build on saved artifacts", () => {
@@ -73,8 +75,55 @@ describe("resolveCampaignPhase", () => {
   // The offer is asked only while nothing creative exists, so a conversation already into
   // its concepts never walks backwards into it.
   it("never reopens the offer once concepts exist", () => {
-    expect(resolveCampaignPhase({ ...base, research: research(), offer: null })).toBe(PHASES.BUILD);
-    expect(resolveCampaignPhase({ ...base, research: research(), offer: null, concepts: null })).toBe(PHASES.OFFER);
+    const discounted = research({ sections: { page: { site_copy: [{ text: "Get 20% off your first order." }] } } });
+    expect(resolveCampaignPhase({ ...base, research: discounted, offer: null })).toBe(PHASES.BUILD);
+    expect(resolveCampaignPhase({ ...base, research: discounted, offer: null, anglePick: null, concepts: null, ownAds: null })).toBe(PHASES.OFFER);
+  });
+
+  /**
+   * ⚠️ OWNER CALL 2026-09-29: THE OFFER STEP ONLY CHECKS MONEY OFF. What they already offer
+   * (a trial, a guarantee) is Blot's to use, so a page without a discount skips straight on.
+   */
+  it("asks about an offer only when their page shows money off", () => {
+    const fresh = { ...base, offer: null, ownAds: null, anglePick: null, concepts: null, images: null };
+    expect(resolveCampaignPhase({ ...fresh, research: research({ sections: { page: { site_copy: [{ text: "Start your 7-day free trial." }] } } }) })).toBe(PHASES.OWN_ADS);
+    expect(resolveCampaignPhase({ ...fresh, research: research({ sections: { page: { site_copy: [{ text: "Use code SAVE20 at checkout." }] } } }) })).toBe(PHASES.OFFER);
+  });
+
+  describe("the owner's own ads", () => {
+    const shared = (ids, reconcile = null) => ({ ...generateAll, answer: "shared", asset_ids: ids, reconcile });
+    const fresh = { ...base, anglePick: null, concepts: null, images: null };
+    // No priced result, so the budget reads the default two ads.
+    const r = research();
+
+    it("asks first, before any picker", () => {
+      expect(resolveCampaignPhase({ ...fresh, research: r, ownAds: null })).toBe(PHASES.OWN_ADS);
+      expect(resolveCampaignPhase({ ...fresh, research: r, ownAds: { ...generateAll, answer: null } })).toBe(PHASES.OWN_ADS);
+    });
+
+    it("builds at once when what they shared matches the budget", () => {
+      expect(resolveCampaignPhase({ ...fresh, research: r, ownAds: shared(["a1", "a2"]) })).toBe(PHASES.BUILD);
+    });
+
+    it("checks the count when it does not match, and each answer moves on", () => {
+      expect(resolveCampaignPhase({ ...fresh, research: r, ownAds: shared(["a1"]) })).toBe(PHASES.AD_COUNT);
+      expect(resolveCampaignPhase({ ...fresh, research: r, ownAds: shared(["a1"], { own_count: 1, decision: "keep" }) })).toBe(PHASES.BUILD);
+      expect(resolveCampaignPhase({ ...fresh, research: r, ownAds: shared(["a1"], { own_count: 1, decision: "fill" }) })).toBe(PHASES.ANGLE_PICK);
+      expect(resolveCampaignPhase({ ...fresh, research: r, ownAds: shared(["a1", "a2", "a3"]) })).toBe(PHASES.AD_COUNT);
+      expect(resolveCampaignPhase({ ...fresh, research: r, ownAds: shared(["a1", "a2", "a3"], { own_count: 3, decision: "keep" }) })).toBe(PHASES.BUILD);
+      expect(resolveCampaignPhase({ ...fresh, research: r, ownAds: shared(["a1", "a2", "a3"], { own_count: 3, decision: "dropped", dropped: ["a3"] }) })).toBe(PHASES.BUILD);
+    });
+
+    it("asks again when they add images after answering", () => {
+      expect(resolveCampaignPhase({ ...fresh, research: r, ownAds: shared(["a1", "a2", "a3"], { own_count: 1, decision: "keep" }) })).toBe(PHASES.AD_COUNT);
+    });
+  });
+
+  it("confirms the matchup only when a picture is the owner's", () => {
+    const theirs = { ...settledImages, choices: [{ concept_id: "1a", source: "own_ad", asset_id: "a1" }] };
+    expect(resolveCampaignPhase({ ...base, research: research(), images: theirs })).toBe(PHASES.CONFIRM);
+    expect(resolveCampaignPhase({ ...base, research: research(), images: { ...theirs, confirmed_at: "t" } })).toBe(PHASES.BUILD);
+    expect(resolveCampaignPhase({ ...base, research: research(), images: settledImages })).toBe(PHASES.BUILD);
   });
 
   // ⚠️ THE WHOLE POINT OF THE ONE-SHOT. Research finds plenty that would improve the plan;

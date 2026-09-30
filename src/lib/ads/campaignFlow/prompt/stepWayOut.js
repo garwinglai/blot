@@ -27,11 +27,12 @@
  * Pure. Knows nothing about the turn beyond its step and whether pictures were shared.
  */
 import { PHASES } from "../phase";
-import { NO_OFFER_TEXT } from "../offer/offerRecord";
 import { BLOT_PICKS_TEXT } from "../angles/anglePickRecord";
 import { BLOT_PICKS_CONCEPTS_TEXT } from "../concepts/conceptsRecord";
 import { GENERATE_ALL_TEXT } from "../images/imagesRecord";
 import { CONTINUE_WITHOUT_TEXT } from "../research/researchRecord";
+import { USE_DISCOUNT_TEXT, LEAVE_DISCOUNT_TEXT } from "../offer/offerRecord";
+import { CONFIRM_BUILD_TEXT } from "../images/imagesRecord";
 
 /** A say-tab. The label and the text are the same string on every one of these steps. */
 export const sayTab = (text) => `[${text}](/action/say?text=${encodeURIComponent(text)})`;
@@ -44,7 +45,10 @@ export const sayTab = (text) => `[${text}](/action/say?text=${encodeURIComponent
  * without the one-tap answer.
  */
 const WAY_OUT = {
-  [PHASES.OFFER]: NO_OFFER_TEXT,
+  // The money-off check (pageDiscount): both answers are taps.
+  [PHASES.OFFER]: [USE_DISCOUNT_TEXT, LEAVE_DISCOUNT_TEXT],
+  [PHASES.OWN_ADS]: GENERATE_ALL_TEXT,
+  [PHASES.CONFIRM]: CONFIRM_BUILD_TEXT,
   [PHASES.GAPS]: CONTINUE_WITHOUT_TEXT,
   [PHASES.ANGLE_PICK]: BLOT_PICKS_TEXT,
   [PHASES.CONCEPTS]: BLOT_PICKS_CONCEPTS_TEXT,
@@ -84,7 +88,8 @@ export function offersWayOut(content, text) {
 export function withStepWayOut(content, phase, ctx = {}) {
   const body = typeof content === "string" ? content : "";
   if (!body.trim()) return content;
-  const text = stepWayOut(phase, ctx);
-  if (!text || offersWayOut(body, text)) return content;
-  return `${body.trimEnd()}\n\n${sayTab(text)}`;
+  const texts = [stepWayOut(phase, ctx)].flat().filter(Boolean);
+  const missing = texts.filter((t) => !offersWayOut(body, t));
+  if (!missing.length) return content;
+  return `${body.trimEnd()}\n\n${missing.map(sayTab).join("\n")}`;
 }

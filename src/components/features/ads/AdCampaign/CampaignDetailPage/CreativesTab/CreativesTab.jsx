@@ -74,7 +74,7 @@ export default function CreativesTab({ campaign, hideNav = false }) {
   if (isGenerating && cohortRowCount === 0) {
     return (
       <div className="h-full min-h-0 @container/creative">
-        <CreativeGeneratingState progress={phaseState.generation_progress} />
+        <CreativeGeneratingState />
       </div>
     );
   }

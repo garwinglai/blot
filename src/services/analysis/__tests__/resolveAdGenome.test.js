@@ -27,10 +27,12 @@ describe("resolveAdGenome", () => {
     const admin = fakeAdmin({
       generated_ads: [
         { meta_ad_id: "m1", experiment_id: "e1", format: "Image", copy_data: { hookText: "Only 3 left", headline: "Grab it", ctaText: "Shop" } },
+        { meta_ad_id: "m3", experiment_id: null, format: "Image", copy_data: {}, metadata: { creative_tags: { picture: "contrast" } } },
       ],
       creative_experiments: [{ id: "e1", angle_id: "urgency", persona_inferred: "deal-seeker" }],
     });
-    const map = await resolveAdGenome(admin, "u", ["m1"]);
+    const map = await resolveAdGenome(admin, "u", ["m1", "m3"]);
+    expect(map.get("m3").tags).toEqual({ picture: "contrast" });
     expect(map.get("m1")).toEqual({
       angle: "urgency",
       persona: "deal-seeker",
@@ -38,6 +40,7 @@ describe("resolveAdGenome", () => {
       headline: "Grab it",
       cta: "Shop",
       format: "Image",
+      tags: null,
     });
   });
 

@@ -1,9 +1,10 @@
 /**
  * The concepts put up for the chosen angles, and the ones the owner kept. One concept is one ad.
  *
- * Ids are assigned here, never by the model: the angle's position in the owner's choice and
- * a letter within it (1a, 1b, 2a), so "1a" means the same concept to the owner, to the tab
- * and to the build. Versioned like the angle menu, and a new set reopens the choice.
+ * Ids are assigned here, never by the model: plain numbers in the order the owner reads them
+ * (1, 2, 3), so "2" means the same concept to the owner, to the picker and to the build. Owner
+ * call 2026-09-29: plain numbers, not "1a, 2b". Older records carry the lettered ids and still
+ * read, since both shapes are accepted wherever an id is parsed (CONCEPT_ID). Versioned like the angle menu, and a new set reopens the choice.
  * Scoped to one product, like every other campaign record.
  */
 import { mergeConversationKey } from "../mergeConversationKey";
@@ -16,7 +17,11 @@ const KEEP_VERSIONS = 5;
 export const BLOT_PICKS_CONCEPTS_TEXT = "Have Blot pick";
 
 const normalize = (text) => String(text || "").trim().toLowerCase().replace(/[.!,]+$/, "");
-const letter = (i) => String.fromCharCode(97 + i);
+/** A concept id as the owner types it: "3", or the older "1a". */
+export const CONCEPT_ID = /\b\d+[a-z]?\b/g;
+
+/** Concepts in the order they are read and built: by angle, then by number ("10" after "9"). */
+export const conceptOrder = (a, b) => (a.angle_index ?? 0) - (b.angle_index ?? 0) || String(a.id).localeCompare(String(b.id), undefined, { numeric: true });
 
 export const saidBlotPicksConcepts = (text) => normalize(text) === normalize(BLOT_PICKS_CONCEPTS_TEXT);
 
@@ -47,25 +52,21 @@ export function numberConcepts(concepts, chosenAngleLabels) {
   const order = chosenAngleLabels.map(normalize);
   const unknown = [...new Set(concepts.map((c) => c.angle).filter((a) => !order.includes(normalize(a))))];
   if (unknown.length) return { unknown };
-  const seen = new Map();
-  const numbered = concepts.map((c) => {
-    const at = order.indexOf(normalize(c.angle));
-    const k = seen.get(at) || 0;
-    seen.set(at, k + 1);
-    return { ...c, id: `${at + 1}${letter(k)}`, angle_index: at };
-  });
-  return { concepts: numbered.sort((a, b) => a.angle_index - b.angle_index || a.id.localeCompare(b.id)) };
+  const placed = concepts
+    .map((c, k) => ({ ...c, angle_index: order.indexOf(normalize(c.angle)), _k: k }))
+    .sort((a, b) => a.angle_index - b.angle_index || a._k - b._k);
+  return { concepts: placed.map(({ _k, ...c }, i) => ({ ...c, id: String(i + 1) })) };
 }
 
 /**
- * The ids named in a reply that is only a pick ("1a and 2b", "1a, 2c", the picker's "Run 1a
- * and 2b"), or null when the reply says anything else. A sentence goes to the model; a list
+ * The ids named in a reply that is only a pick ("1 and 3", the picker's "Run 1 and 3", or an
+ * older "1a and 2b"), or null when the reply says anything else. A sentence goes to the model; a list
  * of ids never needs one.
  */
 export function idsOnlyReply(text, concepts) {
   const said = normalize(text);
-  const ids = said.match(/\b\d+[a-z]\b/g) || [];
-  const rest = said.replace(/\b\d+[a-z]\b/g, "").replace(/\b(and|&|plus|with|please|go|let's|lets|use|pick|run)\b/g, "").replace(/[\s,;+]/g, "");
+  const ids = said.match(CONCEPT_ID) || [];
+  const rest = said.replace(CONCEPT_ID, "").replace(/\b(and|&|plus|with|please|go|let's|lets|use|pick|run)\b/g, "").replace(/[\s,;+]/g, "");
   if (!ids.length || rest.length) return null;
   const known = new Set((concepts || []).map((c) => c.id));
   return ids.every((id) => known.has(id)) ? [...new Set(ids)] : null;

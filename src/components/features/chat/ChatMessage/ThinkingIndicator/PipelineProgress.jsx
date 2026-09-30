@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { CheckCircleIcon } from "@heroicons/react/24/outline";
 import { formatStepTime } from "./stepTime";
 import useFollowNewest from "./useFollowNewest";
+import { groupSteps, parallelLabel } from "./stepGroups";
 
 /** Older rows dissolve into the card's top edge instead of being cut by it. */
 const TOP_FADE = "linear-gradient(to bottom, transparent, #000 1.5rem)";
@@ -59,7 +60,8 @@ function StepRow({ ps, idx, timings }) {
 
 /**
  * A window that stays on the working step, with earlier steps a scroll up. It hugs its
- * rows until there are four, then holds at four.
+ * rows until there are four, then holds at four. Rows that run at the same time sit together
+ * under one "Running N in parallel" line (stepGroups).
  * ⚠️ The cap is four single-line rows (4 × 1.625rem + 3 × the 0.25rem gap), so a wrapped
  * label shows three. No scrollbar: the fade is what says there is more above.
  */
@@ -98,9 +100,17 @@ export default function PipelineProgress({ pipelineSteps, timings }) {
           className="mt-2.5 max-h-[7.25rem] overflow-y-auto overscroll-y-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           <div ref={contentRef} className="flex flex-col gap-1">
-            {pipelineSteps.map((ps, idx) => (
-              <StepRow key={idx} ps={ps} idx={idx} timings={timings} />
-            ))}
+            {groupSteps(pipelineSteps).map((seg) => (seg.group ? (
+              // Work that runs at the same time, shown as one batch so it never reads as stuck.
+              <div key={`g${seg.items[0].idx}`} className="flex flex-col gap-1">
+                <span className="text-[11px] leading-snug text-slate/70">{parallelLabel(seg.items)}</span>
+                <div className="flex flex-col gap-1 border-l border-plum/25 pl-2.5">
+                  {seg.items.map(({ ps, idx }) => <StepRow key={idx} ps={ps} idx={idx} timings={timings} />)}
+                </div>
+              </div>
+            ) : (
+              <StepRow key={seg.items[0].idx} ps={seg.items[0].ps} idx={seg.items[0].idx} timings={timings} />
+            )))}
           </div>
         </motion.div>
       )}

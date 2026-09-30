@@ -55,6 +55,18 @@ export function techniqueForAdIndex(adIndex) {
 }
 
 /**
+ * The layout the ad's concept chose, or the rotation when it chose none.
+ *
+ * ⚠️ THE CONCEPT'S PICK WINS BECAUSE IT IS ALSO THE AD'S TAG. Results are read by picture
+ * (creativeTags.js), so a generated ad has to get the layout its tag says, or the next
+ * campaign learns from a picture nobody made. Older boxes carry no tag and keep the rotation.
+ */
+export function techniqueFor(angle, adIndex) {
+  const picked = AD_TECHNIQUES.find((t) => t.id === angle?.tags?.picture);
+  return picked || techniqueForAdIndex(adIndex);
+}
+
+/**
  * The brief for one ad's image: the angle, and the layout. Two short sentences.
  *
  * Notably absent is the angle's `buyer_reason` — it is written prose ("ugly pet

@@ -100,7 +100,9 @@ function creativeIntakeLine(intake = {}) {
  */
 function creativeHistory(history) {
   const c = history?.creative;
-  if (!c || !(c.proven?.length || c.meta_favored?.length || c.weak?.length)) return null;
+  // What KIND of ad won (picture, hook type, offer) counts on its own: a product can have that
+  // history before any single angle has a clean read. See creativeTags.js.
+  if (!c || !(c.proven?.length || c.meta_favored?.length || c.weak?.length || c.tags)) return null;
   return { campaign_count: history.campaign_count, last_run_date: history.last_run_date, ...c };
 }
 

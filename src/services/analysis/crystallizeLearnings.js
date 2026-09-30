@@ -58,8 +58,9 @@ export async function buildCreativeLearning(adminClient, userId, fresh, trigger)
    */
   const genome = await resolveAdGenome(adminClient, userId, ads.map((a) => a.id));
   const angleOf = (ad) => genome.get(ad.id)?.angle || null;
+  const tagsOf = (ad) => genome.get(ad.id)?.tags || null;
 
-  const cohort = evaluateAdCohort(ads, { learningStatusByAdSet, completed, angleOf });
+  const cohort = evaluateAdCohort(ads, { learningStatusByAdSet, completed, angleOf, tagsOf });
   if (!cohort.adSets.length) return null;
 
   return buildCreativeObservations(cohort, genome);

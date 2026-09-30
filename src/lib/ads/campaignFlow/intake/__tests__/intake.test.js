@@ -35,6 +35,8 @@ describe("verifyIntake", () => {
 
   it("recognises going ahead without the missing information only in their words", () => {
     expect(verifyIntake({ continue_without_quote: "skip that" }, t("skip that, keep going")).continue_without).toBe(true);
+    // Dogfood 2026-09-29: not knowing the number is going ahead without it, as the read reports it.
+    expect(verifyIntake({ continue_without_quote: "not sure yet - first campaign." }, t("not sure yet - first campaign.")).continue_without).toBe(true);
     expect(verifyIntake({ continue_without_quote: "go ahead without it" }, t("ok")).continue_without).toBe(false);
     expect(verifyIntake({ continue_without_quote: "skip that" }, t("skip that, keep going", "done, margin is saved")).continue_without).toBe(false);
   });

@@ -4,7 +4,14 @@
  * Short on purpose. It names the job and the one or two things that make it go right;
  * how Blot reasons and writes is left to Blot. Pure.
  */
-import { NO_OFFER_TEXT } from "../offer/offerRecord";
+import { USE_DISCOUNT_TEXT, LEAVE_DISCOUNT_TEXT } from "../offer/offerRecord";
+import { findPageDiscount } from "../offer/pageDiscount";
+import { GENERATE_ALL_TEXT, CONFIRM_BUILD_TEXT } from "../images/imagesRecord";
+import { creativePlan } from "../ownAds/creativePlan";
+import { ownAdsShared } from "../ownAds/ownAdConcepts";
+import { KEEP_CURRENT_TEXT, FILL_REST_TEXT, KEEP_AS_IS_TEXT } from "../ownAds/ownAdsRecord";
+import { MORE_IDEAS_TEXT, conceptsOnMenu } from "../angles/menuPicks";
+import { tagWords } from "@/lib/ads/creative/creativeTags";
 import { formatMoney } from "@/lib/utils/money";
 import { META_LIMITS } from "@/lib/ai/agents/blot/creativePhase/generation/metaLimits";
 import { PHASES } from "../phase";
@@ -286,7 +293,13 @@ function gapsBrief({ research, closedGaps }) {
       ? "Before the button, one line saying a rough answer is enough, and show one — half a sentence in the words this owner would actually use, not a number to fill in. Say it there and only there, not again under each ask. A precision they do not have is a question they cannot answer."
       : null,
     `End with ${say("Continue without these", CONTINUE_WITHOUT_TEXT)} on its own line as the last thing in the message. Going ahead is a real answer: you build on category benchmarks and say so.`,
-    "You work out the ads with them the moment they answer or go ahead.",
+    /**
+     * ⚠️ NEVER THE ADS FROM HERE. This line used to say "you work out the ads with them the
+     * moment they answer", from before the own-ads step existed. Dogfood 2026-09-29: a reply
+     * the step did not register as an answer left it open, and Blot followed this line and
+     * wrote three angles as prose, with no picker and nothing recorded.
+     */
+    "The moment they answer or go ahead, the next step is put up for you on your next turn: whether they have ads of their own, then the angles. Never write angles, hooks or ads in this step. If they say they do not know the number, say you will use the category benchmark, and end with the button so they can go on.",
   ].filter(Boolean).join("\n");
 }
 
@@ -310,8 +323,11 @@ function assumedFrom(research) {
  * what this business sells, and a model handed one reaches for it. What goes in is how a
  * good hook works; what it says is Blot's.
  */
-const CONCEPT_CRAFT = `WRITING THE CONCEPTS. Two under each angle, strongest first. A concept is one ad: the hook it opens on, and one sentence on how it makes the angle's case (the scene, the contrast or the proof it leans on). Concepts under one angle are different ways of making the same argument, not rewordings of one line.
+const CONCEPT_CRAFT = `WRITING THE CONCEPTS. Two under each angle, strongest first. A concept is one ad: the hook it opens on, one sentence on how it makes the case, and its tags. Concepts under one angle are different ways of making the same argument, not rewordings of one line.
 THE HOOK IS THE LINE SET LARGE ON THE PICTURE, read by a stranger who has never heard of this business. It opens on something they have already lived, that they could have said to a friend last month, rather than on something only the product can show them. Short enough to read at a glance.
+EVERY CONCEPT IS A DIFFERENT AD TO META. Meta shows each ad to the people it predicts will respond and moves spend to its pick within days, and ads that look alike are treated as one ad sharing one slot. So the set is a spread, not variations: vary the picture, who it speaks to, and how the hook opens, as well as the angle. Two concepts with the same picture and new words are one test, not two. Your top picks (the ones that run if the owner hands the choice back) should each have a different picture.
+LEAN ON WHAT HAS WON, AND KEEP ONE WILDCARD. When [RESEARCH] shows what won for this product before (angles, pictures, hook types, offers), build on the winners with new executions, since a winner's own picture has already tired. Keep at least one concept on something untested, so the next winner can still be found.
+THE OFFER IS YOUR CALL PER AD. Lead with what the business already gives a new customer where it fits that ad, per [OFFER], and tag each concept with the offer it leads with (none when it leads with none).
 Use only numbers this business actually has. Who the buyer is was the owner's to say, so write to that buyer.`;
 
 /** The acknowledgement a concepts-only turn records, since its message is assembled. */
@@ -328,7 +344,7 @@ const CONCEPTS_HEARD = "Fill `heard` with one short sentence saying back the ang
  * often in the same order, because the step was handed a checklist (a motivation menu, the
  * brand kit's pain points one per angle). [RESEARCH] is what Blot knows; the ideas are its own.
  */
-function anglePickBrief({ anglePick }) {
+function anglePickBrief({ anglePick, concepts }) {
   const options = currentAngleOptions(anglePick);
   if (!options) {
     return [
@@ -348,17 +364,32 @@ function anglePickBrief({ anglePick }) {
   }
   return [
     "THE ANGLES ARE UP, EACH WITH ITS CONCEPTS, AND THE OWNER IS CHOOSING FROM A CHECKLIST.",
-    "A pick that is only concept ids (\"Run 1a and 3b\"), or the hand-it-back tab, was already recorded before"
+    menuBlock(anglePick, concepts),
+    "A pick that is only concept ids (\"Generate 1 and 3\"), or the hand-it-back tab, was already recorded before"
     + " you ran. You will not see one here.",
     "They named angles rather than concepts → call record_angle_choice with the labels word for word, then put"
     + " fresh concepts up for those angles with propose_concepts in the same turn.",
     "They described an angle of their own → record it with record_angle_choice as their_own, alongside any they"
     + " picked from the list, then put the concepts up.",
-    "They want different ones, or more → call propose_angle_options again with a new set, and say what changed.",
+    `They tapped "${MORE_IDEAS_TEXT}" → call add_angle_options with ${5} new concepts, each a different ad from every one already up. Everything they already checked stays as it is.`,
+    "They want a whole different set → call propose_angle_options again with a new set, and say what changed.",
     "They asked a question about one of them → just answer it. Record nothing, and do not put the list up again.",
+    "They ask to see the angles, the options or the picker again → call show_angle_picker and say nothing else.",
     CONCEPT_CRAFT,
     CONCEPTS_HEARD,
   ].join("\n\n");
+}
+
+/**
+ * What the checklist holds right now, so "more" is written against it. The chat only carries the
+ * menu inside a fenced block, and a model working from that re-sent lines already up.
+ */
+function menuBlock(anglePick, concepts) {
+  const up = conceptsOnMenu(anglePick, concepts);
+  if (!up.length) return null;
+  const options = currentAngleOptions(anglePick)?.options || [];
+  const line = (c) => `${c.id}. [${options[c.angle_index]?.label || c.angle || "?"}${c.tags?.picture ? `, ${tagWords(c.tags.picture)}` : ""}] ${c.hook}`;
+  return `ON THE CHECKLIST NOW (${up.length}):\n${up.map(line).join("\n")}`;
 }
 
 /** The angles the owner chose, as the concepts are written against them. */
@@ -411,14 +442,14 @@ function imagesBrief({ concepts, images }) {
 }
 
 const WRITE_STRATEGY = `Write the strategy now, from [RESEARCH] and the concepts the owner chose, then build it. This one turn does both: the creative is settled, so what they get back is the campaign.
-THE ADS ARE THE CHOSEN CONCEPTS, ONE AD EACH, in the order [CONCEPTS] lists them. For each, write only its copy under its concept_id: the hook, the angle and the picture are already settled and are filled in from the record. What the test compares, the offer's ad index and structure_why refer to the ads by that position.
+THE ADS ARE [CONCEPTS], ONE AD EACH, in the order it lists them. For each, write only its copy under its concept_id: the hook, the angle and the picture are already settled and are filled in from the record. The owner's own ads run as they are, so their copy fits what the picture already shows and says. The owner's own ideas (ids starting with o) are theirs in their words only: write each one up in owner_ideas too, true to what they asked for. What the test compares, the offer's ad index and structure_why refer to the ads by that position.
 The copy opens where the hook leaves off. The hook said what they have lived; the primary text says what this is and what it does for them, in words a stranger understands, and names the product. The headline names the thing itself, because on a feed the picture and the headline are all a stranger is sure to read. Keep primary text within ${META_LIMITS.primary_text.display_max} characters, the headline within ${META_LIMITS.headline.display_max}, the description within ${META_LIMITS.description.display_max}: Meta cuts off the rest. Only numbers this business actually has. No em dashes or semicolons.
 Design the rest the way a strong media buyer would: from what this budget can learn in [RESEARCH], decide what the test has to answer and what judges it, and size the plan to answer it with the ads you have.
 propose_strategy returns two numbers the campaign is planned and judged on: what the budget is expected to buy, and the goal you will aim for. Both come from their past campaigns or the category benchmark, worked out in code. Say both to the owner with where each came from, and never state a different cost as the goal.
 Every text field you record is read by the owner on the campaign page, so write each one the way you'd brief a busy owner: short sentences in everyday words, each carrying a fact or a decision, with the number in the claim. fix_before_launch and still_open are what they act on, so be specific and concrete in both.
 Call propose_strategy with the whole strategy. It returns the numbers and the tradeoffs, or what to fix first. Fix it and call again until it goes through.`;
 
-const BUILD_IT = `Then call build_campaign. It takes no arguments and builds exactly what you recorded: the draft, its ad sets, its ads, and the pictures, which start generating. Nothing reaches Meta and nothing spends.
+const BUILD_IT = `Then call build_campaign. It takes no arguments and builds exactly what you recorded: the draft, its ad sets, its ads, and any pictures you are making, which start generating. Nothing reaches Meta and nothing spends.
 Write NOTHING between the two calls. The owner sees one reply for this turn, and a line saying the work is starting is a line they read as the whole answer: live 2026-09-22 this turn opened "Recorded. Building the campaign now." above the handoff, which is both tool talk and a status the thinking indicator is already showing.`;
 
 /**
@@ -436,12 +467,12 @@ const HANDOFF = `When build_campaign returns, hand it over in one message.
 
 SHAPE, AND IT IS THE HALF THAT KEEPS GETTING LOST. Two or three sentences of plain prose, then short bullets. ONE LINE PER BULLET. No headings, no nested bullets, no paragraph hanging under a bullet, and never more than eight bullets in total. A bullet that needs two sentences is either two bullets or it is not important enough to keep. An owner decides from this in under a minute or the message failed, however true every line of it is.
 
-The opening prose: a short clause taking their approval of the ads as the go (never "Got it"), then what you built and the one thing it tests. Then the bullets, in this order, and only the ones that actually apply:
+The opening prose: a short clause on what they chose or shared that you built from, in plain words (never "Got it", and never call it their "go" or "approval", since they may have approved nothing), then what you built and the one thing it tests. Then the bullets, in this order, and only the ones that actually apply:
 - What decided it. The two or three findings that chose the objective, the budget or the targeting, one bullet each, with the number and where it came from.
 - What you could not see, and what you used instead. Name it rather than implying you looked.
 - What to fix before launch, most important first, one bullet each, each naming what it changes. A missing website link on a campaign that needs one belongs here: the ads are marked unfinished until a link is entered in their Destination, and that is the owner is to add.
 - Anything you need FROM them, as a direct ask. If a number would change what a result can cost, ask for it in one line and say what it would settle. Do not show the working.
-- What happens next: they review the draft beside them, change anything they want, and launch from there. The pictures take a few minutes.
+- What happens next: they review the draft beside them, change anything they want, and launch from there. Say how long the pictures take only as build_campaign reports it: pictures they provided are ready now.
 - The monitoring agent you made them, and only when the result carries an auto_agent field. Say it in the first person as something you did for them, and quote its arrives phrase VERBATIM rather than a time of your own. ⚠️ IT IS A WINDOW, NOT AN HOUR, AND YOU MAY NOT SHORTEN IT TO ONE. Blot starts two hours before the owner is chosen time so the read is waiting for them, and the agent is own modal names that window: an hour picked out of it would be a second surface disagreeing with the first. Say it begins once the campaign is live, because that is what it does, and that they can change the time or stop it under Auto-agent. ⚠️ NEVER SAY IT IS WATCHING ALREADY. Nothing reads a campaign that has not launched, and a report they believe is coming and never arrives would cost you every other time you tell them something. No auto_agent field means no agent was made, so say nothing about one.
 
 The tradeoffs from [STRATEGY] are printed in full underneath your message, so do NOT list them. Take the single one that most changes what they would do and make it the honest thing you lead with, in the opening prose, in your own words and with the number behind it.`;
@@ -459,24 +490,70 @@ The tradeoffs from [STRATEGY] are printed in full underneath your message, so do
  * page by this step, so a promotion sitting on it is something to confirm in one tap, not
  * a blank question. A checkpoint with nothing surprising states the call and keeps moving.
  */
-const offerBrief = () => [
-  // ⚠️ "ONE QUESTION" IS ABOUT THE ASKS, NOT THE WHOLE MESSAGE: the turn that opens a
-  // campaign still owes its line of acknowledgement.
-  "Ask ONE question: what offer runs with this campaign? It is the only thing you put to them this turn.",
-  /**
-   * ⚠️ PROPOSE WHAT THEY ALREADY OFFER, AND LET THEM SHAPE IT. Owner call 2026-09-28: a free
-   * trial on their page IS the offer to put to them, not a thing to rule out. The old rule
-   * ("a free trial is not an offer") had Blot opening a campaign by telling the owner their
-   * own trial did not count, which read as harsh and argued with something nobody said.
-   */
-  "Look through [RESEARCH] (their product, their page copy, their brand) for what they already offer a new customer: a free trial, money off, a bonus, a bundle, free shipping, a guarantee. If you find one, put it to them as the offer you would run with and ask them to confirm it. They can keep it, add something to it, or swap it for something else. If you find nothing, ask plainly what offer, if any, runs with this campaign.",
+const offerBrief = ({ research }) => [
+  `Their page shows money off: "${findPageDiscount(research) || "a discount"}". Ask ONE question: should the ads use it? It is the only thing you put to them this turn.`,
   "SHAPE: the ask on its own line, in bold, in the second person, ending in a question mark, and nothing else in the message is bold. Under it at most two plain sentences, then the tabs.",
-  "In those sentences, say why you are asking, in their terms: the offer is what the ads lead with, and one that costs them margin (money off, a bonus) also changes what a signup can cost. Do not price it and do not quote a figure. Never tell them something they offer does not count.",
-  "This turn asks about the offer and nothing else. No budget read, no cost estimate, and no second question.",
-  // ⚠️ Printed from stepWayOut, which is also what checks the finished message for it.
-  `End with the tabs, each on its own line. When you found an offer, first a tab that confirms it, written as [Run <the offer>](/action/say?text=Run%20<the offer, url-encoded>), then ${sayTab(NO_OFFER_TEXT)}. When you found none, only ${sayTab(NO_OFFER_TEXT)}.`,
-  "Running no offer is a perfectly good answer. Nothing about this step should read as though one is expected.",
+  "In those sentences, say why you are checking, in their terms: a discount changes what a sale can cost them, and a banner can outlive the sale. Do not price it. What else they offer a new customer (a free trial, a guarantee) you will use where it fits, without asking, and there is no need to say so.",
+  `End with the tabs, each on its own line: ${sayTab(USE_DISCOUNT_TEXT)} then ${sayTab(LEAVE_DISCOUNT_TEXT)}.`,
 ].join("\n\n");
+
+/**
+ * The own-ads step (owner call 2026-09-29). The question is assembled on every turn but the one
+ * research ran on, where Blot writes it after its opening line. After that, a turn reaching the
+ * model is a question about it.
+ */
+const ownAdsBrief = ({ ownAds }) => (ownAds?.asked_at
+  ? [
+    "YOU ASKED WHETHER THEY HAVE AD IMAGES TO RUN. Attaching them is the answer and is read before you run, so reaching you means they said something else.",
+    `Answer what they asked in a sentence or two. Then remind them in one line: they can drop images in chat or type # to reference them, or tap ${GENERATE_ALL_TEXT} and you will make them.`,
+  ].join("\n\n")
+  : [
+    "Ask ONE question: **Do you have any ad images you want to run?** On its own line, in bold, as written.",
+    "Under it, this line as written: \"If you do, drop them in chat or type # to reference them. If you want me to generate them, tap the button below.\"",
+    `End with the tab on its own line: ${sayTab(GENERATE_ALL_TEXT)}. Nothing else: no budget read, no cost estimate, no second question.`,
+  ].join("\n\n"));
+
+/** The count check. Its question is assembled; a turn reaching the model is a question about it. */
+function adCountBrief({ ownAds, research }) {
+  const plan = creativePlan({ ownAds, research });
+  // The research turn: Blot writes the opening, and the count message is appended in code.
+  if (!(ownAds?.reconcile?.asked_at && ownAds.reconcile.own_count === plan?.own)) {
+    return [
+      "Say nothing about the ads themselves: what they provided, how you will use each one, and the question about how many are attached under your message from the record.",
+      "After your opening, one short sentence at most leading into it. Do not list the ads and do not ask a question of your own.",
+    ].join("\n\n");
+  }
+  const shared = ownAdsShared(ownAds, research).map((a) => `  ${a.name || a.asset_id}: ${a.shows || "no read"}${a.argues ? ` (argues: ${a.argues})` : ""}`);
+  const tabs = plan?.gap === "under" ? `${KEEP_CURRENT_TEXT} or ${FILL_REST_TEXT}` : KEEP_AS_IS_TEXT;
+  return [
+    `THE BUDGET READS ABOUT ${plan?.target} ADS AND THEY SHARED ${plan?.own}. The question is up, with their ads shown by name.`,
+    shared.length ? `THEIR ADS:\n${shared.join("\n")}` : null,
+    `Their answer is read before you run: a tap (${tabs}), more images attached, or${plan?.gap === "over" ? " naming one to drop" : " asking you to make the rest"}. Reaching you means they said something else. Answer it in a sentence or two, and if they seem to be choosing, say which tab does what they want.`,
+  ].filter(Boolean).join("\n\n");
+}
+
+/**
+ * The matchup (owner call 2026-09-29): what they shared, referenced or described, said back per
+ * ad before the build. The list and the tab are appended in code (renderMatchupBlock), so Blot
+ * writes only the explanation and any question.
+ */
+function confirmBrief({ concepts, images, research }) {
+  const chosen = chosenConcepts(concepts);
+  const shared = new Map((research?.sections?.creatives?.shared || []).map((c) => [c.asset_id, c]));
+  const line = (c) => {
+    const choice = imageChoiceFor(images, c.id);
+    const pic = choice?.asset_id ? shared.get(choice.asset_id) : null;
+    const what = choice ? PICTURE_SOURCE[choice.source] : PICTURE_SOURCE.generate;
+    return `  ${c.id} "${c.hook || c.idea}": ${what}${choice?.use ? ` (${choice.use === "remake_for_product" ? "same layout" : "for the idea"})` : ""}${pic ? `, their ${pic.name || "picture"}: ${pic.shows || ""}` : ""}${choice?.by_default ? " (they did not mention this one)" : ""}`;
+  };
+  return [
+    `WHAT YOU UNDERSTOOD, AD BY AD:\n${chosen.map(line).join("\n")}`,
+    "Say back in two or three plain sentences how you read what they shared: which picture goes with which ad, and whether you will run it as it is, copy its layout, or borrow its idea. Say you will make the ones they did not mention.",
+    "If anything is genuinely unclear (a picture that fits more than one ad, copy the layout or just the idea, a picture they shared that goes with none), ask about just that, by the ad's words. If nothing is unclear, ask nothing.",
+    "The words on each picture, its headline and its copy are written at the build, from the ad's line and what they described. Do not propose them here, and do not ask them to approve any: nothing here records it, so the tap that answers would throw it away.",
+    `Do NOT list the ads: the list with their pictures and a ${CONFIRM_BUILD_TEXT} tab is attached under your message. If they correct something, it is read before you run and the list updates, so just say back the change.`,
+  ].join("\n\n");
+}
 
 /**
  * The review step: the draft is built, and the owner has come back.
@@ -597,6 +674,9 @@ export function renderPhaseBrief(phase, ctx = {}) {
         : phase === PHASES.ANGLE_PICK ? anglePickBrief(ctx)
         : phase === PHASES.CONCEPTS ? conceptsBrief(ctx)
         : phase === PHASES.IMAGES ? imagesBrief(ctx)
+        : phase === PHASES.OWN_ADS ? ownAdsBrief(ctx)
+        : phase === PHASES.AD_COUNT ? adCountBrief(ctx)
+        : phase === PHASES.CONFIRM ? confirmBrief(ctx)
             : phase === PHASES.BUILD ? buildBrief(ctx)
             // ⚠️ THE ONLY STEP AFTER THE BUILD, and it used to fall through to null. See reviewBrief.
             : phase === PHASES.REVIEW ? reviewBrief(ctx)

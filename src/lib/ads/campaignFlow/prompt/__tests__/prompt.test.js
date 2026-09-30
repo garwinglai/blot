@@ -159,7 +159,8 @@ describe("the first thing Blot says about a campaign", () => {
 });
 
 describe("what the offer step is shown", () => {
-  const tail = () => renderCampaignTail({ phase: PHASES.OFFER, research, productTitle: "Blot" });
+  const discounted = { ...research, sections: { ...research.sections, page: { ...(research.sections?.page || {}), site_copy: [{ text: "Get 20% off your first month." }] } } };
+  const tail = () => renderCampaignTail({ phase: PHASES.OFFER, research: discounted, productTitle: "Blot" });
 
   it("shows the price, so it cannot ask for it", () => {
     expect(tail()).toContain("$59");
@@ -180,10 +181,11 @@ describe("what the offer step is shown", () => {
     expect(out).not.toContain("Meta ad account");
   });
 
-  it("still asks its one question", () => {
-    expect(tail()).toMatch(/Ask ONE question: what offer runs with this campaign\?/);
-    expect(tail()).toContain("the only thing you put to them this turn");
-    expect(tail()).toContain("This turn asks about the offer and nothing else");
+  it("still asks its one question, about the discount on their page", () => {
+    const out = renderCampaignTail({ phase: PHASES.OFFER, research: discounted, productTitle: "Blot" });
+    expect(out).toContain('Their page shows money off: "Get 20% off your first month"');
+    expect(out).toMatch(/Ask ONE question: should the ads use it\?/);
+    expect(out).toContain("the only thing you put to them this turn");
   });
 
   /**
@@ -199,42 +201,18 @@ describe("what the offer step is shown", () => {
     expect(out).toContain("nothing else in the message is bold");
   });
 
-  it("says what counts as an offer and what it changes for them", () => {
+  it("says why a discount is checked, and that the rest is used without asking", () => {
     const out = tail();
-    expect(out).toContain("costs them margin");
-    expect(out).toMatch(/why you are asking/i);
-    expect(out).toContain("do not quote a figure");
+    expect(out).toContain("a discount changes what a sale can cost them");
+    expect(out).toMatch(/why you are checking/i);
+    expect(out).toContain("Do not price it");
+    expect(out).toContain("you will use where it fits, without asking");
   });
 
-  /**
-   * ⚠️ A NAMED PROHIBITION SUMMONS THE THING. The rule is right and it is the owner's own:
-   * a free trial is how the business already converts, so calling it an offer proposes
-   * nothing. Written as an unconditional warning, the model obeyed it unprompted — live
-   * 2026-09-23 the very first words of a campaign were a rebuttal of a free trial the owner
-   * had never mentioned, because their page happened to advertise one.
-   */
-  /**
-   * ⚠️ WHAT THEY ALREADY OFFER IS PUT TO THEM, THE FREE TRIAL INCLUDED. Owner call 2026-09-28:
-   * the old rule opened a campaign by telling the owner their own trial did not count.
-   */
-  it("proposes what they already offer for the owner to confirm, and never rules it out", () => {
-    const out = tail();
-    expect(out).toContain("a free trial, money off, a bonus");
-    expect(out).toContain("put it to them as the offer you would run with and ask them to confirm it");
-    expect(out).toContain("keep it, add something to it, or swap it");
-    expect(out).toContain("Never tell them something they offer does not count");
-    expect(out).not.toContain("not an offer");
-    // One tab confirms what was found, and "no offer" is always there too.
-    expect(out).toContain("a tab that confirms it");
-  });
-
-  /**
-   * ⚠️ THE TAB SAYS THE ANSWER, NOT "SKIP". Every way out in this flow began "Continue
-   * without", so the answer most campaigns give was dressed as walking past the question.
-   */
-  it("offers the answer as an answer", () => {
-    expect(tail()).toContain("[No offer running](/action/say?text=No%20offer%20running)");
-    expect(tail()).not.toContain("Continue without an offer");
+  // Owner call 2026-09-29: both answers are taps, matched with no model call.
+  it("offers both answers as tabs", () => {
+    expect(tail()).toContain("[Use it in the ads](/action/say?text=Use%20it%20in%20the%20ads)");
+    expect(tail()).toContain("[Leave it out](/action/say?text=Leave%20it%20out)");
   });
 });
 
@@ -353,7 +331,7 @@ describe("renderCampaignTail", () => {
     expect(tail).toContain("thumbnail url: https://x/a1.png");
     expect(tail).toContain("Just fixed: Which ad account.");
     expect(tail).toContain("(/action/say?text=Continue%20without%20these)");
-    expect(tail).toContain("You work out the ads with them the moment they answer or go ahead.");
+    expect(tail).toContain("Never write angles, hooks or ads in this step.");
     expect(tail).not.toMatch(/say done/i);
   });
 

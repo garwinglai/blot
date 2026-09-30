@@ -12,8 +12,8 @@ export default function PickList({ groups = [], stale = false }) {
   return (
     <div className="my-3 space-y-3">
       {groups.map((group) => (
-        <div key={group.label}>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-plum">{group.label}</p>
+        <div key={group.label || "all"}>
+          {group.label && <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-plum">{group.label}</p>}
           <ul className="mt-1 space-y-1">
             {group.items.map((item) => (
               <li key={item.id} className="flex gap-3 text-[14px] leading-snug">

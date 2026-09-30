@@ -19,17 +19,18 @@ import { readOfferRecord, offerText } from "../offer/offerRecord";
 import { ownerTyped } from "@/lib/ai/agents/blot/simple/ownerQuote";
 import { persistStrategyVersion, readStrategyRecord, currentStrategy } from "./strategyRecord";
 import { adsFromConcepts } from "./adsFromConcepts";
-import { readConceptsRecord, chosenConcepts } from "../concepts/conceptsRecord";
+import { buildConcepts } from "./buildConcepts";
 import { readAnglePickRecord, chosenAngles } from "../angles/anglePickRecord";
 import { readImagesRecord } from "../images/imagesRecord";
 
 /** The ads as they will run: the copy Blot wrote, on the concepts, angles and pictures the owner settled. */
-function adsFor(conversation, productId, written) {
+function adsFor(conversation, productId, written, ownerIdeas) {
   return adsFromConcepts({
-    concepts: chosenConcepts(readConceptsRecord(conversation, { productId })),
+    concepts: buildConcepts(conversation, productId),
     angles: chosenAngles(readAnglePickRecord(conversation, { productId })),
     images: readImagesRecord(conversation, { productId }),
     written: written || [],
+    ownerIdeas: ownerIdeas || [],
   });
 }
 
@@ -63,7 +64,7 @@ export async function recordStrategy({
   if (!research) return { recorded: false, fix_these: ["Research has not run for this product yet, so there is nothing to argue a strategy from."] };
   // A close rate and a lead's worth are only ever what the owner said. Live 2026-09-14 the
   // strategy passed the $1,800 price as a lead's worth, and every lead was judged as a sale.
-  const { ads, fix } = adsFor(conversation, productId, proposed.ads);
+  const { ads, fix } = adsFor(conversation, productId, proposed.ads, proposed.owner_ideas);
   if (fix) return { recorded: false, fix_these: fix };
   // An owner's own goal (revise_goal) outlives Blot revising the strategy, for as long as the
   // campaign buys the same result: a goal per lead means nothing on a sales campaign.

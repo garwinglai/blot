@@ -89,6 +89,9 @@ export function toBuildInput({ strategy, research = null, productId = null }) {
     buyer_reason: ad.buyer_reason,
     awareness: ad.awareness,
     hook: ad.hook,
+    // What the ad is made of. The picture picks the generated layout (techniqueFor) and the
+    // set is stamped on the live ad, so results pool by it (creativeTags.js).
+    tags: ad.tags || null,
     recommended_format: "image",
     ad_count_in_angle: 1,
   }));

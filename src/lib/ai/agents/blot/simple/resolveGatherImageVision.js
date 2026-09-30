@@ -17,7 +17,7 @@
  */
 
 import { resolveAssetMedia } from "@/services/assets/resolveAssetUrls";
-import { describeProvidedImages } from "../creativePhase/vision/describeProvidedImages";
+import { describeProvidedImages, VISION_READ_VERSION } from "../creativePhase/vision/describeProvidedImages";
 
 const CACHE_KEY = "shared_image_vision";
 
@@ -31,7 +31,10 @@ export async function resolveGatherImageVision({ supabase, userId, conversationI
   const mediaById = await resolveAssetMedia(supabase, userId, ids);
 
   // Describe only images we haven't seen — steady-state cost is zero.
-  const undescribed = ids.filter((id) => !cached[id] && mediaById[id]);
+  // A row read before the current version lacks fields the campaign steps rely on (what a
+  // finished ad is testing), so it is read again once. A failed read is not retried forever.
+  const current = (row) => row && (row.vision_v >= VISION_READ_VERSION || row.describe_failed);
+  const undescribed = ids.filter((id) => !current(cached[id]) && mediaById[id]);
   const catalog = { ...cached };
   if (undescribed.length > 0) {
     const fresh = await describeProvidedImages(
@@ -59,5 +62,5 @@ export async function resolveGatherImageVision({ supabase, userId, conversationI
   // Attach a freshly-resolved URL (not persisted — signed URLs rotate).
   return ids
     .filter((id) => catalog[id])
-    .map((id) => ({ ...catalog[id], url: mediaById[id]?.url || null }));
+    .map((id) => ({ ...catalog[id], url: mediaById[id]?.url || null, name: mediaById[id]?.name || null }));
 }

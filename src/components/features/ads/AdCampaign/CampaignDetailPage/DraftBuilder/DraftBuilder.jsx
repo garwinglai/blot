@@ -78,7 +78,8 @@ export default function DraftBuilder({
   generating = false,
   // Rendered in the footer bar, on the left of Review, so the "generating
   // creatives" status reads the same on every node instead of each pane carrying
-  // its own copy.
+  // its own copy. A function gets the ads being built ({ adIndex, name, done }) and
+  // a way to open one, for the pill's checklist (owner call 2026-09-29).
   status = null,
   // The campaign's monitoring agent, for the far left of the footer. Built by the caller, which
   // is the half that knows the campaign's live status — this file stays a shell.
@@ -153,6 +154,15 @@ export default function DraftBuilder({
     }
   }
 
+  // The ads the build is making, named as the tree names them, each done once its creative lands.
+  const statusNode = typeof status === "function"
+    ? status({
+      ads: (completeness?.ads || []).slice().sort((a, b) => a.adIndex - b.adIndex)
+        .map((ad) => ({ adIndex: ad.adIndex, name: ad.name, done: !generatingAds.has(ad.adIndex) })),
+      goToAd: (adIndex) => select({ kind: "ad", adIndex }),
+    })
+    : status;
+
   const pane =
     node.kind === "adset" ? renderAdSet(node.index, { goToCampaign: () => select({ kind: "campaign" }) })
       : node.kind === "ad" ? renderAd(node.adIndex)
@@ -214,7 +224,7 @@ export default function DraftBuilder({
 
       <div className="shrink-0">
         <BuilderFooter
-          status={status}
+          status={statusNode}
           onReview={() => select({ kind: "review" })}
           onLaunch={onLaunch}
           onViewCampaign={onViewCampaign}

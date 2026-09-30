@@ -12,9 +12,16 @@
  */
 export function renderOfferBlock(record, { settled = null } = {}) {
   const closed = settled ?? Boolean(record?.at);
-  if (!closed) return "";
-  const offer = record?.offer?.text || null;
-  return offer
-    ? `[OFFER] This campaign runs the offer the owner confirmed: "${offer}". Put it in the ads where it earns its place and never restate it as something else. Where it costs them margin (money off, a bonus, free shipping), the strategy prices the campaign around it; a free trial or a demo costs none.`
-    : "[OFFER] No offer runs with this campaign. ⚠️ Do NOT invent a discount, a bundle, free shipping or a deadline: an offer in an ad is one the business then has to honour. What the business already advertises, like a free trial, can still appear in the copy.";
+  const offer = closed ? record?.offer?.text || null : null;
+  /**
+   * ⚠️ OWNER CALL 2026-09-29: WHAT THEY ALREADY OFFER IS BLOT'S TO USE. The offer question is
+   * only asked about money off (pageDiscount). A free trial, a guarantee or free shipping on
+   * their page goes into the ads that it fits, by Blot's own call, and is tagged per ad.
+   */
+  const alreadyOffers = "What the business already gives a new customer on its page (a free trial, a guarantee, free shipping, a bonus) is yours to use: put it in the ads where it fits that ad, not on every one by default, and tag each concept with the offer it leads with.";
+  if (offer) {
+    return `[OFFER] The owner confirmed this offer for the campaign: "${offer}". Use it in the ads where it earns its place and never restate it as something else. Where it costs them margin (money off), the strategy prices the campaign around it. ${alreadyOffers}`;
+  }
+  const declined = closed ? " The owner chose not to run a discount, so no ad mentions money off." : "";
+  return `[OFFER] ${alreadyOffers}${declined} ⚠️ Never invent a discount, a bundle or a deadline the page does not show: an offer in an ad is one the business then has to honour.`;
 }

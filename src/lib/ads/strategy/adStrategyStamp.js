@@ -35,6 +35,7 @@
  * worth comparing across campaigns: did `objection` beat `pain` for this product? The
  * label is kept alongside for humans to read, never to group on.
  */
+import { cleanTags } from "@/lib/ads/creative/creativeTags";
 
 /** The fourteen motivations are the stable key; prose is not. */
 export function deriveAngleKey(angle) {
@@ -106,5 +107,10 @@ export function buildAdStrategyStamp({ angle = null, creative = null, offer = nu
     ad_index: adIndex,
     carries_offer: carriesOffer,
     offer_type: carriesOffer ? (offer?.type || null) : null,
+    // What the ad is made of beyond its argument: who it speaks to, its picture, how the
+    // hook opens, the offer it leads with (creativeTags.js). Written by the concepts step
+    // in the same commit that added it. Results pool on these across campaigns, because
+    // under Meta's current delivery that is what a campaign can actually teach.
+    creative_tags: cleanTags(angle?.tags),
   };
 }

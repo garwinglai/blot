@@ -50,6 +50,16 @@ export const saidNoOffer = (text) => LEGACY_NO_OFFER_TEXTS.some((t) => normalize
  */
 export const NO_OFFER_TEXTS = LEGACY_NO_OFFER_TEXTS;
 
+/**
+ * The money-off check's two answers (see pageDiscount). Matched, never read: "Use it in the
+ * ads" confirms the discount found on their page as it reads there, which a quote gate on
+ * their own words could never do, since they never typed it.
+ */
+export const USE_DISCOUNT_TEXT = "Use it in the ads";
+export const LEAVE_DISCOUNT_TEXT = "Leave it out";
+export const saidUseDiscount = (text) => normalize(text) === normalize(USE_DISCOUNT_TEXT);
+export const saidLeaveDiscount = (text) => normalize(text) === normalize(LEAVE_DISCOUNT_TEXT) || saidNoOffer(text);
+
 export function readOfferRecord(conversation, { productId } = {}) {
   const record = conversation?.metadata?.[CAMPAIGN_OFFER_KEY];
   if (!record || record.version !== OFFER_RECORD_VERSION) return null;

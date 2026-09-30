@@ -15,6 +15,7 @@
 
 import { normalizeObjectiveKey } from "@/lib/ads/business/objectiveKey";
 import { isProvisionalAssessment } from "@/lib/ads/business/learningAssessments";
+import { POOLED_TAGS } from "@/lib/ads/creative/creativeTags";
 
 const TIER_ORDER = ["directional", "low", "moderate", "high"];
 const betterTier = (a, b) => (TIER_ORDER.indexOf(a) >= TIER_ORDER.indexOf(b) ? a : b);
@@ -107,11 +108,8 @@ function economicsOf(rows) {
 // argument to make again. Fall back to the flat angle lists for older/imported rows
 // that lack observations entirely.
 function creativeOf(rows) {
-  const acc = new Map(); // angle -> { wonFair, wonMeta, lostFair, bestFair, campaigns:Set }
-  const get = (a) => {
-    if (!acc.has(a)) acc.set(a, { wonFair: 0, wonMeta: 0, lostFair: 0, bestFair: "directional", campaigns: new Set() });
-    return acc.get(a);
-  };
+  const angles = newTally();
+  const tags = Object.fromEntries(POOLED_TAGS.map((dim) => [dim, newTally("value")]));
 
   rows.forEach((r, i) => {
     const obs = r.creative_insights?.observations;
@@ -126,46 +124,74 @@ function creativeOf(rows) {
          * more than one ad has no `angles`, and reads exactly as it always did.
          */
         const read = o.angles || o;
-        const angleOf = o.angles ? (row) => row?.angle : (row) => row?.genome?.angle;
-
-        const wAngle = angleOf(read.winner);
-        if (wAngle && isTrusted(read.confidence)) {
-          const e = get(wAngle);
-          e.campaigns.add(i);
-          if (read.meta_allocated) e.wonMeta += 1;
-          else { e.wonFair += 1; e.bestFair = betterTier(e.bestFair, read.confidence); }
-        }
-        // Only a FAIR head-to-head can condemn a loser (never a Meta-starved ad).
-        if (!read.meta_allocated) {
-          for (const l of read.losers || []) {
-            const lAngle = angleOf(l);
-            if (lAngle) { const e = get(lAngle); e.lostFair += 1; e.campaigns.add(i); }
-          }
+        angles.add(read, o.angles ? (row) => row?.angle : (row) => row?.genome?.angle, i);
+        // What kind of ad won (picture, hook type, offer), pooled the same way. Absent on
+        // observations recorded before ads carried tags.
+        for (const dim of POOLED_TAGS) {
+          if (o.tags?.[dim]) tags[dim].add(o.tags[dim], (row) => row?.value, i);
         }
       }
     } else {
       // Flat fallback: our capture already gates these, but the grade wasn't kept.
-      for (const a of r.winning_angles || []) { const e = get(a); e.wonFair += 1; e.bestFair = betterTier(e.bestFair, "moderate"); e.campaigns.add(i); }
-      for (const a of r.losing_angles || []) { const e = get(a); e.lostFair += 1; e.campaigns.add(i); }
+      for (const a of r.winning_angles || []) angles.flatWin(a, i);
+      for (const a of r.losing_angles || []) angles.flatLoss(a, i);
     }
   });
 
-  const proven = [], meta_favored = [], weak = [];
-  for (const [angle, e] of acc) {
-    const campaigns = e.campaigns.size;
-    if (e.wonFair >= 1) {
-      // A repeated fair win is the strongest signal we can record.
-      const confidence = e.wonFair >= 2 ? "high" : e.bestFair;
-      proven.push({ angle, won_campaigns: e.wonFair, confidence });
-    } else if (e.wonMeta >= 1) {
-      meta_favored.push({ angle, seen_campaigns: e.wonMeta, confidence: e.wonMeta >= 2 ? "moderate" : "low" });
-    } else if (e.lostFair >= 1) {
-      weak.push({ angle, lost_campaigns: e.lostFair });
-    }
-  }
-  // Strongest first.
-  proven.sort((a, b) => TIER_ORDER.indexOf(b.confidence) - TIER_ORDER.indexOf(a.confidence) || b.won_campaigns - a.won_campaigns);
-  return { proven, meta_favored, weak };
+  const tagSummary = Object.fromEntries(
+    Object.entries(tags).map(([dim, t]) => [dim, t.summary()]).filter(([, v]) => v.proven.length || v.meta_favored.length || v.weak.length),
+  );
+  return { ...angles.summary(), ...(Object.keys(tagSummary).length && { tags: tagSummary }) };
+}
+
+/**
+ * One running count of wins and losses per key (an angle, or a tag value), carrying WHY each
+ * is trusted: a fair head-to-head win (strongest, esp. repeated), Meta's repeated pick
+ * (softer), or fair losses. A Meta-starved ad is never condemned.
+ */
+function newTally(keyName = "angle") {
+  const acc = new Map(); // key -> { wonFair, wonMeta, lostFair, bestFair, campaigns:Set }
+  const get = (a) => {
+    if (!acc.has(a)) acc.set(a, { wonFair: 0, wonMeta: 0, lostFair: 0, bestFair: "directional", campaigns: new Set() });
+    return acc.get(a);
+  };
+  return {
+    add(read, keyOf, campaign) {
+      const w = keyOf(read.winner);
+      if (w && isTrusted(read.confidence)) {
+        const e = get(w);
+        e.campaigns.add(campaign);
+        if (read.meta_allocated) e.wonMeta += 1;
+        else { e.wonFair += 1; e.bestFair = betterTier(e.bestFair, read.confidence); }
+      }
+      // Only a FAIR head-to-head can condemn a loser (never a Meta-starved ad).
+      if (!read.meta_allocated) {
+        for (const l of read.losers || []) {
+          const k = keyOf(l);
+          if (k) { const e = get(k); e.lostFair += 1; e.campaigns.add(campaign); }
+        }
+      }
+    },
+    flatWin(a, campaign) { const e = get(a); e.wonFair += 1; e.bestFair = betterTier(e.bestFair, "moderate"); e.campaigns.add(campaign); },
+    flatLoss(a, campaign) { const e = get(a); e.lostFair += 1; e.campaigns.add(campaign); },
+    summary() {
+      const proven = [], meta_favored = [], weak = [];
+      for (const [key, e] of acc) {
+        if (e.wonFair >= 1) {
+          // A repeated fair win is the strongest signal we can record.
+          const confidence = e.wonFair >= 2 ? "high" : e.bestFair;
+          proven.push({ [keyName]: key, won_campaigns: e.wonFair, confidence });
+        } else if (e.wonMeta >= 1) {
+          meta_favored.push({ [keyName]: key, seen_campaigns: e.wonMeta, confidence: e.wonMeta >= 2 ? "moderate" : "low" });
+        } else if (e.lostFair >= 1) {
+          weak.push({ [keyName]: key, lost_campaigns: e.lostFair });
+        }
+      }
+      // Strongest first.
+      proven.sort((a, b) => TIER_ORDER.indexOf(b.confidence) - TIER_ORDER.indexOf(a.confidence) || b.won_campaigns - a.won_campaigns);
+      return { proven, meta_favored, weak };
+    },
+  };
 }
 
 // Light config reference — what budget / duration / optimization this product has

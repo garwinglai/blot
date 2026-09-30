@@ -23,6 +23,7 @@ import { readResearch } from "./research/researchRecord";
 import { readAnglePickRecord } from "./angles/anglePickRecord";
 import { readConceptsRecord } from "./concepts/conceptsRecord";
 import { readImagesRecord } from "./images/imagesRecord";
+import { readOwnAdsRecord } from "./ownAds/ownAdsRecord";
 import { readStrategyRecord } from "./strategy/strategyRecord";
 
 /**
@@ -30,7 +31,7 @@ import { readStrategyRecord } from "./strategy/strategyRecord";
  * them by these exact names, which is what lets both sides be a spread instead of a
  * hand-written argument list. `campaignRecords.test.js` holds the three in agreement.
  */
-export const CAMPAIGN_RECORD_KEYS = Object.freeze(["productCheck", "research", "offer", "anglePick", "concepts", "images", "strategy"]);
+export const CAMPAIGN_RECORD_KEYS = Object.freeze(["productCheck", "research", "offer", "ownAds", "anglePick", "concepts", "images", "strategy"]);
 
 /** Everything saved for this product's campaign, or nulls. */
 export function readCampaignRecords(conversation, { productId } = {}) {
@@ -38,6 +39,7 @@ export function readCampaignRecords(conversation, { productId } = {}) {
     productCheck: readProductCheck(conversation, { productId }),
     research: readResearch(conversation, { productId }),
     offer: readOfferRecord(conversation, { productId }),
+    ownAds: readOwnAdsRecord(conversation, { productId }),
     anglePick: readAnglePickRecord(conversation, { productId }),
     concepts: readConceptsRecord(conversation, { productId }),
     images: readImagesRecord(conversation, { productId }),

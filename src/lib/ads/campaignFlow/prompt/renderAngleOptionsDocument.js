@@ -18,6 +18,7 @@ import { BLOT_PICKS_TEXT } from "../angles/anglePickRecord";
 import { deriveAdCapacity } from "../angles/adCapacity";
 import { angleCount, adCount, conceptsOnMenu, defaultPicks } from "../angles/menuPicks";
 import { pickBlock } from "./pickBlock";
+import { creativePlan } from "../ownAds/creativePlan";
 
 export { angleCount };
 
@@ -36,14 +37,14 @@ const bullet = (option, i) => `${i + 1}. **${String(option?.label || "").trim()}
  * Returns "" when nothing is on record, so the caller falls back to what Blot actually
  * said rather than printing an empty menu.
  */
-export function renderAngleOptionsDocument({ anglePick, concepts = null, research = null } = {}) {
+export function renderAngleOptionsDocument({ anglePick, concepts = null, research = null, ownAds = null, again = false } = {}) {
   const version = anglePick?.versions?.length
     ? anglePick.versions.find((v) => v.n === anglePick.current) || anglePick.versions.at(-1)
     : null;
   const options = version?.options || [];
   if (!options.length) return "";
   const onMenu = conceptsOnMenu(anglePick, concepts);
-  if (onMenu.length) return renderPickMenu({ version, options, concepts: onMenu, research });
+  if (onMenu.length) return renderPickMenu({ version, options, concepts: onMenu, research, plan: creativePlan({ ownAds, research }), again });
 
   const n = angleCount(research, options.length);
   const buyerRead = String(version.buyer_read || "").trim();
@@ -108,26 +109,34 @@ export function renderAngleOptionsDocument({ anglePick, concepts = null, researc
 }
 
 /**
- * The menu with its concepts: what the budget reads, who these are for, what an angle is,
- * then the checklist. Every sentence says what is being asked and why (owner call
- * 2026-09-28), and nothing lists the concepts in prose, because the picker already does.
+ * The menu with its concepts, as the owner reads it (owner call 2026-09-29): one question, how
+ * many ads the budget tests, and a checklist of concepts with Blot's picks already checked.
+ * Nothing lists the concepts in prose, because the picker already does, and the angles over
+ * them stay behind the scenes, where the results are read by them.
+ *
+ * When the owner's own ads already fill part of the budget, the count is what is missing and
+ * the message says so.
  */
-function renderPickMenu({ version, options, concepts, research }) {
-  const n = adCount(research, options.length);
-  const picked = defaultPicks(concepts, research, options.length);
-  const buyerRead = String(version.buyer_read || "").trim();
-  const opener = String(version.change_summary || "").trim() || String(version.heard || "").trim() || null;
+function renderPickMenu({ version, options, concepts, research, plan, again = false }) {
+  const fill = plan?.own > 0 && plan.slots > 0;
+  const n = fill ? plan.slots : adCount(research, options.length);
+  const picked = defaultPicks(concepts, research, options.length, fill ? plan.slots : null);
+  // Put back up on request (show_angle_picker), the menu's first opener would answer a reply from long ago.
+  const opener = again
+    ? "Here they are again."
+    : String(version.change_summary || "").trim() || String(version.heard || "").trim() || null;
   const measured = Number.isInteger(deriveAdCapacity(research)?.max_ads);
-  const ads = `${n} ad${n === 1 ? "" : "s"}`;
+  const ads = (k) => `${k} ad${k === 1 ? "" : "s"}`;
+  const angles = n === 1 ? "another angle" : `${n} angles`;
+  const mine = picked.length === 1 ? "Mine is" : "Mine are";
 
+  const count = fill
+    ? `**${ads(plan.target)}** are recommended for your budget. Since you already shared ${plan.own}, pick ${n === 1 ? "another angle" : `${n} more`} you'd like to test. ${mine} already checked.`
+    : `${measured ? "With your budget, we can reliably test" : "I'd start by testing"} **${ads(n)}**. Select ${angles} you'd like to test. I've checked my recommendations already.`;
   return [
     opener,
-    measured
-      ? `Your budget reads about **${ads}** cleanly. Each ad needs enough spend behind it for its results to mean something, so past that none of them get a clear answer.`
-      : `I'd start with about **${ads}**. Nothing has measured what a result costs you yet, so that is a starting point, not a ceiling.`,
-    buyerRead ? `Here's the buyer I'm writing these for.\n\n${buyerRead}` : null,
-    "An angle is the reason an ad gives this buyer to act. Under each one are two ways to open the ad. Running different angles side by side tells you which reason actually moves your buyer, and the next campaign builds on the winner.",
-    `I've checked the ${picked.length === 1 ? "one" : picked.length} I'd run. Change the picks below, or type an angle of your own.`,
-    pickBlock({ concepts, picked, max: n }),
+    "**How would you like to advertise?** Here are some directions I recommend.",
+    count,
+    pickBlock({ concepts, picked, max: n, flat: true }),
   ].filter(Boolean).join("\n\n");
 }

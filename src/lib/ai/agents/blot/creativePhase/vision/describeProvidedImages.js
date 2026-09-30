@@ -20,6 +20,17 @@
 import { z } from "zod";
 import { generateObjectWithFallback } from "@/lib/ai/core/router";
 import { describeProvidedVideo } from "./describeProvidedVideo";
+import { ANGLE_STRATEGIES } from "../generation/frameworks";
+import { OWNER_PICTURES, HOOK_TYPES, OFFER_KINDS } from "@/lib/ads/creative/creativeTags";
+
+/**
+ * Bumped when the read gains fields a caller relies on, so a cached row from before is read
+ * again rather than trusted to hold them. v2: what a finished ad is testing (creativeTags.js),
+ * the words drawn on it, and anything on it that can go stale. v3: "stale" narrowed to what
+ * actually expires. Dogfood 2026-09-29 flagged "twice this week" and "next Tuesday", which are
+ * the ad's own story, and a handoff that nags about those buries the one that matters.
+ */
+export const VISION_READ_VERSION = 3;
 
 const VISION_TIER = "vision";
 
@@ -66,6 +77,12 @@ const ProvidedImagesSchema = z.object({
         .string()
         .nullable()
         .describe("If a finished ad, the angle/benefit it leads with (e.g. 'cost vs disposables'). Null for raw assets."),
+      angle_strategy: z.enum(ANGLE_STRATEGIES).nullable().describe("If a finished ad, the buyer motivation it works on. Null for raw assets."),
+      picture: z.enum(OWNER_PICTURES).describe("The kind of picture: contrast (what it replaces beside the product), problem_moment, before_after, payoff_in_use (someone using it), product_hero, person_to_camera, screenshot, text_statement (mostly words), testimonial, other."),
+      hook_type: z.enum(HOOK_TYPES).nullable().describe("If words are drawn on it, how the biggest line opens. Null when there are none."),
+      offer: z.enum(OFFER_KINDS).describe("The offer drawn on it, or none."),
+      headline_text: z.string().nullable().describe("The largest words drawn on the image, copied exactly. Null when there are none."),
+      dated_claims: z.string().nullable().describe("Only something drawn on it that EXPIRES: a calendar date, a sale or deadline that ends, a discount code, a limited-time offer. Copied exactly. Not a regular price, and not everyday words like 'this week' or 'next Tuesday' that are part of the ad's message. Null when there is none."),
     }),
   ),
 });
@@ -81,6 +98,9 @@ const SYSTEM_PROMPT = [
   "- background: judge the PRODUCT's separability for use as a generation seed. 'none' = already a transparent cutout or seamless pure white; 'clean' = plain/simple studio backdrop, product clearly isolated; 'busy' = cluttered or real-world scene that would bleed into a newly generated ad and should be removed first. (Informational for finished ads.)",
   "- depicts: 10-20 words on what's shown and what it sells",
   "- leads_with: if it's a finished ad, the angle/benefit it leads with; null otherwise",
+  "- angle_strategy, picture, hook_type, offer: what kind of ad this is, from the fixed lists. These are how results are compared across campaigns, so pick the closest fit",
+  "- headline_text: the largest words on the image, exactly as written; null when there are none",
+  "- dated_claims: only what EXPIRES (a calendar date, a sale that ends, a discount code, 'this week only'), exactly as written. A regular price, or everyday time words that are part of the message ('twice this week', 'next Tuesday'), are not. Null when there is none",
   "",
   "Be conservative on ad_ready — when unsure, it's NOT ad-ready. Output is consumed by code; index every image by its 0-based position in the order shown.",
 ].join("\n");
@@ -115,6 +135,7 @@ export async function describeProvidedImages(images) {
         depicts: content.depicts || null,
         leads_with: content.leads_with || null,
         is_video: true,
+        vision_v: VISION_READ_VERSION,
       };
     }),
   );
@@ -145,6 +166,13 @@ export async function describeProvidedImages(images) {
         background: ["none", "clean", "busy"].includes(r.background) ? r.background : null,
         depicts: typeof r.depicts === "string" ? r.depicts : null,
         leads_with: typeof r.leads_with === "string" ? r.leads_with : null,
+        angle_strategy: ANGLE_STRATEGIES.includes(r.angle_strategy) ? r.angle_strategy : null,
+        picture: OWNER_PICTURES.includes(r.picture) ? r.picture : null,
+        hook_type: HOOK_TYPES.includes(r.hook_type) ? r.hook_type : null,
+        offer: OFFER_KINDS.includes(r.offer) ? r.offer : null,
+        headline_text: typeof r.headline_text === "string" && r.headline_text.trim() ? r.headline_text.trim() : null,
+        dated_claims: typeof r.dated_claims === "string" && r.dated_claims.trim() ? r.dated_claims.trim() : null,
+        vision_v: VISION_READ_VERSION,
       };
     })];
   } catch (err) {

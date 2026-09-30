@@ -2,7 +2,7 @@
  * propose_concepts / record_concept_choice — one idea per ad, chosen before any copy is written.
  *
  * Blot writes two or three short concepts under each angle the owner kept; the owner keeps
- * the ones to run. Ids are assigned here (see numberConcepts), so "1a" means the same thing
+ * the ones to run. Ids are assigned here (see numberConcepts), so "2" means the same thing
  * to everyone. The message is assembled from the record (renderConceptsDocument), so the
  * tool result tells the model only that it worked.
  */
@@ -15,6 +15,7 @@ import { readAnglePickRecord, chosenAngles } from "@/lib/ads/campaignFlow/angles
 import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
 import { readOfferRecord, offerText } from "@/lib/ads/campaignFlow/offer/offerRecord";
 import { checkHooks } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
+import { checkConceptSpread } from "@/lib/ads/campaignFlow/angles/conceptSpread";
 import { recordCheckRejection } from "@/lib/ads/campaignFlow/checkRejections";
 import { ownerTyped } from "./ownerQuote";
 import { notSaved } from "./proposeAngleOptions";
@@ -39,10 +40,13 @@ export function createProposeConceptsTool(ctx) {
       const bare = angles.filter((_, i) => !numbered.some((c) => c.angle_index === i));
       if (bare.length) return refuse(`Every chosen angle needs concepts. None for: ${bare.map((a) => `"${a}"`).join(", ")}.`);
 
-      const fixThese = checkHooks(numbered, readResearch(ctx.conversation, { productId }), {
-        offer: offerText(readOfferRecord(ctx.conversation, { productId })),
-        typed: ownerTyped(ctx.history),
-      });
+      const fixThese = [
+        ...checkHooks(numbered, readResearch(ctx.conversation, { productId }), {
+          offer: offerText(readOfferRecord(ctx.conversation, { productId })),
+          typed: ownerTyped(ctx.history),
+        }),
+        ...checkConceptSpread(numbered),
+      ];
       if (fixThese.length) {
         await recordCheckRejection({ ...io(ctx), tool: "propose_concepts", errors: fixThese });
         return JSON.stringify({ recorded: false, fix_these: fixThese });
@@ -58,7 +62,7 @@ export function createProposeConceptsTool(ctx) {
 export function createRecordConceptChoiceTool(ctx) {
   return tool({
     description:
-      "Record which concepts the owner chose, by id (1a, 2b), and any concept of their own. Only once they have actually "
+      "Record which concepts the owner chose, by id (1, 2), and any concept of their own. Only once they have actually "
       + "picked; a question or a request for different ones is answered instead. Returns what was recorded, or fix_these.",
     inputSchema: conceptChoiceInputSchema,
     execute: async ({ chosen_ids: chosenIds = [], their_own: theirOwn = [], owner_said: ownerSaid }) => {

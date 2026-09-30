@@ -13,16 +13,19 @@
 import { describe, it, expect } from "vitest";
 import { stepWayOut, offersWayOut, withStepWayOut, sayTab } from "../stepWayOut";
 import { PHASES } from "../../phase";
-import { NO_OFFER_TEXT } from "../../offer/offerRecord";
+import { NO_OFFER_TEXT, USE_DISCOUNT_TEXT, LEAVE_DISCOUNT_TEXT } from "../../offer/offerRecord";
 import { CONTINUE_WITHOUT_TEXT } from "../../research/researchRecord";
 import { BLOT_PICKS_TEXT } from "../../angles/anglePickRecord";
 import { BLOT_PICKS_CONCEPTS_TEXT } from "../../concepts/conceptsRecord";
-import { GENERATE_ALL_TEXT } from "../../images/imagesRecord";
+import { GENERATE_ALL_TEXT, CONFIRM_BUILD_TEXT } from "../../images/imagesRecord";
 
 describe("which way out a step offers", () => {
   it("names one for each step that has one", () => {
-    expect(stepWayOut(PHASES.OFFER)).toBe(NO_OFFER_TEXT);
+    // The money-off check has two answers, both taps.
+    expect(stepWayOut(PHASES.OFFER)).toEqual([USE_DISCOUNT_TEXT, LEAVE_DISCOUNT_TEXT]);
     expect(stepWayOut(PHASES.GAPS)).toBe(CONTINUE_WITHOUT_TEXT);
+    expect(stepWayOut(PHASES.OWN_ADS)).toBe(GENERATE_ALL_TEXT);
+    expect(stepWayOut(PHASES.CONFIRM)).toBe(CONFIRM_BUILD_TEXT);
   });
 
   /**
@@ -42,16 +45,19 @@ describe("which way out a step offers", () => {
 });
 
 describe("appending it", () => {
-  const asked = "**Is there an offer running with this campaign?**\n\nAn offer costs you margin.";
+  const asked = "**Should the ads use your 20% off?**\n\nA discount changes what a sale can cost you.";
 
-  it("adds the tab to a message that forgot it", () => {
+  it("adds every tab a message forgot, and only those", () => {
     const out = withStepWayOut(asked, PHASES.OFFER);
-    expect(out).toContain(sayTab(NO_OFFER_TEXT));
+    expect(out).toContain(sayTab(USE_DISCOUNT_TEXT));
+    expect(out).toContain(sayTab(LEAVE_DISCOUNT_TEXT));
     expect(out.startsWith(asked)).toBe(true);
+    const half = `${asked}\n\n${sayTab(USE_DISCOUNT_TEXT)}`;
+    expect(withStepWayOut(half, PHASES.OFFER)).toBe(`${half}\n\n${sayTab(LEAVE_DISCOUNT_TEXT)}`);
   });
 
-  it("leaves a message that already offered it alone", () => {
-    const already = `${asked}\n\n${sayTab(NO_OFFER_TEXT)}`;
+  it("leaves a message that already offered them alone", () => {
+    const already = `${asked}\n\n${sayTab(USE_DISCOUNT_TEXT)}\n${sayTab(LEAVE_DISCOUNT_TEXT)}`;
     expect(withStepWayOut(already, PHASES.OFFER)).toBe(already);
   });
 
@@ -94,7 +100,9 @@ describe("the brief and the guard agree", () => {
   it("accepts the exact tab the offer brief tells the model to print", async () => {
     const { renderPhaseBrief } = await import("../phaseBrief");
     const brief = renderPhaseBrief(PHASES.OFFER, { research: null });
-    expect(brief).toContain(sayTab(NO_OFFER_TEXT));
-    expect(offersWayOut(brief, NO_OFFER_TEXT)).toBe(true);
+    for (const tab of [USE_DISCOUNT_TEXT, LEAVE_DISCOUNT_TEXT]) {
+      expect(brief).toContain(sayTab(tab));
+      expect(offersWayOut(brief, tab)).toBe(true);
+    }
   });
 });

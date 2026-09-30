@@ -38,7 +38,7 @@ export default function CreativeNavList({
   onToggleCollapse,
   liveOverlay = null,
   applyOverlay = null,
-  generationCompleted = null,
+  generating = false,
   // An ad whose creative is being committed right now (picked in chat). Spins
   // in the nav so the work is visible from the menu, not only from the open ad.
   committingAdIndex = null,
@@ -70,16 +70,13 @@ export default function CreativeNavList({
     </span>
   );
 
-  // While the batch is generating, status is ORDINAL (by completion count),
-  // not content-based — the boxes don't hydrate until each ad lands, so a
-  // content read would show every row empty. Mirror the generating pane: rows
-  // before the count are done, the count-th is in progress, the rest wait.
-  const ordinalStatusFor = (c) => {
-    const ord = flat.findIndex((x) => x.ad_index === c.ad_index);
-    if (ord < generationCompleted) return "complete";
-    if (ord === generationCompleted) return "in_progress";
-    return "empty";
-  };
+  /**
+   * ⚠️ WHILE THE BATCH IS GENERATING, STATUS IS READ FROM EACH AD'S OWN CONTENT. It used to be
+   * ordinal (the first N rows ticked off by the completion count), but the build makes several
+   * ads at once and saves each as it lands, in any order, so the count ticked the wrong rows.
+   * An ad that has landed is done; any other still spins. Same read as generatingAdIndexes.
+   */
+  const generatingStatusFor = (c) => (deriveStatus(c) === "complete" ? "complete" : "pending");
 
   // Compute the live status for an ad. The focused ad has its in-progress
   // form edits merged in via the overlay before re-deriving status, so
@@ -110,15 +107,15 @@ export default function CreativeNavList({
     return isPrivacyValid(c.lead_form_spec || planFormSpec) ? "complete" : "in_progress";
   };
 
-  // During generation, ordinal status wins (content hasn't hydrated); otherwise
+  // During generation, a landed ad is done and the rest spin; otherwise
   // read the real per-ad content status, then apply the lead-form requirement.
   // `_pending` is the optimistic row "Add ad" writes before the server answers —
   // it spins so the placeholder never reads as a finished, empty ad.
   const liveStatusFor = (c) => {
     if (c?._pending) return "pending";
     if (committingAdIndex != null && c?.ad_index === committingAdIndex) return "pending";
-    return generationCompleted != null
-      ? ordinalStatusFor(c)
+    return generating
+      ? generatingStatusFor(c)
       : withLeadForm(c, contentStatusFor(c));
   };
 

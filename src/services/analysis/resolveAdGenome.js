@@ -16,7 +16,7 @@
  * @param {object} adminClient
  * @param {string} userId
  * @param {string[]} metaAdIds - live Meta ad ids (adSummaries.id)
- * @returns {Promise<Map<string, object>>} meta_ad_id → { angle, persona, hook, headline, cta, format }
+ * @returns {Promise<Map<string, object>>} meta_ad_id → { angle, persona, hook, headline, cta, format, tags }
  */
 export async function resolveAdGenome(adminClient, userId, metaAdIds) {
   const ids = [...new Set((metaAdIds || []).filter(Boolean))];
@@ -24,7 +24,7 @@ export async function resolveAdGenome(adminClient, userId, metaAdIds) {
 
   const { data: ads } = await adminClient
     .from("generated_ads")
-    .select("meta_ad_id, experiment_id, copy_data, format")
+    .select("meta_ad_id, experiment_id, copy_data, format, metadata")
     .eq("user_id", userId)
     .in("meta_ad_id", ids);
   if (!ads?.length) return new Map();
@@ -50,6 +50,8 @@ export async function resolveAdGenome(adminClient, userId, metaAdIds) {
       headline: cd.headline || null,
       cta: cd.ctaText || null,
       format: a.format || null,
+      // Stamped at push (buildAdStrategyStamp). Null on ads built before tags existed.
+      tags: a.metadata?.creative_tags || null,
     });
   }
   return out;

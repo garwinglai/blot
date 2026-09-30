@@ -12,34 +12,28 @@ import { clean, join } from "./docFormat";
 
 const say = (label, text) => `[${label}](/action/say?text=${encodeURIComponent(text)})`;
 
-const OPTIONS = [
-  "**Use your own image.** Drop in a photo or a finished ad and I'll run it.",
-  "**Copy a reference.** Share an ad you like, or drag one in from Research, and I'll make one like it for your product.",
-  "**Describe it.** Tell me what the picture should show and I'll make it.",
-  "**Let me make it.** I'll design the picture from the concept.",
-];
-
 /**
- * ⚠️ IT LEADS WITH THE PICTURES AND ENDS ON THE PICK. Owner call 2026-09-28: opening on "I
- * picked 1a and 2a" and then listing those same hooks read as the concepts step coming
- * back, so a tap that had moved the flow forward looked like it had not. The question is
- * about pictures, so it says so first, and the ads it is asking about close the message.
+ * ⚠️ IT SAYS BACK THE PICK FIRST, THEN ASKS. Owner call 2026-09-29: the owner just said they
+ * have pictures in mind, so the message opens on what they chose, lists it, and asks what
+ * they have for each. Anything they share, reference or describe is then said back as a
+ * matchup to confirm (renderMatchupBlock) before the build.
  */
-const pickedHeading = (record) => (record?.chosen_by === "blot" ? "The ads I picked:" : "The ads you picked:");
+const pickedHeading = (record, n) => (record?.chosen_by === "blot"
+  ? `Here ${n === 1 ? "is the ad" : `are the ${n} ads`} I'd run:`
+  : `Here ${n === 1 ? "is the angle" : `are the ${n} angles`} you chose to test:`);
 
 export function renderImagesDocument({ concepts: record, sharedCount = 0 } = {}) {
   const concepts = chosenConcepts(record);
   if (!concepts.length) return "";
-  const list = concepts.map((c) => `- **${c.id}** "${clean(c.hook)}"`).join("\n");
+  const list = concepts.map((c, i) => `${i + 1}. **${clean(c.hook || c.idea)}**`).join("\n");
   const shared = sharedCount
     ? `You've already shared ${sharedCount === 1 ? "one picture" : `${sharedCount} pictures`}. Tell me which ad each one goes with.`
     : null;
 
   return join(
-    `Now the pictures. Each ad needs one, and you choose where each comes from:\n${OPTIONS.map((o) => `- ${o}`).join("\n")}`,
+    `${pickedHeading(record, concepts.length)}\n${list}`,
+    "**Do you have specific images in mind for these?** Share your own ad to run as it is, share a reference for me to copy, or describe what you want. Tell me which ad each one is for, and I'll make any you don't mention.",
     shared,
-    "Mix them however you like, for example \"my photo for 1a, make the rest\". Or I can make all of them.",
-    `${pickedHeading(record)}\n${list}`,
     say(GENERATE_ALL_TEXT, GENERATE_ALL_TEXT),
   );
 }

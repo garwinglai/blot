@@ -2,17 +2,16 @@
 
 import { useEffect, useCallback, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { AnimatePresence, motion } from "motion/react";
-import { CheckIcon } from "@heroicons/react/24/solid";
 import CreativeNavList from "./CreativeNavList";
 import CreativePreviewArea from "./CreativePreviewArea";
 import CreativeEmptyPane from "./CreativeEmptyPane";
 import CreativeCommitPane from "./CreativeCommitPane";
-import BlobbyHeader from "@/components/ui/BlobbyHeader";
-import { isCreativeStarted } from "@/lib/ads/cohortDraft/cohortDraftShape";
+import AdLoadingPane from "./AdLoadingPane";
+import { isCreativeStarted, deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
+
+const isComplete = (c) => Boolean(c) && deriveStatus(c) === "complete";
 import { buildAdName, adSetNavLabel } from "@/lib/ads/plan/naming";
 import { getAdSets, getCreativeAdSetIndex } from "@/lib/ads/plan/adSetAccessors";
-import { CREATIVE_GEN_ESTIMATES, creativeMediaType, describeCreativeMix, summarizeCreativeGen } from "@/lib/ads/creative/creativeGenEstimate";
 
 // Resizable nav bounds (px) for the wide side-by-side layout. Drag the divider
 // to widen when ad-set names run long.
@@ -276,9 +275,12 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
   }, [focused?.ad_index]);
 
   const isGenerating = !!generationProgress;
-  const progressCompleted = generationProgress?.completed ?? 0;
-  const progressTotal = generationProgress?.total ?? creatives.length;
-  const currentAngle = generationProgress?.current_angle || null;
+  /**
+   * ⚠️ A FINISHED AD CAN BE OPENED WHILE THE REST BUILD, BUT NOT CHANGED. Owner call
+   * 2026-09-29: each ad is saved the moment it lands, so the owner can look at it right away.
+   * Editing waits for the whole batch, because the build is still writing into the same draft.
+   */
+  const previewReadOnly = readOnly || isGenerating;
 
   // Layout adapts to PANEL width (not viewport) via container queries —
   // the panel is user-resizable, so viewport breakpoints would lie. Below
@@ -308,7 +310,7 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
           onToggleCollapse={() => setIsNavCollapsed((v) => !v)}
           liveOverlay={liveOverlay}
           applyOverlay={applyOverlay}
-          generationCompleted={isGenerating ? progressCompleted : null}
+          generating={isGenerating}
           committingAdIndex={committing?.adIndex ?? null}
           requiresLeadForm={leadDestination === "INSTANT_FORM"}
           planFormSpec={leadFormSpec}
@@ -328,13 +330,10 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
         </div>
       )}
       <div className="flex-1 min-h-0 min-w-0">
-        {isGenerating ? (
-          <GeneratingPane
-            creatives={creatives}
-            completed={progressCompleted}
-            total={progressTotal}
-            currentAngle={currentAngle}
-          />
+        {isGenerating && !isComplete(focused) ? (
+          // Still being made. A finished ad falls through to its preview below, read-only
+          // until the rest land (see previewReadOnly), so the owner can look at what is done.
+          <AdLoadingPane />
         ) : committing
           && (committing.adIndex === focused?.ad_index
             // Unscoped commit (no ad_index on the creative): only take over an
@@ -361,12 +360,12 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
             onLeadFormSaved={onLeadFormSaved}
             liveOverlay={liveOverlay}
             onPreviewChange={onPreviewChange}
-            readOnly={readOnly}
+            readOnly={previewReadOnly}
             // Only on a box the user opened by hand that still has nothing in
             // it. The overlay is applied first so the link disappears on the
             // first keystroke, not 600ms later when the PATCH lands.
             onExitManual={
-              !readOnly
+              !previewReadOnly
                 && focused
                 && manualAdIndexes.has(focused.ad_index)
                 && !isCreativeStarted(applyOverlay(focused, liveOverlay))
@@ -390,193 +389,6 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
           />
         )}
       </div>
-    </div>
-  );
-}
-
-// Shown in the right pane while ANY ad is still generating. Replaces the
-// preview entirely until the full batch lands. Instead of one global bar that
-// sits flat until an ad snaps in (reads as frozen), it renders a live card per
-// ad — done rows check off, the current row spins with a rotating substep, the
-// rest wait. Motion is always visible and tied to the ads in the left nav.
-function GeneratingPane({ creatives, completed, total, currentAngle }) {
-  const ordered = (creatives || []).slice().sort((a, b) => (a.ad_index ?? 0) - (b.ad_index ?? 0));
-  // Fall back to synthetic rows if the boxes haven't hydrated yet, so the user
-  // always sees one row per ad the plan is building.
-  const rows = ordered.length ? ordered : Array.from({ length: Math.max(total, 1) }, (_, i) => ({ ad_index: i }));
-  const doneCount = Math.min(completed, rows.length);
-  // Overall wait is set by the slowest media type in the plan (boxes run
-  // concurrently), so a plan with a video reads "2 to 4 minutes", not "a minute".
-  // Naming the mix explains WHY: a video in the batch is what stretches the wait.
-  const { overallRange } = summarizeCreativeGen(ordered);
-  const mix = describeCreativeMix(ordered);
-  // The header and the "N of M ready" line stay pinned; only the rows scroll,
-  // so a 12-ad plan doesn't push the count off the bottom of the panel. When
-  // the rows fit, the whole block still sits centered in the pane.
-  return (
-    <div className="h-full flex flex-col items-center justify-center px-8 py-6 overflow-hidden">
-      <div className="max-w-sm w-full max-h-full min-h-0 flex flex-col">
-        <div className="shrink-0 text-center mb-5">
-          <BlobbyHeader blottieStatic />
-          <h3 className="text-[15px] font-semibold text-ink mb-1">Drafting your ads</h3>
-          <p className="text-[12px] text-slate leading-relaxed">
-            {mix
-              ? `Building ${mix}, with copy for each. This usually takes ${overallRange}.`
-              : `Building each ad's image and copy. This usually takes ${overallRange}.`}
-          </p>
-        </div>
-        <ul className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-2 pr-1 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate/20">
-          {rows.map((c, i) => (
-            <AdDraftCard
-              key={c.ad_index ?? i}
-              adNumber={i + 1}
-              angleLabel={c.angle?.label || null}
-              mediaType={creativeMediaType(c)}
-              state={i < doneCount ? "done" : i === doneCount ? "generating" : "queued"}
-              currentAngle={currentAngle}
-            />
-          ))}
-        </ul>
-        <p className="shrink-0 mt-4 text-center text-[11px] text-slate tabular-nums">
-          {doneCount} of {rows.length} ready
-        </p>
-      </div>
-    </div>
-  );
-}
-
-// One row per ad: done (check), generating (spinner + rotating substep), or
-// queued (hollow). The generating row is the only one in motion at a time —
-// the substep ticker gives moment-to-moment feedback so the wait never reads
-// as frozen.
-function AdDraftCard({ adNumber, angleLabel, mediaType, state, currentAngle }) {
-  const generating = state === "generating";
-  const done = state === "done";
-  // Per-ad expected time by its media type — so the user knows a video ad takes
-  // longer than a static image, and roughly how long each is still running.
-  const est = CREATIVE_GEN_ESTIMATES[mediaType] || CREATIVE_GEN_ESTIMATES.image;
-  // With enough ads the active row walks below the fold as earlier ones finish.
-  // Keep it in view so the live row is always the one the user is looking at.
-  // "nearest" means rows already visible don't jump.
-  const ref = useRef(null);
-  useEffect(() => {
-    if (!generating) return;
-    ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, [generating]);
-  return (
-    <li
-      ref={ref}
-      className={`flex items-center gap-3 rounded-lg border px-3 py-2.5 transition-colors ${
-        generating ? "border-plum/30 bg-plum/[0.04]" : "border-slate/12"
-      }`}
-    >
-      <AdDraftIcon state={state} />
-      <div className="flex-1 min-w-0">
-        <p className={`text-[12px] font-medium truncate ${state === "queued" ? "text-slate" : "text-ink"}`}>
-          Ad {adNumber}
-          {angleLabel && <span className="font-normal text-slate"> · {angleLabel}</span>}
-        </p>
-        {generating ? (
-          <CreativeDraftTicker currentAngle={currentAngle} compact />
-        ) : (
-          <p className="text-[11px] text-slate">{done ? "Ready" : est.label}</p>
-        )}
-      </div>
-      {!done && (
-        <span className="shrink-0 text-[11px] tabular-nums text-slate">{est.short}</span>
-      )}
-    </li>
-  );
-}
-
-function AdDraftIcon({ state }) {
-  if (state === "done") {
-    return (
-      <span className="shrink-0 w-5 h-5 rounded-full bg-sage flex items-center justify-center">
-        <CheckIcon className="w-3 h-3 text-white" strokeWidth={3} />
-      </span>
-    );
-  }
-  if (state === "generating") {
-    return <span className="shrink-0 w-5 h-5 rounded-full border-2 border-plum/25 border-t-plum animate-spin" />;
-  }
-  return <span className="shrink-0 w-5 h-5 rounded-full border border-slate/25" />;
-}
-
-// Rotating substep phrases that give the user a feel for what the generation
-// pipeline is doing moment-to-moment. Each phrase names something the
-// pipeline ACTUALLY does (read anchors, draft hooks, check word counts,
-// strip generic claims) — no marketing-fluff phrases that lie about the
-// system. Some interpolate {angle} when the current angle is known.
-const DRAFT_PHRASES = [
-  "Pulling top reviews",
-  "Matching your founder's tone",
-  "Drafting hooks for {angle}",
-  "Writing primary text",
-  "Refining the headline",
-  "Generating 3 variants per field",
-  "Picking the right CTA",
-  "Stripping generic claims",
-  "Checking Meta word counts",
-  "Comparing to past winners",
-  "Aligning copy to {angle}",
-  "Building proof into the copy",
-];
-
-const TICKER_INTERVAL_MS = 2500;
-
-function pickNextPhrase(prev, currentAngle) {
-  const eligible = DRAFT_PHRASES.filter((p) => currentAngle || !p.includes("{angle}"));
-  if (eligible.length <= 1) return eligible[0] || DRAFT_PHRASES[0];
-  // Avoid immediate repeats so the rotation feels alive.
-  const filtered = eligible.filter((p) => p !== prev);
-  return filtered[Math.floor(Math.random() * filtered.length)];
-}
-
-function CreativeDraftTicker({ currentAngle, compact = false }) {
-  const [phrase, setPhrase] = useState(() => pickNextPhrase(null, currentAngle));
-
-  useEffect(() => {
-    const id = setInterval(() => {
-      setPhrase((prev) => pickNextPhrase(prev, currentAngle));
-    }, TICKER_INTERVAL_MS);
-    return () => clearInterval(id);
-  }, [currentAngle]);
-
-  // Reset to a fresh angle-aware phrase when the angle changes so the user
-  // sees the new angle reflected without waiting for the next tick.
-  useEffect(() => {
-    setPhrase((prev) => pickNextPhrase(prev, currentAngle));
-  }, [currentAngle]);
-
-  const hasAnglePlaceholder = phrase.includes("{angle}");
-  const rendered = hasAnglePlaceholder
-    ? phrase.replace("{angle}", currentAngle || "")
-    : phrase;
-
-  // compact: inline status line inside a per-ad card (left-aligned, no top gap,
-  // and the trailing "· angle" is dropped since the card already shows it).
-  const containerClass = compact
-    ? "h-[16px] flex items-center text-[11px] text-plum/80"
-    : "mt-4 h-[18px] flex items-center justify-center text-[11px] text-slate";
-
-  return (
-    <div className={containerClass}>
-      <AnimatePresence mode="wait">
-        <motion.span
-          key={`${phrase}-${currentAngle || "none"}`}
-          initial={{ opacity: 0, y: 4 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -4 }}
-          transition={{ duration: 0.3, ease: "easeOut" }}
-          className="inline-flex items-center gap-1.5 truncate"
-        >
-          <span>{rendered}</span>
-          {currentAngle && !hasAnglePlaceholder && !compact && (
-            <span className="text-slate">· {currentAngle}</span>
-          )}
-        </motion.span>
-      </AnimatePresence>
     </div>
   );
 }

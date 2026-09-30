@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { latestPick, parsePick, pickReply, orderedIds } from "../latestPick";
+import { latestPick, parsePick, pickReply, orderedIds, buildPickReply } from "../latestPick";
+import { readPickReply } from "@/lib/ads/campaignFlow/angles/menuPicks";
+import Matchup from "../../StrategyDoc/Matchup";
 import PickPanel from "../PickPanel";
 import PickComposer from "../PickComposer";
 import PickList from "../../StrategyDoc/PickList";
@@ -50,7 +52,8 @@ describe("the picker", () => {
   it("arrives with Blot's picks checked and the count the budget reads", () => {
     expect(html.match(/aria-checked="true"/g)).toHaveLength(2);
     expect(html.match(/aria-checked="false"/g)).toHaveLength(1);
-    expect(html).toContain("2 of 2 ads your budget reads");
+    expect(html).toContain("2 of 2 ads");
+    expect(html).not.toContain("your budget reads");
     expect(html).toContain("Run 2 ads");
   });
 
@@ -70,8 +73,10 @@ describe("the picker", () => {
     expect(html).not.toMatch(/\b(text|bg|border|ring)-(cream|coal|grape)\b/);
   });
 
-  it("always offers a way back to typing", () => {
-    expect(html).toContain("Type something else");
+  it("always offers a way back to typing: Esc, bottom left", () => {
+    expect(html).toContain("Esc");
+    expect(html).toContain("to cancel");
+    expect(html).not.toContain("Type something else");
   });
 
   it("gives the composer back while a turn runs", () => {
@@ -94,5 +99,84 @@ describe("the list in the thread", () => {
     const html = renderToStaticMarkup(createElement(PickList, { groups, stale: true }));
     expect(html).toContain("Money out");
     expect(html).toContain("Your retainer ate it.");
+  });
+});
+
+/**
+ * ⚠️ OWNER CALL 2026-09-29: THE FLAT PICKER. Concepts only, "Generate N ads" builds at once,
+ * a sentence asks about pictures first, "Generate more" adds five, and the owner can type
+ * their own ideas in. Every reply it sends is one the server reads without a model.
+ */
+describe("the flat picker", () => {
+  const flat = { id: "m9", role: "assistant", content: `Pick.\n\n${pickBlock({ concepts, picked: [concepts[0], concepts[2]], max: 2, flat: true })}` };
+  const pick = latestPick([flat]);
+  const html = renderToStaticMarkup(createElement(PickPanel, { pick, onSend: () => {}, onTypeInstead: () => {} }));
+
+  it("shows one list with no angle headings, and both ways on", () => {
+    expect(html).not.toContain("Money out");
+    expect(html).toContain("Select angles to test");
+    expect(html).toContain("Generate ads");
+    expect(html).toContain("Discuss images in detail");
+    expect(html).toContain("Generate more");
+    expect(html).toContain("Add your own idea");
+    expect(html).toContain("to cancel");
+  });
+
+  /**
+   * ⚠️ OWNER CALL 2026-09-29: "Generate more" top right, the two ways on side by side bottom
+   * right, images first, then Generate.
+   */
+  it("puts Generate more above the list and the images button left of Generate", () => {
+    expect(html.indexOf("Generate more")).toBeLessThan(html.indexOf("Add your own idea"));
+    expect(html.indexOf("to cancel")).toBeLessThan(html.indexOf("Discuss images in detail"));
+    expect(html.indexOf("Discuss images in detail")).toBeLessThan(html.indexOf("Generate ads"));
+  });
+
+  it("sends replies the server reads as the picks, their ideas and the pictures choice", () => {
+    const generate = buildPickReply({ verb: pick.verb, ids: ["1a", "2a"] });
+    expect(readPickReply(generate, concepts)).toEqual({ ids: ["1a", "2a"], ideas: [], pictures: false });
+    const pictures = buildPickReply({ verb: pick.pictures.verb, ids: ["1a"], ideas: ["founder on camera"], picturesLine: pick.pictures.line });
+    expect(readPickReply(pictures, concepts)).toEqual({ ids: ["1a"], ideas: ["founder on camera"], pictures: true });
+    const onlyIdeas = buildPickReply({ verb: pick.verb, ideas: ["a", "b"] });
+    expect(readPickReply(onlyIdeas, concepts)).toEqual({ ids: [], ideas: ["a", "b"], pictures: false });
+  });
+
+  // Owner call 2026-09-29: Generate more loads in place, and nothing else can be pressed meanwhile.
+  it("loads more in place, with every other way on disabled", () => {
+    const loading = renderToStaticMarkup(createElement(PickPanel, { pick, onSend: () => {}, onTypeInstead: () => {}, loadingMore: true }));
+    expect(loading).toContain("Generating...");
+    expect(loading).toContain('aria-busy="true"');
+    expect(loading).toContain("Select angles to test");
+    const buttons = loading.match(/<button[^>]*>/g).filter((b) => !b.includes("aria-expanded") && !b.includes("role=\"checkbox\""));
+    expect(buttons.every((b) => b.includes("disabled"))).toBe(true);
+  });
+
+  it("starts from the owner's own checks and ideas when the menu has grown", () => {
+    const initial = { chosen: ["1b"], ideas: [{ key: "k", text: "my idea", checked: true }] };
+    const grown = renderToStaticMarkup(createElement(PickPanel, { pick, onSend: () => {}, onTypeInstead: () => {}, initial }));
+    expect(grown.match(/aria-checked="true"/g)).toHaveLength(2);
+    expect(grown).toContain("my idea");
+    expect(grown).toContain("Generate ads");
+  });
+});
+
+describe("the pictures the chat shows back", () => {
+  it("draws the matchup, with words where Blot makes the picture", () => {
+    const html = renderToStaticMarkup(createElement(Matchup, { items: [
+      { id: "1a", hook: "You paid for clicks.", use: "Your image, used as it is", thumb: "https://x/a.png", name: "spring" },
+      { id: "2a", hook: "Your retainer ate it.", use: "Blot makes it", thumb: null },
+    ] }));
+    expect(html).toContain("Your image, used as it is");
+    expect(html).toContain("Blot makes it");
+    expect(html.match(/<img/g)).toHaveLength(1);
+  });
+
+  // Owner call 2026-09-30: three times the old size, in the picture's own shape, tap to enlarge.
+  it("shows the picture uncropped, as a button that enlarges it", () => {
+    const html = renderToStaticMarkup(createElement(Matchup, { items: [{ id: "1", hook: "h", use: "Run as it is", thumb: "https://x/a.png", name: "spring" }] }));
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('aria-label="Enlarge spring"');
+    expect(html).toContain("w-36");
+    expect(html).not.toContain("object-cover");
   });
 });

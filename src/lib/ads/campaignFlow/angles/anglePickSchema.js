@@ -15,6 +15,9 @@ import { z } from "zod";
 import { AWARENESS_STAGES, ANGLE_STRATEGIES } from "@/lib/ai/agents/blot/creativePhase/generation/frameworks";
 import { conceptSchema } from "../concepts/conceptsSchema";
 
+/** How many concepts the picker's "Generate more" adds. */
+export const MORE_CONCEPTS = 5;
+
 /**
  * ⚠️ MORE OPTIONS THAN THERE IS ROOM FOR, ALWAYS. Owner call 2026-09-23: a budget that
  * carries two angles should still see at least five, because choosing is the point of the
@@ -95,4 +98,19 @@ export const angleChoiceInputSchema = z.object({
   ),
   their_own: z.array(angleOptionSchema).describe("Angles the owner described themselves, written up the same way, in their words. Empty when they only picked from the list."),
   owner_said: z.string().describe("The owner's own words choosing them, quoted from their message."),
+});
+
+/**
+ * The picker's "Generate more" (owner call 2026-09-29): five more concepts added under the ones
+ * already up. The ids the owner sees never move: a concept under an existing angle takes the
+ * next letter, and a new angle is added after the last one.
+ */
+export const moreConceptsInputSchema = z.object({
+  new_angles: z.array(angleOptionSchema).max(MORE_CONCEPTS).describe(
+    "Angles not on the menu yet, if any of the new concepts argue one. Empty when every new concept argues an angle already up.",
+  ),
+  concepts: z.array(conceptSchema).min(MORE_CONCEPTS).max(MORE_CONCEPTS).describe(
+    `Exactly ${MORE_CONCEPTS} new concepts, each different from every one already up: a different picture, a different person `
+    + "it speaks to, or a different way in. `angle` is the label of an angle on the menu or one of new_angles, word for word.",
+  ),
 });

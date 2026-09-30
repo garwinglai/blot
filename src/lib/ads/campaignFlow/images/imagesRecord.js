@@ -76,7 +76,49 @@ export async function persistImageChoices({ supabase, userId, conversationId, co
       if (existing?.version !== IMAGES_RECORD_VERSION) return null;
       const next = new Map((existing.choices || []).map((c) => [c.concept_id, c]));
       for (const c of choices) next.set(c.concept_id, c);
-      return { ...existing, choices: [...next.values()], answered_at: nowIso || new Date().toISOString() };
+      // A changed answer is a new matchup, so it waits on a new confirmation.
+      return { ...existing, choices: [...next.values()], answered_at: nowIso || new Date().toISOString(), confirmed_at: null };
     },
+  });
+}
+
+/**
+ * The matchup check's tab. Owner call 2026-09-29: once they have shared pictures, a
+ * reference or a description, Blot says back which goes with which ad and waits for this
+ * before it builds, so a misread never costs a whole build.
+ */
+export const CONFIRM_BUILD_TEXT = "Confirm and build";
+
+/** "Yes", "looks good", "build it", typed instead of tapped. Short, and nothing else in it. */
+const CONFIRMED = /^(yes|yep|yeah|ok|okay|sure|correct|perfect|looks good|looks right|that'?s right|confirm(ed)?|build( it)?|go( ahead)?|do it)( please)?( thanks)?$/;
+export const saidConfirmBuild = (text) => normalize(text) === normalize(CONFIRM_BUILD_TEXT) || CONFIRMED.test(normalize(text));
+
+/** Does this set wait on the owner's confirmation? Only when something is theirs. */
+export const needsConfirm = (record) => (record?.choices || []).some((c) => c.source !== "generate") && !record?.confirmed_at;
+
+export async function persistImagesConfirmed({ supabase, userId, conversationId, conversation, nowIso }) {
+  return mergeConversationKey({
+    supabase, userId, conversationId, conversation, key: CAMPAIGN_IMAGES_KEY,
+    mutate: (existing) => (existing?.version === IMAGES_RECORD_VERSION ? { ...existing, confirmed_at: nowIso || new Date().toISOString() } : null),
+  });
+}
+
+/**
+ * The picker's "Generate N ads": every picture is Blot's, so the question is never asked and
+ * there is nothing to confirm. Written as asked and answered in one go.
+ */
+export async function persistAllGenerate({ supabase, userId, conversationId, conversation, productId, concepts, nowIso }) {
+  const at = nowIso || new Date().toISOString();
+  return mergeConversationKey({
+    supabase, userId, conversationId, conversation, key: CAMPAIGN_IMAGES_KEY,
+    mutate: () => ({
+      version: IMAGES_RECORD_VERSION,
+      product_id: productId,
+      asked_at: at,
+      concept_ids: idsOf(concepts),
+      choices: idsOf(concepts).map((id) => ({ concept_id: id, source: "generate" })),
+      answered_at: at,
+      confirmed_at: at,
+    }),
   });
 }

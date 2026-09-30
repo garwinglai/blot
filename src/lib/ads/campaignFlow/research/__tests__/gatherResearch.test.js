@@ -7,7 +7,13 @@ vi.mock("@/lib/ads/business/priceCampaign", async (orig) => {
     priceCampaign: vi.fn(async (args) => real.priceCampaign({
       ...args,
       engines: {
-        funnel: async () => ({ projected_cpa_cents: 4000, range: { low: 3200, mid: 4000, high: 4800 }, confidence: "low", sources: {} }),
+        // The real funnel engine opens and closes the benchmark row around its web lookup.
+        funnel: async ({ progress }) => {
+          progress?.start();
+          await new Promise((r) => setTimeout(r, 5));
+          progress?.done({ basis: "recalled" });
+          return { projected_cpa_cents: 4000, range: { low: 3200, mid: 4000, high: 4800 }, confidence: "low", sources: {} };
+        },
         history: async ({ research }) => ({ cents: research.mid, confidence: "low", weighted_toward: "category_research" }),
       },
     })),
@@ -80,6 +86,32 @@ describe("gatherResearch", () => {
       brandKit: BRAND_KIT, readers: fakeReaders(),
     });
     expect(chosen.gaps.map((g) => g.id)).not.toContain("lead_destination");
+  });
+
+  /**
+   * ⚠️ ONE SPINNER PER PIECE OF WORK. Dogfood 2026-09-29: "Working out what a sale and a lead can
+   * cost" spun for the whole of the two benchmark lookups it waits on, so three rows spun for
+   * two jobs and it read as stuck. The pricing row opens once the lookups are back.
+   */
+  it("never spins the pricing row while its own benchmark lookups are still running", async () => {
+    const events = [];
+    const out = await gatherResearch({
+      supabase: {}, userId: "u1", conversation: { metadata: {} }, productId: "p1", productTitle: "Blot",
+      intake: normalizeIntake({ dailyBudgetCents: 5000, goal: "more trial signups" }),
+      brandKit: BRAND_KIT, emitSSE: (e) => events.push(e), readers: fakeReaders(),
+    });
+    const pricing = (steps) => steps.find((s) => s.label.startsWith("Working out what") || s.label.startsWith("Priced"));
+    const lookingUp = (steps) => steps.some((s) => s.label.startsWith("Looking up benchmark") && s.status === "active");
+    for (const e of events.filter((x) => x.type === "pipeline_plan")) {
+      const row = pricing(e.steps);
+      if (row?.status === "active") expect(lookingUp(e.steps)).toBe(false);
+    }
+    const lookups = out.progressRows.filter((r) => r.label.includes("benchmark report"));
+    expect(lookups).toHaveLength(2);
+    // Started together, so the checklist shows them as one batch running in parallel.
+    expect(lookups.every((r) => r.group === "benchmarks")).toBe(true);
+    expect(out.progressRows.filter((r) => r.group === "reads").length).toBeGreaterThan(1);
+    expect(out.progressRows.at(-1).label).toMatch(/^Priced a sale at about .* and a lead at about/);
   });
 
   it("keeps going when a reader throws, and says what it could not read", async () => {

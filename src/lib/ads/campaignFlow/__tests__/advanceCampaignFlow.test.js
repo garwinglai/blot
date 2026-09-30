@@ -2,7 +2,10 @@ import { describe, it, expect, vi } from "vitest";
 import { advanceCampaignFlow, ownerWentAhead } from "../advanceCampaignFlow";
 import { mergeIntake, CONTINUE_WITHOUT_TEXT } from "../research/researchRecord";
 import { productPatch, economicsPatch } from "../research/saveProductFacts";
-import { GENERATE_ALL_TEXT } from "../images/imagesRecord";
+import { GENERATE_ALL_TEXT, CONFIRM_BUILD_TEXT } from "../images/imagesRecord";
+import { FILL_REST_TEXT, KEEP_CURRENT_TEXT } from "../ownAds/ownAdsRecord";
+import { USE_DISCOUNT_TEXT } from "../offer/offerRecord";
+import { buildCreativesSection } from "../research/creativesSection";
 import { BLOT_PICKS_CONCEPTS_TEXT } from "../concepts/conceptsRecord";
 import { BLOT_PICKS_TEXT } from "../angles/anglePickRecord";
 
@@ -21,7 +24,7 @@ const t = (text) => [{ role: "assistant", content: "What can you spend and what 
 const gathered = (gaps = []) => vi.fn(async () => ({ sections: { product: { found: true } }, gaps, blindTo: [], cacheUpdates: { past_meta_ad_sets: { at: "t" } }, progressRows: [] }));
 // A product with every detail the product step asks for, so research runs the turn intake completes.
 const COMPLETE = { id: "p1", title: "Blot", price_cents: 5900, margin_percent: 75, product_url: "https://blot.dev", product_type: "physical_product" };
-const args = (supabase, over = {}) => ({ supabase, userId: "u1", conversationId: "c1", conversation: { metadata: supabase.row.metadata }, productId: "p1", loadProduct: async () => COMPLETE, ...over });
+const args = (supabase, over = {}) => ({ supabase, userId: "u1", conversationId: "c1", conversation: { metadata: supabase.row.metadata }, productId: "p1", loadProduct: async () => COMPLETE, extractProvided: async () => [], ...over });
 
 describe("advanceCampaignFlow", () => {
   it("waits for budget and goal before reading anything", async () => {
@@ -69,6 +72,20 @@ describe("advanceCampaignFlow", () => {
     expect(ownerWentAhead(after("Did you mean monthly?", "yes"))).toBe(false);
     expect(ownerWentAhead(after(offer, "1, then go ahead"))).toBe(false);
     expect(ownerWentAhead(after(offer, "don't continue yet"))).toBe(false);
+  });
+
+  /**
+   * ⚠️ "I DON'T KNOW" IS GOING AHEAD, AND THE MODEL READS IT, NOT A PHRASE LIST. Dogfood
+   * 2026-09-29 (0b1be2a7): "not sure yet - first campaign." left the gaps open. What the read
+   * reports is checked against their real words and then closes the step.
+   */
+  it("closes the gaps when the read says they do not know the number", async () => {
+    const supabase = fakeSupabase({ campaign_research: { product_id: "p1", intake: { daily_budget_cents: 5000, goal: "signups" }, gaps: [{ id: "lead_value", fix: { kind: "ask" } }] } });
+    const said = "not sure yet - first campaign.";
+    const extract = vi.fn(async () => ({ continue_without: true }));
+    const out = await advanceCampaignFlow(args(supabase, { transcript: t(said), extract, gather: async () => ({ sections: {}, gaps: [{ id: "lead_value", fix: { kind: "ask" } }], blindTo: [] }) }));
+    expect(extract).toHaveBeenCalled();
+    expect(out.research.continued_without_at).toBeTruthy();
   });
 
   /**
@@ -414,7 +431,8 @@ describe("the choice steps close on the owner's own answer", () => {
   const conceptsUp = { version: 1, product_id: "p1", current: 1, versions: [{ n: 1, concepts: [concept("1a", 0), concept("1b", 0), concept("2a", 1), concept("2b", 1)] }], chosen_at: null, chosen_version: null, chosen: [] };
   const chosen = { ...conceptsUp, chosen_at: "t", chosen_version: 1, chosen: [concept("1a", 0), concept("2a", 1)], chosen_by: "owner" };
   const asked = { version: 1, product_id: "p1", asked_at: "t", concept_ids: ["1a", "2a"], choices: [] };
-  const run = (supabase, text, over = {}) => advanceCampaignFlow(args(supabase, { transcript: t(text), extract: async () => ({}), gather: gathered(), ...over }));
+  // The earlier-material read is a model call, so it is stubbed unless a test gives its own.
+  const run = (supabase, text, over = {}) => advanceCampaignFlow(args(supabase, { transcript: t(text), extract: async () => ({}), gather: gathered(), extractProvided: async () => [], ...over }));
 
   it("takes the angle tab as the budget's count off the top of the menu", async () => {
     const supabase = fakeSupabase({ campaign_research: research(), campaign_angle_pick: menu });
@@ -474,6 +492,120 @@ describe("the choice steps close on the owner's own answer", () => {
     expect(sentence.row.metadata.campaign_concepts.chosen).toEqual([]);
   });
 
+  /**
+   * ⚠️ OWNER CALL 2026-09-29: "GENERATE N ADS" IS A GO. The picks settle, every picture is
+   * Blot's and confirmed, so the phase resolves straight to the build on this same turn.
+   */
+  it("takes Generate as the picks and every picture Blot's", async () => {
+    const supabase = fakeSupabase({ campaign_research: research(), campaign_angle_pick: withLines, campaign_concepts: onMenu });
+    await run(supabase, "Generate 1b and 2a");
+    const meta = supabase.row.metadata;
+    expect(meta.campaign_concepts.chosen.map((c) => c.id)).toEqual(["1b", "2a"]);
+    expect(meta.campaign_images.choices.map((c) => c.source)).toEqual(["generate", "generate"]);
+    expect(meta.campaign_images.confirmed_at).toBeTruthy();
+  });
+
+  it("keeps the picture question open when they have pictures in mind, with their own ideas", async () => {
+    const supabase = fakeSupabase({ campaign_research: research(), campaign_angle_pick: withLines, campaign_concepts: onMenu });
+    await run(supabase, "Use 1a and 1 idea of my own:\n- founder on camera\nI have pictures in mind for these.");
+    const meta = supabase.row.metadata;
+    expect(meta.campaign_concepts.chosen.map((c) => c.id)).toEqual(["1a", "o1"]);
+    expect(meta.campaign_concepts.chosen[1]).toMatchObject({ idea: "founder on camera", needs_writing: true });
+    expect(meta.campaign_images).toBeUndefined();
+  });
+
+  describe("the owner's own ads", () => {
+    const askedOwn = { version: 1, product_id: "p1", asked_at: "t", answer: null, asset_ids: [], reconcile: null };
+    const seen = [{ asset_id: "a1", image_kind: "finished_ad", depicts: "x", name: "spring.png" }, { asset_id: "a2", image_kind: "finished_ad", depicts: "y", name: "summer.png" }, { asset_id: "a3", image_kind: "finished_ad", depicts: "z", name: "fall.png" }];
+
+    it("takes the images attached to the reply as the answer", async () => {
+      const supabase = fakeSupabase({ campaign_research: research(), campaign_own_ads: askedOwn });
+      await run(supabase, "here you go", { extractProvided: async () => [], gatherArgs: { sharedImages: seen.slice(0, 2), referenceUrls: [], turnAssetIds: ["a1", "a2"] } });
+      expect(supabase.row.metadata.campaign_own_ads).toMatchObject({ answer: "shared", from_earlier: false });
+      expect(supabase.row.metadata.campaign_own_ads.items.map((i) => i.key)).toEqual(["a1", "a2"]);
+      expect(supabase.row.metadata.campaign_research.sections.creatives.shared.map((c) => c.name)).toEqual(["spring.png", "summer.png"]);
+    });
+
+    /**
+     * ⚠️ OWNER CALL 2026-09-29: WHAT THEY GAVE EARLIER IS THE ANSWER. Ads tagged in the first
+     * message, a reference to copy, a description: read once when the step opens, and the
+     * question is never put.
+     */
+    it("records what they provided earlier in the chat and never asks", async () => {
+      const supabase = fakeSupabase({ campaign_research: research() });
+      const extractProvided = vi.fn(async () => [{ key: "a1", source: "own_ad", asset_id: "a1" }, { key: "desc-1", source: "describe", description: "a dog in a bath" }]);
+      await run(supabase, "$50 a day for signups, here are my ads", { extractProvided, gatherArgs: { sharedImages: seen.slice(0, 1), referenceUrls: [] } });
+      expect(extractProvided).toHaveBeenCalledTimes(1);
+      expect(supabase.row.metadata.campaign_own_ads).toMatchObject({ answer: "shared", from_earlier: true });
+      expect(supabase.row.metadata.campaign_own_ads.items).toHaveLength(2);
+    });
+
+    it("reads the conversation once, and only when there is something to read", async () => {
+      const quiet = fakeSupabase({ campaign_research: research() });
+      const extractProvided = vi.fn(async () => []);
+      await run(quiet, "$50 a day for signups", { extractProvided });
+      expect(extractProvided).not.toHaveBeenCalled();
+      expect(quiet.row.metadata.campaign_own_ads.earlier_checked_at).toBeTruthy();
+      await run(quiet, "what happens next?", { extractProvided });
+      expect(extractProvided).not.toHaveBeenCalled();
+    });
+
+    it("takes the tab or a plain no as Blot makes them, and leaves a question open", async () => {
+      const tapped = fakeSupabase({ campaign_research: research(), campaign_own_ads: askedOwn });
+      await run(tapped, GENERATE_ALL_TEXT);
+      expect(tapped.row.metadata.campaign_own_ads.answer).toBe("generate");
+      const no = fakeSupabase({ campaign_research: research(), campaign_own_ads: askedOwn });
+      await run(no, "no, I don't have any");
+      expect(no.row.metadata.campaign_own_ads.answer).toBe("generate");
+      const question = fakeSupabase({ campaign_research: research(), campaign_own_ads: askedOwn });
+      await run(question, "what kind of images work best?");
+      expect(question.row.metadata.campaign_own_ads.answer).toBeNull();
+    });
+
+    it("drops the ad they name when they shared more than the budget reads", async () => {
+      // $20 a day on a rough $10-a-day floor per ad reads two ads, so three is over.
+      const shared = { ...research(buildCreativesSection({ sharedImages: seen }).shared), intake: { daily_budget_cents: 2000, goal: "signups" } };
+      const over = { ...askedOwn, answer: "shared", asset_ids: ["a1", "a2", "a3"], reconcile: { asked_at: "t", own_count: 3, target: 2, decision: null, dropped: [] } };
+      const supabase = fakeSupabase({ campaign_research: shared, campaign_own_ads: over });
+      await run(supabase, "drop #fall");
+      expect(supabase.row.metadata.campaign_own_ads.reconcile).toMatchObject({ decision: "dropped", dropped: ["a3"] });
+    });
+
+    // Dogfood 2026-09-29: "#ad7 use this one then generate the rest" re-asked the count.
+    it("adds a picture attached to the answer and still reads the words for the decision", async () => {
+      const under = { ...askedOwn, answer: "shared", asset_ids: ["a1"], reconcile: { asked_at: "t", own_count: 1, target: 3, decision: null, dropped: [] } };
+      const supabase = fakeSupabase({ campaign_research: { ...research(), intake: { daily_budget_cents: 3000, goal: "signups" } }, campaign_own_ads: under });
+      const readCount = vi.fn(async ({ text }) => (text.includes("generate the rest") ? { decision: "fill" } : null));
+      await run(supabase, "#new.png use this one then generate the rest", { readCount, gatherArgs: { turnAssetIds: ["a2"] } });
+      expect(readCount).toHaveBeenCalledWith(expect.objectContaining({ text: "use this one then generate the rest", gap: "under" }));
+      expect(supabase.row.metadata.campaign_own_ads.reconcile).toMatchObject({ decision: "fill", own_count: 2 });
+    });
+
+    it("fills the rest or keeps what they shared when it is short", async () => {
+      const under = { ...askedOwn, answer: "shared", asset_ids: ["a1"], reconcile: { asked_at: "t", own_count: 1, target: 2, decision: null, dropped: [] } };
+      const fill = fakeSupabase({ campaign_research: research(), campaign_own_ads: under });
+      await run(fill, FILL_REST_TEXT);
+      expect(fill.row.metadata.campaign_own_ads.reconcile.decision).toBe("fill");
+      const keep = fakeSupabase({ campaign_research: research(), campaign_own_ads: under });
+      await run(keep, KEEP_CURRENT_TEXT);
+      expect(keep.row.metadata.campaign_own_ads.reconcile.decision).toBe("keep");
+    });
+  });
+
+  it("confirms the matchup on the tab, only once every ad has a picture", async () => {
+    const answered = { ...asked, choices: [{ concept_id: "1a", source: "own_ad", asset_id: "x" }, { concept_id: "2a", source: "generate" }] };
+    const supabase = fakeSupabase({ campaign_research: research(), campaign_concepts: chosen, campaign_images: answered });
+    await run(supabase, CONFIRM_BUILD_TEXT, { extractImages: vi.fn() });
+    expect(supabase.row.metadata.campaign_images.confirmed_at).toBeTruthy();
+  });
+
+  it("confirms a discount found on their page with a tap, word for word as the page says it", async () => {
+    const page = { ...research(), sections: { page: { site_copy: [{ text: "Welcome! Get 20% off your first order." }] } } };
+    const supabase = fakeSupabase({ campaign_research: page });
+    await run(supabase, USE_DISCOUNT_TEXT, { extractTheOffer: vi.fn() });
+    expect(supabase.row.metadata.campaign_offer.offer).toEqual({ text: "Get 20% off your first order", source: "page_confirmed" });
+  });
+
   it("closes the pictures on the tab without a model call", async () => {
     const supabase = fakeSupabase({ campaign_research: research(), campaign_concepts: chosen, campaign_images: asked });
     const extractImages = vi.fn();
@@ -484,8 +616,13 @@ describe("the choice steps close on the owner's own answer", () => {
 
   it("records what the read found, and keeps the step open on nothing", async () => {
     const supabase = fakeSupabase({ campaign_research: research(), campaign_concepts: chosen, campaign_images: asked });
-    await run(supabase, "my photo for 1a", { extractImages: async () => [{ concept_id: "1a", source: "generate" }] });
-    expect(supabase.row.metadata.campaign_images.choices).toEqual([{ concept_id: "1a", source: "generate" }]);
+    await run(supabase, "my photo for 1a", { extractImages: async () => [{ concept_id: "1a", source: "own_ad", asset_id: "x" }] });
+    const choices = supabase.row.metadata.campaign_images.choices;
+    expect(choices[0]).toEqual({ concept_id: "1a", source: "own_ad", asset_id: "x" });
+    // ⚠️ One answer settles every ad: what they did not mention, Blot makes, and the matchup
+    // shows it so they can correct it there.
+    expect(choices.slice(1).every((c) => c.source === "generate" && c.by_default)).toBe(true);
+    expect(choices.length).toBe(chosen.chosen.length);
 
     const silent = fakeSupabase({ campaign_research: research(), campaign_concepts: chosen, campaign_images: asked });
     await run(silent, "what do you mean?", { extractImages: async () => null });
@@ -510,9 +647,9 @@ describe("the choice steps close on the owner's own answer", () => {
     const sharedImages = [{ asset_id: "late", image_kind: "finished_ad", depicts: "a chat window", leads_with: "no re-briefing" }];
     const extractImages = vi.fn(async ({ shared }) => (shared.some((c) => c.asset_id === "late") ? [{ concept_id: "1a", source: "own_ad", asset_id: "late" }] : null));
     await run(supabase, "use it for 1a", { extractImages, gatherArgs: { sharedImages, referenceUrls: [] } });
-    expect(supabase.row.metadata.campaign_images.choices).toEqual([{ concept_id: "1a", source: "own_ad", asset_id: "late" }]);
+    expect(supabase.row.metadata.campaign_images.choices[0]).toEqual({ concept_id: "1a", source: "own_ad", asset_id: "late" });
     expect(supabase.row.metadata.campaign_research.sections.creatives.shared)
-      .toEqual([{ asset_id: "late", kind: "finished_ad", shows: "a chat window", argues: "no re-briefing" }]);
+      .toMatchObject([{ asset_id: "late", kind: "finished_ad", shows: "a chat window", argues: "no re-briefing" }]);
   });
 
   // Once concepts exist the hooks are written, so the offer is never read again. This guard

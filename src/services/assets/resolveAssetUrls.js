@@ -52,7 +52,7 @@ export async function resolveAssetMedia(supabase, userId, assetIds) {
   if (ids.length === 0) return {};
   const { data: rows = [] } = await supabase
     .from("assets")
-    .select("id, storage_path, mime_type, file_type")
+    .select("id, storage_path, mime_type, file_type, file_name")
     .eq("user_id", userId)
     .in("id", ids);
 
@@ -68,7 +68,7 @@ export async function resolveAssetMedia(supabase, userId, assetIds) {
     const isVideo = isVideoRow(row);
     const url = (isVideo ? videos : images).get(row.storage_path);
     if (!url) continue;
-    out[row.id] = { url, mimeType: row.mime_type || null, fileType: row.file_type || null, isVideo };
+    out[row.id] = { url, mimeType: row.mime_type || null, fileType: row.file_type || null, isVideo, name: row.file_name || null };
   }
   return out;
 }

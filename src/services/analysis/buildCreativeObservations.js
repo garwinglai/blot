@@ -32,9 +32,9 @@ const TRUSTED = new Set(["moderate", "high"]);
  * way it was said, with the same grade and confounds the ad read gets. A pooled row's id
  * IS its angle, so there is no genome lookup here — the grouping was the pooling.
  */
-function shapeAngleRead(read) {
+function shapeAngleRead(read, key = "angle") {
   if (!read) return null;
-  const row = (a) => (a ? { angle: a.id, ad_ids: a.ad_ids || [], cpa_cents: a.cpa_cents || null, conversions: a.conversions || 0, impressions: a.impressions || 0, ctr: a.ctr || null, spend_cents: a.spend_cents || null, impression_share: a.impression_share ?? null } : null);
+  const row = (a) => (a ? { [key]: a.id, ad_ids: a.ad_ids || [], cpa_cents: a.cpa_cents || null, conversions: a.conversions || 0, impressions: a.impressions || 0, ctr: a.ctr || null, spend_cents: a.spend_cents || null, impression_share: a.impression_share ?? null } : null);
   return {
     metric: read.metric,
     confidence: read.confidence,
@@ -46,10 +46,35 @@ function shapeAngleRead(read) {
   };
 }
 
-function shapeAd(ad, genome) {
+/**
+ * Below this share of its set's impressions an ad was not tested, it was passed over.
+ *
+ * ⚠️ FOUR OUTCOMES, NOT TWO. Owner call 2026-09-29: an ad Meta starved is not a loser, and
+ * filing it as one teaches the next campaign to avoid something nobody saw. So every ad in a
+ * read says which it was: won, lost a fair share of delivery, starved of it, or too early to
+ * say because nothing has converted.
+ */
+const STARVED_SHARE = 0.2;
+
+function outcomeOf(ad, role, read) {
+  if (role === "winner") return "won";
+  const starved = (ad?.impression_share ?? 1) < STARVED_SHARE;
+  if (role === "loser") return read?.meta_allocated && starved ? "starved" : "lost";
+  return starved ? "starved" : "too_early";
+}
+
+/** Each pooled tag read, keyed by its dimension. Null when no dimension read. */
+function shapeTagReads(tags) {
+  if (!tags) return null;
+  const out = Object.fromEntries(Object.entries(tags).map(([dim, read]) => [dim, shapeAngleRead(read, "value")]));
+  return Object.keys(out).length ? out : null;
+}
+
+function shapeAd(ad, genome, role = null, read = null) {
   if (!ad) return null;
   return {
     ad_id: ad.id,
+    outcome: role ? outcomeOf(ad, role, read) : null,
     genome: genome.get(ad.id) || null,
     cpa_cents: ad.cpa_cents || null,
     conversions: ad.conversions || 0,
@@ -81,9 +106,13 @@ export function buildCreativeObservations(cohort, genome = new Map()) {
         passed: !!read.significance?.passed,
         statistic: read.significance?.statistic ?? null,
       },
-      winner: shapeAd(winner, genome),
-      losers: (read.losers || []).map((l) => shapeAd(l, genome)),
+      winner: shapeAd(winner, genome, "winner", read),
+      losers: (read.losers || []).map((l) => shapeAd(l, genome, "loser", read)),
+      // The ads the read could not rank: starved of delivery, or nothing converted yet.
+      unread: (read.inconclusive || []).map((a) => shapeAd(a, genome, "unread", read)),
       angles: shapeAngleRead(read.angles),
+      // The same set pooled by picture, hook type and offer (evaluateTags).
+      tags: shapeTagReads(read.tags),
     };
   });
 

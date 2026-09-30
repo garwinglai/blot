@@ -20,10 +20,21 @@ export function buildCreativesSection({ sharedImages = [], referenceUrls = [] } 
       kind: kindOf(i),
       shows: i.depicts || null,
       argues: i.leads_with || null,
+      // Who calls it what, and where to show it: the owner names it with # and the count
+      // check shows it back to them as a thumbnail.
+      name: i.name || null,
+      url: i.url || null,
+      // What a finished ad of theirs is testing, read from the picture (describeProvidedImages
+      // v2), so it pools with Blot's own ads once it runs.
+      angle_strategy: i.angle_strategy || null,
+      tags: i.picture || i.hook_type || i.offer ? { picture: i.picture || null, hook_type: i.hook_type || null, offer: i.offer || null, speaks_to: null } : null,
+      words: i.headline_text || null,
+      dated_claims: i.dated_claims || null,
     }));
   const references = (Array.isArray(referenceUrls) ? referenceUrls : [])
     .filter(Boolean)
-    .map((_, index) => ({ reference_index: index, kind: "reference_ad" }));
+    // The url is kept so the picture matchup can show the owner which reference it read.
+    .map((url, index) => ({ reference_index: index, kind: "reference_ad", url: typeof url === "string" ? url : null }));
 
   return {
     shared,

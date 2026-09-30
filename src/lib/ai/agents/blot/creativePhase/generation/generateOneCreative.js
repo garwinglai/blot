@@ -28,7 +28,7 @@ import { formatMoney } from "@/lib/utils/money";
 import { renderCreative } from "@/lib/ads/creative/renderCreative";
 import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
 import { buildAdInstruction } from "@/lib/ads/creative/buildAdInstruction";
-import { buildAngleBrief, techniqueForAdIndex } from "@/lib/ads/creative/angleDirection";
+import { buildAngleBrief, techniqueFor } from "@/lib/ads/creative/angleDirection";
 import { layoutForAdIndex } from "@/lib/ads/creative/adLayouts";
 import { artDirectAd } from "./artDirectAd";
 import { pictureFaults, termsFromCreativeCtx } from "@/lib/ads/campaignFlow/angles/pictureFaults";
@@ -533,7 +533,7 @@ async function generateOneCreativeImpl({
   //     shot. Because no ad's brief mentions another ad, a set cannot converge —
   //     diversity comes from the rotation, not from asking a model to spread out.
   const userScene = typeof scenePrompt === "string" ? scenePrompt.trim() : "";
-  const technique = techniqueForAdIndex(adIndex);
+  const technique = techniqueFor(angle, adIndex);
   // ⚠️ A CAROUSEL'S CARD ROLE SURVIVES THE USER'S DIRECTION. These two answer
   // different questions — the direction is WHAT to shoot, cardScene is what THIS
   // card does in the set (hero → detail → in use) — and a user scene used to

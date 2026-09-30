@@ -140,7 +140,7 @@ describe("toBuildInput angles and asset mapping", () => {
     expect(angles.every((a) => a.ad_count_in_angle === 1 && a.recommended_format === "image")).toBe(true);
     expect(angles[1]).toEqual({
       label: "Speed", angle_strategy: "time_saving", buyer_reason: "they pay $3k a month for slow work",
-      awareness: "solution_aware", hook: "Live in a minute.", recommended_format: "image", ad_count_in_angle: 1,
+      awareness: "solution_aware", hook: "Live in a minute.", tags: null, recommended_format: "image", ad_count_in_angle: 1,
     });
   });
 

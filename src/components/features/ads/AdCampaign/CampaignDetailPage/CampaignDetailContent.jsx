@@ -1193,13 +1193,16 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
                 onGoToAd={goToAd}
               />
             )}
-            status={generatingCreatives ? (
+            status={generatingCreatives ? ({ ads, goToAd }) => (
               <GeneratingStatus
                 // Already on Ads: the button would go nowhere, so it drops out.
                 onViewAds={resolvedStep === "creative" ? null : () => chooseStep("creative")}
                 onCancel={handleCancelGeneration}
                 done={creativesCompleteCount}
                 total={creativesTotal}
+                // One row per ad, ticked as it lands; a finished one opens read-only.
+                ads={ads}
+                onGoToAd={goToAd}
               />
             ) : null}
           />

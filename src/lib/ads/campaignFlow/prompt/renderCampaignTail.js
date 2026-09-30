@@ -22,13 +22,16 @@ import { renderPhaseBrief } from "./phaseBrief";
  * OFFER is in here because with no research block the step could not see the product's own
  * price, so it asked for it — see renderResearchBlock.
  */
-const RESEARCH_IN = new Set([PHASES.OFFER, PHASES.GAPS, PHASES.ANGLE_PICK, PHASES.CONCEPTS, PHASES.IMAGES, PHASES.BUILD]);
+const RESEARCH_IN = new Set([PHASES.OFFER, PHASES.GAPS, PHASES.OWN_ADS, PHASES.AD_COUNT, PHASES.ANGLE_PICK, PHASES.CONCEPTS, PHASES.IMAGES, PHASES.CONFIRM, PHASES.BUILD]);
 /** The creative steps see the creative half only, so the ideas do not arrive wrapped in load times and budget maths. */
 const RESEARCH_SCOPE_BY_PHASE = {
   [PHASES.OFFER]: RESEARCH_SCOPES.OFFER,
   [PHASES.ANGLE_PICK]: RESEARCH_SCOPES.CREATIVE,
   [PHASES.CONCEPTS]: RESEARCH_SCOPES.CREATIVE,
   [PHASES.IMAGES]: RESEARCH_SCOPES.CREATIVE,
+  [PHASES.OWN_ADS]: RESEARCH_SCOPES.CREATIVE,
+  [PHASES.AD_COUNT]: RESEARCH_SCOPES.CREATIVE,
+  [PHASES.CONFIRM]: RESEARCH_SCOPES.CREATIVE,
 };
 // Told to every step that writes words or prices them, including when the answer was "no
 // promotion", which is what stops one being invented into a hook.
@@ -38,21 +41,21 @@ const CONCEPTS_IN = new Set([PHASES.BUILD]);
 const STRATEGY_IN = new Set([PHASES.BUILD]);
 
 export function renderCampaignTail({
-  phase, productCheck = null, research = null, strategy = null, offer = null, anglePick = null, concepts = null, images = null,
+  phase, productCheck = null, research = null, strategy = null, offer = null, ownAds = null, anglePick = null, concepts = null, images = null,
   intake = null, closedGaps = [], intakeUnread = false,
   productTitle = null, productType = null, sharedImages = [], currency = "USD", firstFlowTurn = false,
   // What the review step read out of the owner's own words this turn: the priced facts that
   // moved, and whether they claimed to have fixed something. See reviewBrief.
   moved = [], claimedAFix = false,
 } = {}) {
-  const brief = renderPhaseBrief(phase, { productTitle, productType, intake, productCheck, research, closedGaps, strategy, offer, anglePick, concepts, images, sharedImages, intakeUnread, firstFlowTurn, moved, claimedAFix });
+  const brief = renderPhaseBrief(phase, { productTitle, productType, intake, productCheck, research, closedGaps, strategy, offer, ownAds, anglePick, concepts, images, sharedImages, intakeUnread, firstFlowTurn, moved, claimedAFix });
   if (!brief) return "";
   return [
     RESEARCH_IN.has(phase)
       ? renderResearchBlock(research, { productTitle, sharedImages, scope: RESEARCH_SCOPE_BY_PHASE[phase] || RESEARCH_SCOPES.FULL })
       : "",
     OFFER_IN.has(phase) ? renderOfferBlock(offer) : "",
-    CONCEPTS_IN.has(phase) ? renderConceptsBlock({ concepts, images }) : "",
+    CONCEPTS_IN.has(phase) ? renderConceptsBlock({ concepts, images, ownAds, research }) : "",
     STRATEGY_IN.has(phase) ? renderStrategyBlock(strategy, { currency }) : "",
     brief,
   ].filter(Boolean).join("\n\n");

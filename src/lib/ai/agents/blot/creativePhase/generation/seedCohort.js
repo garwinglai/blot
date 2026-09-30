@@ -224,6 +224,10 @@ export function toBoxAngle(angle) {
     // here because generateOneCreative honors it LITERALLY as the scene — which is right
     // for something they asked for, and would be wrong for anything else.
     picture_direction: angle.picture_direction || null,
+    // What this ad is made of (creativeTags.js): who it speaks to, its picture, how its
+    // hook opens, the offer it leads with. The picture decides the generated layout
+    // (techniqueFor) and the whole set is stamped on the live ad, so results pool by it.
+    tags: angle.tags || null,
     // Blot's grounded format pick for this angle (image | video | carousel).
     // Captured with the angle so it's surfaced in the plan/editor. The box's
     // actual media_type stays the generator default (single image); a

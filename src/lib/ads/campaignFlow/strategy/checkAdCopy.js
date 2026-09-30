@@ -114,7 +114,7 @@ function checkLengths(ads) {
   });
 }
 
-/** The concepts' hooks, named by concept id (1a). */
+/** The concepts' hooks, named by concept id (3). */
 export function checkHooks(concepts, research, { offer = null, typed = "" } = {}) {
   const name = (i) => concepts[i].id || `Concept ${i + 1}`;
   const hooks = concepts.map((c) => ({ angle: c.angle, hook: c.hook }));

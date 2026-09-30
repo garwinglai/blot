@@ -8,8 +8,9 @@ import CostBars from "./CostBars";
 import AdBriefs from "./AdBriefs";
 import WhenList from "./WhenList";
 import PickList from "./PickList";
+import Matchup from "./Matchup";
 
-const KINDS = { label: SectionLabel, runs: NumberRun, bars: CostBars, ads: AdBriefs, when: WhenList, pick: PickList };
+const KINDS = { label: SectionLabel, runs: NumberRun, bars: CostBars, ads: AdBriefs, when: WhenList, pick: PickList, matchup: Matchup };
 
 /**
  * One section of a strategy document, drawn from the data the server put in its fenced

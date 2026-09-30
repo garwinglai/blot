@@ -31,6 +31,7 @@
 
 import { TESTING_RULES } from "@/playbooks/testingMethodologyPlaybook";
 import { META_LEARNING_EVENTS_PER_WEEK } from "@/lib/ads/business/resultFloors";
+import { POOLED_TAGS } from "@/lib/ads/creative/creativeTags";
 
 // Confidence tiers, low → high. A read is graded to exactly one.
 export const TIERS = ["directional", "low", "moderate", "high"];
@@ -347,6 +348,30 @@ export function evaluateAngles(ads, { angleOf, ...ctx } = {}) {
 }
 
 /**
+ * The same ad set pooled once per creative tag: by picture, by how the hook opens, by the
+ * offer it leads with (creativeTags.js POOLED_TAGS).
+ *
+ * ⚠️ WHY THIS AND NOT A ONE-CHANGE-AT-A-TIME TEST. Under Meta's current delivery two ads that
+ * differ in one thing are not a controlled pair: Meta moves spend to its pick within days,
+ * and near-identical ads share one slot. What a campaign CAN teach is which kinds of ad won,
+ * and that only adds up when it is read the same way on every campaign. Each dimension is
+ * pooled exactly like an angle (evaluateAngles), so it is graded, confounded or starved under
+ * the same rules, and a dimension where any ad is untagged returns null rather than a
+ * half-read.
+ *
+ * @returns {object|null} { [dimension]: read } for the dimensions that read, or null.
+ */
+export function evaluateTags(ads, ctx = {}, tagsOf = null) {
+  if (typeof tagsOf !== "function") return null;
+  const out = {};
+  for (const dim of POOLED_TAGS) {
+    const read = evaluateAngles(ads, { ...ctx, angleOf: (a) => tagsOf(a)?.[dim] || null });
+    if (read) out[dim] = { ...read, level: dim };
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/**
  * Evaluate a whole campaign's ads by grouping into ad sets first (the only clean
  * comparison unit) and reading each set on its own. Ads carry `adsetId`; ads with
  * no set id fall into a single "unsegmented" group.
@@ -373,7 +398,7 @@ export function evaluateAdCohort(ads, ctx = {}) {
   for (const [adsetId, group] of groups) {
     const setCtx = { learningStatus: byAdSet[adsetId] || ctx.learningStatus || null, completed: ctx.completed };
     const read = evaluateAdSet(group, setCtx);
-    if (read) adSets.push({ adsetId, ...read, angles: evaluateAngles(group, { ...setCtx, angleOf: ctx.angleOf }) });
+    if (read) adSets.push({ adsetId, ...read, angles: evaluateAngles(group, { ...setCtx, angleOf: ctx.angleOf }), tags: evaluateTags(group, setCtx, ctx.tagsOf) });
   }
   return { adSets };
 }

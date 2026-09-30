@@ -29,7 +29,7 @@ import { createCreateLeadFormTool } from "@/lib/ai/shared/createLeadForm";
 import { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
 import { createBuildCampaignTool } from "./buildCampaign";
 import { createProposeStrategyTool } from "./proposeStrategy";
-import { createProposeAngleOptionsTool, createRecordAngleChoiceTool } from "./proposeAngleOptions";
+import { createProposeAngleOptionsTool, createRecordAngleChoiceTool, createAddAngleOptionsTool, createShowAnglePickerTool } from "./proposeAngleOptions";
 import { createProposeConceptsTool, createRecordConceptChoiceTool } from "./proposeConcepts";
 import { PHASES, inCampaignFlow } from "@/lib/ads/campaignFlow/phase";
 import { createGenerateRemainingCreativesTool } from "@/lib/ai/agents/blot/creativePhase/tools/generateRemainingCreatives";
@@ -278,6 +278,8 @@ const STEP_TOOLS = {
     propose_angle_options: createProposeAngleOptionsTool,
     record_angle_choice: createRecordAngleChoiceTool,
     propose_concepts: createProposeConceptsTool,
+    add_angle_options: createAddAngleOptionsTool,
+    show_angle_picker: createShowAnglePickerTool,
   },
   [PHASES.CONCEPTS]: { propose_concepts: createProposeConceptsTool, record_concept_choice: createRecordConceptChoiceTool },
   [PHASES.BUILD]: { propose_strategy: createProposeStrategyTool, build_campaign: createBuildCampaignTool },

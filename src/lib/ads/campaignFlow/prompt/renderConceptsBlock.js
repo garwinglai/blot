@@ -5,8 +5,10 @@
  * and where the picture comes from. The build writes only the copy, so this is everything
  * it needs to write the rest of each ad around. Pure. Empty until concepts are chosen.
  */
-import { chosenConcepts } from "../concepts/conceptsRecord";
+import { conceptOrder } from "../concepts/conceptsRecord";
 import { imageChoiceFor } from "../images/imagesRecord";
+import { conceptsToBuild } from "../strategy/buildConcepts";
+import { tagLine } from "@/lib/ads/creative/creativeTags";
 
 const PICTURE = {
   own_ad: "their own image, running as it is. Write the copy around what it already shows.",
@@ -15,18 +17,44 @@ const PICTURE = {
   generate: "you design it at render",
 };
 
-export function renderConceptsBlock({ concepts = null, images = null } = {}) {
-  const chosen = [...chosenConcepts(concepts)].sort((a, b) => a.angle_index - b.angle_index || a.id.localeCompare(b.id));
+/**
+ * ⚠️ THEIR OWN ADS RUN AS THEY ARE, SO THE COPY HAS TO MATCH THE PICTURE. Owner call
+ * 2026-09-29: the words under an ad the owner made must fit what it already says and shows,
+ * and anything drawn on it that can go stale (a date, a code, a price) is flagged to them.
+ */
+function ownAdLines(c) {
+  return [
+    `  their own ad${c.name ? ` "${c.name}"` : ""}, running as it is${c.kind === "video_ad" ? " (a video)" : ""}. Write the copy to fit what it shows and says.`,
+    c.idea ? `  it shows: ${c.idea}` : null,
+    c.hook ? `  words on it: "${c.hook}"` : null,
+    c.dated_claims ? `  ⚠️ drawn on it and can go stale: "${c.dated_claims}". Tell the owner in the handoff, under what to check before launch.` : null,
+  ];
+}
+
+export function renderConceptsBlock({ concepts = null, images = null, ownAds = null, research = null } = {}) {
+  const chosen = [...conceptsToBuild({ concepts, ownAds, research })].sort(conceptOrder);
   if (!chosen.length) return "";
   const line = (c, i) => {
+    const head = `Ad ${i + 1} = ${c.id}${c.from_owner ? " (the owner's own)" : ""}`;
+    if (c.source === "own_ad") return [head, `  angle: ${c.angle}`, ...ownAdLines(c)].filter(Boolean).join("\n");
+    if (c.needs_writing) {
+      const what = c.source === "reference" ? `  their reference: ${c.idea}` : c.source === "describe" ? `  the picture they described, in their words: "${c.idea}"` : `  their idea, in their words: "${c.idea}"`;
+      return [head, what, "  write it up in owner_ideas: the angle it argues, its hook and its tags, true to what they asked for"].join("\n");
+    }
     const pic = imageChoiceFor(images, c.id);
+    const tags = tagLine(c.tags);
     return [
-      `Ad ${i + 1} = ${c.id}${c.from_owner ? " (the owner's own)" : ""}`,
+      head,
       `  angle: ${c.angle}`,
       `  hook: "${c.hook}"`,
       `  idea: ${c.idea}`,
+      tags ? `  made of: ${tags}` : null,
       `  picture: ${pic ? PICTURE[pic.source] : PICTURE.generate}${pic?.source === "describe" ? `: "${pic.description}"` : ""}`,
-    ].join("\n");
+    ].filter(Boolean).join("\n");
   };
-  return `[CONCEPTS] The ads, in order. Write copy for each one under its id.\n${chosen.map(line).join("\n\n")}`;
+  // Pulled from earlier in the chat without asking: the handoff says so, so they can check it.
+  const earlier = ownAds?.from_earlier && chosen.some((c) => c.id?.startsWith("y"))
+    ? "\nThe owner's own (the y ads) were taken from what they shared earlier in the chat, without asking again. Say so in one line of the handoff, with how each is used, so they can correct it."
+    : "";
+  return `[CONCEPTS] The ads, in order. Write copy for each one under its id.${earlier}\n${chosen.map(line).join("\n\n")}`;
 }

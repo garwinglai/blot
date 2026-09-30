@@ -73,6 +73,14 @@ describe("NodeMarker while an ad is building", () => {
 describe("GeneratingStatus", () => {
   const html = (props = {}) => renderToStaticMarkup(h(GeneratingStatus, { onCancel: () => {}, ...props }));
 
+  // Owner call 2026-09-29: it folds to one row so the fields behind it can be read.
+  it("opens expanded, with a toggle that folds it to one row", () => {
+    const out = html({ ads: [{ adIndex: 0, name: "Time saved", done: false }] });
+    expect(out).toContain('aria-expanded="true"');
+    expect(out).toContain('aria-label="Collapse"');
+    expect(out).toContain("Time saved");
+  });
+
   // Motion sets the gradient on the client, so the server markup can only prove
   // the ring layer is there and masked to an edge, not which colours it turns.
   it("puts a masked glow layer under the card, with the card painting above it", () => {
@@ -140,5 +148,37 @@ describe("the footer while ads generate", () => {
     const out = bar(null);
     expect(out).toContain("3 things left");
     expect(out).not.toContain("Generating creatives");
+  });
+});
+
+/**
+ * ⚠️ OWNER CALL 2026-09-29: the pill lists every ad and ticks each as it lands, a finished one
+ * opens from the list, and an unfinished ad's own page shows Blot working, with no counts.
+ */
+describe("the pill's checklist", () => {
+  const ads = [{ adIndex: 0, name: "Ad one", done: true }, { adIndex: 1, name: "Ad two", done: false }];
+
+  it("lists every ad, ticked when done, spinning while not", () => {
+    const html = renderToStaticMarkup(h(GeneratingStatus, { onCancel: () => {}, done: 1, total: 2, ads, onGoToAd: () => {} }));
+    expect(html).toContain("Ad one");
+    expect(html).toContain("Ad two");
+    expect(html).toContain(">done<");
+    expect(html).toContain(">still building<");
+    // Only the finished ad opens.
+    expect(html.match(/title="Open /g)).toHaveLength(1);
+    expect(html).toContain('title="Open Ad one"');
+  });
+
+  it("keeps the plain pill when there is no list", () => {
+    expect(renderToStaticMarkup(h(GeneratingStatus, { onCancel: () => {} }))).not.toContain("Ads being built");
+  });
+});
+
+describe("an ad still being made", () => {
+  it("shows Blot working and no counts", async () => {
+    const { default: AdLoadingPane } = await import("../../CreativesTab/CreativeStagedView/AdLoadingPane");
+    const html = renderToStaticMarkup(h(AdLoadingPane));
+    expect(html).toContain("Blot is making this ad");
+    expect(html).not.toMatch(/\d+ of \d+/);
   });
 });

@@ -26,7 +26,18 @@ export const intakeSchema = z.object({
   goal_deferred_quote: z.string().nullable().describe("Their exact words handing the goal to you. Null otherwise."),
   objective_named: z.enum(["SALES", "LEADS", "TRAFFIC", "AWARENESS", "ENGAGEMENT"]).nullable().describe("Only when they named a campaign type outright, e.g. 'a leads campaign'."),
   objective_quote: z.string().nullable(),
-  continue_without_quote: z.string().nullable().describe("Their exact words going ahead without the missing information, e.g. 'skip it', 'continue', 'I still want to test it'. Null otherwise."),
+  /**
+   * ⚠️ NOT KNOWING THE NUMBER IS GOING AHEAD WITHOUT IT. Dogfood 2026-09-29 (0b1be2a7): asked
+   * how many signups become paying, the owner said "not sure yet - first campaign." This field
+   * described only skipping, so the read left it null, the step stayed open, and Blot wrote
+   * angles as prose from inside it. Understanding the reply is the model's job; the field has
+   * to say what counts.
+   */
+  continue_without_quote: z.string().nullable().describe(
+    "Their exact words going ahead without the missing information: skipping it ('skip it', 'continue', 'I still want to test it') "
+    + "OR saying they don't know or don't have the number Blot asked for, in any wording. Null when they gave the number, asked a "
+    + "question about it, or said they will find out before going on.",
+  ),
   close_rate_pct: z.number().nullable().describe("The percent of leads they say become paying customers, e.g. 25 for '1 in 4' or '25%', or 10 for a bare '1' answering 'out of every 10'. Null if never said."),
   lead_value_amount: z.number().nullable().describe("What they say one lead is worth to them, in whole currency. Null if never said."),
   subscriber_months: z.number().describe("How many months they say a subscriber keeps paying, e.g. 12 for 'about a year'. 0 if never said."),

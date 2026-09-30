@@ -20,9 +20,14 @@
  * being shown the list to judge.
  */
 import { tool } from "ai";
+import { z } from "zod";
 import {
-  angleOptionsInputSchema, angleChoiceInputSchema, MIN_ANGLE_OPTIONS,
+  angleOptionsInputSchema, angleChoiceInputSchema, moreConceptsInputSchema, MIN_ANGLE_OPTIONS, MORE_CONCEPTS,
 } from "@/lib/ads/campaignFlow/angles/anglePickSchema";
+import { checkConceptSpread, checkRepeatedLines } from "@/lib/ads/campaignFlow/angles/conceptSpread";
+import { readConceptsRecord } from "@/lib/ads/campaignFlow/concepts/conceptsRecord";
+import { readOwnAdsRecord } from "@/lib/ads/campaignFlow/ownAds/ownAdsRecord";
+import { creativePlan } from "@/lib/ads/campaignFlow/ownAds/creativePlan";
 import {
   persistAngleOptions, markAnglesChosen, readAnglePickRecord, currentAngleOptions, optionsByLabel,
 } from "@/lib/ads/campaignFlow/angles/anglePickRecord";
@@ -31,7 +36,7 @@ import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
 import { readOfferRecord, offerText } from "@/lib/ads/campaignFlow/offer/offerRecord";
 import { checkHooks } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
 import { recordCheckRejection } from "@/lib/ads/campaignFlow/checkRejections";
-import { angleCount, menuConcepts } from "@/lib/ads/campaignFlow/angles/menuPicks";
+import { angleCount, menuConcepts, defaultPicks, conceptsOnMenu, appendToMenu } from "@/lib/ads/campaignFlow/angles/menuPicks";
 import { ownerTyped } from "./ownerQuote";
 
 const norm = (v) => String(v || "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -81,18 +86,23 @@ export function createProposeAngleOptionsTool(ctx) {
       const fixThese = checkAngleOptions(options);
       if (fixThese.length) return JSON.stringify({ recorded: false, fix_these: fixThese });
 
-      // The concepts are numbered by the menu's order (option 2's second is "2b"), the same
+      // The concepts are numbered 1, 2, 3 in the menu's order, the same
       // ids the owner picks by, and held to the same hook checks the concepts step runs.
       const concepts = menuConcepts(options);
       const research = readResearch(ctx.conversation, { productId });
       const io = { supabase: ctx.supabase, userId: ctx.userId, conversationId: ctx.conversationId, conversation: ctx.conversation };
-      const hookFaults = checkHooks(concepts, research, {
-        offer: offerText(readOfferRecord(ctx.conversation, { productId })),
-        typed: ownerTyped(ctx.history),
-      });
+      const slots = creativePlan({ ownAds: readOwnAdsRecord(ctx.conversation, { productId }), research })?.slots || null;
+      const hookFaults = [
+        ...checkHooks(concepts, research, {
+          offer: offerText(readOfferRecord(ctx.conversation, { productId })),
+          typed: ownerTyped(ctx.history),
+        }),
+        // Would Meta see them as different ads? See conceptSpread.
+        ...checkConceptSpread(concepts, defaultPicks(concepts, research, options.length, slots)),
+      ];
       if (hookFaults.length) {
         await recordCheckRejection({ ...io, tool: "propose_angle_options", errors: hookFaults });
-        const ids = "Concepts are named by option number and position: 2b is option 2's second concept.";
+        const ids = "Concepts are numbered 1, 2, 3 across the whole menu, in its order.";
         return JSON.stringify({ recorded: false, fix_these: [...hookFaults, ids] });
       }
 
@@ -199,6 +209,73 @@ export function createRecordAngleChoiceTool(ctx) {
 
       // The concepts go up on this same turn, so the owner never waits a turn to see what comes next.
       return JSON.stringify({ recorded: true, chosen: chosen.map((o) => o.label), next: "Put the concepts up for these angles with propose_concepts now, in this turn." });
+    },
+  });
+}
+
+/**
+ * add_angle_options — the picker's "Generate more": five more concepts under the ones already
+ * up, spending the credits a model call costs (owner call 2026-09-29: no limit on how many
+ * times). Everything already on the menu keeps its id, so the owner's checks survive.
+ */
+export function createAddAngleOptionsTool(ctx) {
+  return tool({
+    description:
+      `Add ${MORE_CONCEPTS} more concepts to the angle menu the owner is picking from, each one genuinely different from `
+      + "everything already up. Put a concept under an angle already on the menu, or add a new angle for it in new_angles. "
+      + "Returns what was recorded, or fix_these.",
+    inputSchema: moreConceptsInputSchema,
+    execute: async ({ new_angles: newAngles = [], concepts: newConcepts = [] }) => {
+      const productId = ctx.mentionScope?.activeProductId || null;
+      if (!ctx.supabase || !ctx.userId || !productId) {
+        return JSON.stringify({ recorded: false, fix_these: ["No product is in focus for this campaign."] });
+      }
+      const record = readAnglePickRecord(ctx.conversation, { productId });
+      const version = currentAngleOptions(record);
+      const upNow = conceptsOnMenu(record, readConceptsRecord(ctx.conversation, { productId }));
+      if (!version || !upNow.length) {
+        return JSON.stringify({ recorded: false, fix_these: ["No angle menu is up yet. Put one up with propose_angle_options."] });
+      }
+      const merged = appendToMenu({ options: version.options, concepts: upNow, newAngles, newConcepts });
+      if (merged.unknown) {
+        const labels = merged.options?.map((o) => `"${o.label}"`) || version.options.map((o) => `"${o.label}"`);
+        return JSON.stringify({ recorded: false, fix_these: [`These angles are neither on the menu nor in new_angles: ${merged.unknown.map((a) => `"${a}"`).join(", ")}. Use a label word for word from ${labels.join(", ")}, or add the angle to new_angles.`] });
+      }
+      const research = readResearch(ctx.conversation, { productId });
+      const io = { supabase: ctx.supabase, userId: ctx.userId, conversationId: ctx.conversationId, conversation: ctx.conversation };
+      const fixThese = [
+        ...checkHooks(merged.added, research, { offer: offerText(readOfferRecord(ctx.conversation, { productId })), typed: ownerTyped(ctx.history) }),
+        ...checkRepeatedLines(upNow, merged.added),
+        ...checkConceptSpread(merged.concepts),
+      ];
+      if (fixThese.length) {
+        await recordCheckRejection({ ...io, tool: "add_angle_options", errors: fixThese });
+        return JSON.stringify({ recorded: false, fix_these: fixThese });
+      }
+      const saved = await persistAngleOptions({
+        ...io, productId, options: merged.options, buyerRead: version.buyer_read, heard: null,
+        changeSummary: `Here are ${MORE_CONCEPTS} more. Everything you already checked is still checked.`,
+      });
+      if (!saved?.persisted) return notSaved("options", saved);
+      const savedConcepts = await persistConcepts({ ...io, productId, concepts: merged.concepts });
+      if (!savedConcepts?.persisted) return notSaved("concepts", savedConcepts);
+      return JSON.stringify({ recorded: true, added: merged.added.map((c) => c.id), say_nothing_more: true });
+    },
+  });
+}
+
+/**
+ * Puts the angle picker back up. Owner call 2026-09-29: Esc closes the picker so the owner can
+ * talk to Blot, and "show me the angles again" has to bring it back, checks and all. The turn's
+ * message is the menu itself, assembled in composeStepDocument from this flag.
+ */
+export function createShowAnglePickerTool(ctx) {
+  return tool({
+    description: "Put the angle picker back up, unchanged, when the owner asks to see the angles or the options again.",
+    inputSchema: z.object({}),
+    execute: async () => {
+      ctx.reshowPicker = true;
+      return JSON.stringify({ shown: true, say_nothing_more: true });
     },
   });
 }

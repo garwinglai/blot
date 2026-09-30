@@ -138,14 +138,18 @@ describe("what the later steps are told", () => {
    * unable to tell "they said no" from "nobody asked", and that difference is what stops a
    * discount being invented into a hook the business would then have to honour.
    */
-  it("says plainly when there is none, so none gets invented", () => {
+  it("says plainly when they turned the discount down, so none gets invented", () => {
     const out = renderOfferBlock(record({ offer: null }));
-    expect(out).toMatch(/no offer runs/i);
-    expect(out).toMatch(/do not invent a discount/i);
+    expect(out).toMatch(/chose not to run a discount/i);
+    expect(out).toMatch(/never invent a discount/i);
   });
 
-  it("renders nothing before the question has been answered", () => {
-    expect(renderOfferBlock(null)).toBe("");
+  // ⚠️ Owner call 2026-09-29: what they already offer is Blot's to use without asking.
+  it("hands Blot what the business already offers when nobody was asked", () => {
+    const out = renderOfferBlock(null);
+    expect(out).toMatch(/free trial, a guarantee, free shipping/);
+    expect(out).toMatch(/where it fits that ad, not on every one/);
+    expect(out).not.toMatch(/chose not to/);
   });
 });
 
@@ -155,9 +159,11 @@ describe("where it sits in the flow", () => {
 
   // After the budget and goal, before the numbers are priced: a promotion costs margin, and
   // margin is what the gaps step prices everything on.
-  it("comes after the budget and goal, and before the gaps", () => {
-    expect(resolveCampaignPhase({ ...base, offer: null })).toBe(PHASES.OFFER);
-    expect(resolveCampaignPhase({ ...base, offer: record() })).not.toBe(PHASES.OFFER);
+  it("comes after the budget and goal, before the gaps, and only for money off on their page", () => {
+    const discounted = { ...research, sections: { page: { site_copy: [{ text: "Save 15% on your first box." }] } }, gaps: [{ id: "ad_account_choice" }] };
+    expect(resolveCampaignPhase({ ...base, research: discounted, offer: null })).toBe(PHASES.OFFER);
+    expect(resolveCampaignPhase({ ...base, research: discounted, offer: record() })).toBe(PHASES.GAPS);
+    expect(resolveCampaignPhase({ ...base, offer: null })).not.toBe(PHASES.OFFER);
   });
 
   /**
@@ -168,6 +174,7 @@ describe("where it sits in the flow", () => {
    */
   it("never reopens once concepts are written", () => {
     const concepts = { version: 1, product_id: "p1", current: 1, versions: [{ n: 1, concepts: [{ id: "1a", angle: "a", hook: "h", idea: "i", angle_index: 0 }] }] };
-    expect(resolveCampaignPhase({ ...base, offer: null, concepts })).not.toBe(PHASES.OFFER);
+    const discounted = { ...research, sections: { page: { site_copy: [{ text: "Save 15% on your first box." }] } } };
+    expect(resolveCampaignPhase({ ...base, research: discounted, offer: null, concepts })).not.toBe(PHASES.OFFER);
   });
 });

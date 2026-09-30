@@ -73,7 +73,8 @@ describe("every consumer reads the records by the names the reader produces", ()
     versions: [{ n: 1, options: [{ label: "Money out, no read back" }] }],
     chosen_at: "2026-09-23T00:00:00Z", chosen_version: 1, chosen: [{ label: "Money out, no read back" }],
   };
-  const records = { productCheck: null, research, offer: settledOffer, anglePick: settledAnglePick, concepts: chosenConcepts, images: answeredImages, strategy: null };
+  const generateAll = { version: 1, product_id: "p1", asked_at: "t", answer: "generate", asset_ids: [], reconcile: null };
+  const records = { productCheck: null, research, offer: settledOffer, ownAds: generateAll, anglePick: settledAnglePick, concepts: chosenConcepts, images: answeredImages, strategy: null };
   const base = { campaignIntent: true, activeProductId: "p1" };
 
   it("hasCampaignIntent sees the research and the concepts", () => {
@@ -89,6 +90,7 @@ describe("every consumer reads the records by the names the reader produces", ()
     expect(resolveCampaignPhase({ ...base, ...records, images: null })).toBe(PHASES.IMAGES);
     expect(resolveCampaignPhase({ ...base, ...records, concepts: null, images: null })).toBe(PHASES.CONCEPTS);
     expect(resolveCampaignPhase({ ...base, ...records, anglePick: null, concepts: null, images: null })).toBe(PHASES.ANGLE_PICK);
+    expect(resolveCampaignPhase({ ...base, ...records, ownAds: null, anglePick: null, concepts: null, images: null })).toBe(PHASES.OWN_ADS);
   });
 
   it("phaseSettings sees the concepts, so the picture question is assembled only once", () => {

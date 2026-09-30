@@ -17,7 +17,7 @@ const RECENT_MESSAGES = 6;
 export const imageChoicesSchema = z.object({
   answered: z.boolean().describe("True only when the owner said where at least one ad's picture comes from, or to generate them. False for a question of their own or a message about something else."),
   choices: z.array(z.object({
-    concept_id: z.string().describe("The concept's id, exactly as listed (1a, 2b)."),
+    concept_id: z.string().describe("The concept's id, exactly as listed (1, 2)."),
     source: z.enum(IMAGE_SOURCES).describe("own_ad: run a finished ad of theirs as it is. reference: rebuild or borrow from an image they shared or a Research ad. describe: make a new picture to their description. generate: Blot designs it."),
     asset_id: z.string().nullable().describe("For own_ad or reference: the shared picture's id, copied exactly from the list. Null otherwise."),
     reference_index: z.number().int().nullable().describe("For a reference that is a Research ad: its index from the list. Null otherwise."),
@@ -61,8 +61,9 @@ export function verifyImageChoices(object, { concepts = [], shared = [], referen
   return out.size ? [...out.values()] : null;
 }
 
-const line = (c) => `- ${c.id}: ${c.hook}`;
-const sharedLine = (c) => `- ${c.asset_id} (${c.kind === "video_ad" ? "a video" : c.kind === "finished_ad" ? "a finished ad" : "a photo"})${c.shows ? `: ${c.shows}` : ""}`;
+// The owner saw these as a numbered list, so "the second one" is position 2.
+const line = (c, i) => `- ${c.id} (number ${i + 1} in the list they saw): ${c.hook || c.idea}`;
+const sharedLine = (c) => `- ${c.asset_id}${c.name ? ` named "${c.name}"` : ""} (${c.kind === "video_ad" ? "a video" : c.kind === "finished_ad" ? "a finished ad" : "a photo"})${c.shows ? `: ${c.shows}` : ""}`;
 
 export async function extractImageChoices({ transcript, concepts, shared = [], references = [], meter, generate = generateObjectWithFallback }) {
   const prompt = [

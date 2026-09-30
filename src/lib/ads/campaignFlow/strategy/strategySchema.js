@@ -21,6 +21,7 @@ import { z } from "zod";
 import { AWARENESS_STAGES, ANGLE_STRATEGIES } from "@/lib/ai/agents/blot/creativePhase/generation/frameworks";
 import { OBJECTIVES } from "../research/researchRecord";
 import { OPTIMIZATION_EVENTS } from "@/lib/ai/agents/strategist/llmPlanGenerator/schema";
+import { conceptTagsSchema } from "@/lib/ads/creative/creativeTags";
 
 export const EVIDENCE_SOURCES = Object.freeze(["product", "brand", "page", "account", "economics", "history", "creatives", "owner"]);
 export const OFFER_TYPES = Object.freeze(["discount_percent", "discount_fixed", "free_shipping_threshold", "bundle", "guarantee", "lead_magnet", "subscribe_and_save"]);
@@ -40,10 +41,12 @@ export const adSchema = z.object({
   from_owner: z.boolean().describe("True when the owner wrote this angle, hook or copy earlier in the conversation."),
   // Filled from the records, never written by the model (adCopySchema is what it writes),
   // and absent on strategies recorded before the concepts step existed.
-  concept_id: z.string().nullable().optional().describe("The chosen concept this ad runs (1a, 2b)."),
+  concept_id: z.string().nullable().optional().describe("The chosen concept this ad runs (1, 2)."),
   reference_use: z.enum(["remake_for_product", "inspiration"]).nullable().optional().describe("For owner_reference: rebuild the reference around the product, or borrow its idea."),
   reference_index: z.number().int().nullable().optional().describe("For owner_reference from a Research ad: which one."),
   picture_direction: z.string().nullable().optional().describe("What the owner said the picture should show, in their words."),
+  // What the ad is made of (creativeTags.js), filled from the concept. Stamped on the live ad.
+  tags: conceptTagsSchema.nullable().optional(),
 });
 
 /**
@@ -52,7 +55,7 @@ export const adSchema = z.object({
  * picture and where it comes from are filled from the angle, concept and images records.
  */
 export const adCopySchema = z.object({
-  concept_id: z.string().describe("The chosen concept this ad runs, by its id in [CONCEPTS] (1a, 2b). One ad per chosen concept."),
+  concept_id: z.string().describe("The chosen concept this ad runs, by its id in [CONCEPTS] (1, 2, y1). One ad per chosen concept."),
   primary_text: z.string().describe("The ad's primary text as it will run. It opens where the concept's hook leaves off."),
   headline: z.string().describe("The headline under the picture. It names what is being sold."),
   description: z.string().describe("The support line under the headline: a short, concrete reinforcement, never a restatement of the headline."),
@@ -180,7 +183,24 @@ export const strategySchema = z.object({
  * key rather than omit-and-extend so `ads` keeps its place in the order the model commits
  * to things: after the test it has to answer, before structure_why that argues about it.
  */
-export const strategyInputSchema = z.object(Object.fromEntries(Object.entries(strategySchema.shape).map(([key, value]) => [
-  key,
-  key === "ads" ? z.array(adCopySchema).min(1).max(12).describe("One entry per chosen concept in [CONCEPTS], in that order: the copy that runs with its hook.") : value,
-])));
+/**
+ * An idea the owner typed into the picker, written up at the build (owner call 2026-09-29).
+ * Only their words exist until now, so Blot writes the angle it argues, the hook set on the
+ * picture, and its tags, alongside its copy. Plain required fields, no nullables: see the
+ * schema ceiling this tool's input is held to.
+ */
+export const ownerIdeaSchema = z.object({
+  concept_id: z.string().describe("The idea's id in [CONCEPTS] (o1, o2)."),
+  angle: z.string().describe("The argument their idea makes, in a few plain words."),
+  angle_strategy: z.enum(ANGLE_STRATEGIES).describe("The buyer motivation it works on."),
+  awareness: z.enum(AWARENESS_STAGES).describe("What its reader already knows."),
+  hook: z.string().describe("The line set large on the picture, true to their idea."),
+  tags: conceptTagsSchema,
+});
+
+export const strategyInputSchema = z.object(Object.fromEntries(Object.entries(strategySchema.shape).flatMap(([key, value]) => (key === "ads"
+  ? [
+    [key, z.array(adCopySchema).min(1).max(12).describe("One entry per ad in [CONCEPTS], in that order: the copy that runs with its hook.")],
+    ["owner_ideas", z.array(ownerIdeaSchema).max(6).describe("One entry per owner's idea in [CONCEPTS] (the ids starting with o). Empty when there are none.")],
+  ]
+  : [[key, value]]))));

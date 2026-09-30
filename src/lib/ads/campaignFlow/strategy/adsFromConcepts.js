@@ -6,6 +6,7 @@
  * angle and what it works on come from their angle pick, the hook from the concept word for
  * word, and the picture's source from what they said at the images step. Pure.
  */
+import { conceptOrder } from "../concepts/conceptsRecord";
 import { imageChoiceFor } from "../images/imagesRecord";
 
 const norm = (v) => String(v || "").trim().toLowerCase();
@@ -26,35 +27,43 @@ function pictureFields(choice) {
  * Returns { ads } in angle order, or { fix } naming what Blot has to change: a chosen
  * concept with no copy, or copy for a concept nobody chose.
  */
-export function adsFromConcepts({ concepts = [], angles = [], images = null, written = [] }) {
+export function adsFromConcepts({ concepts = [], angles = [], images = null, written = [], ownerIdeas = [] }) {
   const byId = new Map(written.map((w) => [norm(w.concept_id), w]));
+  const ideaById = new Map((ownerIdeas || []).map((w) => [norm(w.concept_id), w]));
   const ids = new Set(concepts.map((c) => c.id));
   const missing = concepts.filter((c) => !byId.has(c.id)).map((c) => c.id);
   const unknown = written.map((w) => w.concept_id).filter((id) => !ids.has(norm(id)));
+  const unwritten = concepts.filter((c) => c.needs_writing && !ideaById.has(c.id)).map((c) => c.id);
   const fix = [
-    missing.length ? `Write the copy for every chosen concept. Missing: ${missing.join(", ")}.` : null,
-    unknown.length ? `These are not chosen concepts: ${unknown.join(", ")}. Use the ids in [CONCEPTS].` : null,
+    missing.length ? `Write the copy for every ad in [CONCEPTS]. Missing: ${missing.join(", ")}.` : null,
+    unknown.length ? `These are not ads in [CONCEPTS]: ${unknown.join(", ")}. Use the ids listed there.` : null,
+    unwritten.length ? `Write up the owner's own ideas in owner_ideas (angle, hook and tags). Missing: ${unwritten.join(", ")}.` : null,
   ].filter(Boolean);
   if (fix.length) return { fix };
 
   const angleOf = (c) => angles.find((a) => norm(a.label) === norm(c.angle)) || null;
-  const ordered = [...concepts].sort((a, b) => a.angle_index - b.angle_index || a.id.localeCompare(b.id));
+  const ordered = [...concepts].sort(conceptOrder);
   return {
     ads: ordered.map((c) => {
-      const angle = angleOf(c);
+      // The owner's own idea, as Blot wrote it up at this build.
+      const idea = c.needs_writing ? ideaById.get(c.id) : null;
+      const angle = idea ? { label: idea.angle, angle_strategy: idea.angle_strategy, awareness: idea.awareness, buyer_reason: null } : angleOf(c);
       const copy = byId.get(c.id);
       return {
         angle: angle?.label || c.angle,
-        angle_strategy: angle?.angle_strategy ?? null,
+        angle_strategy: angle?.angle_strategy ?? c.angle_strategy ?? null,
         buyer_reason: angle?.buyer_reason ?? null,
         awareness: angle?.awareness ?? null,
-        hook: c.hook,
+        hook: idea?.hook || c.hook || copy.headline,
         primary_text: copy.primary_text,
         headline: copy.headline,
         description: copy.description,
         from_owner: Boolean(c.from_owner || angle?.from_owner),
         concept_id: c.id,
-        ...pictureFields(imageChoiceFor(images, c.id)),
+        tags: idea?.tags || c.tags || null,
+        // What the owner provided carries its own picture (run as it is, a reference, their
+        // description); every other picture is what the images step said.
+        ...(c.source ? pictureFields(c) : pictureFields(imageChoiceFor(images, c.id))),
       };
     }),
   };
