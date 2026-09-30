@@ -18,13 +18,25 @@
  */
 import { fence, clean } from "./docFormat";
 import { PICK_VERB, GENERATE_VERB, USE_VERB, PICTURES_LINE, MORE_IDEAS_TEXT } from "../angles/menuPicks";
+import { isV2 } from "@/lib/ads/creative/v2/flag";
+import { tagWords } from "@/lib/ads/creative/creativeTags";
+
+/**
+ * One row. A v2 ad (creative/v2) is picked as a whole ad, so the row says what the picture is
+ * under its line, and a picture with no words leads with its headline instead.
+ */
+function item(c) {
+  if (!isV2(c)) return { id: c.id, text: c.hook };
+  const picture = `${tagWords(c.design.format)}: ${c.design.picture}`;
+  return { id: c.id, text: c.hook || c.draft?.headline || c.design.picture, detail: picture.length > 180 ? `${picture.slice(0, 177)}...` : picture };
+}
 
 function groups(concepts, flat) {
-  if (flat) return [{ label: "", items: concepts.map((c) => ({ id: c.id, text: c.hook })) }];
+  if (flat) return [{ label: "", items: concepts.map(item) }];
   const byAngle = new Map();
   for (const c of concepts) {
     if (!byAngle.has(c.angle_index)) byAngle.set(c.angle_index, { label: clean(c.angle), items: [] });
-    byAngle.get(c.angle_index).items.push({ id: c.id, text: c.hook });
+    byAngle.get(c.angle_index).items.push(item(c));
   }
   return [...byAngle.keys()].sort((a, b) => a - b).map((k) => byAngle.get(k));
 }

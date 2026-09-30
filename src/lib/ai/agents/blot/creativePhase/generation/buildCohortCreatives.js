@@ -29,6 +29,7 @@
  * row-level fill + per-box progress.
  */
 
+import { isV2 } from "@/lib/ads/creative/v2/flag";
 import { deriveStatus, applyBind } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { carriesLine } from "@/lib/ads/creative/ownerPictureWords";
 import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
@@ -357,7 +358,10 @@ async function buildCohortCreativesImpl({
     if (unresolvedProvidedImage) return false;
     return mode !== "as_is" && mode !== "reference";
   });
-  if (renderableBoxes.length >= 2) {
+  // Creative v2 boxes arrive with their words and picture already written (creative/v2), so
+  // the pass that would write them again is skipped for those; it still runs for the rest.
+  const briefedBoxes = renderableBoxes.filter((b) => !isV2(b.angle));
+  if (briefedBoxes.length >= 2) {
     const groundingId =
       resolvedProduct?.product_id ||
       resolvedProduct?.id ||
@@ -368,7 +372,7 @@ async function buildCohortCreativesImpl({
       : null;
     cohortBriefs = await planCohortBriefs({
       creativeCtx,
-      boxes: renderableBoxes,
+      boxes: briefedBoxes,
       product: resolvedProduct,
       productImageUrls: grounding?.image_url ? [grounding.image_url] : [],
     });

@@ -183,7 +183,7 @@ function better(a, b) {
  * @returns {Promise<{ok, url, width, height, inspection, retried}>}
  */
 export async function renderCreativeChecked({
-  renderArgs, advertiser = null, headline = null, textless = false, enabled = true, meter,
+  renderArgs, advertiser = null, headline = null, textless = false, expectsBrand = true, enabled = true, meter,
   progressLabels = null, progress: injectedProgress = null,
 } = {}) {
   const progress = injectedProgress
@@ -210,7 +210,7 @@ export async function renderCreativeChecked({
   // dereference waiting to happen.
   if (progress) progress.advance(progress.append(CHECK_STEP));
   const inspection = await inspectAdImage({
-    imageUrl: first.url, advertiser, headline, allowedFigures, textless, meter,
+    imageUrl: first.url, advertiser, headline, allowedFigures, textless, expectsBrand, meter,
   });
   if (inspection.usable) {
     progress?.finish();
@@ -251,7 +251,7 @@ export async function renderCreativeChecked({
   // invented — and `better()` then picks by defect count between two inspections that were
   // not asked the same question. `textless` has the same problem in the other direction.
   const secondInspection = await inspectAdImage({
-    imageUrl: second.url, advertiser, headline, allowedFigures, textless, meter,
+    imageUrl: second.url, advertiser, headline, allowedFigures, textless, expectsBrand, meter,
   });
   progress?.finish();
   const winner = better(

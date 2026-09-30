@@ -218,13 +218,14 @@ function buildPrompt({ advertiser, headline, allowedFigures = [], relatedBrands 
  * @param {string} args.imageUrl
  * @param {string} [args.advertiser] — so the advertiser's OWN mark is not reported as foreign
  * @param {string} [args.headline] — the string the ad was built to carry
+ * @param {boolean} [args.expectsBrand] — false when the brand is added after this picture is made
  * @param {Object} [args.meter]
  * @returns {Promise<{usable: boolean, defects: string[], notes: string|null, checked: boolean}>}
  *   `checked: false` means the inspection did not run; `usable` is then always true.
  */
 export async function inspectAdImage({
   imageUrl, advertiser = null, headline = null, allowedFigures = [], relatedBrands = [],
-  textless = false, meter,
+  textless = false, expectsBrand = true, meter,
 } = {}) {
   const pass = (checked = false, extra = {}) => ({ usable: true, defects: [], notes: null, checked, ...extra });
   if (!imageUrl) return pass();
@@ -247,7 +248,9 @@ export async function inspectAdImage({
     const object = result?.object;
     if (!object) return pass();
 
-    const defects = DEFECTS.filter((k) => object[k] === true);
+    // A picture whose brand is set on it afterwards (creative v2's photo route) cannot fail for
+    // not showing one yet: rerolling it only pays for a second picture with the same answer.
+    const defects = DEFECTS.filter((k) => object[k] === true && (expectsBrand || k !== "advertiser_unidentifiable"));
     if (object.headline_present === false) defects.push("headline_missing");
     // With no advertiser name supplied there is nothing to look FOR, so the
     // identification finding cannot be trusted and is dropped. Same fail-open

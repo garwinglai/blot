@@ -14,6 +14,7 @@
 import { z } from "zod";
 import { AWARENESS_STAGES, ANGLE_STRATEGIES } from "@/lib/ai/agents/blot/creativePhase/generation/frameworks";
 import { conceptSchema } from "../concepts/conceptsSchema";
+import { conceptV2Schema } from "@/lib/ads/creative/v2/designSchema";
 
 /** How many concepts the picker's "Generate more" adds. */
 export const MORE_CONCEPTS = 5;
@@ -112,5 +113,33 @@ export const moreConceptsInputSchema = z.object({
   concepts: z.array(conceptSchema).min(MORE_CONCEPTS).max(MORE_CONCEPTS).describe(
     `Exactly ${MORE_CONCEPTS} new concepts, each different from every one already up: a different picture, a different person `
     + "it speaks to, or a different way in. `angle` is the label of an angle on the menu or one of new_angles, word for word.",
+  ),
+});
+
+/**
+ * Creative v2 (flag.js): the same menu, but every concept is a whole ad, the picture, the
+ * words on it, how it renders and its copy drafted together. Same shape everywhere else,
+ * so the records, ids and picker read it unchanged.
+ */
+export const menuOptionV2Schema = angleOptionSchema.extend({
+  concepts: z.array(conceptV2Schema.omit({ angle: true })).min(2).max(3).describe(
+    "Two ads for this angle, strongest first, each a different kind of picture. A third only when it is genuinely a different way in.",
+  ),
+});
+
+export const angleOptionsInputV2Schema = angleOptionsInputSchema.extend({
+  buyer_read: z.string().describe(
+    "The buyer in their own voice: two or three sentences of what they would say to a friend about the problem, and where they are "
+    + "(not aware of it, feeling it, comparing options, or already know this business). Written before any ad, and said back to the owner so they can correct it.",
+  ),
+  options: z.array(menuOptionV2Schema).min(MIN_ANGLE_OPTIONS).max(MAX_ANGLE_OPTIONS).describe(
+    `The bets worth testing, ${MIN_ANGLE_OPTIONS} at least, strongest first. The owner may hand the choice back, and then the top ones run.`,
+  ),
+});
+
+export const moreConceptsInputV2Schema = moreConceptsInputSchema.extend({
+  concepts: z.array(conceptV2Schema).min(MORE_CONCEPTS).max(MORE_CONCEPTS).describe(
+    `Exactly ${MORE_CONCEPTS} new ads, each different from every one already up: a different picture, person or way in. `
+    + "`angle` is the label of an angle on the menu or one of new_angles, word for word.",
   ),
 });

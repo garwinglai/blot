@@ -9,6 +9,7 @@ import { conceptOrder } from "../concepts/conceptsRecord";
 import { imageChoiceFor } from "../images/imagesRecord";
 import { conceptsToBuild } from "../strategy/buildConcepts";
 import { tagLine } from "@/lib/ads/creative/creativeTags";
+import { isV2 } from "@/lib/ads/creative/v2/flag";
 
 const PICTURE = {
   own_ad: "their own image, running as it is. Write the copy around what it already shows.",
@@ -31,6 +32,23 @@ function ownAdLines(c) {
   ];
 }
 
+/**
+ * A v2 ad (creative/v2) arrives whole: the picture, its words and its copy were written together
+ * at the concept step and the owner picked it on that basis. The build keeps the drafted copy
+ * unless a check sends it back, and never adds words to the picture.
+ */
+function v2Lines(head, c) {
+  return [
+    head,
+    `  angle: ${c.angle}`,
+    `  picture (${c.design.format}, ${c.design.render}): ${c.design.picture}`,
+    `  words on it: ${c.hook ? `"${c.hook}"` : "none"}`,
+    c.draft?.headline ? `  drafted headline: "${c.draft.headline}"` : null,
+    c.draft?.primary_text ? `  drafted primary text: "${c.draft.primary_text}"` : null,
+    "  keep the drafted copy as it is unless a check sends it back; write a description to go with it",
+  ].filter(Boolean).join("\n");
+}
+
 export function renderConceptsBlock({ concepts = null, images = null, ownAds = null, research = null } = {}) {
   const chosen = [...conceptsToBuild({ concepts, ownAds, research })].sort(conceptOrder);
   if (!chosen.length) return "";
@@ -42,6 +60,7 @@ export function renderConceptsBlock({ concepts = null, images = null, ownAds = n
       return [head, what, "  write it up in owner_ideas: the angle it argues, its hook and its tags, true to what they asked for"].join("\n");
     }
     const pic = imageChoiceFor(images, c.id);
+    if (isV2(c) && (!pic || pic.source === "generate")) return v2Lines(head, c);
     const tags = tagLine(c.tags);
     return [
       head,

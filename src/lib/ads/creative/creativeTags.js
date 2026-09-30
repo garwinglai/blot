@@ -24,10 +24,19 @@ import { AD_TECHNIQUES } from "./angleDirection";
 /** The layouts Blot can generate. */
 export const PICTURES = Object.freeze(AD_TECHNIQUES.map((t) => t.id));
 
-/** Every picture a shared image can be, the generated ones included. */
-export const OWNER_PICTURES = Object.freeze([
-  ...PICTURES, "product_hero", "person_to_camera", "screenshot", "text_statement", "testimonial", "other",
+/**
+ * The kinds of picture a creative v2 concept is (creative/v2/designSchema). On that road the
+ * concept picks its own picture, so the tag is its format rather than a generator layout.
+ */
+export const FORMATS = Object.freeze([
+  "product_demo", "chat_demo", "before_after", "comparison", "big_number", "chart",
+  "photo_in_use", "text_message", "review", "statement", "offer",
 ]);
+
+/** Every picture a shared image can be, the generated ones and the v2 formats included. */
+export const OWNER_PICTURES = Object.freeze([...new Set([
+  ...PICTURES, "product_hero", "person_to_camera", "screenshot", "text_statement", "testimonial", "other", ...FORMATS,
+])]);
 
 export const HOOK_TYPES = Object.freeze(["question", "number", "bold_claim", "callout", "story", "how_to"]);
 
@@ -71,7 +80,9 @@ export function cleanTags(tags) {
 
 const WORDS = {
   contrast: "side by side", problem_moment: "the problem moment", before_after: "before and after",
-  payoff_in_use: "in use", product_hero: "the product on its own", person_to_camera: "a person to camera",
+  payoff_in_use: "in use", product_demo: "a product demo", chat_demo: "a chat demo", comparison: "a comparison",
+  big_number: "one big number", chart: "a chart", photo_in_use: "a photo in use", text_message: "a text thread",
+  review: "a customer review", statement: "a bold statement", offer: "the offer", product_hero: "the product on its own", person_to_camera: "a person to camera",
   screenshot: "a screenshot", text_statement: "a bold line of text", testimonial: "a customer's words",
   question: "a question", number: "a number", bold_claim: "a bold claim", callout: "calls out the reader",
   story: "a story", how_to: "a how-to", none: "no offer", free_trial: "the free trial", discount: "money off",

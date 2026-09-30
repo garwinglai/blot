@@ -153,16 +153,19 @@ export const RESEARCH_SCOPES = Object.freeze({ FULL: "full", CREATIVE: "creative
  * that, which is the whole of what this step is for. Every other scope keeps the full kit:
  * the pricing and the handoff read those fields as facts, not as prompts to invent from.
  */
-function rawBrand(brand) {
+function rawBrand(brand, { keepWhatItDoes = false } = {}) {
   if (!brand || typeof brand !== "object") return brand;
   const { business, ...rest } = brand;
   return {
     ...rest,
-    ...(business ? { business: (({ value_props, ...b }) => b)(business) } : {}),
+    // ⚠️ ON THE V2 ROAD WHAT IT DOES STAYS. value_props are what the product does, a fact the
+    // concept has to show, and the owner now writes them ("What it does"). With them hidden
+    // Blot never once showed the ads it makes (2026-09-30), because only one clause said so.
+    ...(business ? { business: keepWhatItDoes ? business : (({ value_props, ...b }) => b)(business) } : {}),
   };
 }
 
-export function renderResearchBlock(research, { productTitle = null, sharedImages = [], scope = RESEARCH_SCOPES.FULL } = {}) {
+export function renderResearchBlock(research, { productTitle = null, sharedImages = [], scope = RESEARCH_SCOPES.FULL, creativeV2 = false } = {}) {
   if (!research?.sections) return "";
   const s = research.sections;
   const creativeOnly = scope === RESEARCH_SCOPES.CREATIVE;
@@ -226,7 +229,7 @@ export function renderResearchBlock(research, { productTitle = null, sharedImage
          */
         ? "BRAND KIT (their own record of the business). ⚠️ WHO THE BUYER IS is the owner's own answer and stands: write to THEM, and sharpen what moves them rather than deciding they are somebody else. What hurts them and what this is worth are NOT here — those are yours to work out from what the business says it does, what its page says, and how it speaks"
         : "BRAND KIT (their own record). ⚠️ WHO THE BUYER IS is the owner's own answer and stands; everything else is evidence to weigh against the product and the page",
-      creativeOnly ? rawBrand(s.brand) : s.brand,
+      creativeOnly ? rawBrand(s.brand, { keepWhatItDoes: creativeV2 }) : s.brand,
     ),
     section("LANDING PAGE", creativeOnly ? creativePage(s.page) : s.page),
     creativeOnly ? null : section("META ACCOUNT", s.account),
@@ -237,7 +240,9 @@ export function renderResearchBlock(research, { productTitle = null, sharedImage
         creativeHistory(s.history),
       )
       : section("THIS PRODUCT'S PAST CAMPAIGNS IN BLOT", s.history),
-    creativeOnly ? section("CAMPAIGNS BLOT HAS BUILT FOR THIS PRODUCT BEFORE, and the angles each ran", { campaigns: s.past_campaigns }) : null,
+    // ⚠️ NOT ON THE V2 ROAD. None of these ever ran, so they are Blot's own untested menus, and
+    // handed back as research they came back as the same menu in the same order (2026-09-29).
+    creativeOnly && !creativeV2 ? section("CAMPAIGNS BLOT HAS BUILT FOR THIS PRODUCT BEFORE, and the angles each ran", { campaigns: s.past_campaigns }) : null,
     section("CREATIVES THEY SHARED", creatives),
     creativeOnly ? capacitySection(research) : null,
   ];

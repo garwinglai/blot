@@ -23,7 +23,9 @@ import { tool } from "ai";
 import { z } from "zod";
 import {
   angleOptionsInputSchema, angleChoiceInputSchema, moreConceptsInputSchema, MIN_ANGLE_OPTIONS, MORE_CONCEPTS,
+  angleOptionsInputV2Schema, moreConceptsInputV2Schema,
 } from "@/lib/ads/campaignFlow/angles/anglePickSchema";
+import { creativeV2On } from "@/lib/ads/creative/v2/flag";
 import { checkConceptSpread, checkRepeatedLines } from "@/lib/ads/campaignFlow/angles/conceptSpread";
 import { readConceptsRecord } from "@/lib/ads/campaignFlow/concepts/conceptsRecord";
 import { readOwnAdsRecord } from "@/lib/ads/campaignFlow/ownAds/ownAdsRecord";
@@ -34,7 +36,7 @@ import {
 import { persistConcepts } from "@/lib/ads/campaignFlow/concepts/conceptsRecord";
 import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
 import { readOfferRecord, offerText } from "@/lib/ads/campaignFlow/offer/offerRecord";
-import { checkHooks } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
+import { checkHooks, checkV2Concepts } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
 import { recordCheckRejection } from "@/lib/ads/campaignFlow/checkRejections";
 import { angleCount, menuConcepts, defaultPicks, conceptsOnMenu, appendToMenu } from "@/lib/ads/campaignFlow/angles/menuPicks";
 import { ownerTyped } from "./ownerQuote";
@@ -69,15 +71,22 @@ export function notSaved(what, saved) {
   return JSON.stringify({ recorded: false, fix_these: [`The ${what} did not save (${saved?.skipped || "unknown"}). Call the tool again with the same input.`] });
 }
 
+/** The hook checks for this road: v2 concepts carry their copy, so it is checked with them. */
+const conceptChecks = (v2) => (v2 ? checkV2Concepts : checkHooks);
+
 export function createProposeAngleOptionsTool(ctx) {
+  const v2 = creativeV2On(ctx.userId);
   return tool({
-    description:
-      `Put the angles worth testing to the owner so they can choose, ${MIN_ANGLE_OPTIONS} at least, strongest first, `
+    description: v2
+      ? `Put the ads worth testing to the owner so they can choose, grouped under ${MIN_ANGLE_OPTIONS} or more angles, strongest first. `
+        + "Each concept is a whole ad: the picture, the words on it, how it is rendered, and its drafted headline and primary text. "
+        + "Returns what was recorded, or fix_these when the set does not hold up."
+      : `Put the angles worth testing to the owner so they can choose, ${MIN_ANGLE_OPTIONS} at least, strongest first, `
       + "each with two concepts: the line an ad opens on and how it makes the case. The owner picks concepts, and "
       + "an angle is chosen by keeping one of its concepts. No copy and no pictures, which wait for the build. "
       + "Call it again with a different set when they want to see other options. Returns what was recorded, or "
       + "fix_these when the set does not hold up.",
-    inputSchema: angleOptionsInputSchema,
+    inputSchema: v2 ? angleOptionsInputV2Schema : angleOptionsInputSchema,
     execute: async ({ options, buyer_read: buyerRead, heard, change_summary: changeSummary }) => {
       const productId = ctx.mentionScope?.activeProductId || null;
       if (!ctx.supabase || !ctx.userId || !productId) {
@@ -93,7 +102,7 @@ export function createProposeAngleOptionsTool(ctx) {
       const io = { supabase: ctx.supabase, userId: ctx.userId, conversationId: ctx.conversationId, conversation: ctx.conversation };
       const slots = creativePlan({ ownAds: readOwnAdsRecord(ctx.conversation, { productId }), research })?.slots || null;
       const hookFaults = [
-        ...checkHooks(concepts, research, {
+        ...conceptChecks(v2)(concepts, research, {
           offer: offerText(readOfferRecord(ctx.conversation, { productId })),
           typed: ownerTyped(ctx.history),
         }),
@@ -219,12 +228,13 @@ export function createRecordAngleChoiceTool(ctx) {
  * times). Everything already on the menu keeps its id, so the owner's checks survive.
  */
 export function createAddAngleOptionsTool(ctx) {
+  const v2 = creativeV2On(ctx.userId);
   return tool({
     description:
       `Add ${MORE_CONCEPTS} more concepts to the angle menu the owner is picking from, each one genuinely different from `
       + "everything already up. Put a concept under an angle already on the menu, or add a new angle for it in new_angles. "
       + "Returns what was recorded, or fix_these.",
-    inputSchema: moreConceptsInputSchema,
+    inputSchema: v2 ? moreConceptsInputV2Schema : moreConceptsInputSchema,
     execute: async ({ new_angles: newAngles = [], concepts: newConcepts = [] }) => {
       const productId = ctx.mentionScope?.activeProductId || null;
       if (!ctx.supabase || !ctx.userId || !productId) {
@@ -244,7 +254,7 @@ export function createAddAngleOptionsTool(ctx) {
       const research = readResearch(ctx.conversation, { productId });
       const io = { supabase: ctx.supabase, userId: ctx.userId, conversationId: ctx.conversationId, conversation: ctx.conversation };
       const fixThese = [
-        ...checkHooks(merged.added, research, { offer: offerText(readOfferRecord(ctx.conversation, { productId })), typed: ownerTyped(ctx.history) }),
+        ...conceptChecks(v2)(merged.added, research, { offer: offerText(readOfferRecord(ctx.conversation, { productId })), typed: ownerTyped(ctx.history) }),
         ...checkRepeatedLines(upNow, merged.added),
         ...checkConceptSpread(merged.concepts),
       ];

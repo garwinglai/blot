@@ -13,7 +13,8 @@ const nextConfig = {
   // ⚠️ Keep ffmpeg-static external. It exports a binary path computed from
   // __dirname, and bundling it points that path at a file that does not exist.
   // Vitest does not bundle, so only the running app breaks: ad clips ship with no text overlay.
-  serverExternalPackages: ["ffmpeg-static"],
+  // Chromium ships its own binary and must not be bundled (creative v2 renders designed ads in it).
+  serverExternalPackages: ["ffmpeg-static", "@sparticuz/chromium", "puppeteer-core"],
   // Force-include files the tracer can't discover by following JS requires.
   //
   // sharp: the platform binding dlopens libvips-cpp.so from a separate package
