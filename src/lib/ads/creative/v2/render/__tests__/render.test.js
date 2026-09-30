@@ -16,7 +16,7 @@ describe("creative v2 render", () => {
   });
 
   it("gives the layout only the approved words, and the measured fault on a rewrite", () => {
-    const brief = adHtmlBrief({ ad: ad(), brand: { name: "Fernway" }, width: 1080, height: 1350, hasLogo: true, hasPhoto: true, overflow: ["4am me"] });
+    const brief = adHtmlBrief({ ad: ad(), brand: { name: "Fernway" }, width: 1080, height: 1350, hasLogo: true, hasPhoto: true, overflow: ['"4am me" runs outside its box or off the canvas'] });
     expect(brief).toContain('exactly and only these: "4am me vs 4am her"');
     expect(brief).toContain("PHOTO_URL");
     expect(brief).toContain("without the name set again");

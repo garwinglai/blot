@@ -25,14 +25,14 @@ export function adHtmlBrief({ ad, brand, width, height, hasLogo, hasPhoto, hasPr
     !hasPhoto && hasProduct ? "The product's own photo is at PRODUCT_URL. Wherever the ad shows the product, use that image (object-fit: contain), never a drawing of it." : null,
     !hasPhoto && !hasProduct ? "There is no product photo, so show the product through its own screen, its words or type, never an image of it." : null,
     hasLogo
-      ? "The logo is at LOGO_URL and already contains the brand's name, so place it small on its own, without the name set again beside it."
+      ? "The logo is at LOGO_URL and already contains the brand's name, so place it small on its own, without the name set again beside it. Give it a height and let its width follow (object-fit: contain), so it is never cropped."
       : `There is no logo file. Set "${brand.name}" small in type as the sign-off.`,
     "Make it look like a senior designer built it in Figma: one focal point, large confident type, and the whole frame composed, with the focal element filling it rather than floating in empty space.",
     "Every word and the logo sit on a ground with strong contrast.",
     "A depicted screen, chat or table is cropped close to the moment that matters and scaled up to fill most of the frame. Its words are real and at least 22px, so it reads on a phone; show fewer rows rather than smaller ones.",
     "Size a depicted screen or card to what it holds, so it carries no empty space of its own.",
     "The ad carries only the words above, the logo, and what lives inside a depicted screen: no extra labels, eyebrows, taglines or buttons of its own.",
-    overflow.length ? `The last version broke: ${overflow.map((t) => `"${t}"`).join(", ")} ran outside its box, off the canvas, or failed to load. Make every line fit inside the frame and use only the images named here.` : null,
+    overflow.length ? `The last version had these faults: ${overflow.join("; ")}. Fix every one: every line fits inside the frame, only the images named here are used, and no button is drawn outside a depicted screen.` : null,
     "Google Fonts via <link> are fine. The only images are the ones named above (PHOTO_URL, PRODUCT_URL, LOGO_URL); anything else is drawn in HTML and CSS. Output only the HTML in one ```html block.",
   ].filter(Boolean).join("\n");
 }
