@@ -141,7 +141,7 @@ export function checkV2Concepts(concepts, research, { offer = null, typed = "" }
     `${name(i)} puts ${wordCount(item.hook)} words on the picture. Keep it to ${MAX_IMAGE_WORDS} or fewer and let the headline and primary text carry the rest.`,
   ]));
   return [
-    ...tooMany, ...oneGround(concepts), ...softwareUnsaid(concepts, research, name), ...echoesAngle(items, name), ...machinePunctuation(items, name),
+    ...tooMany, ...oneGround(concepts), ...sameOpenings(concepts), ...softwareUnsaid(concepts, research, name), ...echoesAngle(items, name), ...machinePunctuation(items, name),
     ...usesBannedWords(items, research, name), ...inventedFigures(items, research, { offer, typed }, name),
   ];
 }
@@ -160,9 +160,32 @@ function softwareUnsaid(concepts, research, name) {
   const type = resolveBusinessType({ industry: business.industry, description: business.description });
   if (type !== "saas" && type !== "app") return [];
   const terms = distinctiveTerms(research);
-  return concepts.flatMap((c, i) => (SHOWS_THE_PRODUCT.has(c.design?.format) || carriesWhatItIs(`${c.hook || ""} ${c.draft?.headline || ""}`, terms) ? [] : [
-    `${name(i)} never shows the software working and never says what it is, so a stranger cannot tell what is sold. Say what it is and what it does in the words on the image or the headline, in a few words of this ad's own.`,
+  // Anything the reader sees counts, the words drawn inside the picture included. Counting only the
+  // image line and the headline pushed 6 of 10 image lines into "Blot runs your Meta ads ..." (2026-09-30).
+  const seen = (c) => [c.hook, c.design?.picture, c.draft?.headline, c.draft?.primary_text].filter(Boolean).join(" ");
+  return concepts.flatMap((c, i) => (SHOWS_THE_PRODUCT.has(c.design?.format) || carriesWhatItIs(seen(c), terms) ? [] : [
+    `${name(i)} never shows the software working and never says what it is, so a stranger cannot tell what is sold. Say it once, anywhere the reader sees it (inside the picture, the headline or the primary text), in this ad's own words.`,
   ]));
+}
+
+/** Image lines that open the same way read as one ad, whatever the pictures do. */
+function sameOpenings(concepts) {
+  const opening = (hook) => String(hook || "").toLowerCase().replace(/[^a-z0-9$ ]+/g, " ").trim().split(/\s+/).slice(0, 3).join(" ");
+  const counts = new Map();
+  for (const c of concepts) {
+    const o = opening(c.hook);
+    if (o.split(" ").length === 3) counts.set(o, [...(counts.get(o) || []), c.id]);
+  }
+  return [...counts.entries()].filter(([, ids]) => ids.length >= 3).map(([o, ids]) =>
+    `${ids.join(", ")} all open their image line with "${o}". Each ad's line is its own hook: open them differently, and say what the product is somewhere else in the ad if it needs saying.`);
+}
+
+/** A product that makes something visible shows it at least once (owner call 2026-09-30). */
+export function missingOutput(whatItMakes, concepts) {
+  if (!whatItMakes || !String(whatItMakes).trim()) return [];
+  return (concepts || []).some((c) => c.design?.format === "output") ? [] : [
+    `You said this product makes ${String(whatItMakes).trim()}, and no ad shows it. Give at least one ad the format "output", with that finished thing as the picture.`,
+  ];
 }
 
 /** A set that all sits on one color reads as one ad to Meta and to the eye (Blot, 2026-09-30: 8 of 8 on one purple). */
@@ -172,12 +195,30 @@ function oneGround(concepts) {
   return [`Every ad sits on ${grounds[0]}. Give each ad its own ground from the brand's palette, its shades, or a neutral that suits it.`];
 }
 
+const contentWords = (text) => String(text || "").toLowerCase().replace(/[^a-z0-9$ ]+/g, " ").split(/\s+/).filter((w) => w.length > 2);
+
+/**
+ * The picture's words, the headline and the description are three chances to say something, and a
+ * description that restates the picture spends one (2026-09-30: "Runs your ads by message" under a
+ * picture reading "Blot runs your Meta ads by message"). Most of its words already on the picture = a repeat.
+ */
+function descriptionRepeatsPicture(ads) {
+  return ads.flatMap((ad, i) => {
+    const said = new Set(contentWords(ad.hook));
+    const words = contentWords(ad.description);
+    if (!said.size || words.length < 2) return [];
+    const repeated = words.filter((w) => said.has(w)).length / words.length;
+    return repeated >= 0.6 ? [`${adLabel(i)}'s description ("${ad.description}") repeats the words on its picture. Use it to say something the picture and headline do not.`] : [];
+  });
+}
+
 /** The whole ad as it will run, named by position (Ad 1). */
 export function checkAdCopy(ads, research, { offer = null, typed = "" } = {}) {
   return [
     // v2 ads keep the headline their concept drafted: this check forced every one into the
     // same "<Name> does X" sentence (six near-identical headlines on 2026-09-30).
     ...checkLengths(ads), ...namesTheProduct(ads, research), ...(ads.some(isV2) ? [] : headlineSaysWhatItIs(ads, research)),
+    ...descriptionRepeatsPicture(ads),
     ...machinePunctuation(ads, adLabel), ...usesBannedWords(ads, research, adLabel), ...inventedFigures(ads, research, { offer, typed }, adLabel),
   ];
 }

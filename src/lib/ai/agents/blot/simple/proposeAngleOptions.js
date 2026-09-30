@@ -36,7 +36,7 @@ import {
 import { persistConcepts } from "@/lib/ads/campaignFlow/concepts/conceptsRecord";
 import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
 import { readOfferRecord, offerText } from "@/lib/ads/campaignFlow/offer/offerRecord";
-import { checkHooks, checkV2Concepts } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
+import { checkHooks, checkV2Concepts, missingOutput } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
 import { recordCheckRejection } from "@/lib/ads/campaignFlow/checkRejections";
 import { angleCount, menuConcepts, defaultPicks, conceptsOnMenu, appendToMenu } from "@/lib/ads/campaignFlow/angles/menuPicks";
 import { ownerTyped } from "./ownerQuote";
@@ -87,7 +87,7 @@ export function createProposeAngleOptionsTool(ctx) {
       + "Call it again with a different set when they want to see other options. Returns what was recorded, or "
       + "fix_these when the set does not hold up.",
     inputSchema: v2 ? angleOptionsInputV2Schema : angleOptionsInputSchema,
-    execute: async ({ options, buyer_read: buyerRead, heard, change_summary: changeSummary }) => {
+    execute: async ({ options, buyer_read: buyerRead, heard, change_summary: changeSummary, what_it_makes: whatItMakes = null }) => {
       const productId = ctx.mentionScope?.activeProductId || null;
       if (!ctx.supabase || !ctx.userId || !productId) {
         return JSON.stringify({ recorded: false, fix_these: ["No product is in focus for this campaign."] });
@@ -108,6 +108,7 @@ export function createProposeAngleOptionsTool(ctx) {
         }),
         // Would Meta see them as different ads? See conceptSpread.
         ...checkConceptSpread(concepts, defaultPicks(concepts, research, options.length, slots)),
+        ...(v2 ? missingOutput(whatItMakes, concepts) : []),
       ];
       if (hookFaults.length) {
         await recordCheckRejection({ ...io, tool: "propose_angle_options", errors: hookFaults });

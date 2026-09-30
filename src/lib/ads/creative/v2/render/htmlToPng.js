@@ -8,6 +8,7 @@
  * load: live 2026-09-30 three designed ads shipped a made-up product src as a broken icon.
  */
 import { getBrowser } from "./browser";
+import { inspectRender } from "./inspectRender";
 
 const PAGE_TIMEOUT_MS = 30000;
 
@@ -39,8 +40,16 @@ function findOverflow() {
   return [...new Set(out)].slice(0, 6);
 }
 
+/** Where the logo landed, so its contrast can be measured in the pixels. */
+function logoBox(url) {
+  const img = [...document.images].find((i) => url && (i.getAttribute("src") === url || i.src === url));
+  if (!img) return null;
+  const r = img.getBoundingClientRect();
+  return r.width && r.height ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
+}
+
 /** @returns {Promise<{ png: Buffer, overflow: string[] }>} */
-export async function htmlToPng(html, { width, height }) {
+export async function htmlToPng(html, { width, height, logoUrl = null }) {
   const browser = await getBrowser();
   const page = await browser.newPage();
   try {
@@ -48,8 +57,9 @@ export async function htmlToPng(html, { width, height }) {
     await page.setContent(html, { waitUntil: "networkidle0", timeout: PAGE_TIMEOUT_MS });
     await page.evaluate(() => document.fonts.ready);
     const overflow = await page.evaluate(findOverflow);
-    const png = await page.screenshot({ type: "png", clip: { x: 0, y: 0, width, height } });
-    return { png: Buffer.from(png), overflow };
+    const logoRect = await page.evaluate(logoBox, logoUrl);
+    const png = Buffer.from(await page.screenshot({ type: "png", clip: { x: 0, y: 0, width, height } }));
+    return { png, overflow: [...overflow, ...(await inspectRender(png, { width, height, logoRect }))] };
   } finally {
     await page.close().catch(() => {});
   }

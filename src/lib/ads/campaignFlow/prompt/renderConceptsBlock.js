@@ -45,7 +45,7 @@ function v2Lines(head, c) {
     `  words on it: ${c.hook ? `"${c.hook}"` : "none"}`,
     c.draft?.headline ? `  drafted headline: "${c.draft.headline}"` : null,
     c.draft?.primary_text ? `  drafted primary text: "${c.draft.primary_text}"` : null,
-    "  keep the drafted copy as it is unless a check sends it back; write a description to go with it",
+    "  keep the drafted copy as it is unless a check sends it back; write a description that says something the picture and headline do not",
   ].filter(Boolean).join("\n");
 }
 

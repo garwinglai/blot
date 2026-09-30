@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { creativeV2On, isV2 } from "../flag";
 import { conceptV2Schema } from "../designSchema";
-import { checkV2Concepts } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
+import { checkV2Concepts, missingOutput, checkAdCopy } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
 import { menuConcepts } from "@/lib/ads/campaignFlow/angles/menuPicks";
 import { pickBlock } from "@/lib/ads/campaignFlow/prompt/pickBlock";
 import { renderConceptsBlock } from "@/lib/ads/campaignFlow/prompt/renderConceptsBlock";
@@ -90,5 +90,36 @@ describe("v2 concepts through the flow", () => {
     expect(ads[0].hook).toBe("");
     expect(ads[0].design).toEqual(design);
     expect(ads[1].hook).toBe("Why is my CPA up?");
+  });
+});
+
+describe("the 2026-09-30 dogfood fixes", () => {
+  const saas = { sections: { brand: { business: { name: "Blot", industry: "Technology & SaaS", description: "An AI agent that runs Meta ads for founders." } } } };
+  const ad = (id, hook, over = {}) => concept({ id, hook, design: { ...design, format: "statement" }, draft: { headline: "h", primary_text: "p" }, ...over });
+
+  it("counts words drawn inside the picture as saying what the software is", () => {
+    const inPicture = ad("1", "Your Friday, back.", { design: { ...design, format: "chart", picture: "A card headed 'AI agent running your Meta ads' with four rows." } });
+    expect(checkV2Concepts([inPicture], saas).some((f) => f.includes("never says what it is"))).toBe(false);
+  });
+
+  it("sends back a menu whose image lines open the same way", () => {
+    const set = ["Blot runs your Meta ads by message", "Blot runs your Meta ads as you build", "Blot runs your Meta ads while you sleep"].map((h, i) => ad(String(i + 1), h));
+    expect(checkV2Concepts(set, saas).some((f) => f.includes('open their image line with "blot runs your"'))).toBe(true);
+    expect(checkV2Concepts(set.slice(0, 2), saas).some((f) => f.includes("open their image line"))).toBe(false);
+  });
+
+  it("asks for an output ad when the product makes something, and not otherwise", () => {
+    const demo = [ad("1", "x")];
+    expect(missingOutput("ad images", demo)).toHaveLength(1);
+    expect(missingOutput("ad images", [ad("1", "x", { design: { ...design, format: "output" } })])).toEqual([]);
+    expect(missingOutput(null, demo)).toEqual([]);
+  });
+
+  it("sends back a description that repeats the picture's words", () => {
+    const base = { hook: "Blot runs your Meta ads by message", headline: "Stop living in Ads Manager", primary_text: "One message instead of an afternoon of tabs. Blot runs your Meta ads.", design };
+    const repeat = checkAdCopy([{ ...base, description: "Runs your ads by message" }], {});
+    expect(repeat.some((f) => f.includes("repeats the words on its picture"))).toBe(true);
+    const fresh = checkAdCopy([{ ...base, description: "Free for 7 days" }], {});
+    expect(fresh.some((f) => f.includes("repeats the words on its picture"))).toBe(false);
   });
 });

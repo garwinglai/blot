@@ -128,6 +128,10 @@ export const menuOptionV2Schema = angleOptionSchema.extend({
 });
 
 export const angleOptionsInputV2Schema = angleOptionsInputSchema.extend({
+  what_it_makes: z.string().nullable().describe(
+    "What this product makes that a buyer gets and could see (images, videos, meals, a report, a finished room), in a few words. "
+    + "Null when it makes nothing visible. When set, at least one ad on the menu has the format \"output\" and shows it.",
+  ),
   buyer_read: z.string().describe(
     "The buyer in their own voice: two or three sentences of what they would say to a friend about the problem, and where they are "
     + "(not aware of it, feeling it, comparing options, or already know this business). Written before any ad, and said back to the owner so they can correct it.",

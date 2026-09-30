@@ -30,7 +30,7 @@ export const PICTURES = Object.freeze(AD_TECHNIQUES.map((t) => t.id));
  */
 export const FORMATS = Object.freeze([
   "product_demo", "chat_demo", "before_after", "comparison", "big_number", "chart",
-  "photo_in_use", "text_message", "review", "statement", "offer",
+  "photo_in_use", "text_message", "review", "statement", "offer", "output",
 ]);
 
 /** Every picture a shared image can be, the generated ones and the v2 formats included. */
@@ -82,7 +82,7 @@ const WORDS = {
   contrast: "side by side", problem_moment: "the problem moment", before_after: "before and after",
   payoff_in_use: "in use", product_demo: "a product demo", chat_demo: "a chat demo", comparison: "a comparison",
   big_number: "one big number", chart: "a chart", photo_in_use: "a photo in use", text_message: "a text thread",
-  review: "a customer review", statement: "a bold statement", offer: "the offer", product_hero: "the product on its own", person_to_camera: "a person to camera",
+  review: "a customer review", statement: "a bold statement", offer: "the offer", output: "what it made", product_hero: "the product on its own", person_to_camera: "a person to camera",
   screenshot: "a screenshot", text_statement: "a bold line of text", testimonial: "a customer's words",
   question: "a question", number: "a number", bold_claim: "a bold claim", callout: "calls out the reader",
   story: "a story", how_to: "a how-to", none: "no offer", free_trial: "the free trial", discount: "money off",

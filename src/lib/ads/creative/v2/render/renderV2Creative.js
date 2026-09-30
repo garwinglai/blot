@@ -15,6 +15,7 @@ import { renderCreativeChecked } from "@/lib/ai/agents/blot/creativePhase/genera
 import { uploadToFal } from "@/services/fal/upload";
 import { writeAdHtml } from "./writeAdHtml";
 import { htmlToPng } from "./htmlToPng";
+import { logoTone } from "./inspectRender";
 
 const SIZES = { "1:1": [1080, 1080], "4:5": [1080, 1350], "9:16": [1080, 1920] };
 const PHOTO_TIMEOUT_MS = 120000;
@@ -50,13 +51,14 @@ export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls 
     if (!photo.result?.ok || !photo.result.url) return { imageResult: photo.result, instruction: photo.prompt, overflow: [] };
   }
 
+  const tone = logoUrl ? await logoTone(logoUrl) : null;
   let html = "";
   let overflow = [];
   let png = null;
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    html = await writeAdHtml({ ad, brand, width, height, hasLogo: Boolean(logoUrl), hasPhoto: Boolean(photo), hasProduct: productUrls.length > 0, overflow });
+    html = await writeAdHtml({ ad, brand, width, height, hasLogo: Boolean(logoUrl), logoTone: tone, hasPhoto: Boolean(photo), hasProduct: productUrls.length > 0, overflow });
     const filled = html.replaceAll("PHOTO_URL", photo?.result.url || "").replaceAll("PRODUCT_URL", productUrls[0] || "").replaceAll("LOGO_URL", logoUrl || "");
-    ({ png, overflow } = await htmlToPng(filled, { width, height }));
+    ({ png, overflow } = await htmlToPng(filled, { width, height, logoUrl }));
     if (!overflow.length) break;
   }
 

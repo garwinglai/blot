@@ -12,7 +12,13 @@ const pick = (text) => {
   return (m ? m[1] : String(text || "")).trim();
 };
 
-export function adHtmlBrief({ ad, brand, width, height, hasLogo, hasPhoto, hasProduct = false, overflow = [] }) {
+const TONE = {
+  light: "The logo is light-colored, so it needs a dark area behind it.",
+  dark: "The logo is dark, so it needs a light area behind it.",
+  mid: "The logo is mid-toned, so it needs a clearly lighter or darker area behind it.",
+};
+
+export function adHtmlBrief({ ad, brand, width, height, hasLogo, logoTone = null, hasPhoto, hasProduct = false, overflow = [] }) {
   return [
     `Build this Meta feed ad as one self-contained HTML file, exactly ${width}x${height} px (body margin 0, overflow hidden).`,
     brand.colors
@@ -29,6 +35,7 @@ export function adHtmlBrief({ ad, brand, width, height, hasLogo, hasPhoto, hasPr
     hasLogo
       ? "The logo is at LOGO_URL and already contains the brand's name, so place it small on its own, without the name set again beside it. Give it a height and let its width follow (object-fit: contain), so it is never cropped."
       : `There is no logo file. Set "${brand.name}" small in type as the sign-off.`,
+    hasLogo && TONE[logoTone] ? TONE[logoTone] : null,
     "Make it look like a senior designer built it in Figma: one focal point, large confident type, and the whole frame composed, with the focal element filling it rather than floating in empty space.",
     "Every word and the logo sit on a ground with strong contrast.",
     "A depicted screen, chat or table is cropped close to the moment that matters and scaled up to fill most of the frame. Its words are real and at least 22px, so it reads on a phone; show fewer rows rather than smaller ones.",
