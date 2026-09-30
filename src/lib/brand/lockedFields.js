@@ -15,7 +15,7 @@ import { cleanValueProps } from "./whatYouSell";
 export const LOCKABLE_FIELDS = [
   "business_name", "industry", "business_description", "target_audience",
   "logo", "brand_colors", "typography_styles", "brand_voice", "words_to_avoid",
-  "value_props",
+  "value_props", "positioning_notes", "brand_voice_examples",
 ];
 const KNOWN = new Set(LOCKABLE_FIELDS);
 

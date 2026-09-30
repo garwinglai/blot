@@ -6,9 +6,11 @@ import {
   PositioningNotesField,
 } from "../../brand/BrandFeedstockSection";
 import { RestrictedTopicsField } from "../../brand/ComplianceSection";
+import { lockPropsFor } from "../../brand/LockToggle";
 
 /**
- * Brand Kit → Voice. How this brand SOUNDS, and what it will not say.
+ * Brand Kit → Voice. How this brand SOUNDS, and what it will not say. Voice examples and
+ * positioning can be locked against a re-import; restricted topics are never scanned.
  */
 export default function VoiceTab({ brandKit, scrapeGaps = null }) {
   return (
@@ -21,10 +23,12 @@ export default function VoiceTab({ brandKit, scrapeGaps = null }) {
           <BrandVoiceExamplesField
             items={brandKit.brandVoiceExamples}
             onChange={brandKit.updateBrandVoiceExamples}
+            lock={lockPropsFor(brandKit, "brand_voice_examples", "Voice examples")}
           />
           <PositioningNotesField
             value={brandKit.positioningNotes}
             onChange={brandKit.updatePositioningNotes}
+            lock={lockPropsFor(brandKit, "positioning_notes", "Positioning")}
           />
         </div>
       </div>

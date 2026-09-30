@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createElement as h } from "react";
 import AvatarTab from "../AvatarTab";
 import BrandTab from "../BrandTab";
+import VoiceTab from "../VoiceTab";
 import { TABS } from "../BrandKitSection";
 
 /**
@@ -67,5 +68,20 @@ describe("the Brand tab locks", () => {
       expect(html).toContain(`aria-label="Lock ${name}"`);
     }
     expect(html).toContain('aria-label="Unlock Colours"');
+  });
+});
+
+describe("the Voice tab", () => {
+  const voiceKit = (extra = {}) => ({ brandVoiceExamples: ["My line"], positioningNotes: "", restrictedTopics: [], ...extra });
+
+  it("locks voice examples and positioning, never restricted topics", () => {
+    const html = renderToStaticMarkup(h(VoiceTab, { brandKit: voiceKit({ lockedFields: { fields: ["positioning_notes"] }, toggleLock: () => {} }) }));
+    expect(html).toContain('aria-label="Lock Voice examples"');
+    expect(html).toContain('aria-label="Unlock Positioning"');
+    expect(html).not.toMatch(/Lock Restricted|Lock Off-limits/);
+  });
+
+  it("shows no locks when the kit cannot lock", () => {
+    expect(renderToStaticMarkup(h(VoiceTab, { brandKit: voiceKit() }))).not.toContain("aria-pressed");
   });
 });

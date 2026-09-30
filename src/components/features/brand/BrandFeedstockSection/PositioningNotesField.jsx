@@ -3,10 +3,11 @@
 import { useState, useEffect } from "react";
 import { TextArea } from "@/components/ui";
 import FieldHeader from "./FieldHeader";
+import { LockToggle } from "../LockToggle";
 
 const MAX = 1000;
 
-export default function PositioningNotesField({ value = "", onChange }) {
+export default function PositioningNotesField({ value = "", onChange, lock = null }) {
   const [draft, setDraft] = useState(value);
 
   useEffect(() => {
@@ -25,6 +26,7 @@ export default function PositioningNotesField({ value = "", onChange }) {
     <div>
       <FieldHeader
         title="Positioning"
+        action={lock && <LockToggle {...lock} />}
         right={
           <span className={`text-xs ${draft.length > MAX ? "text-apricot" : "text-slate"}`}>
             {draft.length}/{MAX}

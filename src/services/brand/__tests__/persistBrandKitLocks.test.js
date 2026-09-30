@@ -69,6 +69,20 @@ describe("persistBrandKit and the owner's locks", () => {
     expect(write("branding").value_props).toEqual(["Mine", "New A", "New B"]);
   });
 
+  it("leaves locked Voice fields exactly as they are, and merges them when unlocked", async () => {
+    const feedstock = { declined: false, positioning_notes: "Scanned positioning", brand_voice_examples: ["A quote from the site"] };
+    const row = (locked_fields) => ({ id: "b1", value_props: [], positioning_notes: "", brand_voice_examples: ["My line"], locked_fields });
+    const withScan = (supabase) => persistBrandKit({ supabase, userId: "u1", url: "https://x.com", analysis, feedstock, businessProfileId: "bp1" });
+
+    await withScan(makeSupabase({ row: row({ fields: ["positioning_notes", "brand_voice_examples"] }) }));
+    expect(write("branding")).not.toHaveProperty("positioning_notes");
+    expect(write("branding")).not.toHaveProperty("brand_voice_examples");
+
+    await withScan(makeSupabase({ row: row({}) }));
+    expect(write("branding").positioning_notes).toBe("Scanned positioning");
+    expect(write("branding").brand_voice_examples).toEqual(["My line", "A quote from the site"]);
+  });
+
   it("still saves the whole scan when the locks column does not exist yet", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     await run(makeSupabase({ row: { id: "b1", value_props: [] }, missingColumn: true }));

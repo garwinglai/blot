@@ -3,11 +3,12 @@
 import { useState } from "react";
 import { TextArea, useFieldsReadOnly } from "@/components/ui";
 import FieldHeader from "./FieldHeader";
+import { LockToggle } from "../LockToggle";
 
 const MAX_ITEMS = 5;
 const MAX_LEN = 280;
 
-export default function BrandVoiceExamplesField({ items = [], onChange }) {
+export default function BrandVoiceExamplesField({ items = [], onChange, lock = null }) {
   const [draft, setDraft] = useState("");
   const readOnly = useFieldsReadOnly();
 
@@ -38,6 +39,7 @@ export default function BrandVoiceExamplesField({ items = [], onChange }) {
     <div>
       <FieldHeader
         title="Voice examples"
+        action={lock && <LockToggle {...lock} />}
         right={
           <span className="text-xs text-slate">
             {items.length}/{MAX_ITEMS}

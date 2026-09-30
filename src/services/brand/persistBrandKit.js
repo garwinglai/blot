@@ -310,10 +310,12 @@ export async function persistBrandKit({
     // gaps, so a re-import can never clobber hand-curated copy. On the claim
     // path the existing row is empty, so this is a plain write — but the rule
     // has to be the same rule, or the two paths mean different things.
+    // A locked Voice field is left exactly as the owner has it: unlocked, positioning only
+    // fills when empty and voice examples gain the site's quotes, which can re-add one they deleted.
     if (feedstock && !feedstock.declined) {
       const merged = mergeFeedstock(brandingRecord, feedstock);
-      update.positioning_notes = merged.positioning_notes;
-      update.brand_voice_examples = merged.brand_voice_examples;
+      if (!isLocked(locks, "positioning_notes")) update.positioning_notes = merged.positioning_notes;
+      if (!isLocked(locks, "brand_voice_examples")) update.brand_voice_examples = merged.brand_voice_examples;
     }
 
     work.push(supabase.from("branding").update(update).eq("id", brandingRecord.id));
