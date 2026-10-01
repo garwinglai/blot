@@ -1,11 +1,13 @@
 "use client";
 
+import { useState } from "react";
 import { useBusinessFacts } from "@/hooks";
 import { SkeletonRows } from "@/components/ui";
 import { isFactKindLocked, isFactLocked } from "@/lib/brand/lockedFields";
 import { FACT_GROUPS } from "./factKinds";
 import FactGroup from "./FactGroup";
 import KnowsNav from "./KnowsNav";
+import FactDrawer from "./FactDrawer";
 import ReadingNote from "./ReadingNote";
 
 /**
@@ -19,6 +21,7 @@ import ReadingNote from "./ReadingNote";
  */
 export default function KnowsTab({ brandKit }) {
   const { facts, status, hasSite, loading, startRead, addFact, editFact, removeFact } = useBusinessFacts();
+  const [drawer, setDrawer] = useState(null);
   if (loading) return <SkeletonRows rows={5} thumb={false} label="Loading business context" />;
 
   const byKind = Object.fromEntries(FACT_GROUPS.map((g) => [g.kind, facts.filter((f) => f.kind === g.kind)]));
@@ -39,10 +42,11 @@ export default function KnowsTab({ brandKit }) {
         <KnowsNav counts={counts} />
         <div className="flex-1 min-w-0 space-y-7">
           {FACT_GROUPS.map((g) => (
-            <FactGroup key={g.kind} group={g} facts={byKind[g.kind]} lock={lock} onAdd={addFact} onEdit={editFact} onRemove={removeFact} />
+            <FactGroup key={g.kind} group={g} facts={byKind[g.kind]} lock={lock} onOpen={setDrawer} onRemove={removeFact} />
           ))}
         </div>
       </div>
+      <FactDrawer open={drawer} onAdd={addFact} onEdit={editFact} onClose={() => setDrawer(null)} />
     </div>
   );
 }

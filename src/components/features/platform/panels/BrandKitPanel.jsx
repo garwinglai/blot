@@ -1,6 +1,7 @@
 "use client";
 
 import { BrandKitSection, TABS } from "@/components/features/settings/BrandKitSection";
+import { DrawerBoundary } from "@/components/features/ads/AdCampaign/CampaignDetailPage/SettingsKit";
 
 // panelData arrives from ContextPanel — reading from the workspace context
 // directly would pick up the wrong panel's data while this panel is hidden
@@ -30,9 +31,11 @@ export default function BrandKitPanel({ panelData }) {
 
   // BrandKitSection owns the whole height: its title, website row and tabs stay put and only
   // its body scrolls. @container sits here so every block inside shares one width breakpoint.
+  // DrawerBoundary keeps a drawer (adding a Business Context fact) inside this panel rather than
+  // over the whole workspace.
   return (
-    <div className="@container flex flex-col h-full overflow-hidden">
+    <DrawerBoundary className="@container flex flex-col h-full">
       <BrandKitSection initialTab={initialTab} />
-    </div>
+    </DrawerBoundary>
   );
 }
