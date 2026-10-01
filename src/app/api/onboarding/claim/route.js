@@ -11,13 +11,16 @@
  * read, with no auth round trip and no query.
  */
 
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { clearLeadCookie, readLeadToken } from "@/lib/onboarding/leadToken";
 import { claimLeadForUser } from "@/services/onboarding/claimLead";
+import { readFactsForUser } from "@/services/brand/readBusinessFacts";
+import { createAdminClient } from "@/services/database/admin";
 
 // The logo fetch, the shot renders and three table writes.
-export const maxDuration = 120;
+// 300: the deep read of their site runs in after() (see auth/callback).
+export const maxDuration = 300;
 
 export async function POST(request) {
   const token = readLeadToken(request);
@@ -27,6 +30,7 @@ export async function POST(request) {
   if (authError || !user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const result = await claimLeadForUser({ supabase, user, token });
+  if (result?.claimed) after(() => readFactsForUser(createAdminClient(), user.id));
 
   const response = NextResponse.json(result);
 

@@ -11,6 +11,7 @@ import { deriveBrandFeedstock } from "@/services/firecrawl/deriveBrandFeedstock"
 import { fetchAndSaveLogo, persistBrandKit } from "@/services/brand/persistBrandKit";
 import { readUserLocks } from "@/services/brand/brandingLocks";
 import { isLocked } from "@/lib/brand/lockedFields";
+import { clearUnlockedFacts } from "@/services/brand/businessFacts";
 import { paletteFromLogoUrl } from "@/services/brand/logoPalette";
 import { allMarkdownFrom, scrapedPagesFrom } from "@/services/brand/crawlToBrandInput";
 import { brandAnalysisFrom } from "@/services/brand/brandAnalysisRecord";
@@ -519,6 +520,10 @@ export async function POST(request) {
           // and every colour, font and voice field is silently dropped.
         });
         console.log(`[Brand Import] Phase 4 (save+prices+benchmarks): ${((Date.now() - phase4Start) / 1000).toFixed(1)}s`);
+        // A new site read replaces Business Context: unlocked facts go here, and the brand kit
+        // starts the deep read itself (POST /api/brand-kit/facts), so this stream does not wait on it.
+        await clearUnlockedFacts(supabase, { userId: user.id, locks: await locksPromise });
+        await supabase.from("business_profiles").update({ facts_status: null }).eq("user_id", user.id);
 
         send({ type: "progress", step: "saving", status: "Saved", done: true });
 

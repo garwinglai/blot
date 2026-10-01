@@ -38,7 +38,8 @@ describe("the panel's deep-link guard", () => {
   it("still maps the two legacy keys onto their new homes", () => {
     // Old stored panelData points at tabs that were merged away. Losing these would
     // send a saved link to Business instead of where the user actually saved it.
-    expect(source).toMatch(/creative:\s*"voice"/);
+    expect(source).toMatch(/creative:\s*"avatar"/);
+    expect(source).toMatch(/voice:\s*"avatar"/);
     // Customer lists left the brand kit for Settings → Audiences (2026-09-30); the
     // workspace's resolvePanel sends old "audience"/"customers" links there.
     const workspace = readFileSync(join(process.cwd(), "src/contexts/WorkspaceContext.jsx"), "utf8");

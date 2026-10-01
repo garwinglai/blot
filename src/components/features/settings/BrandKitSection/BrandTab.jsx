@@ -4,7 +4,7 @@ import { ScrapeGapsBanner } from "../../brand/ScrapeGapsBanner";
 import { LogoSection } from "../../brand/LogoSection";
 import { BrandColorsSection } from "../../brand/BrandColorsSection";
 import { TypographySection } from "../../brand/TypographySection";
-import { BrandVoiceSection } from "../../brand/BrandVoiceSection";
+import { RestrictedTopicsField } from "../../brand/ComplianceSection";
 import { MessagingSection } from "../../brand/MessagingSection";
 import { LockToggle, lockPropsFor } from "../../brand/LockToggle";
 import LockableHeading from "./LockableHeading";
@@ -34,16 +34,16 @@ export default function BrandTab({ brandKit, scrapeGaps = null }) {
       </div>
 
       <div className={DIVIDER}>
-        <LockableHeading brandKit={brandKit} field="brand_voice" title="Your Voice" lockLabel="Voice" />
-        <BrandVoiceSection selected={brandKit.voice} onUpdate={brandKit.updateVoice} />
-      </div>
-
-      <div className={DIVIDER}>
         <MessagingSection
           wordsToAvoid={brandKit.wordsToAvoid}
           onUpdateWordsToAvoid={brandKit.updateWordsToAvoid}
           action={wordsLock && <LockToggle {...wordsLock} />}
         />
+      </div>
+
+      <div className={DIVIDER}>
+        <h2 className="text-lg font-medium text-ink mb-4">Off-limits</h2>
+        <RestrictedTopicsField items={brandKit.restrictedTopics} onChange={brandKit.updateRestrictedTopics} />
       </div>
     </>
   );

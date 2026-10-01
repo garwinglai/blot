@@ -6,6 +6,10 @@
  * `fields` locks a whole field. `value_props` locks single "What it does" items,
  * so an owner can keep the two lines they wrote and let the scan refresh the rest.
  *
+ * Business Context facts (business_facts) lock the same two ways: `fact_kinds` keeps a whole
+ * section, `facts` keeps single rows by id. A re-import deletes every live fact neither one
+ * covers, and the fresh read of the site fills the sections back in.
+ *
  * Pure. A missing or malformed value reads as "nothing locked", because the
  * column may not exist yet and a lock must never be the reason a save fails.
  */
@@ -18,6 +22,11 @@ export const LOCKABLE_FIELDS = [
   "value_props", "positioning_notes", "brand_voice_examples",
 ];
 const KNOWN = new Set(LOCKABLE_FIELDS);
+
+/** The business_facts kinds, matching the table's check constraint. */
+export const FACT_KINDS = ["how_it_works", "proof", "customer_words", "alternative", "brand_words", "detail"];
+const KNOWN_KINDS = new Set(FACT_KINDS);
+const MAX_FACT_LOCKS = 500;
 
 const itemKey = (v) => String(v).replace(/\s+/g, " ").trim().toLowerCase();
 
@@ -32,7 +41,12 @@ export function normalizeLocks(raw) {
     seen.add(itemKey(item));
     valueProps.push(item.trim());
   }
-  return { fields: [...new Set(fields)], value_props: valueProps };
+  const factKinds = Array.isArray(src.fact_kinds) ? src.fact_kinds.filter((k) => KNOWN_KINDS.has(k)) : [];
+  const facts = Array.isArray(src.facts) ? src.facts.filter((id) => typeof id === "string" && id) : [];
+  return {
+    fields: [...new Set(fields)], value_props: valueProps,
+    fact_kinds: [...new Set(factKinds)], facts: [...new Set(facts)].slice(-MAX_FACT_LOCKS),
+  };
 }
 
 export const isLocked = (locks, field) => normalizeLocks(locks).fields.includes(field);
@@ -61,7 +75,7 @@ export function clampLocks(raw, valueProps = []) {
   const n = normalizeLocks(raw);
   const present = Array.isArray(valueProps) ? valueProps.filter((v) => typeof v === "string") : [];
   const value_props = present.filter((v) => n.value_props.some((l) => itemKey(l) === itemKey(v)));
-  return { fields: n.fields, value_props };
+  return { ...n, value_props };
 }
 
 /**
@@ -74,4 +88,26 @@ export function mergeLockedValueProps(current, scanned, locks) {
   if (isLocked(locks, "value_props")) return cleanValueProps(kept);
   const locked = kept.filter((v) => isItemLocked(locks, v));
   return cleanValueProps([...locked, ...(Array.isArray(scanned) ? scanned : [])]);
+}
+
+export const isFactKindLocked = (locks, kind) => normalizeLocks(locks).fact_kinds.includes(kind);
+
+/** A fact is kept when its whole section is locked or the row itself is. */
+export function isFactLocked(locks, fact) {
+  const n = normalizeLocks(locks);
+  return n.fact_kinds.includes(fact?.kind) || n.facts.includes(fact?.id);
+}
+
+export function toggleFactKindLock(locks, kind) {
+  const n = normalizeLocks(locks);
+  if (!KNOWN_KINDS.has(kind)) return n;
+  const fact_kinds = n.fact_kinds.includes(kind) ? n.fact_kinds.filter((k) => k !== kind) : [...n.fact_kinds, kind];
+  return { ...n, fact_kinds };
+}
+
+export function toggleFactLock(locks, id) {
+  const n = normalizeLocks(locks);
+  if (typeof id !== "string" || !id) return n;
+  const facts = n.facts.includes(id) ? n.facts.filter((f) => f !== id) : [...n.facts, id];
+  return { ...n, facts };
 }

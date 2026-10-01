@@ -205,6 +205,11 @@ const COVERED_BY_SCOPE = {
  * an entry added without one is a bill waiting to happen.
  */
 const UNMETERED_BY_DESIGN = {
+  // The deep read of a business's site into business_facts. Ours to pay, like the onboarding
+  // scrape it finishes: it runs once at signup and on a re-import, one at a time per business
+  // (readIsLive), and a caller with a meter passes it.
+  "services/brand/readBusinessFacts.js":
+    "Capped at one read at a time per business (readIsLive), run at signup and after a website re-import, at most 4 new pages.",
   // The three free tools. Each passes `unmetered: true` explicitly, so the intent
   // is not in doubt — they run for strangers with no account, and the caps are
   // the ones their own rate limiter documents.

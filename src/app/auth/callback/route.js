@@ -6,6 +6,8 @@ import { ATTRIBUTION_COOKIE, parseAttribution } from "@/lib/utils/attribution";
 import { sendAdminPush } from "@/services/push/sendAdminPush";
 import { LEAD_COOKIE, clearLeadCookie } from "@/lib/onboarding/leadToken";
 import { claimLeadForUser } from "@/services/onboarding/claimLead";
+import { readFactsForUser } from "@/services/brand/readBusinessFacts";
+import { createAdminClient } from "@/services/database/admin";
 import { rejectNewOAuthLogin } from "@/lib/auth/rejectNewOAuthLogin";
 import { rejectExistingOAuthSignup } from "@/lib/auth/rejectExistingOAuthSignup";
 import { sendConversion } from "@/services/meta/conversionsApi";
@@ -16,7 +18,8 @@ import { sendConversion } from "@/services/meta/conversionsApi";
  * higher ceiling. The alternative, claiming afterwards, is what put finished
  * accounts back into onboarding.
  */
-export const maxDuration = 120;
+// 300, not 120: the deep read of their site (readFactsForUser) runs in after() on this function.
+export const maxDuration = 300;
 
 export async function GET(request) {
   const { searchParams, origin } = new URL(request.url);
@@ -165,6 +168,9 @@ export async function GET(request) {
           const result = await claimLeadForUser({ supabase, user, token: leadToken });
           claimedLead = Boolean(result?.claimed);
           refusedLead = result?.reason === "account_not_empty";
+          // ⚠️ THE DEEP READ STARTS THE MOMENT THE ACCOUNT EXISTS, after the redirect. The welcome
+          // tutorial walks them into the brand kit next, which shows it as still reading.
+          if (claimedLead) after(() => readFactsForUser(createAdminClient(), user.id));
         } catch (err) {
           console.error("[auth/callback] lead claim failed:", err?.message);
         }
