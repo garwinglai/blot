@@ -1,34 +1,33 @@
 /**
- * How a v2 concept is written. It replaces CONCEPT_CRAFT for flagged users.
+ * How a v2 ad is thought up. The 2026-09-29 experiment's brief, nearly word for word.
  *
- * ⚠️ THIS IS THE EXPERIMENT'S BRIEF, and short on purpose. Its 2026-09-29 run beat a pipeline of
- * menus, rotations and ~55 checks on angles, copy and pictures for all three business kinds, with
- * the same model on the same facts. Adding a rule here is how the old road got long: every one
- * displaced the model's own judgment. Principles only, never example lines, since a phrase
+ * ⚠️ THIS BRIEF BEAT THE PIPELINE, AND EVERY LINE ADDED SINCE MADE IT WORSE (owner call 2026-10-01).
+ * One short creative-director brief over a plain profile of the business beat a pipeline of menus,
+ * rotations and ~55 checks on angles, copy and pictures for all three business kinds. The lines
+ * later grafted on (say what it is, vary the ground, show what it makes, brand colors as accents)
+ * each came back as the literal answer on every ad. Principles only, never example lines: a phrase
  * written here is one written without knowing what this business sells.
  *
- * ⚠️ AND IT IS NOW THE ONLY PLACE TASTE IS SAID (owner call 2026-09-30). What used to be refusals
- * (say what it is, open differently, vary the ground, show what it makes) are lines here, and the
- * model reviews its own set against them before it submits (anglePickBrief). A refusal was
- * answered the most literal way every time, which is how a whole menu came to open on one phrase.
+ * ⚠️ "WHAT IS THIS?" IS A TEST, NOT AN INSTRUCTION (owner call 2026-10-01). "Say what it is" as an
+ * order came back as the same line on every ad. Point 3 asks the model to look as a stranger would,
+ * names no fix and no place for it, and a product in use passes without a word added.
+ *
+ * ⚠️ IDEAS START FROM THE BUYER, FACTS ONLY MAKE THEM TRUE. [THE CLIENT] is material, and ads built
+ * off it repeat it; a scene from the buyer's life ("4am me vs 4am her") is where the best ad came
+ * from, and nothing in its profile said it.
  */
 import { MAX_IMAGE_WORDS } from "./designSchema";
 
-export const BUYER_FIRST = "GET INSIDE THE BUYER'S HEAD FIRST. Before any ad, write in `buyer_read` what they would say to a friend about the problem, in their own words, and where they are: not aware of it, feeling it, comparing options, or already know this business.";
-
-export const CONCEPT_CRAFT_V2 = `WRITING THE ADS. Each concept is one whole ad you would bet the owner's money on.
-ONE IDEA PER AD, SAID SIMPLY. Someone scrolling gives it under two seconds. An idea that needs two sentences to explain is two ads, or neither.
-EACH AD IS A DIFFERENT BET: a different person, a different pain or desire, or a different level of awareness, with a different kind of picture. Meta treats ads that look alike as one ad.
-THE PICTURE DOES THE WORK. It should show what this is and why they would care before they read a word: the product doing its job, a before and after, a side-by-side, a real result, a demo, or the finished thing the product makes for its buyer.
-WORDS ON THE IMAGE: 0 TO ${MAX_IMAGE_WORDS}. Only what the picture cannot say by itself, and each ad's line opens its own way.
-THREE LINES, THREE JOBS. The words on the image stop the scroll. The primary text above says what this is and what it does for them. The headline under it names the thing or the reason to act, and the description adds one fact the others did not. Give each ad its own copy, and repeat a line across ads only when the test is about the picture, saying so in idea.
-SAY WHAT IT IS, ONCE, WHERE THE READER SEES IT. A photograph of the product or a demo of the software already shows it. Otherwise say it in this ad's own words, wherever it reads best.
-PICTURES LOOK REAL OR LOOK DESIGNED. The product, people, places and a before and after of real things are photographed. Type, screens, charts and numbers are designed, and every word shown inside them is written out in picture. Props like paper documents, receipts and sticky notes read as fake, so skip them.
-SOFTWARE SHOWS HOW IT WORKS. With no screenshots, design the demo yourself as a clean graphic of the product doing its job, cropped close to the one moment that matters so it reads on a phone.
-THE BRAND'S COLORS ARE ACCENTS. Use them for pills, highlighted words and the buttons inside a depicted screen. Choose each ad's ground and the rest of its palette yourself, so it looks designed and the set does not all sit on one color.
-USE ONLY WHAT IS TRUE. Every number, price and claim, including any drawn inside a screen or chart, comes from [RESEARCH], [OFFER] or what the owner said. Where you have no figure, make the point without one.
-When [RESEARCH] shows how this product's past ads did, build on what worked with new pictures, and keep one ad on something untested.
-Who the buyer is was the owner's to say, so write to that buyer.`;
-
-/** Read last before the tool is called, so the model catches in its own set what checks used to refuse. */
-export const REVIEW_THE_SET = "BEFORE YOU CALL THE TOOL, read the set the way the owner will. Would any two look or read like the same ad? Does each ad open its own way? Can a stranger tell what is sold from every one? Is every number from [RESEARCH]? Fix what you find, then call.";
+export const CONCEPT_CRAFT_V2 = `How to think about it:
+1. Get inside the buyer's head first. In buyer_read, write what they would say to a friend about the problem, in their words. Know where they are: not aware of the problem, feeling it, comparing options, or already know this business.
+2. Each ad is a different bet: a different person, a different pain or desire, or a different level of awareness. Not rewordings of one idea.
+3. An ad is a picture first. Someone scrolling gives it under two seconds. The picture should make them understand what this is and why they would care before they read a word. Show, don't sell: the product doing its job, a before and after, a side-by-side, a real result, a demo, the thing it makes. In a before and after or a side-by-side, both sides are shown as real as each other. A number earns the picture only when it means something to this buyer. Then look at each ad as someone who has never heard of this business: if they could not tell what is being sold from the picture, the words on it or the headline, it is not finished. A product shown in use usually says it on its own. Software and a service you cannot see often need a few words, wherever they fit best.
+4. Words on the image: 0 to ${MAX_IMAGE_WORDS}. Only what the picture can't say by itself. The headline under the image and the primary text above it carry the rest.
+5. Pictures either look real or look designed. A believable photograph (real people, the real product in use, real places), or a clean graphic a senior designer would make in Figma: a chat, the product's own screen, a comparison, a chart, one big number, a text thread. Paper props like receipts and sticky notes read as fake, so skip them. Each ad gets one photograph, and it is the only real picture in it, so it holds everything real the ad shows: for a board, a wall or one thing becoming many, the whole set is in that one photograph, every shot different, and for a before and after or a side-by-side of real things, both sides are in it.
+6. For software, design the demo yourself as a clean graphic of how the product actually works, simple enough to read on a phone.
+7. Ideas come from the buyer's life: the moment it hurts, what they tried, what they want instead. A scene, a situation or a comparison is yours to invent. [THE CLIENT] is what is true about the business: build from it and never quote it, and most ads need one fact at most. A claim about the business and every number must come from [THE CLIENT], [OFFER] or what the owner said, and keeps the meaning it has there: this business's price is never a competitor's, and a count spelled out in words is still a number. A fact about another product, line or collection is true of that one only, never of the product this campaign sells.
+8. The copy is in the buyer's words, the ones you wrote in buyer_read, not the business's. Say it the way they would say it to a friend, with full stops and commas. The ad speaks as the business. A customer speaks only in their own words from [THE CLIENT], in quotation marks.
+9. Each part of the ad does its own job, and every word of it shows, since nothing runs past where Meta cuts it off. The picture stops the scroll and carries the evidence. The primary text, 125 characters at most, is the line that earns the tap, in terms this buyer cares about. The headline, 40 at most, gives the reason to act now. A part that repeats another part is wasted.
+10. Every line moves the buyer toward yes. A condition, a limit, fine print, or a threshold the product misses gives them a reason to wait, so it stays out of the ad.
+11. Each ad argues with its own evidence: a different fact, quote or detail from the ads beside it. Each primary text says it its own way. Six ads with one skeleton read as one ad.
+12. When past ads show real results, build on what worked with new pictures, and keep one ad on something untested.`;

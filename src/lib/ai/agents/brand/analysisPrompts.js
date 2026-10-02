@@ -22,21 +22,20 @@ From the provided website content, extract:
 
 ## Voice & Messaging
 6. Value propositions — 3-5 key benefits. Extract from headlines, product descriptions, and hero text. Return null if the content lacks clear value messaging.
-7. Words to avoid — 3-8 words/phrases that would feel off-brand. Infer from tone. Return null if insufficient content to determine brand tone.
-8. Voice characteristics — pick exactly one option for EACH of the 5 spectrums:
+7. Voice characteristics — pick exactly one option for EACH of the 5 spectrums:
 ${VOICE_SPECTRUMS.map((s) => `    - ${s.label}: ${s.options.join(" | ")}`).join("\n")}
    Infer from writing style, word choice, and overall tone. Return null if the content lacks enough writing to determine voice.
 
 ## Fallback Color Extraction (only if not already extracted)
-9. If you see hex color codes in the content:
+8. If you see hex color codes in the content:
    - PRIMARY: The main brand color (dominant non-neutral color)
    - SECONDARY: A supporting brand color
    Return as array of hex codes like ["#FF5733", "#3498DB"]
    AVOID black (#000000), white (#FFFFFF), or grays unless truly signature colors.
-10. GROUND: the colour this site's pages actually SIT ON — the dominant page
+9. GROUND: the colour this site's pages actually SIT ON — the dominant page
    background behind the content, which for most sites is white, off-white or a
    near-black. This is usually one of the neutrals listed in the colour hints, and it
-   is the one colour rule 9 tells you to leave out of PRIMARY/SECONDARY. Capture it
+   is the one colour rule 8 tells you to leave out of PRIMARY/SECONDARY. Capture it
    here instead of discarding it: an ad built from this brand needs to know what the
    brand's own surface looks like, or it paints the whole ad in the accent colours.
    Return a single hex like "#FFFFFF", or null if the pages give no clear answer.
@@ -52,7 +51,6 @@ Output valid JSON only:
   "target_audience": "string or null",
   "typography_hints": ["1-3 style labels"] or null,
   "value_props": ["3-5 benefits"] or null,
-  "words_to_avoid": ["3-8 off-brand words"] or null,
   "voice": { ... } or null,
   "colors": ["PRIMARY hex", "SECONDARY hex"] or [],
   "ground_color": "hex the pages sit on, or null",

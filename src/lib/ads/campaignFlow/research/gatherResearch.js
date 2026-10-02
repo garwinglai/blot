@@ -18,6 +18,7 @@ import { createResearchProgress, tracked } from "./researchProgress";
 import { researchLabels as L } from "./researchLabels";
 import { buildProductSection } from "./productSection";
 import { buildBrandSection } from "./brandSection";
+import { buildFactsSection } from "./factsSection";
 import { buildPageSection } from "./pageSection";
 import { buildAccountSection } from "./accountSection";
 import { buildCreativesSection } from "./creativesSection";
@@ -53,13 +54,14 @@ export async function gatherResearch({
   const creatives = buildCreativesSection({ sharedImages, referenceUrls });
   if (creatives.shared.length) { progress.start("creatives", L.creatives.start()); progress.done("creatives", L.creatives.found(creatives.shared.length)); }
 
-  const [pageRes, pixel, past, priorKnowledge, customerLists, pastCampaigns] = await Promise.all([
+  const [pageRes, pixel, past, priorKnowledge, customerLists, pastCampaigns, factRows] = await Promise.all([
     url ? tracked(progress, { key: "page", label: L.page.start(url), found: (r) => L.page.found(url, r), missed: L.page.missed(url), group: "reads" }, () => readers.readPage({ ...io, url, productId, objective })) : null,
     integration ? tracked(progress, { key: "pixel", label: L.pixel.start(), found: L.pixel.found, group: "reads" }, () => readers.readPixel({ ...io, integration })) : null,
     integration ? tracked(progress, { key: "past", label: L.past.start(integration.metadata?.ad_account_name), group: "reads" }, () => readPastCampaigns({ readers, ...io, ...cacheIo, integration, product: productRow, productId, objective, industry })) : null,
     readers.loadPriorKnowledge({ ...io, productId, objective }).catch(() => null),
     integration && readers.loadCustomerLists ? readers.loadCustomerLists(io).catch(() => null) : null,
     readers.loadPastCampaignAngles ? readers.loadPastCampaignAngles({ ...io, productId }).catch(() => null) : null,
+    readers.loadFacts && brandKit?.business_id ? readers.loadFacts({ ...io, businessId: brandKit.business_id, productId }).catch(() => []) : [],
   ]);
 
   const objectives = productRow ? candidateObjectives(objective, productRow.product_type) : [];
@@ -107,6 +109,7 @@ export async function gatherResearch({
   const sections = {
     product: buildProductSection(productRow, { currency, statedLtvCents: market?.statedLtvCents }),
     brand,
+    facts: buildFactsSection(factRows),
     page: buildPageSection({ url, audit: pageRes?.audit || null, reused: Boolean(pageRes?.reused), scrapedPages: brandKit?.scraped_pages, priceCents: productRow?.price_cents, currency }),
     account: accountSection,
     economics,

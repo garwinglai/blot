@@ -54,8 +54,7 @@ export function brandingUpdateFromScan(analysis = {}, record = {}, rawLocks) {
       ? mergeLockedValueProps(record?.value_props, analysis.value_props, locks)
       : cleanValueProps(analysis.value_props);
   }
-  if (open("words_to_avoid") && analysis.words_to_avoid?.length) {
-    update.words_to_avoid = analysis.words_to_avoid;
-  }
+  // ⚠️ WORDS TO AVOID ARE THE OWNER'S TO SAY, NEVER A SCAN'S (owner call 2026-10-01). The scan used
+  // to guess them "from tone", and every ad holding one was then refused: a hard block on a guess.
   return update;
 }

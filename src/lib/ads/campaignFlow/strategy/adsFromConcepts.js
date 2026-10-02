@@ -8,6 +8,7 @@
  * word, and the picture's source from what they said at the images step. Pure.
  */
 import { isV2 } from "@/lib/ads/creative/v2/flag";
+import { withOwnerPicture } from "@/lib/ads/creative/v2/ownerPicture";
 import { conceptOrder } from "../concepts/conceptsRecord";
 import { imageChoiceFor } from "../images/imagesRecord";
 
@@ -37,7 +38,13 @@ function pictureFields(choice) {
  */
 const draftOf = (c, images) => {
   const pic = imageChoiceFor(images, c.id);
-  return isV2(c) && c.draft && (!pic || pic.source === "generate") ? c.draft : null;
+  return isV2(c) && c.draft && (!pic || pic.source === "generate" || pic.source === "describe") ? c.draft : null;
+};
+
+/** The concept as it will be drawn: a v2 one whose picture the owner described carries their words. */
+export const asDrawn = (c, images) => {
+  const pic = imageChoiceFor(images, c.id);
+  return isV2(c) && pic?.source === "describe" && pic.description ? withOwnerPicture(c, pic.description, pic.drawn || null) : c;
 };
 
 export function adsFromConcepts({ concepts = [], angles = [], images = null, written = [], ownerIdeas = [] }) {
@@ -62,6 +69,7 @@ export function adsFromConcepts({ concepts = [], angles = [], images = null, wri
       const idea = c.needs_writing ? ideaById.get(c.id) : null;
       const angle = idea ? { label: idea.angle, angle_strategy: idea.angle_strategy, awareness: idea.awareness, buyer_reason: null } : angleOf(c);
       const draft = draftOf(c, images);
+      const drawn = asDrawn(c, images);
       const copy = byId.get(c.id) || { primary_text: draft?.primary_text || "", headline: draft?.headline || "", description: draft?.description || "" };
       return {
         angle: angle?.label || c.angle,
@@ -69,7 +77,8 @@ export function adsFromConcepts({ concepts = [], angles = [], images = null, wri
         buyer_reason: angle?.buyer_reason ?? null,
         awareness: angle?.awareness ?? null,
         // A v2 picture with no words is a chosen outcome: falling back to the headline would print it.
-        hook: isV2(c) ? c.hook || "" : idea?.hook || c.hook || copy.headline,
+        // The words a described picture asked for replace the concept's own (drawOwnerPicture).
+        hook: isV2(c) ? drawn.hook || "" : idea?.hook || c.hook || copy.headline,
         primary_text: copy.primary_text,
         headline: copy.headline,
         description: copy.description,
@@ -79,10 +88,11 @@ export function adsFromConcepts({ concepts = [], angles = [], images = null, wri
         concept_id: c.id,
         tags: idea?.tags || c.tags || null,
         // The whole ad as its concept drew it (creative/v2): the render reads it; null on the old road.
-        design: c.design || null,
+        // A described picture rides inside it (asDrawn), so it stays on the v2 road.
+        design: drawn.design || null,
         // What the owner provided carries its own picture (run as it is, a reference, their
         // description); every other picture is what the images step said.
-        ...(c.source ? pictureFields(c) : pictureFields(imageChoiceFor(images, c.id))),
+        ...(c.source ? pictureFields(c) : drawn.design?.owner_described ? pictureFields(null) : pictureFields(imageChoiceFor(images, c.id))),
       };
     }),
   };

@@ -32,6 +32,7 @@
  * the last ones did. `creativeHistory` splits that record: the arguments stay, the
  * economics band and the budget/duration config go with the build.
  */
+import { renderClientBlock } from "./renderClientBlock";
 import { formatMoney } from "@/lib/utils/money";
 import { factLines } from "./factLines";
 import { deriveAdCapacity } from "../angles/adCapacity";
@@ -202,6 +203,21 @@ export function renderResearchBlock(research, { productTitle = null, sharedImage
     ...s.creatives,
     shared: (s.creatives?.shared || []).map((c) => ({ asset_id: c.asset_id, ...c, thumbnail_url: urls.get(c.asset_id) || null })),
   };
+
+  /**
+   * ⚠️ THE V2 AD STEP READS A PROFILE, NOT THE RESEARCH (owner call 2026-10-01). What the
+   * experiment that beat the pipeline was given: the business in plain facts, the buyer, the
+   * voice. The brand kit record and the raw page text are what the ads kept repeating.
+   */
+  if (creativeOnly && creativeV2) {
+    return [
+      `What the owner told you: ${creativeIntakeLine(research.intake) || "nothing yet"}.`,
+      renderClientBlock(s),
+      section("HOW THIS PRODUCT'S PAST ADS PERFORMED", creativeHistory(s.history)),
+      section("CREATIVES THEY SHARED", creatives),
+      capacitySection(research),
+    ].filter(Boolean).join("\n\n");
+  }
 
   const parts = [
     `[RESEARCH] Read for ${productTitle || s.product?.title || "this product"} at ${research.gathered_at}.${

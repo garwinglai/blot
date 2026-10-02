@@ -3,7 +3,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { imagesAsked, imagesSettled, saidGenerateAll, GENERATE_ALL_TEXT } from "../imagesRecord";
-import { verifyImageChoices } from "../extractImageChoices";
+import { verifyImageChoices, byListNumber, extractImageChoices } from "../extractImageChoices";
 import { renderImagesDocument } from "../../prompt/renderImagesDocument";
 import { composeStepDocument, stepSnapshot } from "../../prompt/composeStepDocument";
 
@@ -23,6 +23,26 @@ describe("the record", () => {
   it("matches the tab exactly", () => {
     expect(saidGenerateAll(GENERATE_ALL_TEXT)).toBe(true);
     expect(saidGenerateAll("can blot generate one of them")).toBe(false);
+  });
+});
+
+describe("which ad an answer is for", () => {
+  // Dogfood 2026-10-02: ids "2" and "o1" listed as 1 and 2, and "for 2" went to id 2.
+  const menu = [{ id: "2", hook: "1 photo in. 20 ads out." }, { id: "o1", hook: "Chat with it like your media buyer" }];
+
+  it("maps the number the owner saw to its ad, never to an id that looks like it", () => {
+    const out = byListNumber({ answered: true, choices: [{ ad: 2, source: "describe", description: "a split screen" }] }, menu);
+    expect(out.choices[0].concept_id).toBe("o1");
+    expect(byListNumber({ choices: [{ ad: 3, source: "generate" }] }, menu).choices[0].concept_id).toBe(null);
+  });
+
+  it("shows the reader only list numbers", async () => {
+    let seen = "";
+    const generate = async (_t, { prompt }) => { seen = prompt; return { object: { answered: true, choices: [{ ad: 2, source: "generate" }], rest_generate: false } }; };
+    const out = await extractImageChoices({ transcript: [{ role: "user", content: "generate 2" }], concepts: menu, generate });
+    expect(seen).toContain("- Ad 1: 1 photo in. 20 ads out.");
+    expect(seen).not.toMatch(/\bo1\b/);
+    expect(out).toEqual([{ concept_id: "o1", source: "generate" }]);
   });
 });
 

@@ -131,7 +131,8 @@ export function checkStrategy({ strategy, sections, math, priced, pageUrl = null
   const strategyByAngle = new Map();
   for (const ad of strategy.ads) {
     const angle = ad.angle.trim().toLowerCase();
-    const other = [...strategyByAngle.entries()].find(([a, st]) => a !== angle && st === ad.angle_strategy);
+    // A v2 ad carries no motivation tag (ideaSchema), and two missing tags are not one motivation.
+    const other = ad.angle_strategy ? [...strategyByAngle.entries()].find(([a, st]) => a !== angle && st === ad.angle_strategy) : null;
     if (other) warnings.push({ code: "duplicate_motivation", say: `"${ad.angle}" and "${other[0]}" attack the same motivation, so they may test one idea twice.` });
     strategyByAngle.set(angle, ad.angle_strategy);
   }

@@ -14,7 +14,6 @@
 import { z } from "zod";
 import { AWARENESS_STAGES, ANGLE_STRATEGIES } from "@/lib/ai/agents/blot/creativePhase/generation/frameworks";
 import { conceptSchema, conceptsInputSchema } from "../concepts/conceptsSchema";
-import { conceptV2Schema } from "@/lib/ads/creative/v2/designSchema";
 
 /** How many concepts the picker's "Generate more" adds. */
 export const MORE_CONCEPTS = 5;
@@ -113,50 +112,5 @@ export const moreConceptsInputSchema = z.object({
   concepts: z.array(conceptSchema).min(MORE_CONCEPTS).max(MORE_CONCEPTS).describe(
     `Exactly ${MORE_CONCEPTS} new concepts, each different from every one already up: a different picture, a different person `
     + "it speaks to, or a different way in. `angle` is the label of an angle on the menu or one of new_angles, word for word.",
-  ),
-});
-
-/**
- * Creative v2 (flag.js): the same menu, but every concept is a whole ad, the picture, the
- * words on it, how it renders and its copy drafted together. Same shape everywhere else,
- * so the records, ids and picker read it unchanged.
- *
- * ⚠️ AS MANY ADS AS THE BUDGET RUNS, PLUS TWO (owner call 2026-09-30), not five angles of two.
- * Ten whole ads for a budget that runs two spread the model thin, and the extra eight were
- * where the repeats came from. The count is the brief's to say (anglePickBrief); the schema
- * only keeps the menu a menu.
- */
-export const menuOptionV2Schema = angleOptionSchema.extend({
-  concepts: z.array(conceptV2Schema.omit({ angle: true })).min(1).max(3).describe(
-    "The ads that make this argument, strongest first, each a different kind of picture.",
-  ),
-});
-
-export const angleOptionsInputV2Schema = angleOptionsInputSchema.extend({
-  buyer_read: z.string().describe(
-    "The buyer in their own voice: two or three sentences of what they would say to a friend about the problem, and where they are "
-    + "(not aware of it, feeling it, comparing options, or already know this business). Written before any ad, and said back to the owner so they can correct it.",
-  ),
-  options: z.array(menuOptionV2Schema).min(1).max(MAX_ANGLE_OPTIONS).describe(
-    "The arguments, strongest first, each holding its ads. The owner may hand the choice back, and then the top ads run.",
-  ),
-});
-
-export const moreConceptsInputV2Schema = moreConceptsInputSchema.extend({
-  concepts: z.array(conceptV2Schema).min(MORE_CONCEPTS).max(MORE_CONCEPTS).describe(
-    `Exactly ${MORE_CONCEPTS} new ads, each different from every one already up: a different picture, person or way in. `
-    + "`angle` is the label of an angle on the menu or one of new_angles, word for word.",
-  ),
-});
-
-/**
- * propose_concepts on the v2 road: the owner named or typed their own angles, so the ads for them
- * are written here, whole, the same way the menu's are. Without it a typed angle fell back to the
- * old road (hook only, then the cohort brief and art director drew it).
- */
-export const conceptsInputV2Schema = conceptsInputSchema.extend({
-  concepts: z.array(conceptV2Schema).min(1).max(12).describe(
-    "One or two finished ads for each chosen angle, grouped by angle in the order they were chosen, strongest first. "
-    + "`angle` is the chosen angle's label, word for word.",
   ),
 });

@@ -1,18 +1,17 @@
 /**
  * Measurements on a rendered ad that the DOM cannot make: what the pixels actually show.
  *
- * ⚠️ MEASURED, NOT JUDGED. Both faults came from the 2026-09-30 dogfood: a white logo on a white
- * ground (placed, sized, invisible) and 4:5 layouts whose bottom third held nothing. Whether a
- * region is flat is a number, so no vision model is asked.
+ * ⚠️ MEASURED, NOT JUDGED. From the 2026-09-30 dogfood: a white logo on a white ground (placed,
+ * sized, invisible). Whether a region is flat is a number, so no vision model is asked.
+ *
+ * ⚠️ NO EMPTY-BAND CHECK ANY MORE (owner call 2026-10-01). It flagged a flat top or bottom third,
+ * which is taste enforced in code: it fought "generous space" and the brief's own "only these
+ * words", and each redraw it asked for pulled the layout toward the same filled template.
  */
 import sharp from "sharp";
 
-/** A region whose every channel varies less than this is one flat color. */
-const FLAT = 4;
 /** A logo box that varies less than this has vanished into its ground. */
 const LOGO_FLAT = 16;
-/** The share of the frame an empty top or bottom band may take before it is a fault. */
-const EMPTY_BAND = 0.3;
 
 async function spread(png, box) {
   // ⚠️ Crop to a buffer first: stats() reads the whole input, whatever extract() precedes it.
@@ -24,13 +23,6 @@ async function spread(png, box) {
 /** @returns {Promise<string[]>} faults, worded for the layout writer */
 export async function inspectRender(png, { width, height, logoRect = null }) {
   const faults = [];
-  const band = Math.round(height * EMPTY_BAND);
-  if (await spread(png, { left: 0, top: height - band, width, height: band }) < FLAT) {
-    faults.push(`the bottom ${Math.round(EMPTY_BAND * 100)}% of the frame is empty; compose the whole frame`);
-  }
-  if (await spread(png, { left: 0, top: 0, width, height: band }) < FLAT) {
-    faults.push(`the top ${Math.round(EMPTY_BAND * 100)}% of the frame is empty; compose the whole frame`);
-  }
   if (logoRect) {
     const left = Math.max(0, Math.floor(logoRect.x));
     const top = Math.max(0, Math.floor(logoRect.y));

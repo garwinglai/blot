@@ -2,7 +2,13 @@
  * The concepts step: one idea per ad, numbered in code so "1a" means the same thing to the
  * owner, the tab and the build.
  */
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+
+// The ads come from writeAdIdeas on v2; here the ones handed in stand for what it wrote.
+vi.mock("@/lib/ai/agents/blot/simple/writeAdsForTool", () => ({
+  writeAdsForTool: async (_ctx, { request }) => request,
+  WRITE_AGAIN: "Call the tool again and a fresh set is written.",
+}));
 import {
   numberConcepts, idsOnlyReply, blotConceptPicks, conceptsSettled, chosenConcepts, saidBlotPicksConcepts, BLOT_PICKS_CONCEPTS_TEXT,
 } from "../conceptsRecord";
@@ -139,7 +145,11 @@ describe("a write that fails", () => {
     const ctx = { supabase: { from: () => chain }, userId: "u1", conversationId: "c1", conversation: { metadata }, mentionScope: { activeProductId: "p1" }, history: [] };
     const out = JSON.parse(await createProposeConceptsTool(ctx).execute({
       heard: null, change_summary: null,
-      concepts: [{ angle: "One", hook: "You paid for clicks.", idea: "i" }, { angle: "One", hook: "Nobody bought.", idea: "i" }],
+      ads: ["You paid for clicks.", "Nobody bought."].map((hook) => ({
+        who: "w", feel: "f", awareness: "problem_aware", argument: "One", why: "y", format: "chat demo", why_it_stops: "s",
+        picture: "A chat.", on_image_words: hook, render: "designed", photo: null, headline: "H", primary_text: "P", description: "D",
+        cta: "SIGN_UP", kind: "chat_demo", hook_type: "callout", offer: "none",
+      })),
     }));
     expect(out.recorded).toBe(false);
     expect(out.fix_these[0]).toContain("did not save (write_failed)");

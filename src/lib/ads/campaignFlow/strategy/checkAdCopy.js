@@ -24,16 +24,29 @@ const COPY_FIELDS = [["hook", "hook"], ["primary_text", "primary text"], ["headl
  * Every word a reader can see on a v2 ad, the words drawn inside its picture included. The layout
  * writer draws what `design.picture` says, so a number there reaches the feed as surely as one in
  * the headline (dogfood 2026-09-30: "Suggested $20/day shift" shipped inside a depicted screen).
- * Not for punctuation: the picture is a brief to a designer, and its dashes are never set as type.
  */
 const VISIBLE_FIELDS = [...COPY_FIELDS, ["picture", "picture"]];
 
 /** Em dashes and semicolons read as machine-written, and the renderer must never rewrite copy, so they are refused here. */
 const AI_PUNCTUATION = /[—;]/;
 
+/**
+ * The words quoted inside a picture brief, the ones the layout writer sets as type. Pure.
+ *
+ * ⚠️ ONLY THE QUOTED WORDS. The rest of the brief is a note to a designer, and its dashes are never
+ * set. But test set 2026-10-01: "'Day 12 — cabinets in'" was quoted, drawn exactly, and the canvas
+ * check sent it back twice to a writer told to draw those words, so it shipped. An apostrophe
+ * ("Meta's") is not a closing quote: a close must be followed by a space, punctuation or the end.
+ */
+export function quotedInPicture(picture) {
+  const re = /(?:^|[\s:(,])['"“‘]([^"”’]*?)['"”’](?=[\s,.;:)!?]|$)/g;
+  return [...String(picture || "").matchAll(re)].map((m) => m[1]).join("\n");
+}
+
 function machinePunctuation(items, name) {
   return items.flatMap((item, i) => {
-    const fields = COPY_FIELDS.filter(([k]) => AI_PUNCTUATION.test(String(item[k] || ""))).map(([, label]) => label);
+    const fields = [...COPY_FIELDS, ["drawn", "words inside the picture"]]
+      .filter(([k]) => AI_PUNCTUATION.test(String(k === "drawn" ? quotedInPicture(item.picture) : item[k] || ""))).map(([, label]) => label);
     return fields.length
       ? [`${name(i)}'s ${fields.join(" and ")} uses an em dash or a semicolon. Ad copy reads as written by a machine with either one in it: use a full stop, a comma, or two sentences.`]
       : [];
@@ -52,6 +65,164 @@ function usesBannedWords(items, research, name, fields = COPY_FIELDS) {
 }
 
 /**
+ * Copy written as a customer nobody quoted. Pure.
+ *
+ * ⚠️ THE BRIEF SAYS IT AND THE MODEL STILL DOES IT. Test set rounds 5, 6 and 8 (2026-10-01): an
+ * Allbirds ad opened "By noon my old sneakers feel like an oven. These don't.", a testimonial no
+ * customer gave, in the business's own ad. "I", "my" and "me" outside quotation marks are that voice;
+ * the business's "we" and the reader's "you" are not, and a real quote sits inside its marks.
+ */
+const FIRST_PERSON = /\b(?:I|I'm|I've|I'd|I'll|[Mm]y|[Mm]e|[Mm]ine)\b/;
+const outsideQuotes = (text) => String(text || "").replace(/["“][^"”]*["”]/g, " ");
+function speaksAsCustomer(items, name) {
+  return items.flatMap((item, i) => {
+    // The copy only. The words on the image are often the buyer's own moment ("Build me a campaign"
+    // typed into a drawn chat, round 13), which is a scene, not the ad speaking as a customer.
+    const hit = ["primary_text", "headline", "description"].map((k) => outsideQuotes(item[k]).match(FIRST_PERSON)?.[0]).find(Boolean);
+    return hit
+      ? [`${name(i)} says "${hit}" as a customer would, outside any quote. The ad speaks as the business; a customer speaks only in their own words from [THE CLIENT], in quotation marks.`]
+      : [];
+  });
+}
+
+/**
+ * A quotation that is not, word for word, something the business's record holds. Pure.
+ *
+ * ⚠️ A QUOTE IS EVIDENCE, SO IT IS CHECKED LIKE A NUMBER. Test set round 9 (2026-10-01): a Blot ad
+ * stitched two halves of a real review into one line, added "on Blot" and dropped "slow at first",
+ * then presented it as the customer's words. Each part of a quote (split at an ellipsis) must
+ * appear in the facts or in what the owner typed. Short marks ("Sponsored", a scare quote) are left
+ * alone, and a business with no facts on file is not checked, since there is nothing to hold it to.
+ */
+const words = (t) => String(t || "").toLowerCase().replace(/[‘’]/g, "'").replace(/[^a-z0-9$%'.]+/g, " ").replace(/\s+/g, " ").trim();
+function misquoted(items, research, typed, name) {
+  const facts = research?.sections?.facts;
+  if (!facts?.count) return [];
+  const record = words([...Object.values(facts).filter(Array.isArray).flat(), typed].join(" \n "));
+  return items.flatMap((item, i) => {
+    const quotes = ["primary_text", "headline", "description"].flatMap((k) => [...String(item?.[k] || "").matchAll(/["“]([^"”]{12,})["”]/g)].map((m) => m[1]));
+    const bad = quotes.find((q) => q.split(/\.\.\.|…/).map(words).filter((part) => part.split(" ").length >= 3).some((part) => !record.includes(part.replace(/[.]+$/, ""))));
+    return bad
+      ? [`${name(i)} quotes "${bad.slice(0, 70)}", which is not word for word what a customer said. Quote their exact words from [THE CLIENT], shortened only with "...", or say it without quotation marks.`]
+      : [];
+  });
+}
+
+/**
+ * A count per period that nothing on file says ("6 vertical videos a day"). Pure.
+ *
+ * ⚠️ THE NUMBER IS TRUE AND THE RATE IS NOT. Test set round 11 (2026-10-01): Northgate delivers 6
+ * videos per shoot, and a description said "6 vertical videos a day". The figure check passed it,
+ * since 6 is real. A count tied to a day, week, month, year or hour stands only when the record
+ * ties the same count to the same period. Prices are left to the canvas price check.
+ */
+const RATE = /(?<![$\d.,])(\d[\d,]*)\s+(?:[a-z-]+\s+){0,3}?(?:a|an|per|every|each)\s+(day|week|month|year|hour)\b/gi;
+const rates = (text) => new Set([...String(text || "").matchAll(RATE)].map((m) => `${m[1].replace(/,/g, "")}|${m[2].toLowerCase()}`));
+function inventedRate(items, research, { offer = null, typed = "" }, name, fields = COPY_FIELDS) {
+  const s = research?.sections || {};
+  const record = rates([JSON.stringify(s.facts ?? ""), JSON.stringify(s.product ?? ""), JSON.stringify(s.brand ?? ""), typeof offer === "string" ? offer : "", typed].join("\n"));
+  return items.flatMap((item, i) => {
+    const bad = [...rates(fields.map(([k]) => item?.[k] || "").join("\n"))].find((r) => !record.has(r));
+    return bad
+      ? [`${name(i)} says ${bad.split("|")[0]} per ${bad.split("|")[1]}, a rate nothing about this business gives. Say it the way [THE CLIENT] does, or leave the period out.`]
+      : [];
+  });
+}
+
+/**
+ * A customer's words used in the copy without quotation marks. Pure.
+ *
+ * ⚠️ A REVIEW PASSED OFF AS THE AD'S OWN VOICE (round 11): "Our last contractor disappeared for two
+ * weeks." opened a Harbor ad, a customer's sentence with the marks taken off. Five words in a row
+ * from a customer quote, outside quotation marks, are that sentence.
+ */
+const bare = (t) => words(t).replace(/\./g, " ").replace(/\s+/g, " ").trim();
+function unmarkedQuote(items, research, name) {
+  const quotes = (research?.sections?.facts?.customer_words || []).map(bare);
+  const shingles = new Set(quotes.flatMap((q) => { const w = q.split(" "); return w.slice(0, -4).map((_, i) => w.slice(i, i + 5).join(" ")); }));
+  if (!shingles.size) return [];
+  return items.flatMap((item, i) => {
+    const w = bare(["primary_text", "headline", "description", "hook"].map((k) => outsideQuotes(item?.[k])).join(" ")).split(" ");
+    const hit = w.slice(0, -4).some((_, j) => shingles.has(w.slice(j, j + 5).join(" ")));
+    return hit
+      ? [`${name(i)} uses a customer's words without quotation marks, so the ad speaks as that customer. Put their exact words in quotes, or say it as the business.`]
+      : [];
+  });
+}
+
+/**
+ * A picture that shows a set of shots over a photograph that is one shot. Pure.
+ *
+ * ⚠️ ONE PHOTOGRAPH PER AD, SO THE SET HAS TO BE IN IT (test set rounds 11 and 12, 2026-10-01).
+ * Blot's "1 photo in, 20 ads out" board was written over a photo of the single product, twice, and
+ * the layout could only fill the board with copies or drawn icons. Northgate's board, whose photo
+ * described the whole set, came out with 40 different shots.
+ */
+const SET = /\b(board|grid|wall|collage|mosaic)\b/i;
+// ⚠️ A COMPARISON TOO (round 15): "their shoe vs our shoe" over a photo of only ours left half the ad
+// empty. Both sides, or the before and the after, have to be in the one photograph.
+const COMPARE = /\b(vs\.?|versus|before|after|side[- ]by[- ]side|split)\b/i;
+const SHOTS = /\b(ads?|shots?|photos?|images?|creatives?|stills?|videos?)\b/i;
+const BOTH = /\b(both|two|split|side[- ]by[- ]side|left|right|before|after|pair|beside|next to|halves)\b/i;
+function setWithoutPhoto(items, name) {
+  return items.flatMap((item, i) => {
+    const picture = item?.picture || ""; const photo = item?.photo;
+    // ⚠️ A BOARD OF SHOTS WITH NO PHOTO AT ALL (dogfood 2026-10-02): the layout filled the 20 tiles
+    // with words ("10 min", "different angle"). A board, wall or grid of ads or shots needs one.
+    if (SET.test(picture) && SHOTS.test(picture) && !photo) {
+      return [`${name(i)}'s picture shows a ${picture.match(SET)[1].toLowerCase()} of ads or shots, but it has no photo, so the layout can only fill it with words. Describe the whole set in its photo, every shot different.`];
+    }
+    if (!photo) return [];
+    if (SET.test(picture) && !SET.test(photo)) {
+      return [`${name(i)}'s picture shows a ${picture.match(SET)[1].toLowerCase()}, but its photo is one shot. The photo is the only real picture the ad gets, so describe the whole set in it, every shot different (and the original beside it, if the ad shows one becoming many).`];
+    }
+    if (COMPARE.test(picture) && !BOTH.test(photo)) {
+      return [`${name(i)}'s picture compares two things, but its photo shows one. The photo is the only real picture the ad gets, so put both sides in it, shown as real as each other.`];
+    }
+    return [];
+  });
+}
+
+/**
+ * A count written out in words that nothing on file says ("one crew vs five subcontractors"). Pure.
+ *
+ * ⚠️ THE FIGURE CHECK READS DIGITS ONLY (round 15): "five subcontractors" was an invented count. Three
+ * to twenty in words are read as numbers and must appear, as a word or a digit, in the record. One
+ * and two are left alone: "one crew", "two weeks" are how people talk.
+ */
+const SPELLED = { three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20 };
+const SPELLED_RE = new RegExp(`\\b(${Object.keys(SPELLED).join("|")})\\b`, "gi");
+function spelledFigures(items, research, { offer = null, typed = "" }, name, fields = COPY_FIELDS) {
+  const s = research?.sections || {};
+  const recordText = [JSON.stringify(s.facts ?? ""), JSON.stringify(s.product ?? ""), JSON.stringify(s.brand ?? ""), typeof offer === "string" ? offer : "", typed].join(" ");
+  const known = new Set([...(recordText.match(/\d+/g) || []).map(Number), ...[...recordText.matchAll(SPELLED_RE)].map((m) => SPELLED[m[1].toLowerCase()])]);
+  return items.flatMap((item, i) => {
+    const hit = [...fields.map(([k]) => item?.[k] || "").join(" ").matchAll(SPELLED_RE)].find((m) => !known.has(SPELLED[m[1].toLowerCase()]));
+    return hit ? [`${name(i)} says "${hit[1]}", a count nothing about this business gives. Use a number it has, or make the point without one.`] : [];
+  });
+}
+
+/**
+ * A spend threshold the product being sold does not reach. Pure.
+ *
+ * ⚠️ TRUE AND STILL A REASON TO WAIT. Test set 2026-10-01: every Allbirds ad closed on "Free shipping
+ * on orders over $100" for a $98 shoe, a real fact that tells this buyer they will pay for shipping.
+ * The brief says to leave such lines out and the model never did the sum, so the sum is done here.
+ */
+const THRESHOLD = /\b(?:over|above|more than|orders of|spend(?:ing)?)\s+\$(\d[\d,]*(?:\.\d+)?)|\$(\d[\d,]*(?:\.\d+)?)\+/gi;
+function missedThreshold(items, research, name, fields = COPY_FIELDS) {
+  const price = Number(String(research?.sections?.product?.price_display || "").replace(/[^\d.]/g, ""));
+  if (!price) return [];
+  return items.flatMap((item, i) => {
+    const text = fields.map(([k]) => item?.[k] || "").join("\n");
+    const over = [...text.matchAll(THRESHOLD)].find((m) => Number((m[1] || m[2]).replace(/,/g, "")) > price);
+    return over
+      ? [`${name(i)} says "${over[0].trim()}", but this product is ${research.sections.product.price_display}, so a buyer of it does not get that. Leave it out and close on something this buyer does get.`]
+      : [];
+  });
+}
+
+/**
  * A number in the copy that nothing about this business says. The art director later reads
  * the hook's figures as the advertiser's own facts and letters them into the picture, so an
  * invented one here is never questioned again (live 2026-09-24: "the last agency quote you
@@ -60,7 +231,7 @@ function usesBannedWords(items, research, name, fields = COPY_FIELDS) {
 function inventedFigures(items, research, { offer = null, typed = "" }, name, fields = COPY_FIELDS) {
   const s = research?.sections || {};
   const offerText = typeof offer === "string" ? offer : "";
-  const theirs = new Set(figuresIn(JSON.stringify(s.product ?? ""), JSON.stringify(s.brand ?? ""), JSON.stringify(s.page ?? ""), offerText, typed).map(figureValue));
+  const theirs = new Set(figuresIn(JSON.stringify(s.product ?? ""), JSON.stringify(s.brand ?? ""), JSON.stringify(s.facts ?? ""), JSON.stringify(s.page ?? ""), offerText, typed).map(figureValue));
   const named = [...new Set(figuresIn(JSON.stringify(s.product ?? ""), JSON.stringify(s.brand ?? ""), offerText))].slice(0, 6);
   return items.flatMap((item, i) => {
     const invented = [...new Set(figuresIn(...fields.map(([k]) => item?.[k])))].filter((f) => !theirs.has(figureValue(f)));
@@ -114,13 +285,22 @@ function headlineSaysWhatItIs(ads, research) {
   ]));
 }
 
-/** `display_max`, not `api_max`: the ad ships either way, and the number that matters is where a person stops reading. */
-function checkLengths(ads) {
+/**
+ * `display_max`, not `api_max`: the ad ships either way, and the number that matters is where a person stops reading.
+ *
+ * ⚠️ EXCEPT PRIMARY TEXT ON V2 (`long`, owner call 2026-10-01). Its 125 is where "See more" cuts in,
+ * not a limit, and holding it there squeezed every ad to one line: no proof, no objection, no ask.
+ * The v2 brief has the first line earn the tap and the rest say what this buyer needs to decide.
+ */
+// ⚠️ NEVER TRUNCATED, ON V2 TOO (owner, again 2026-10-01). v2 once let primary text run to
+// Meta's 2,200 cap with only its first line visible, so most of every ad sat behind "See more".
+function checkLengths(ads, { name = adLabel } = {}) {
+  const max = (field) => META_LIMITS[field].display_max;
   return ["primary_text", "headline", "description"].flatMap((field) => {
-    const bad = ads.map((ad, i) => ((ad[field] || "").length > META_LIMITS[field].display_max ? `${adLabel(i)} (${ad[field].length})` : null)).filter(Boolean);
+    const bad = ads.map((ad, i) => ((ad[field] || "").length > max(field) ? `${name(i)} (${ad[field].length})` : null)).filter(Boolean);
     if (!bad.length) return [];
     const label = COPY_FIELDS.find(([k]) => k === field)[1];
-    return [`The ${label} on ${bad.join(", ")} is longer than the ${META_LIMITS[field].display_max} characters Meta shows before cutting it off. Rewrite each one to land the whole point inside that.`];
+    return [`The ${label} on ${bad.join(", ")} is longer than the ${max(field)} characters Meta ${max(field) === META_LIMITS[field].api_max ? "accepts" : "shows before cutting it off"}. Rewrite each one to land the whole point inside that.`];
   });
 }
 
@@ -150,12 +330,12 @@ const wordCount = (text) => String(text || "").trim().split(/\s+/).filter(Boolea
  */
 export function checkV2Concepts(concepts, research, { offer = null, typed = "" } = {}) {
   const name = (i) => concepts[i].id || `Concept ${i + 1}`;
-  const items = concepts.map((c) => ({ hook: c.hook, headline: c.draft?.headline, primary_text: c.draft?.primary_text, picture: c.design?.picture }));
+  const items = concepts.map((c) => ({ hook: c.hook, headline: c.draft?.headline, primary_text: c.draft?.primary_text, description: c.draft?.description, picture: c.design?.picture, photo: c.design?.photo }));
   const tooMany = items.flatMap((item, i) => (wordCount(item.hook) <= MAX_IMAGE_WORDS ? [] : [
     `${name(i)} puts ${wordCount(item.hook)} words on the picture. Keep it to ${MAX_IMAGE_WORDS} or fewer and let the headline and primary text carry the rest.`,
   ]));
   return [
-    ...tooMany, ...machinePunctuation(items, name),
+    ...tooMany, ...checkLengths(items, { name }), ...machinePunctuation(items, name), ...missedThreshold(items, research, name, VISIBLE_FIELDS), ...speaksAsCustomer(items, name), ...misquoted(items, research, typed, name), ...inventedRate(items, research, { offer, typed }, name, VISIBLE_FIELDS), ...unmarkedQuote(items, research, name), ...setWithoutPhoto(items, name), ...spelledFigures(items, research, { offer, typed }, name, VISIBLE_FIELDS),
     ...usesBannedWords(items, research, name, VISIBLE_FIELDS), ...inventedFigures(items, research, { offer, typed }, name, VISIBLE_FIELDS),
   ];
 }
@@ -167,7 +347,7 @@ export function checkAdCopy(ads, research, { offer = null, typed = "" } = {}) {
   if (ads.some(isV2)) {
     const seen = ads.map((ad) => ({ ...ad, picture: ad.design?.picture }));
     return [
-      ...checkLengths(ads), ...machinePunctuation(ads, adLabel),
+      ...checkLengths(ads), ...machinePunctuation(seen, adLabel), ...missedThreshold(seen, research, adLabel, VISIBLE_FIELDS), ...speaksAsCustomer(seen, adLabel), ...misquoted(seen, research, typed, adLabel), ...inventedRate(seen, research, { offer, typed }, adLabel, VISIBLE_FIELDS), ...unmarkedQuote(seen, research, adLabel), ...spelledFigures(seen, research, { offer, typed }, adLabel, VISIBLE_FIELDS),
       ...usesBannedWords(seen, research, adLabel, VISIBLE_FIELDS), ...inventedFigures(seen, research, { offer, typed }, adLabel, VISIBLE_FIELDS),
     ];
   }

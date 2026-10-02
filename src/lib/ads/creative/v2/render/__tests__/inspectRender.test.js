@@ -14,9 +14,8 @@ async function frame({ fillBottom = false, logo = null } = {}) {
 }
 
 describe("inspectRender", () => {
-  it("names an empty bottom band, and passes a composed frame", async () => {
-    expect(await inspectRender(await frame(), { width: W, height: H })).toEqual([expect.stringContaining("bottom 30% of the frame is empty")]);
-    expect(await inspectRender(await frame({ fillBottom: true }), { width: W, height: H })).toEqual([]);
+  it("leaves empty space to the designer: a flat band is not a fault", async () => {
+    expect(await inspectRender(await frame(), { width: W, height: H })).toEqual([]);
   });
 
   it("names a logo that vanished into its ground, and passes one that stands out", async () => {

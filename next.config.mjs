@@ -14,7 +14,10 @@ const nextConfig = {
   // __dirname, and bundling it points that path at a file that does not exist.
   // Vitest does not bundle, so only the running app breaks: ad clips ship with no text overlay.
   // Chromium ships its own binary and must not be bundled (creative v2 renders designed ads in it).
-  serverExternalPackages: ["ffmpeg-static", "@sparticuz/chromium", "puppeteer-core"],
+  // firecrawl-js does an optional `import("undici")` (for a crawl watcher we never use, inside a
+  // try/catch). Bundled, webpack tries to resolve it and floods the dev log with "Can't resolve
+  // 'undici'" on every route that reaches Firecrawl. Loaded by Node instead, the import just fails quietly.
+  serverExternalPackages: ["ffmpeg-static", "@sparticuz/chromium", "puppeteer-core", "@mendable/firecrawl-js"],
   // Force-include files the tracer can't discover by following JS requires.
   //
   // sharp: the platform binding dlopens libvips-cpp.so from a separate package
