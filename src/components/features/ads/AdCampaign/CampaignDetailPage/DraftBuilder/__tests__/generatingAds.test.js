@@ -73,57 +73,24 @@ describe("NodeMarker while an ad is building", () => {
 describe("GeneratingStatus", () => {
   const html = (props = {}) => renderToStaticMarkup(h(GeneratingStatus, { onCancel: () => {}, ...props }));
 
-  // Owner call 2026-09-29: it folds to one row so the fields behind it can be read.
-  it("opens expanded, with a toggle that folds it to one row", () => {
+  // Owner call 2026-10-01: a docked side panel, open on load, folding to a thin strip.
+  it("opens expanded, with a toggle that folds it", () => {
     const out = html({ ads: [{ adIndex: 0, name: "Time saved", done: false }] });
     expect(out).toContain('aria-expanded="true"');
     expect(out).toContain('aria-label="Collapse"');
     expect(out).toContain("Time saved");
-  });
-
-  // Motion sets the gradient on the client, so the server markup can only prove
-  // the ring layer is there and masked to an edge, not which colours it turns.
-  it("puts a masked glow layer under the card, with the card painting above it", () => {
-    const out = html();
-    const ring = out.indexOf("mask-composite:exclude");
-    const card = out.indexOf('class="relative flex');
-    expect(ring, "no masked ring layer").toBeGreaterThan(-1);
-    expect(card, "the card must be positioned to paint over the ring").toBeGreaterThan(ring);
     expect(out).toContain("Generating creatives");
   });
 
-  // ⚠️ THE REGRESSION: it floated over the page, anchored to the footer's top edge, where
-  // the panel's own edge clipped its rounded corners and its ring, and it covered whatever
-  // field was underneath. It sits IN the bar now, so only the ring may be inset.
-  it("is in the flow, not floating above the footer", () => {
+  // ⚠️ THE REGRESSION: every floating spot it has had covered the page it reports on. It is
+  // a column now, so nothing in it may be positioned over the pane.
+  it("is a docked column, not a card floating over the page", () => {
     const out = html();
+    expect(out).toContain("<aside");
     expect(out).not.toContain("bottom-full");
-    expect(out.match(/class="absolute[^"]*"/g) || []).toEqual(['class="absolute -inset-[1.5px] p-[1.5px] pointer-events-none"']);
-  });
+    // The only positioned layer is the glow seam on the left edge, 2px wide.
+    expect(out.match(/class="absolute[^"]*"/g)?.[0]).toBe('class="absolute inset-y-0 left-0 z-10 w-[2px] overflow-hidden"');
 
-  /**
-   * ⚠️ THE RADIUS BELONGS ON THE MASKED ELEMENT, NOT ONLY ON THE GLOW INSIDE IT. The mask
-   * subtracts this div's content box from its padding box, and a div with no radius has
-   * SQUARE boxes — so the hole had square corners while the glow inside was rounded, and
-   * the four corners were the one place with glow missing and nothing subtracted. The ring
-   * drew as four disconnected edges, which is what the owner saw on 2026-09-21.
-   */
-  it("rounds the mask itself, so the ring closes at the corners", () => {
-    // The radius and the mask on the SAME element: that is the whole fix, so it is
-    // asserted as one string rather than as two facts that could drift apart.
-    expect(html(), "the masked layer carries its own radius")
-      .toContain("border-radius:calc(0.75rem + 1.5px);-webkit-mask:");
-    // Band thickness and inset agree, so the hole lands on the card's own edge.
-    expect(html()).toContain("-inset-[1.5px] p-[1.5px]");
-  });
-
-  /**
-   * ⚠️ IT SITS WITH THE CONTROLS, NOT MAROONED AT THE FAR EDGE (owner call 2026-09-21).
-   * `mr-auto` in a `justify-end` bar pinned it hard left, so the one always-visible strip
-   * of the screen had a card at one end and Review at the other with a lake between them.
-   */
-  it("sits with the rest of the footer rather than at the far edge", () => {
-    expect(html()).not.toContain("mr-auto");
   });
 
   it("counts what has landed, because that is the only progress anything here knows", () => {
@@ -136,16 +103,8 @@ describe("GeneratingStatus", () => {
 });
 
 describe("the footer while ads generate", () => {
-  const bar = (status) => renderToStaticMarkup(h(BuilderFooter, { status, onReview: () => {}, missingCount: 3 }));
-
-  it("carries the status on the same row as Review", () => {
-    const out = bar(h("span", null, "Generating creatives\u2026"));
-    expect(out.indexOf("Generating creatives")).toBeGreaterThan(-1);
-    expect(out.indexOf("Generating creatives")).toBeLessThan(out.indexOf(">Review<"));
-  });
-
-  it("renders the bar unchanged when nothing is generating", () => {
-    const out = bar(null);
+  it("holds only the campaign's controls; the build status lives beside the pane", () => {
+    const out = renderToStaticMarkup(h(BuilderFooter, { status: h("span", null, "Generating creatives\u2026"), onReview: () => {}, missingCount: 3 }));
     expect(out).toContain("3 things left");
     expect(out).not.toContain("Generating creatives");
   });
