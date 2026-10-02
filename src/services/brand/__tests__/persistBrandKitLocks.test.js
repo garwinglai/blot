@@ -58,7 +58,8 @@ describe("persistBrandKit and the owner's locks", () => {
     expect(bp.business_name).toBe("Scan Co");
     const br = write("branding");
     for (const key of ["brand_colors", "brand_voice", "value_props"]) expect(br).not.toHaveProperty(key);
-    expect(br.words_to_avoid).toEqual(["cheap"]);
+    // Words to avoid are the owner's to say: a scan never writes them.
+    expect(br).not.toHaveProperty("words_to_avoid");
     // A locked industry keeps the benchmarks looked up for it.
     expect(db.writes.some((w) => "industry_benchmarks" in w.update)).toBe(false);
   });

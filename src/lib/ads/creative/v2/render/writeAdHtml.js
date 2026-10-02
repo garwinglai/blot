@@ -3,13 +3,26 @@
  *
  * The brief is the experiment's (2026-09-29) with the three things its renders got wrong
  * said as what to do instead: the logo file already carries the name, interface text has
- * to read on a phone, and the ad carries only the words it was given.
+ * to read on a phone, and every word and number on it comes from the ad's own words.
  */
 import { generateTextWithFallback } from "@/lib/ai/core/router";
 
-const pick = (text) => {
-  const m = String(text || "").match(/```html\s*([\s\S]*?)```/);
-  return (m ? m[1] : String(text || "")).trim();
+// ⚠️ AN UNCLOSED FENCE IS STILL THE PAGE. Test set 2026-10-01: a 46-tile ad wall ran out of room
+// before the closing fence, the whole reply was rendered as HTML, and the ad showed "```html" on black.
+export const pick = (text) => {
+  const s = String(text || "");
+  const m = s.match(/```html\s*([\s\S]*?)(?:```|$)/);
+  return (m ? m[1] : s).trim();
+};
+
+// ⚠️ ONLY A REAL CUSTOMER'S WORDS GO IN QUOTE MARKS (test set round 10, 2026-10-01): handed no
+// quotes, a layout set its own rewording of a review as a quote and credited it to "a founder".
+// Null means the caller did not look (no list), an empty list means the business has none.
+const quoteRule = (quotes) => {
+  if (!Array.isArray(quotes)) return "A quote is credited to no one.";
+  return quotes.length
+    ? `Only these are a customer's words, and only these may be set as a quote, exactly as written: ${quotes.slice(0, 6).map((q) => `"${q}"`).join(" ")} A quote may be shortened with "...", and it is credited to no one.`
+    : "Set no words as a customer quote, and credit nothing to a customer.";
 };
 
 const TONE = {
@@ -18,32 +31,49 @@ const TONE = {
   mid: "The logo is mid-toned, so it needs a clearly lighter or darker area behind it.",
 };
 
-export function adHtmlBrief({ ad, brand, width, height, hasLogo, logoTone = null, hasPhoto, hasProduct = false, overflow = [] }) {
+export function adHtmlBrief({ ad, brand, width, height, hasLogo, logoTone = null, hasPhoto, hasProduct = false, quotes = null, overflow = [] }) {
+  const copy = [ad.headline && `headline "${ad.headline}"`, ad.primary_text && `primary text "${ad.primary_text}"`, ad.description && `description "${ad.description}"`].filter(Boolean);
   return [
     `Build this Meta feed ad as one self-contained HTML file, exactly ${width}x${height} px (body margin 0, overflow hidden).`,
-    brand.colors
-      ? `Brand: ${brand.name}. Its colors are ${brand.colors}: use them as accents (pills, highlighted words, buttons inside a depicted screen, the logo). Choose the rest of the palette yourself so the ad looks designed and sits well with them.`
-      : `Brand: ${brand.name}. It has no colors on file, so choose a palette that fits it.`,
-    ad.design.ground ? `The ad's ground is ${ad.design.ground}.` : null,
+    // ⚠️ ONE BRAND COLOR, NEVER THE PALETTE (owner call 2026-10-01). Handed the kit's hex list, every
+    // ad stayed inside it, in the experiment too (all 12 Blot ads purple); Northgate, with none on
+    // file, got the richest palettes of the test. "Use them as accents" never held.
+    brand.color
+      ? `Brand: ${brand.name}. Its color is ${brand.color}, for a touch or two: a pill, a highlighted word, a button inside a depicted screen. Build the rest of the palette from the subject itself, the product, the photograph and the setting, so it looks designed.`
+      : `Brand: ${brand.name}. Choose a palette that fits the subject, so it looks designed.`,
+    brand.fonts?.length ? `The brand's typeface: ${brand.fonts.join(", ")} (Google Fonts). Use it where it suits.` : null,
     ad.label ? `The ad argues: ${ad.label}.${ad.buyer_reason ? ` Why this buyer acts on it: ${ad.buyer_reason}` : ""}` : null,
-    `Kind of picture: ${ad.design.format}.`,
+    `Format: ${ad.design.format}.`,
     `What the image shows: ${ad.design.picture}`,
-    ad.hook ? `Words on the image, exactly and only these: "${ad.hook}"` : "No words on the image beyond what lives inside a depicted screen or conversation.",
+    ad.hook ? `Words on the image, exactly: "${ad.hook}"` : "No large words on the image beyond what lives inside a depicted screen or conversation.",
+    copy.length ? `The ad's copy, which Meta shows around the image: ${copy.join(", ")}.` : null,
+    // ⚠️ NOT THE COPY ITSELF. Round 1 of the test set (2026-10-01) set the whole primary text and
+    // headline on the image, where Meta already shows them under it.
+    // ⚠️ AND NOTHING EXTRA (owner call 2026-10-01). "Supporting type is welcome" filled ads with pills
+    // that said what the picture already did ("One in, twenty out"), and pulled focus from it.
+    "Set what the idea asks for: its words, its picture, the logo. Add at most one small line, and only when the ad would be unclear without it. The headline and primary text already run around the image, so never set them on it again. Every word and number comes from what is written here and keeps the meaning it has here. Punctuate with commas and full stops.",
+    quoteRule(quotes),
     hasPhoto && ad.design.render === "photo" ? "The photograph is at PHOTO_URL. Make it the main visual (object-fit: cover) and set the words over or beside it in real type, readable on a phone." : null,
-    hasPhoto && ad.design.render !== "photo" ? "The photograph is at PHOTO_URL. Use it wherever the layout shows something real, large, never as a thumbnail." : null,
-    !hasPhoto && hasProduct ? "The product's own photo is at PRODUCT_URL. Wherever the ad shows the product, use that image (object-fit: contain), never a drawing of it." : null,
+    // ⚠️ THE PHOTOGRAPH IS THE PICTURE, NOT ITS LEFT HALF (dogfood 2026-10-02): told to use it "for
+    // the one real thing", the writer put a photo already holding the product AND its 20 ads in a
+    // side panel and built the 20 ads again beside it from shapes.
+    hasPhoto && ad.design.render !== "photo" ? "The photograph is at PHOTO_URL. It holds everything real this picture shows: the product, the whole set, both sides. Use it once, large, as the picture, cropped with object-position where a side needs only part of it, and build only the words, interface and arrows around it." : null,
+    !hasPhoto && hasProduct ? "The product's own photo is at PRODUCT_URL. Wherever the ad shows this product, use that image (object-fit: contain), never a drawing of it. It shows this one product, so never use it for a different one." : null,
     !hasPhoto && !hasProduct ? "There is no product photo, so show the product through its own screen, its words or type, never an image of it." : null,
+    // ⚠️ DOGFOOD 2026-10-02: with no photograph for it, a "generated ad" came out as a CSS bottle and a
+    // board of 20 ads as flat bottle icons. A real thing drawn in shapes reads as a placeholder.
+    "Real things, a product, a person, a place, an ad made for someone, appear only as a photograph named here. Build everything else from type, interface and color.",
     hasLogo
       ? "The logo is at LOGO_URL and already contains the brand's name, so place it small on its own, without the name set again beside it. Give it a height and let its width follow (object-fit: contain), so it is never cropped."
       : `There is no logo file. Set "${brand.name}" small in type as the sign-off.`,
     hasLogo && TONE[logoTone] ? TONE[logoTone] : null,
-    "Make it look like a senior designer built it in Figma: one focal point, large confident type, and the whole frame composed, with the focal element filling it rather than floating in empty space.",
-    "Every word and the logo sit on a ground with strong contrast.",
-    "A depicted screen, chat or table is cropped close to the moment that matters and scaled up to fill most of the frame. Its words are real and at least 22px, so it reads on a phone; show fewer rows rather than smaller ones.",
-    "Size a depicted screen or card to what it holds, so it carries no empty space of its own.",
-    "The ad carries only the words above, the logo, and what lives inside a depicted screen: no extra labels, eyebrows, taglines or buttons of its own.",
-    overflow.length ? `The last version had these problems: ${overflow.join("; ")}. Fix every one, keeping every line inside the frame, using only the images named here, and drawing no button outside a depicted screen.` : null,
-    "Google Fonts via <link> are fine. The only images are the ones named above (PHOTO_URL, PRODUCT_URL, LOGO_URL); anything else is drawn in HTML and CSS. Output only the HTML in one ```html block.",
+    "Make it look like a senior designer built it in Figma: one focal point, generous space, large confident type, real-looking interface details with real words. Where the layout shows photos or videos, the photograph fills them. When the photograph already holds a set of shots or both sides of a comparison, show it whole or each side from it, since its shots are the variety and the proof. Never repeat one image across tiles, and never leave a blank or colored tile, which reads as unfinished.",
+    "The ad shows about 400px wide on a phone, so set every word at 24px or more, inside a depicted screen too, with strong contrast against what is behind it. Text smaller than that is noise: leave it out.",
+    "This is only the picture inside the post. Meta draws the post around it (the page name, Sponsored, the primary text, the headline and the button), so draw none of those, and no button outside a depicted screen.",
+    overflow.length ? `The last version had these problems: ${overflow.join("; ")}. Fix every one, keeping every line inside the frame and using only the images named here.` : null,
+    // ⚠️ NAME ONLY THE IMAGES THAT EXIST (round 11, 2026-10-01): listed with no product photo on file,
+    // PRODUCT_URL was used anyway, replaced with nothing, and the ad shipped an empty image box.
+    `Google Fonts via <link> are fine. The only images are ${[hasPhoto && "PHOTO_URL", hasProduct && "PRODUCT_URL", hasLogo && "LOGO_URL"].filter(Boolean).join(", ") || "none"}; anything else is built in HTML and CSS from type, interface and color. Output only the HTML in one \`\`\`html block.`,
   ].filter(Boolean).join("\n");
 }
 
@@ -51,9 +81,15 @@ export function adHtmlBrief({ ad, brand, width, height, hasLogo, logoTone = null
 export async function writeAdHtml(args) {
   const result = await generateTextWithFallback("analysis", {
     prompt: adHtmlBrief(args),
-    maxOutputTokens: 12000,
+    // Thinking shares this budget with the page, so a dense layout needs room, but not so much that
+    // one call outlasts a build's lease (dogfood 2026-10-02: 18k tokens, 3 minutes). A page cut off at
+    // the cap still parses (pick) and its faults go to the redraw.
+    maxOutputTokens: 16000,
     meter: args.meter,
-    providerOptions: { anthropic: { thinking: { type: "adaptive" }, effort: "medium" } },
+    // ⚠️ A REDRAW FIXES NAMED FAULTS, SO IT THINKS LESS (dogfood 2026-10-02). At medium effort a redraw
+    // ran to 13-18k output tokens and 2-3 minutes, and a build went quiet past its lease mid-ad.
+    providerOptions: { anthropic: { thinking: { type: "adaptive" }, effort: args.overflow?.length ? "low" : "medium" } },
   }, "claude-opus");
+  if (result.finishReason === "length") console.warn("[writeAdHtml] the layout ran out of room before it finished");
   return pick(result.text);
 }

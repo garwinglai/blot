@@ -9,6 +9,7 @@ import { conceptOrder } from "../concepts/conceptsRecord";
 import { imageChoiceFor } from "../images/imagesRecord";
 import { conceptsToBuild } from "../strategy/buildConcepts";
 import { tagLine } from "@/lib/ads/creative/creativeTags";
+import { asDrawn } from "../strategy/adsFromConcepts";
 import { isV2 } from "@/lib/ads/creative/v2/flag";
 
 const PICTURE = {
@@ -61,7 +62,7 @@ export function renderConceptsBlock({ concepts = null, images = null, ownAds = n
       return [head, what, "  write it up in owner_ideas: the angle it argues, its hook and its tags, true to what they asked for"].join("\n");
     }
     const pic = imageChoiceFor(images, c.id);
-    if (isV2(c) && (!pic || pic.source === "generate")) return v2Lines(head, c);
+    if (isV2(c) && (!pic || pic.source === "generate" || pic.source === "describe")) return v2Lines(head, asDrawn(c, images));
     const tags = tagLine(c.tags);
     return [
       head,

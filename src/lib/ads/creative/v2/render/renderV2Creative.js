@@ -17,9 +17,20 @@ import { writeAdHtml } from "./writeAdHtml";
 import { htmlToPng } from "./htmlToPng";
 import { logoTone } from "./inspectRender";
 import { reviewAd } from "./reviewAd";
+import { onceMoreOnReset } from "./onceMoreOnReset";
 
 const SIZES = { "1:1": [1080, 1080], "4:5": [1080, 1350], "9:16": [1080, 1920] };
 const PHOTO_TIMEOUT_MS = 120000;
+// Under the build's 4-minute lease and Vercel's 300s, with room for the upload and the save.
+const RENDER_BUDGET_MS = 190000;
+const REVIEW_MS = 45000;
+
+const bare = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9']+/g, " ").trim();
+/** Whether text uses any five words in a row from a customer quote. Pure. */
+export function usesCustomerWords(text, quotes) {
+  const t = ` ${bare(text)} `;
+  return quotes.some((q) => { const w = bare(q).split(" "); return w.slice(0, -4).some((_, i) => t.includes(` ${w.slice(i, i + 5).join(" ")} `)); });
+}
 
 export const sizeFor = (aspectRatio) => {
   const [width, height] = SIZES[aspectRatio] || SIZES["4:5"];
@@ -28,7 +39,9 @@ export const sizeFor = (aspectRatio) => {
 
 export function photoPrompt(ad, withProduct) {
   const lead = withProduct ? "Use the product from the reference image exactly as it looks. " : "";
-  return `${lead}${ad.design.photo || ad.design.picture} Real photograph, natural light. No text, words or logos anywhere.`;
+  // The look comes from the idea's own photo line; this asks only that it reads as a real photograph.
+  // Positive and short: a named failure in an image prompt summons it (feedback 2026-09).
+  return `${lead}${ad.design.photo || ad.design.picture} A real photograph, with real textures, real light and the small imperfections of the moment. No text, words or logos anywhere.`;
 }
 
 async function photoFor({ ad, brand, productUrls, ctx, aspectRatio, meter }) {
@@ -42,13 +55,16 @@ async function photoFor({ ad, brand, productUrls, ctx, aspectRatio, meter }) {
 }
 
 /** @returns {Promise<{ imageResult, instruction, overflow: string[] }>} same shape generateOneCreative returns */
-export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls = [], facts = [], ctx = null, aspectRatio = "4:5", meter = null }) {
+export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls = [], facts = [], quotes = null, ctx = null, aspectRatio = "4:5", meter = null }) {
   const { width, height } = sizeFor(aspectRatio);
   let photo = null;
   // Any ad that shows something real gets a photograph, whether it fills the frame or sits in a
   // layout (a comparison, a before and after). Drawing real things in HTML shipped blank boxes.
+  let photoMs = 0;
   if (ad.design.render === "photo" || ad.design.photo) {
-    photo = await photoFor({ ad, brand, productUrls, ctx, aspectRatio, meter });
+    const t = Date.now();
+    photo = await onceMoreOnReset(() => photoFor({ ad, brand, productUrls, ctx, aspectRatio, meter }));
+    photoMs = Date.now() - t;
     if (!photo.result?.ok || !photo.result.url) return { imageResult: photo.result, instruction: photo.prompt, overflow: [] };
   }
 
@@ -56,10 +72,16 @@ export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls 
   // The only figures this ad may show: its own words, already checked against the business's facts,
   // and those facts themselves (the product's price, the offer), so a true "$98" is never pulled.
   const allowed = [ad.hook, ad.design.picture, ad.headline, ad.primary_text, ad.description, ad.draft?.headline, ad.draft?.primary_text, ad.draft?.description, ...facts].filter(Boolean);
+  // ⚠️ THE QUOTES GO TO THE LAYOUT ONLY WHEN THE IDEA QUOTES SOMEONE (owner call 2026-10-01). Handed
+  // the list on every ad, the writer added a review to demo ads that never asked for one. The checks
+  // still read the full list, so a quote the layout adds anyway is still held to the real words.
+  // A real quote, not quote marks: a picture puts its drawn screen's words in marks too (round 14).
+  const ideaQuotes = Array.isArray(quotes) && usesCustomerWords(`${ad.hook || ""} ${ad.design.picture || ""}`, quotes);
+  const quotesForLayout = !Array.isArray(quotes) ? null : ideaQuotes ? quotes : [];
   const draw = async (faults) => {
-    const html = await writeAdHtml({ ad, brand, width, height, hasLogo: Boolean(logoUrl), logoTone: tone, hasPhoto: Boolean(photo), hasProduct: productUrls.length > 0, overflow: faults });
+    const html = await writeAdHtml({ ad, brand, width, height, hasLogo: Boolean(logoUrl), logoTone: tone, hasPhoto: Boolean(photo), hasProduct: productUrls.length > 0, quotes: quotesForLayout, overflow: faults });
     const filled = html.replaceAll("PHOTO_URL", photo?.result.url || "").replaceAll("PRODUCT_URL", productUrls[0] || "").replaceAll("LOGO_URL", logoUrl || "");
-    return { html, ...(await htmlToPng(filled, { width, height, logoUrl, allowed })) };
+    return { html, ...(await htmlToPng(filled, { width, height, logoUrl, allowed, quotes })) };
   };
 
   /**
@@ -68,24 +90,36 @@ export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls 
    * A measured fault (text off the frame, a broken image, an invented number) is a defect rather
    * than a matter of taste, so it earns one more redraw, carrying every fault seen so far so the
    * writer does not trade one break for another (smoke render 2026-09-30: "One shoe." off the
-   * bottom, then "Weekend" off the right). At most three layouts and one look; the draw with the
-   * fewest measured faults ships.
+   * bottom, then "Weekend" off the right). At most four layouts and one look; the draw with the
+   * fewest measured faults ships. Four, not three: test set round 7 (2026-10-01) shipped 3 of 24
+   * ads with a measured break still on them (a price off the frame, a drawn button) after two.
    */
+  // ⚠️ ONE AD HAS A WALL-CLOCK BUDGET (dogfood 2026-10-02). A build heartbeats only between ads and
+  // is taken over after LEASE_TTL_MS (4 min) of quiet, and a Vercel run ends at 300s. Four layouts
+  // at 2-3 minutes each kept an ad past both: every run was declared dead mid-ad and restarted from
+  // scratch, so nothing was ever saved. Past the budget the best draw so far ships.
+  const startedAt = Date.now() - (photo ? photoMs : 0);
+  const left = () => RENDER_BUDGET_MS - (Date.now() - startedAt);
   let drawn = await draw([]);
   let best = drawn;
+  let lastDrawMs = Date.now() - startedAt - (photo ? photoMs : 0);
   const seen = [...drawn.overflow];
-  const faults = drawn.overflow.length ? drawn.overflow : await reviewAd({ png: drawn.png, ad, brand, meter });
-  for (let redraws = 0; faults.length && redraws < 2; redraws += 1) {
+  const faults = drawn.overflow.length ? drawn.overflow : left() > REVIEW_MS ? await reviewAd({ png: drawn.png, ad, brand, quotes, meter }) : [];
+  for (let redraws = 0; faults.length && redraws < 3; redraws += 1) {
     // A clean draw is already in hand (only the review's redraw broke): it ships as it is.
     if (redraws === 1 && !best.overflow.length) break;
+    // Another layout has to fit in what is left, or the best one so far ships.
+    if (left() < lastDrawMs) break;
+    const t = Date.now();
     drawn = await draw(redraws === 0 ? faults : [...new Set(seen)]);
+    lastDrawMs = Date.now() - t;
     seen.push(...drawn.overflow);
     if (drawn.overflow.length <= best.overflow.length) best = drawn;
     if (!drawn.overflow.length) break;
   }
   const { html, png, overflow } = best;
 
-  const url = await uploadToFal(new Blob([png], { type: "image/png" }));
+  const url = await onceMoreOnReset(() => uploadToFal(new Blob([png], { type: "image/png" })));
   // What made this picture, so the owner can read why it looks the way it does.
   const instruction = [`[creative v2 · ${ad.design.render} · ${ad.design.format}] ${ad.design.picture}`, photo ? `Photo: ${photo.prompt}` : null, html]
     .filter(Boolean).join("\n\n");

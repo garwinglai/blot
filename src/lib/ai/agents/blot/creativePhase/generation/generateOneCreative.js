@@ -27,6 +27,7 @@ import { removeBackground as runRemoveBackground } from "@/services/fal";
 import { formatMoney } from "@/lib/utils/money";
 import { renderCreative } from "@/lib/ads/creative/renderCreative";
 import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
+import { loadCustomerQuotes } from "@/services/brand/businessFacts";
 import { buildAdInstruction } from "@/lib/ads/creative/buildAdInstruction";
 import { buildAngleBrief, techniqueFor } from "@/lib/ads/creative/angleDirection";
 import { layoutForAdIndex } from "@/lib/ads/creative/adLayouts";
@@ -61,6 +62,7 @@ import { generateReplicationConcept } from "./generateReplicationConcept";
 import { logEvent } from "@/lib/utils/eventLog";
 import { measureImageRatio } from "@/lib/ads/creative/measureImageRatio";
 import { DEFAULT_AD_IMAGE_ASPECT } from "@/lib/ads/creative/aspectRatio";
+import { fontFamilies } from "@/lib/brand/fontFamilies";
 import { isV2 } from "@/lib/ads/creative/v2/flag";
 import { renderV2Creative } from "@/lib/ads/creative/v2/render/renderV2Creative";
 import { objectiveCta } from "@/lib/ads/creative/objectiveCta";
@@ -93,6 +95,7 @@ async function generateOneCreativeImpl({
   product = null,
   angle,
   adIndex,
+  agreedCopy = null,
   productImageUrls,
   productIds = null,
   scenePrompt = null,
@@ -542,11 +545,12 @@ async function generateOneCreativeImpl({
    */
   if (v2Route) {
     const v2 = await renderV2Creative({
-      ad: angle,
-      brand: { name: resolvedCtx?.business?.name || null, colors: hexes(resolvedCtx?.brand?.visual?.colors)?.join(", ") || null },
+      ad: { ...angle, ...(agreedCopy && { headline: agreedCopy.headline, primary_text: agreedCopy.primary_text, description: agreedCopy.description }) },
+      brand: { name: resolvedCtx?.business?.name || null, color: hexes(resolvedCtx?.brand?.visual?.colors)?.[0] || null, fonts: fontFamilies(resolvedCtx?.brand?.visual?.typography) },
       logoUrl: await resolveBrandLogoUrl(supabase, userId),
       productUrls: hasProductPhoto ? referenceUrls : [],
       facts: [resolvedCtx?.product?.price_display, (resolvedCtx?.product?.price_cents > 0 ? formatMoney(resolvedCtx.product.price_cents, resolvedCtx?.market?.currency || "USD", { precision: "auto" }) : null), resolvedCtx?.offer?.description],
+      quotes: await loadCustomerQuotes(supabase, { userId }),
       ctx, aspectRatio, meter: meterFor(ctx, "image"),
     });
     if (v2.overflow?.length) {

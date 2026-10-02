@@ -11,11 +11,22 @@ import { figuresIn, figureValue } from "@/lib/ads/creative/figures";
 /** The punctuation that reads as machine-written (checkAdCopy AI_PUNCTUATION). */
 const MACHINE_PUNCTUATION = /[—;]/;
 
+/**
+ * ⚠️ PLAIN NUMBERS TOO, ON THE CANVAS. figuresIn knows money, percentages and multiples, the shapes
+ * a claim takes in copy. A layout invents other shapes: test set 2026-10-01 drew "Est. reach 24k",
+ * "7.1 kg CO2e" and "a free 15-min call". A decimal, a k/M count or a number with a time unit is a
+ * figure here, and it stands when the same number appears in the ad's own words.
+ */
+const PLAIN_NUMBER = /\b\d+\.\d+\b|\b\d+(?:\.\d+)?\s?[kKmM]\b|\b\d+\+?\s?-?\s?(?:min|mins|minute|minutes|hr|hrs|hour|hours|day|days|week|weeks|month|months)\b/g;
+const digits = (s) => (String(s).match(/\d+(?:\.\d+)?/) || [""])[0].replace(/\.0+$/, "");
+
 /** @returns {string[]} faults worded for the layout writer */
 export function inventedOnCanvas(shownText, allowedTexts) {
   if (!Array.isArray(allowedTexts)) return [];
   const allowed = new Set(figuresIn(...allowedTexts).map(figureValue));
-  const invented = [...new Set(figuresIn(shownText))].filter((f) => !allowed.has(figureValue(f)));
+  const allowedNumbers = new Set((allowedTexts.join(" ").match(/\d+(?:\.\d+)?/g) || []).map(digits));
+  const plain = (String(shownText || "").match(PLAIN_NUMBER) || []).filter((n) => !allowedNumbers.has(digits(n)));
+  const invented = [...new Set([...figuresIn(shownText).filter((f) => !allowed.has(figureValue(f))), ...plain])];
   return invented.length
     ? [`the ad shows ${invented.map((f) => `"${f}"`).join(", ")}, a number this ad was never given; take it out, since every figure it shows has to come from the words and picture above`]
     : [];
@@ -29,8 +40,87 @@ export function inventedOnCanvas(shownText, allowedTexts) {
  * @returns {string[]} faults worded for the layout writer
  */
 export function punctuationOnCanvas(shownText) {
-  const lines = String(shownText || "").split(/\n+/).map((l) => l.trim()).filter((l) => MACHINE_PUNCTUATION.test(l));
+  // A dash alone on its line is a drawn bullet or rule, not punctuation (round 9's comparison list).
+  const lines = String(shownText || "").split(/\n+/).map((l) => l.trim()).filter((l) => MACHINE_PUNCTUATION.test(l) && /[A-Za-z0-9]/.test(l));
   return lines.length
     ? [`"${lines[0].slice(0, 80)}" uses an em dash or a semicolon, which reads as machine-written; use a comma or a full stop instead`]
     : [];
+}
+
+/**
+ * Meta's own post frame drawn into the picture. Pure.
+ *
+ * ⚠️ THE IMAGE IS ONLY THE PICTURE INSIDE THE POST. Test set 2026-10-01: six layouts drew a page
+ * header with "Sponsored", a caption and a like bar around the ad, which Meta already draws, so the
+ * ad showed a post inside a post and cropped its own logo.
+ */
+export function postFrameOnCanvas(shownText) {
+  return /\bSponsored\b|\bPaid partnership\b/i.test(String(shownText || ""))
+    ? ["the ad draws Meta's own post frame (\"Sponsored\"); the image is only the picture inside the post, so leave the page name, caption and button to Meta"]
+    : [];
+}
+
+/**
+ * A placeholder, or a star rating the ad was never given. Pure.
+ *
+ * ⚠️ A GAP IS SHOWN AS A GAP. Test set 2026-10-01: told every number must come from the ad, a
+ * layout drew an agency's fee as "$X / month", and another set five stars over a real quote that
+ * carried no rating. Stars stand only when the ad's own words already speak of them.
+ */
+const PLACEHOLDER = /\$X\b|\bX{2,}\b|\bTBD\b|lorem ipsum|\[(?:[A-Z]|name|price|number|logo)\]|[•●]{3,}/i; // "[N]" left unfilled; "$ •••,•••", a price masked out (round 16)
+export function placeholderOnCanvas(shownText, allowedTexts) {
+  const shown = String(shownText || "");
+  const out = [];
+  const hit = shown.match(PLACEHOLDER);
+  if (hit) out.push(`"${hit[0]}" is a placeholder; leave out what this ad was not given instead of standing in for it`);
+  const rated = Array.isArray(allowedTexts) && /★|\bstars?\b/i.test(allowedTexts.join(" "));
+  if (/★/.test(shown) && Array.isArray(allowedTexts) && !rated) out.push("the ad shows a star rating it was never given; take the stars out");
+  return out;
+}
+
+/**
+ * A price shown with a unit the ad was never given. Pure.
+ *
+ * ⚠️ THE NUMBER CAN BE TRUE AND THE PRICE FALSE. Test set round 9 (2026-10-01): a layout set
+ * "Flat $1,800 / month" for a one-off shoot day. The figure check passed it, since $1,800 is real.
+ * A price followed by a period (a month, a year, a week, a day, an hour) stands only when the ad's
+ * own words pair that price with that period.
+ */
+const PER = /\$\s?(\d[\d,]*(?:\.\d+)?)\s*(?:\/\s*|per\s+|a\s+|an\s+|every\s+)(month|mo|year|yr|week|wk|day|hour|hr)\b/gi;
+const UNIT = { mo: "month", yr: "year", wk: "week", hr: "hour" };
+const pricePeriods = (text) => new Set([...String(text || "").matchAll(PER)].map((m) => `${m[1].replace(/,/g, "")}|${UNIT[m[2].toLowerCase()] || m[2].toLowerCase()}`));
+export function priceUnitOnCanvas(shownText, allowedTexts) {
+  if (!Array.isArray(allowedTexts)) return [];
+  const allowed = pricePeriods(allowedTexts.join("\n"));
+  const wrong = [...pricePeriods(shownText)].filter((p) => !allowed.has(p));
+  return wrong.length
+    ? [`the ad shows $${wrong[0].split("|")[0]} per ${wrong[0].split("|")[1]}, a period this price was never given; show the price the way the ad's own words state it`]
+    : [];
+}
+
+/**
+ * Words set as a customer quote that no customer said, or a quote credited to someone. Pure.
+ *
+ * ⚠️ THE COPY'S QUOTE CHECK NEVER SEES THE PICTURE. Test set round 10 (2026-10-01): the copy quoted
+ * a review exactly, while the image set a rewording under a large quote mark, and another credited a
+ * paraphrase to "a founder on Blot". A run in quote marks, or the lines after a quote mark standing
+ * alone, must sit word for word inside a real quote (shortened with "..." at most).
+ * Null quotes means the caller had no list, so nothing is checked.
+ */
+const flat = (t) => String(t || "").toLowerCase().replace(/[‘’]/g, "'").replace(/[^a-z0-9$%'.]+/g, " ").replace(/\s+/g, " ").trim();
+// A role or a credential the record never gave ("a founder on Blot", "Verified Blot customer"). A
+// plain "a real customer" says only what is true of every quote on file, so it stands (round 12).
+const CREDIT = /^[—–-]?\s*(?:(?:a|one)\s+(?:happy\s+|real\s+)?(?:founder|client|homeowner|user|owner|buyer|shopper)\b|verified\b)/i;
+export function quoteOnCanvas(shownText, quotes) {
+  if (!Array.isArray(quotes)) return [];
+  const record = flat(quotes.join(" \n "));
+  const lines = String(shownText || "").split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  const quoted = [...String(shownText || "").matchAll(/["“]([^"”\n]{12,})["”]/g)].map((m) => m[1]);
+  lines.forEach((l, i) => { if (/^["“❝]$/.test(l) && lines[i + 1]) quoted.push(lines[i + 1]); });
+  const bad = quoted.find((q) => q.split(/\.\.\.|…/).map(flat).filter((p) => p.split(" ").length >= 4).some((p) => !record.includes(p.replace(/[.]+$/, ""))));
+  const out = [];
+  if (bad) out.push(`"${bad.slice(0, 50)}" is set as a quote, but no customer said it word for word; set a real quote exactly, or drop the quote marks`);
+  const credit = lines.find((l) => (CREDIT.test(l) || /\bverified\b/i.test(l)) && l.length < 60);
+  if (credit) out.push(`"${credit}" credits a quote to someone; a quote is credited to no one`);
+  return out;
 }

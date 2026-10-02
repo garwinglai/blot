@@ -29,7 +29,9 @@ function item(c) {
   if (!isV2(c)) return { id: c.id, text: c.hook };
   const picture = `${tagWords(c.design.format)}: ${c.design.picture}`;
   // The owner is choosing whole ads, so the copy that runs with it is shown too (owner call 2026-09-30).
-  const copy = [c.hook ? c.draft?.headline : null, c.draft?.primary_text].filter(Boolean).join(" · ");
+  // The primary text's first line: what shows before "See more", and all a row has room for.
+  const firstLine = String(c.draft?.primary_text || "").split(/\n+/)[0].trim();
+  const copy = [c.hook ? c.draft?.headline : null, firstLine].filter(Boolean).join(" · ");
   return {
     id: c.id,
     text: c.hook || c.draft?.headline || c.design.picture,

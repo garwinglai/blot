@@ -362,8 +362,20 @@ async function defaultRepairText({ text }) {
   if (firstBrace >= 0 && lastBrace > firstBrace) {
     t = t.slice(firstBrace, lastBrace + 1);
   }
+  // ⚠️ AN ANSWER WRAPPED IN ONE EXTRA KEY. Opus sometimes returns {"json": {...}}: every field right,
+  // one level too deep, so the whole object failed validation and the chain fell to the next model.
+  // Creative test set 2026-10-01: 3 of 13 ad-idea calls, every time on a valid answer.
+  try {
+    const parsed = JSON.parse(t);
+    const keys = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? Object.keys(parsed) : [];
+    if (keys.length === 1 && ["json", "output", "result", "response"].includes(keys[0]) && parsed[keys[0]] && typeof parsed[keys[0]] === "object") {
+      return JSON.stringify(parsed[keys[0]]);
+    }
+  } catch { /* not JSON yet: the caller's parse reports it */ }
   return t;
 }
+
+export const __test = { defaultRepairText };
 
 // ── Streaming with fallback + reasoning ──────────────────────────────
 

@@ -15,7 +15,9 @@ import { readAnglePickRecord, chosenAngles } from "@/lib/ads/campaignFlow/angles
 import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
 import { readOfferRecord, offerText } from "@/lib/ads/campaignFlow/offer/offerRecord";
 import { checkHooks, checkV2Concepts } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
-import { conceptsInputV2Schema } from "@/lib/ads/campaignFlow/angles/anglePickSchema";
+import { adsRequestSchema } from "@/lib/ads/creative/v2/ideaSchema";
+import { writeAdsForTool, WRITE_AGAIN } from "./writeAdsForTool";
+import { ideaToConcept } from "@/lib/ads/creative/v2/ideasToMenu";
 import { creativeV2On } from "@/lib/ads/creative/v2/flag";
 import { checkConceptSpread } from "@/lib/ads/campaignFlow/angles/conceptSpread";
 import { recordCheckRejection } from "@/lib/ads/campaignFlow/checkRejections";
@@ -29,31 +31,43 @@ export function createProposeConceptsTool(ctx) {
   const v2 = creativeV2On(ctx.userId);
   return tool({
     description: v2
-      ? "Put up one or two finished ads for each angle the owner chose: the picture, the words on it, how it is rendered, and its "
-        + "drafted headline, primary text and description. Call it again with a new set when they want different ones. Returns what was recorded, or fix_these."
+      ? "Write one or two finished ads for each angle the owner chose and put them up. The tool writes every ad itself; you pass only "
+        + "what you heard and what the owner asked for. Call it again when they want different ones. Returns what was recorded, or fix_these."
       : "Put up two or three concepts for each angle the owner chose: the line the ad opens on and how it makes the case. "
       + "Call it again with a new set when they want different ones. Returns what was recorded, or fix_these.",
-    inputSchema: v2 ? conceptsInputV2Schema : conceptsInputSchema,
-    execute: async ({ concepts, heard, change_summary: changeSummary }) => {
+    inputSchema: v2 ? adsRequestSchema : conceptsInputSchema,
+    execute: async (request) => {
       const productId = ctx.mentionScope?.activeProductId || null;
       if (!ctx.supabase || !ctx.userId || !productId) return refuse("No product is in focus for this campaign.");
-      const angles = chosenAngles(readAnglePickRecord(ctx.conversation, { productId })).map((a) => a.label);
+      const anglePick = readAnglePickRecord(ctx.conversation, { productId });
+      const angles = chosenAngles(anglePick).map((a) => a.label);
       if (!angles.length) return refuse("No angles are chosen yet. Record the owner's choice with record_angle_choice first.");
 
-      const { concepts: numbered, unknown } = numberConcepts(concepts, angles);
+      const facts = { offer: offerText(readOfferRecord(ctx.conversation, { productId })), typed: ownerTyped(ctx.history) };
+      const research = readResearch(ctx.conversation, { productId });
+      const toConcepts = (input) => (v2 ? (input.ads || []).map((ad) => ({ angle: ad.argument, ...ideaToConcept(ad) })) : input.concepts);
+      // Facts only on v2, as at the menu (checkV2Concepts says why).
+      const faultsOf = (numbered) => (v2
+        ? checkV2Concepts(numbered, research, facts)
+        : [...checkHooks(numbered, research, facts), ...checkConceptSpread(numbered)]);
+      // On v2 the chat asks and writeAdIdeas writes (see writeAdsForTool).
+      const input = v2
+        ? await writeAdsForTool(ctx, {
+          kind: "typed", request, research, productId, anglePick,
+          check: (o) => { const n = numberConcepts(toConcepts(o), angles); return n.unknown ? [`Use the chosen angles' labels word for word as each ad's argument: ${angles.map((a) => `"${a}"`).join(", ")}.`] : faultsOf(n.concepts); },
+        })
+        : request;
+      const { heard, change_summary: changeSummary } = input;
+
+      const { concepts: numbered, unknown } = numberConcepts(toConcepts(input), angles);
       if (unknown) return refuse(`These are not angles the owner chose: ${unknown.map((a) => `"${a}"`).join(", ")}. Use their labels word for word: ${angles.map((a) => `"${a}"`).join(", ")}.`);
       const bare = angles.filter((_, i) => !numbered.some((c) => c.angle_index === i));
       if (bare.length) return refuse(`Every chosen angle needs concepts. None for: ${bare.map((a) => `"${a}"`).join(", ")}.`);
 
-      const facts = { offer: offerText(readOfferRecord(ctx.conversation, { productId })), typed: ownerTyped(ctx.history) };
-      const research = readResearch(ctx.conversation, { productId });
-      // Facts only on v2, as at the menu (checkV2Concepts says why).
-      const fixThese = v2
-        ? checkV2Concepts(numbered, research, facts)
-        : [...checkHooks(numbered, research, facts), ...checkConceptSpread(numbered)];
+      const fixThese = faultsOf(numbered);
       if (fixThese.length) {
         await recordCheckRejection({ ...io(ctx), tool: "propose_concepts", errors: fixThese });
-        return JSON.stringify({ recorded: false, fix_these: fixThese });
+        return JSON.stringify({ recorded: false, fix_these: v2 ? [...fixThese, WRITE_AGAIN] : fixThese });
       }
 
       const saved = await persistConcepts({ ...io(ctx), productId, concepts: numbered, heard, changeSummary });

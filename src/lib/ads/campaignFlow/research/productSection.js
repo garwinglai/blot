@@ -34,6 +34,7 @@ export function buildProductSection(row, { currency = "USD", statedLtvCents = nu
     found: true,
     id: row.id,
     title: row.title || null,
+    description: typeof row.description === "string" && row.description.trim() ? row.description.trim().slice(0, 600) : null,
     type: row.product_type || null,
     url: row.product_url || null,
     price_display: money(price),

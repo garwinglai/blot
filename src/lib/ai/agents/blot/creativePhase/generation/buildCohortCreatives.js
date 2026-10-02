@@ -545,6 +545,8 @@ async function buildCohortCreativesImpl({
         product: resolvedProduct,
         angle: box.angle,
         adIndex: box.ad_index,
+        // The copy agreed with this ad (v2): the layout may set a line of it as supporting type.
+        agreedCopy: box.agreed_copy || null,
         productImageUrls,
         directedHook: cohortBriefs?.[box.ad_index]?.hook || null,
         styleNote: mode === "generate" ? styleNote || null : null,

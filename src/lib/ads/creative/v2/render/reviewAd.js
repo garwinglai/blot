@@ -1,6 +1,9 @@
 /**
  * A creative director's look at the finished ad, before it runs.
  *
+ * ⚠️ BROKEN THINGS ONLY (owner call 2026-10-01). It used to judge composition and empty space too,
+ * and every taste fix it sent pulled the redraw toward the same safe layout.
+ *
  * ⚠️ THE ONLY READ OF THE FINAL PICTURE (owner call 2026-09-30). The DOM and pixel checks
  * (htmlToPng, inspectRender) measure what can be measured: text off the frame, a broken image,
  * an empty band. Whether the ad reads on a phone and looks like a designer made it is a
@@ -17,29 +20,31 @@ const TIMEOUT_MS = 45000;
 // Fixes before the verdict, so the verdict follows from what was looked at.
 const reviewSchema = z.object({
   fixes: z.array(z.string()).max(3).describe(
-    "Up to three concrete changes a designer would make before running it, each naming what to change and where. Empty when it is ready.",
+    "Up to three things that are broken, each naming what to fix and where. Empty when nothing is broken.",
   ),
-  ship: z.boolean().describe("True when a senior designer would run this ad as it is."),
+  ship: z.boolean().describe("True when nothing on it is broken."),
 });
 
-export function reviewBrief({ ad, brand }) {
+export function reviewBrief({ ad, brand, quotes = null }) {
   return [
     "You are a senior creative director looking at one finished Meta feed ad before it runs. It will be seen on a phone, in a feed, for under two seconds.",
     `Brand: ${brand?.name || "unknown"}.`,
     ad.label ? `The ad argues: ${ad.label}.` : null,
     `It was meant to show: ${ad.design.picture}`,
     ad.hook ? `The words on it should be exactly: "${ad.hook}"` : "It should carry no words of its own beyond what lives inside a depicted screen or conversation.",
-    "Judge it as the ad a stranger will see. Is every word readable at phone size, with strong contrast? Is there one clear focal point, with the frame composed and nothing crowded, overlapping, cut off or unfinished? Does a depicted screen, card or chart read at a glance, sized to what it holds rather than carrying a large empty area? Is every word spelled right? Is the logo clear?",
-    "List only fixes that would change whether it works. Taste you would argue about is not a fix.",
+    "Look only for what is broken: a word too small or too faint to read on a phone, text cut off or set on top of other text, a misspelling, a logo you cannot make out, a depicted screen too small to read, or something that looks unfinished.",
+    // A reworded quote is a false statement, so it is broken, not a matter of taste (round 10).
+    !Array.isArray(quotes) ? null : quotes.length ? `A customer's real words, the only ones that may appear as a quote: ${quotes.slice(0, 6).map((q) => `"${q}"`).join(" ")} Words set as a customer quote that are not one of these, or a quote credited to a person, are broken.` : "Any words set as a customer quote, or credited to a customer, are broken.",
+    "Space, palette, layout and style are the designer's call, not a fix. When nothing is broken, it ships.",
   ].filter(Boolean).join("\n");
 }
 
 /** @returns {Promise<string[]>} fixes for the layout writer, [] when it is ready or the review could not run */
-export async function reviewAd({ png, ad, brand, meter = null }) {
+export async function reviewAd({ png, ad, brand, quotes = null, meter = null }) {
   try {
     const call = generateObjectWithFallback("analysis", {
       schema: reviewSchema,
-      messages: [{ role: "user", content: [{ type: "text", text: reviewBrief({ ad, brand }) }, { type: "image", image: png }] }],
+      messages: [{ role: "user", content: [{ type: "text", text: reviewBrief({ ad, brand, quotes }) }, { type: "image", image: png }] }],
       maxOutputTokens: 2000,
       providerOptions: { anthropic: { thinking: { type: "adaptive" }, effort: "low" } },
       ...(meter ? { meter } : { unmetered: "creative v2 review" }),

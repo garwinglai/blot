@@ -4,7 +4,8 @@
  * Short on purpose. It names the job and the one or two things that make it go right;
  * how Blot reasons and writes is left to Blot. Pure.
  */
-import { CONCEPT_CRAFT_V2, BUYER_FIRST, REVIEW_THE_SET } from "@/lib/ads/creative/v2/conceptCraft";
+import { CONCEPT_CRAFT_V2 } from "@/lib/ads/creative/v2/conceptCraft";
+import { MORE_IDEAS } from "@/lib/ads/creative/v2/ideaSchema";
 import { deriveAdCapacity } from "../angles/adCapacity";
 import { isV2 } from "@/lib/ads/creative/v2/flag";
 import { USE_DISCOUNT_TEXT, LEAVE_DISCOUNT_TEXT } from "../offer/offerRecord";
@@ -355,21 +356,56 @@ function adsToWrite({ ownAds, research }) {
   return { runs, write: runs + 2 };
 }
 
+/**
+ * ⚠️ THE CHAT DOES NOT WRITE THE ADS, IT ASKS FOR THEM (owner call 2026-10-02). Dogfood 2026-10-01:
+ * the same model, brief and checks wrote ads graded A− in the test script and B inside the chat,
+ * because the chat's 150k-token turn also carried the old shot menu and the brand colors, and the
+ * pictures came back "on a soft brand-purple field" in that menu's own words. The tools now write
+ * the ads in their own short call (writeAdIdeas) on the brief below, so the chat and the test
+ * script run one writer, and a test round says what a real campaign will get.
+ */
+const ASK_THE_WRITER = "The tool writes the ads itself, from [RESEARCH] and [OFFER], on the same brief every campaign gets."
+  + " Pass owner_asked: what the owner said in this chat about what the ads should say, show or avoid, in their own words,"
+  + " or null when they said nothing about it. Never describe an ad yourself.";
+
+function anglePickV2ChatBrief() {
+  return [
+    `Put the ads worth testing up with propose_angle_options now. ${ASK_THE_WRITER}`,
+    "Fill `heard` with one short sentence saying back what they just told you and what you will do with it."
+    + " It is printed first, and it is the only place an acknowledgement can go.",
+    "Say nothing else in your reply. The message the owner reads is assembled from what is recorded.",
+  ].join("\n\n");
+}
+
+/**
+ * What writeAdIdeas sends, by job: "menu" (the first set, word for word what creativeEval graded),
+ * "more" (five more under a menu that is up) and "typed" (ads for angles the owner named).
+ */
+export function renderAdWriterBrief(kind, ctx = {}) {
+  if (kind === "more") {
+    return [
+      "You are the creative director at the best performance ad shop in the world. This client is paying you to make Meta feed ads you would genuinely bet their money on.",
+      menuBlock(ctx.anglePick, ctx.concepts),
+      `Make ${MORE_IDEAS} more ads, each a different bet from every one already on the list, and never one of its lines again.`,
+      CONCEPT_CRAFT_V2,
+    ].filter(Boolean).join("\n\n");
+  }
+  if (kind === "typed") {
+    return [chosenAnglesBlock(ctx.anglePick), "Write one or two finished ads for each of these angles, strongest first. Each ad's argument is its angle's label, word for word.", CONCEPT_CRAFT_V2].filter(Boolean).join("\n\n");
+  }
+  return `[THIS STEP: ${PHASES.ANGLE_PICK}]\n${anglePickV2Brief(ctx)}`;
+}
+
 function anglePickV2Brief(ctx) {
   const { runs, write } = adsToWrite(ctx);
   return [
-    BUYER_FIRST,
-    "THINK WIDE, THEN CHOOSE. [RESEARCH] is what you know about the business, the buyer and what has run before; the ideas are yours."
-    + " Before writing any ad, weigh many possible bets: different people, pains, desires, moments and proofs.",
-    `Then write the ${write} strongest as finished ads and put them up with propose_angle_options, grouped under the argument each`
-    + ` makes, strongest first. The budget runs ${runs}, so the top ${runs} are what runs if the owner hands the choice back:`
-    + " make them the best and the most different from each other. The other two are alternates the owner can swap in.",
-    "An angle is the argument in one plain sentence a customer would recognise. One ad under an angle is fine.",
+    "You are the creative director at the best performance ad shop in the world. This client is paying you to make Meta feed ads you would genuinely bet their money on.",
+    `Make ${write} ads and put them up with propose_angle_options, in the order you would bet on them. The budget runs ${runs}, so the top ${runs}`
+    + " are what runs if the owner hands the choice back. The rest are alternates they can swap in.",
     CONCEPT_CRAFT_V2,
     "Fill `heard` with one short sentence saying back what they just told you and what you will do with it."
     + " It is printed first, and it is the only place an acknowledgement can go.",
     "Say nothing else in your reply. The message the owner reads is assembled from what you record.",
-    REVIEW_THE_SET,
   ].join("\n\n");
 }
 
@@ -387,7 +423,7 @@ function anglePickV2Brief(ctx) {
 function anglePickBrief({ anglePick, concepts, creativeV2 = false, ...ctx }) {
   const options = currentAngleOptions(anglePick);
   const craft = creativeV2 ? CONCEPT_CRAFT_V2 : CONCEPT_CRAFT;
-  if (!options && creativeV2) return anglePickV2Brief(ctx);
+  if (!options && creativeV2) return anglePickV2ChatBrief();
   if (!options) {
     return [
       "WHAT WOULD YOU TEST ON THIS BUYER? Come up with the angles yourself. [RESEARCH] is what you know about"
@@ -413,11 +449,15 @@ function anglePickBrief({ anglePick, concepts, creativeV2 = false, ...ctx }) {
     + " fresh concepts up for those angles with propose_concepts in the same turn.",
     "They described an angle of their own → record it with record_angle_choice as their_own, alongside any they"
     + " picked from the list, then put the concepts up.",
-    `They tapped "${MORE_IDEAS_TEXT}" → call add_angle_options with ${5} new concepts, each a different ad from every one already up. Everything they already checked stays as it is.`,
-    "They want a whole different set → call propose_angle_options again with a new set, and say what changed.",
+    creativeV2
+      ? `They tapped "${MORE_IDEAS_TEXT}" → call add_angle_options, and it writes ${MORE_IDEAS} more. Everything they already checked stays as it is.`
+      : `They tapped "${MORE_IDEAS_TEXT}" → call add_angle_options with ${5} new concepts, each a different ad from every one already up. Everything they already checked stays as it is.`,
+    creativeV2
+      ? "They want a whole different set → call propose_angle_options again, with what they want different in owner_asked."
+      : "They want a whole different set → call propose_angle_options again with a new set, and say what changed.",
     "They asked a question about one of them → just answer it. Record nothing, and do not put the list up again.",
     "They ask to see the angles, the options or the picker again → call show_angle_picker and say nothing else.",
-    craft,
+    creativeV2 ? ASK_THE_WRITER : craft,
     CONCEPTS_HEARD,
   ].join("\n\n");
 }
@@ -448,7 +488,7 @@ function chosenAnglesBlock(anglePick) {
 function conceptsBrief({ anglePick, concepts, creativeV2 = false }) {
   const up = currentConcepts(concepts);
   if (!up && creativeV2) {
-    return [chosenAnglesBlock(anglePick), "Write one or two finished ads for each of these angles, strongest first.", CONCEPT_CRAFT_V2, CONCEPTS_HEARD, REVIEW_THE_SET].filter(Boolean).join("\n\n");
+    return [chosenAnglesBlock(anglePick), `Put the ads for these angles up with propose_concepts now. ${ASK_THE_WRITER}`, CONCEPTS_HEARD].filter(Boolean).join("\n\n");
   }
   if (!up) return [chosenAnglesBlock(anglePick), CONCEPT_CRAFT, CONCEPTS_HEARD, "Call propose_concepts."].filter(Boolean).join("\n\n");
   return [
@@ -456,7 +496,9 @@ function conceptsBrief({ anglePick, concepts, creativeV2 = false }) {
     `THE CONCEPTS ARE UP AND THE OWNER IS CHOOSING:\n${up.concepts.map((c) => `  ${c.id}: "${c.hook}". ${c.idea}`).join("\n")}`,
     "They picked some → call record_concept_choice with the ids. A pick that is only ids was already recorded before you ran.",
     "They described a concept of their own → record it as their_own under the chosen angle it argues, alongside any ids they picked.",
-    "They want different ones → call propose_concepts again with the whole new set and a change_summary.",
+    creativeV2
+      ? "They want different ones → call propose_concepts again, with what they want different in owner_asked."
+      : "They want different ones → call propose_concepts again with the whole new set and a change_summary.",
     "They asked a question → just answer it. Record nothing, and do not list the concepts again: they are on screen.",
   ].filter(Boolean).join("\n\n");
 }
@@ -596,15 +638,19 @@ function adCountBrief({ ownAds, research }) {
 function confirmBrief({ concepts, images, research }) {
   const chosen = chosenConcepts(concepts);
   const shared = new Map((research?.sections?.creatives?.shared || []).map((c) => [c.asset_id, c]));
-  const line = (c) => {
+  // ⚠️ BY THE NUMBER THEY SAW, NEVER THE ID (dogfood 2026-10-02): ids "2" and "o1" were said back
+  // as "ad 2" and "ad 1", the reverse of the list on their screen.
+  const line = (c, i) => {
     const choice = imageChoiceFor(images, c.id);
     const pic = choice?.asset_id ? shared.get(choice.asset_id) : null;
     const what = choice ? PICTURE_SOURCE[choice.source] : PICTURE_SOURCE.generate;
-    return `  ${c.id} "${c.hook || c.idea}": ${what}${choice?.use ? ` (${choice.use === "remake_for_product" ? "same layout" : "for the idea"})` : ""}${pic ? `, their ${pic.name || "picture"}: ${pic.shows || ""}` : ""}${choice?.by_default ? " (they did not mention this one)" : ""}`;
+    const described = choice?.source === "describe" && choice.description ? `: "${choice.description}"` : "";
+    return `  Ad ${i + 1} "${c.hook || c.idea}": ${what}${described}${choice?.use ? ` (${choice.use === "remake_for_product" ? "same layout" : "for the idea"})` : ""}${pic ? `, their ${pic.name || "picture"}: ${pic.shows || ""}` : ""}${choice?.by_default ? " (they did not mention this one)" : ""}`;
   };
   return [
     `WHAT YOU UNDERSTOOD, AD BY AD:\n${chosen.map(line).join("\n")}`,
     "Say back in two or three plain sentences how you read what they shared: which picture goes with which ad, and whether you will run it as it is, copy its layout, or borrow its idea. Say you will make the ones they did not mention.",
+    "A picture they described is drawn from their words exactly, so say it back in their words. Never add a colour, a product, a layout or anything else they did not say.",
     "If anything is genuinely unclear (a picture that fits more than one ad, copy the layout or just the idea, a picture they shared that goes with none), ask about just that, by the ad's words. If nothing is unclear, ask nothing.",
     "The words on each picture, its headline and its copy are written at the build, from the ad's line and what they described. Do not propose them here, and do not ask them to approve any: nothing here records it, so the tap that answers would throw it away.",
     `Do NOT list the ads: the list with their pictures and a ${CONFIRM_BUILD_TEXT} tab is attached under your message. If they correct something, it is read before you run and the list updates, so just say back the change.`,

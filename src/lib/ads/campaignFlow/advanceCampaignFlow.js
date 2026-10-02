@@ -12,6 +12,9 @@
  * go on a strategy is recorded here too, so the step closes on their word rather than on
  * a tool the model may not call.
  */
+import { creativeV2On, isV2 } from "@/lib/ads/creative/v2/flag";
+import { writeOwnerIdeas } from "@/lib/ads/creative/v2/writeOwnerIdea";
+import { drawOwnerPicture } from "@/lib/ads/creative/v2/drawOwnerPicture";
 import { normalizeSaid, lastUserText, ownerSaidGo } from "@/lib/ai/agents/blot/simple/ownerQuote";
 import { mergeConversationKey } from "./mergeConversationKey";
 import { extractIntake } from "./intake/extractIntake";
@@ -470,14 +473,22 @@ async function advanceImages({ io, productId, transcript, meter, extractImages, 
     transcript, concepts, shared, references: research?.sections?.creatives?.references || [], meter,
   });
   if (!choices) return;
+  // A described picture is read once here, on the v2 road, into the words they asked for and the
+  // photograph in it (drawOwnerPicture), so the build draws it the way they meant it.
+  const read = await Promise.all(choices.map(async (c) => {
+    const concept = concepts.find((x) => x.id === c.concept_id);
+    if (c.source !== "describe" || !isV2(concept)) return c;
+    const drawn = await drawOwnerPicture(concept, c.description, { meter });
+    return drawn ? { ...c, drawn } : c;
+  }));
   /**
    * ⚠️ ONE ANSWER SETTLES EVERY AD. Owner call 2026-09-29: what they did not mention, Blot
    * makes, and the matchup that follows shows that for every ad, so they correct it there in
    * one pass instead of being asked about each ad in turn.
    */
-  const covered = new Set([...choices.map((c) => c.concept_id), ...(record.choices || []).map((c) => c.concept_id)]);
+  const covered = new Set([...read.map((c) => c.concept_id), ...(record.choices || []).map((c) => c.concept_id)]);
   const rest = concepts.filter((c) => !covered.has(c.id)).map((c) => ({ concept_id: c.id, source: "generate", by_default: true }));
-  return () => persistImageChoices({ ...io, choices: [...choices, ...rest], nowIso });
+  return () => persistImageChoices({ ...io, choices: [...read, ...rest], nowIso });
 }
 
 /**
@@ -529,7 +540,7 @@ const NO_RECORDS = Object.freeze(Object.fromEntries(CAMPAIGN_RECORD_KEYS.map((k)
  * the top N. Recorded as `chosen_by: "blot"` because an angle the owner never argued for
  * teaches less when it loses than one they asked for.
  */
-async function advanceAnglePick({ io, productId, transcript, nowIso }) {
+async function advanceAnglePick({ io, productId, productTitle = null, transcript, meter = null, nowIso }) {
   const record = readAnglePickRecord(io.conversation, { productId });
   // Settled by either record: a pick made only of the owner's own ideas chooses no menu angle.
   if (!record || anglePickSettled(record) || conceptsSettled(readConceptsRecord(io.conversation, { productId }))) return;
@@ -546,7 +557,11 @@ async function advanceAnglePick({ io, productId, transcript, nowIso }) {
     const pick = tapped ? null : readPickReply(said, concepts);
     if (!tapped && !pick) return;
     const picked = pick ? pick.ids.map((id) => concepts.find((c) => c.id === id)) : defaultPicks(concepts, research, options.length, slots);
-    const chosen = [...picked, ...ideaConcepts(pick?.ideas)];
+    // The owner's own ideas are written up whole here, on the v2 road, before anything reads them
+    // (writeOwnerIdea). The old road leaves them as seeds for the build to write up.
+    const seeds = ideaConcepts(pick?.ideas);
+    const own = seeds.length && creativeV2On() ? await writeOwnerIdeas(seeds, { research, productTitle, meter }) : seeds;
+    const chosen = [...picked, ...own];
     const chosenBy = pick ? "owner" : "blot";
     const angles = anglesOf(picked, options);
     if (angles.length) await markAnglesChosen({ ...io, chosen: angles, chosenBy, ownerSaid: said, nowIso });

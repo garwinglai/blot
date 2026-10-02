@@ -53,6 +53,11 @@ const MAX_TURNS = 16;
  * and with nobody looking at the page nobody makes it.
  */
 const BUILD_PATH = argv.includes("--build");
+/**
+ * --pick-all (with --build): the owner ticks every ad on the menu, not just Blot's picks, so the
+ * build draws all of them. The fixed creative test set grades every ad the idea step wrote.
+ */
+const PICK_ALL = argv.includes("--pick-all");
 const MAX_GENERATION_PASSES = 12;
 const PRODUCT_FIELDS = "margin_percent, product_type, cost_cents, product_url";
 const db = clients(process.env);
@@ -96,6 +101,8 @@ const TYPED = { [CONTINUE]: CONTINUE_WITHOUT_TEXT, [NO_IMAGES]: GENERATE_ALL_TEX
 function tap(blot, kind) {
   // A pick step's message is a checklist in the composer: the owner's one tap is Run on Blot's own picks.
   const pick = (kind === BLOT_PICKS || kind === CONCEPT_PICKS) && parsePick(blot);
+  const every = PICK_ALL && kind === BLOT_PICKS ? (pick?.groups || []).flatMap((g) => (g.items || []).map((i) => i.id)) : [];
+  if (every.length) return pickReply(pick.verb, every);
   if (pick?.picked?.length) return pickReply(pick.verb, pick.picked);
   const say = [...(blot || "").matchAll(/\]\(\/action\/say\?text=([^)]+)\)/g)].map((m) => decodeURIComponent(m[1]));
   return say.find((t) => TAP_TEXT[kind]?.test(t)) || null;

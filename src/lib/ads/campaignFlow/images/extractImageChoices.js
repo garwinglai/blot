@@ -17,7 +17,7 @@ const RECENT_MESSAGES = 6;
 export const imageChoicesSchema = z.object({
   answered: z.boolean().describe("True only when the owner said where at least one ad's picture comes from, or to generate them. False for a question of their own or a message about something else."),
   choices: z.array(z.object({
-    concept_id: z.string().describe("The concept's id, exactly as listed (1, 2)."),
+    ad: z.number().int().describe("The ad's number in the list they saw: 1 for the first, 2 for the second."),
     source: z.enum(IMAGE_SOURCES).describe("own_ad: run a finished ad of theirs as it is. reference: rebuild or borrow from an image they shared or a Research ad. describe: make a new picture to their description. generate: Blot designs it."),
     asset_id: z.string().nullable().describe("For own_ad or reference: the shared picture's id, copied exactly from the list. Null otherwise."),
     reference_index: z.number().int().nullable().describe("For a reference that is a Research ad: its index from the list. Null otherwise."),
@@ -61,8 +61,20 @@ export function verifyImageChoices(object, { concepts = [], shared = [], referen
   return out.size ? [...out.values()] : null;
 }
 
-// The owner saw these as a numbered list, so "the second one" is position 2.
-const line = (c, i) => `- ${c.id} (number ${i + 1} in the list they saw): ${c.hook || c.idea}`;
+/**
+ * ⚠️ THE MODEL SEES ONLY THE NUMBERS THE OWNER SAW (dogfood 2026-10-02). The ads were listed as
+ * "2 (number 1 in the list they saw)" and "o1 (number 2 ...)", so "for 2, a split screen" was
+ * read as id 2, the FIRST ad, and their description landed on the other ad. Now it answers by
+ * list number and code maps the number to the concept, so an id can never be mistaken for one.
+ */
+const line = (c, i) => `- Ad ${i + 1}: ${c.hook || c.idea}`;
+
+/** The model's answers by list number, as the concept ids verifyImageChoices reads. Pure. */
+export function byListNumber(object, concepts = []) {
+  if (!object) return object;
+  const choices = (object.choices || []).map(({ ad, ...c }) => ({ ...c, concept_id: concepts[ad - 1]?.id ?? null }));
+  return { ...object, choices };
+}
 const sharedLine = (c) => `- ${c.asset_id}${c.name ? ` named "${c.name}"` : ""} (${c.kind === "video_ad" ? "a video" : c.kind === "finished_ad" ? "a finished ad" : "a photo"})${c.shows ? `: ${c.shows}` : ""}`;
 
 export async function extractImageChoices({ transcript, concepts, shared = [], references = [], meter, generate = generateObjectWithFallback }) {
@@ -78,7 +90,7 @@ export async function extractImageChoices({ transcript, concepts, shared = [], r
 
   try {
     const { object } = await generate("fast", { schema: imageChoicesSchema, prompt, temperature: 0, meter }, "claude-haiku");
-    return verifyImageChoices(object, { concepts, shared, references, transcript });
+    return verifyImageChoices(byListNumber(object, concepts), { concepts, shared, references, transcript });
   } catch (err) {
     console.error("[extractImageChoices] failed:", err?.message || err);
     return null;

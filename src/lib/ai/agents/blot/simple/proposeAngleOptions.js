@@ -23,8 +23,10 @@ import { tool } from "ai";
 import { z } from "zod";
 import {
   angleOptionsInputSchema, angleChoiceInputSchema, moreConceptsInputSchema, MIN_ANGLE_OPTIONS, MORE_CONCEPTS,
-  angleOptionsInputV2Schema, moreConceptsInputV2Schema,
 } from "@/lib/ads/campaignFlow/angles/anglePickSchema";
+import { adsRequestSchema, moreAdsRequestSchema, MORE_IDEAS } from "@/lib/ads/creative/v2/ideaSchema";
+import { writeAdsForTool, WRITE_AGAIN } from "./writeAdsForTool";
+import { ideasToOptions, ideasToAdditions } from "@/lib/ads/creative/v2/ideasToMenu";
 import { creativeV2On } from "@/lib/ads/creative/v2/flag";
 import { checkConceptSpread, checkRepeatedLines } from "@/lib/ads/campaignFlow/angles/conceptSpread";
 import { readConceptsRecord } from "@/lib/ads/campaignFlow/concepts/conceptsRecord";
@@ -78,41 +80,50 @@ export function createProposeAngleOptionsTool(ctx) {
   const v2 = creativeV2On(ctx.userId);
   return tool({
     description: v2
-      ? "Put the ads worth testing to the owner so they can choose, grouped under the argument each makes, strongest first. "
-        + "Each concept is a whole ad: the picture, the words on it, how it is rendered, and its drafted headline, primary text and description. "
-        + "Returns what was recorded, or fix_these when something in it is not true or not allowed."
+      ? "Write the ads worth testing and put them to the owner so they can choose. The tool writes every ad itself from the "
+        + "campaign's research; you pass only what you heard and what the owner asked for. Returns what was recorded, or fix_these."
       : `Put the angles worth testing to the owner so they can choose, ${MIN_ANGLE_OPTIONS} at least, strongest first, `
       + "each with two concepts: the line an ad opens on and how it makes the case. The owner picks concepts, and "
       + "an angle is chosen by keeping one of its concepts. No copy and no pictures, which wait for the build. "
       + "Call it again with a different set when they want to see other options. Returns what was recorded, or "
       + "fix_these when the set does not hold up.",
-    inputSchema: v2 ? angleOptionsInputV2Schema : angleOptionsInputSchema,
-    execute: async ({ options, buyer_read: buyerRead, heard, change_summary: changeSummary }) => {
+    inputSchema: v2 ? adsRequestSchema : angleOptionsInputSchema,
+    execute: async (request) => {
       const productId = ctx.mentionScope?.activeProductId || null;
       if (!ctx.supabase || !ctx.userId || !productId) {
         return JSON.stringify({ recorded: false, fix_these: ["No product is in focus for this campaign."] });
       }
+      const research = readResearch(ctx.conversation, { productId });
+      const ownAds = readOwnAdsRecord(ctx.conversation, { productId });
+      const facts = { offer: offerText(readOfferRecord(ctx.conversation, { productId })), typed: ownerTyped(ctx.history) };
+      // On v2 the chat asks and writeAdIdeas writes (see writeAdsForTool), held to the same checks as below.
+      const input = v2
+        ? await writeAdsForTool(ctx, {
+          kind: "menu", request, research, productId, ownAds,
+          check: (o) => [...checkAngleOptions(ideasToOptions(o.ads)), ...checkV2Concepts(menuConcepts(ideasToOptions(o.ads)), research, facts)],
+        })
+        : request;
+      const { buyer_read: buyerRead, heard, change_summary: changeSummary } = input;
+      // The v2 ads come as one flat list; the record groups them under the argument each makes.
+      const options = v2 ? ideasToOptions(input.ads) : input.options;
+      if (!options?.length) return JSON.stringify({ recorded: false, fix_these: ["Every ad needs its argument, in a few plain words."] });
       const fixThese = checkAngleOptions(options);
-      if (fixThese.length) return JSON.stringify({ recorded: false, fix_these: fixThese });
+      if (fixThese.length) return JSON.stringify({ recorded: false, fix_these: v2 ? [...fixThese, WRITE_AGAIN] : fixThese });
 
       // The concepts are numbered 1, 2, 3 in the menu's order, the same
       // ids the owner picks by, and held to the same hook checks the concepts step runs.
       const concepts = menuConcepts(options);
-      const research = readResearch(ctx.conversation, { productId });
       const io = { supabase: ctx.supabase, userId: ctx.userId, conversationId: ctx.conversationId, conversation: ctx.conversation };
-      const slots = creativePlan({ ownAds: readOwnAdsRecord(ctx.conversation, { productId }), research })?.slots || null;
+      const slots = creativePlan({ ownAds, research })?.slots || null;
       const hookFaults = [
-        ...conceptChecks(v2)(concepts, research, {
-          offer: offerText(readOfferRecord(ctx.conversation, { productId })),
-          typed: ownerTyped(ctx.history),
-        }),
+        ...conceptChecks(v2)(concepts, research, facts),
         // Would Meta see them as different ads? See conceptSpread. On v2 that is the brief's to
         // steer, not a refusal (checkV2Concepts says why).
         ...(v2 ? [] : checkConceptSpread(concepts, defaultPicks(concepts, research, options.length, slots))),
       ];
       if (hookFaults.length) {
         await recordCheckRejection({ ...io, tool: "propose_angle_options", errors: hookFaults });
-        const ids = "Concepts are numbered 1, 2, 3 across the whole menu, in its order.";
+        const ids = v2 ? WRITE_AGAIN : "Concepts are numbered 1, 2, 3 across the whole menu, in its order.";
         return JSON.stringify({ recorded: false, fix_these: [...hookFaults, ids] });
       }
 
@@ -231,41 +242,57 @@ export function createRecordAngleChoiceTool(ctx) {
 export function createAddAngleOptionsTool(ctx) {
   const v2 = creativeV2On(ctx.userId);
   return tool({
-    description:
-      `Add ${MORE_CONCEPTS} more concepts to the angle menu the owner is picking from, each one genuinely different from `
+    description: v2
+      ? `Write ${MORE_IDEAS} more ads onto the menu the owner is picking from, each a different bet from everything already up. The tool writes them itself. Returns what was recorded, or fix_these.`
+      : `Add ${MORE_CONCEPTS} more concepts to the angle menu the owner is picking from, each one genuinely different from `
       + "everything already up. Put a concept under an angle already on the menu, or add a new angle for it in new_angles. "
       + "Returns what was recorded, or fix_these.",
-    inputSchema: v2 ? moreConceptsInputV2Schema : moreConceptsInputSchema,
-    execute: async ({ new_angles: newAngles = [], concepts: newConcepts = [] }) => {
+    inputSchema: v2 ? moreAdsRequestSchema : moreConceptsInputSchema,
+    execute: async (request) => {
       const productId = ctx.mentionScope?.activeProductId || null;
       if (!ctx.supabase || !ctx.userId || !productId) {
         return JSON.stringify({ recorded: false, fix_these: ["No product is in focus for this campaign."] });
       }
       const record = readAnglePickRecord(ctx.conversation, { productId });
       const version = currentAngleOptions(record);
-      const upNow = conceptsOnMenu(record, readConceptsRecord(ctx.conversation, { productId }));
+      const conceptsRecord = readConceptsRecord(ctx.conversation, { productId });
+      const upNow = conceptsOnMenu(record, conceptsRecord);
       if (!version || !upNow.length) {
         return JSON.stringify({ recorded: false, fix_these: ["No angle menu is up yet. Put one up with propose_angle_options."] });
       }
-      const merged = appendToMenu({ options: version.options, concepts: upNow, newAngles, newConcepts });
+      const research = readResearch(ctx.conversation, { productId });
+      const facts = { offer: offerText(readOfferRecord(ctx.conversation, { productId })), typed: ownerTyped(ctx.history) };
+      const mergedFrom = (input) => {
+        const { newAngles = [], concepts: newConcepts = [] } = v2
+          ? ideasToAdditions(input.ads, version.options.map((o) => o.label))
+          : { newAngles: input.new_angles, concepts: input.concepts };
+        return appendToMenu({ options: version.options, concepts: upNow, newAngles, newConcepts });
+      };
+      const faultsOf = (merged) => [
+        ...conceptChecks(v2)(merged.added, research, facts),
+        ...checkRepeatedLines(upNow, merged.added),
+        ...(v2 ? [] : checkConceptSpread(merged.concepts)),
+      ];
+      const input = v2
+        ? await writeAdsForTool(ctx, {
+          kind: "more", request, research, productId, anglePick: record, concepts: conceptsRecord,
+          check: (o) => { const m = mergedFrom(o); return m.unknown ? [] : faultsOf(m); },
+        })
+        : request;
+      const merged = mergedFrom(input);
       if (merged.unknown) {
         const labels = merged.options?.map((o) => `"${o.label}"`) || version.options.map((o) => `"${o.label}"`);
         return JSON.stringify({ recorded: false, fix_these: [`These angles are neither on the menu nor in new_angles: ${merged.unknown.map((a) => `"${a}"`).join(", ")}. Use a label word for word from ${labels.join(", ")}, or add the angle to new_angles.`] });
       }
-      const research = readResearch(ctx.conversation, { productId });
       const io = { supabase: ctx.supabase, userId: ctx.userId, conversationId: ctx.conversationId, conversation: ctx.conversation };
-      const fixThese = [
-        ...conceptChecks(v2)(merged.added, research, { offer: offerText(readOfferRecord(ctx.conversation, { productId })), typed: ownerTyped(ctx.history) }),
-        ...checkRepeatedLines(upNow, merged.added),
-        ...(v2 ? [] : checkConceptSpread(merged.concepts)),
-      ];
+      const fixThese = faultsOf(merged);
       if (fixThese.length) {
         await recordCheckRejection({ ...io, tool: "add_angle_options", errors: fixThese });
-        return JSON.stringify({ recorded: false, fix_these: fixThese });
+        return JSON.stringify({ recorded: false, fix_these: v2 ? [...fixThese, WRITE_AGAIN] : fixThese });
       }
       const saved = await persistAngleOptions({
         ...io, productId, options: merged.options, buyerRead: version.buyer_read, heard: null,
-        changeSummary: `Here are ${MORE_CONCEPTS} more. Everything you already checked is still checked.`,
+        changeSummary: `Here are ${v2 ? MORE_IDEAS : MORE_CONCEPTS} more. Everything you already checked is still checked.`,
       });
       if (!saved?.persisted) return notSaved("options", saved);
       const savedConcepts = await persistConcepts({ ...io, productId, concepts: merged.concepts });

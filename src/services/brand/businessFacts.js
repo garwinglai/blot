@@ -21,6 +21,22 @@ export async function loadBusinessFacts(supabase, { businessId, productId = null
   return data || [];
 }
 
+/**
+ * The customer quotes on file, word for word: the only words an ad may set as a quote.
+ * Read by the render, which sees no research block (test set round 10, 2026-10-01: a layout set a
+ * reworded review in quote marks and credited it to "a founder on Blot").
+ */
+export async function loadCustomerQuotes(supabase, { userId }) {
+  if (!userId) return [];
+  const { data, error } = await supabase.from("business_facts").select("text").eq("user_id", userId)
+    .eq("kind", "customer_words").is("removed_at", null).limit(30);
+  if (error) {
+    console.warn("[businessFacts] quotes load failed:", error.message);
+    return [];
+  }
+  return (data || []).map((r) => r.text).filter(Boolean);
+}
+
 /** Adds facts, skipping any the business already has or the owner removed. */
 export async function addBusinessFacts(supabase, { userId, businessId, facts, source }) {
   const rows = (facts || []).map((f) => ({

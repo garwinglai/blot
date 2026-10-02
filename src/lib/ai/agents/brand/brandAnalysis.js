@@ -7,6 +7,7 @@ import { generateTextWithFallback } from "../../core";
 import { ANALYSIS_SYSTEM_PROMPT } from "./analysisPrompts";
 import { extractColorHints } from "./colorAnalysis";
 import { parseJsonFromResponse } from "@/lib/utils/jsonParser";
+import { readablePageText } from "@/lib/utils/readablePageText";
 
 /**
  * Combine content from multiple crawled pages
@@ -36,8 +37,11 @@ function combinePageContent(crawlData) {
       colorHints = extractColorHints(html);
     }
 
-    if (markdown.trim()) {
-      contentParts.push(`--- Page: ${metadata.sourceURL || "unknown"} ---\n${markdown}`);
+    // ⚠️ STRIPPED BEFORE THE CAP BELOW, the fix deriveBrandFeedstock learned on rothys.com: raw
+    // markdown opens on nav, promo banners and a country list, and a head cut kept only those.
+    const text = readablePageText(markdown);
+    if (text.trim()) {
+      contentParts.push(`--- Page: ${metadata.sourceURL || "unknown"} ---\n${text}`);
     }
   }
 
