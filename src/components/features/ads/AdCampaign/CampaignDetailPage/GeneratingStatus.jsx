@@ -7,6 +7,7 @@ import { GLOW_COLORS } from "@/constants/glowColors";
 import StopGeneratingModal from "./StopGeneratingModal";
 import GeneratingPanelBody from "./GeneratingPanelBody";
 import GeneratingStrip from "./GeneratingStrip";
+import GeneratingTab from "./GeneratingTab";
 
 const OPEN_WIDTH = 240;
 const FOLDED_WIDTH = 44;
@@ -60,26 +61,30 @@ export default function GeneratingStatus({ onViewAds, onCancel, done = 0, total 
       animate={{ width: open ? OPEN_WIDTH : FOLDED_WIDTH }}
       transition={{ duration: reduceMotion ? 0 : 0.24, ease: [0.22, 0.61, 0.36, 1] }}
       style={{ width: open ? OPEN_WIDTH : FOLDED_WIDTH }}
-      className="relative h-full shrink-0 overflow-hidden bg-raised"
+      className="relative h-full shrink-0"
     >
-      {/* The working ring the composer and the old card wore, cut down to the one edge that
-          meets the pane: a 2px seam in the same rotating brand glow. It stands in for the
-          panel's left border. Frozen under reduced motion; the spinner still turns. */}
-      <div className="absolute inset-y-0 left-0 z-10 w-[2px] overflow-hidden" aria-hidden="true">
+      {/* The working ring the composer and the old card wore, cut down to the edge that meets
+          the pane: the glow fills the rounded panel and the content sits 2px in from its left,
+          so a 2px seam shows and curves round the top and bottom corners. Frozen under reduced
+          motion; the spinner still turns. */}
+      <div className="absolute inset-0 overflow-hidden rounded-l-xl" aria-hidden="true">
         <GlowEffect colors={GLOW_COLORS} mode={reduceMotion ? "static" : "rotate"} blur="none" duration={5} />
       </div>
-      {open ? (
-        <GeneratingPanelBody
-          {...shared}
-          width={OPEN_WIDTH}
-          ads={ads}
-          onGoToAd={onGoToAd}
-          onViewAds={onViewAds}
-          onStop={onCancel ? () => setConfirmOpen(true) : null}
-        />
-      ) : (
-        <GeneratingStrip {...shared} />
-      )}
+      <div className="absolute inset-y-0 right-0 left-[2px] overflow-hidden rounded-l-[10px] bg-raised">
+        {open ? (
+          <GeneratingPanelBody
+            {...shared}
+            width={OPEN_WIDTH - 2}
+            ads={ads}
+            onGoToAd={onGoToAd}
+            onViewAds={onViewAds}
+            onStop={onCancel ? () => setConfirmOpen(true) : null}
+          />
+        ) : (
+          <GeneratingStrip {...shared} />
+        )}
+      </div>
+      <GeneratingTab open={open} reduceMotion={reduceMotion} onToggle={shared.onToggle} />
       <StopGeneratingModal
         isOpen={confirmOpen}
         remaining={remaining}

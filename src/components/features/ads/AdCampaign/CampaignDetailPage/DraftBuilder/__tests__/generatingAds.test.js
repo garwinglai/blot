@@ -88,9 +88,16 @@ describe("GeneratingStatus", () => {
     const out = html();
     expect(out).toContain("<aside");
     expect(out).not.toContain("bottom-full");
-    // The only positioned layer is the glow seam on the left edge, 2px wide.
-    expect(out.match(/class="absolute[^"]*"/g)?.[0]).toBe('class="absolute inset-y-0 left-0 z-10 w-[2px] overflow-hidden"');
+    // The only thing that reaches past the panel is the fold tab on its seam, 16px into the pane.
+    const outside = out.match(/class="absolute[^"]*-left-[^"]*"/g) ?? [];
+    expect(outside).toHaveLength(1);
+    expect(outside[0]).toContain("-left-4");
+  });
 
+  it("folds from a tab on the glowing seam, not a button inside the panel", () => {
+    const out = html();
+    expect(out.match(/aria-label="Collapse"/g)).toHaveLength(1);
+    expect(out).toMatch(/-left-4[^>]*>.*aria-label="Collapse"/s);
   });
 
   it("counts what has landed, because that is the only progress anything here knows", () => {
