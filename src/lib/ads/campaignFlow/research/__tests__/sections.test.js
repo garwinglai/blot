@@ -44,6 +44,11 @@ describe("buildProductSection", () => {
 });
 
 describe("buildBrandSection", () => {
+  it("reads each off-limits rule with the owner's reason", () => {
+    const s = buildBrandSection({ restricted_topics: [{ topic: "Prices or discounts", reason: "Quoted in person" }, { topic: "Competitor names", reason: null }, "Politics"] });
+    expect(s.voice.off_limits).toEqual(["Prices or discounts (Quoted in person)", "Competitor names", "Politics"]);
+  });
+
   it("flags business, buyer and voice when all are empty", () => {
     expect(buildBrandSection({}).missing).toEqual(["business_description", "buyer", "voice"]);
   });

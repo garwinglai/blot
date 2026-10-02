@@ -75,7 +75,12 @@ export default function FactDrawer({ open, onAdd, onEdit, onClose }) {
             Undo
           </button>
         )}
-        <ImproveButton kind={group?.kind} text={text} disabled={saving} onImproved={(next, hint) => { if (next !== text) setBefore(text); setText(next); setNote(hint); }} />
+        <ImproveButton
+          body={{ kind: group?.kind, text: text.trim() }}
+          text={text}
+          disabled={saving}
+          onImproved={(out) => { if (out.text !== text) setBefore(text); setText(out.text); setNote(out.note || null); }}
+        />
       </div>
       {note && <p className="mt-2 text-right text-xs text-slate">{note}</p>}
 

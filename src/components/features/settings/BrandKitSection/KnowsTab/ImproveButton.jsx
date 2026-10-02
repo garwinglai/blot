@@ -11,27 +11,31 @@ export const canImprove = (text) => {
 };
 
 /**
- * Blot rewrites the line into better ad material (POST /api/brand-kit/facts/improve). Only shows
- * once there is a proper line to work from. The drawer keeps the owner's version for Undo, since
- * an improvement is a suggestion, not a verdict.
+ * Blot rewrites the text into what its strategy and ad steps need. Only shows once there is a
+ * proper line to work from. The drawer keeps the owner's version for Undo, since an improvement
+ * is a suggestion, not a verdict.
+ *
+ * `body` is what the endpoint takes. `onImproved` gets the whole answer ({ text } for a fact or a
+ * Business field, { topic, reason } for an Off-limits rule) plus `note`.
  */
-export default function ImproveButton({ kind, text, onImproved, disabled = false }) {
+export default function ImproveButton({ endpoint = "/api/brand-kit/facts/improve", body, text, ready, onImproved, disabled = false }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  if (!canImprove(text)) return null;
+  // An Off-limits rule is often two words ("Competitor names"), so its drawer says when it is ready.
+  if (!(ready ?? canImprove(text))) return null;
 
   const improve = async () => {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch("/api/brand-kit/facts/improve", {
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind, text: text.trim() }),
+        body: JSON.stringify(body),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.text) throw new Error(data.error || "Blot could not improve this one. Try again.");
-      onImproved(data.text, data.note || null);
+      if (!res.ok || !(data.text || data.topic)) throw new Error(data.error || "Blot could not improve this one. Try again.");
+      onImproved(data);
     } catch (e) {
       setError(e.message);
     } finally {

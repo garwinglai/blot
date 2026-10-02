@@ -16,5 +16,24 @@ export const FACT_GROUPS = [
   { kind: "detail", title: "Other", hint: "Anything else true, like sizes, shipping or hours.", examples: ["Ships across the US in 3 to 5 days", "Open Saturdays, 9 to 2"] },
 ];
 
+/**
+ * Off-limits sits last in Business Context but is not a fact: it is a rule every ad obeys, stored
+ * as { topic, reason } on branding.restricted_topics. A re-import never touches it, so it has no
+ * lock. Blot reads each as "rule (reason)" (brandSection).
+ */
+export const OFF_LIMITS_GROUP = {
+  kind: "off_limits", title: "Off-limits", hint: "What your ads must never say or show, and why.",
+  examples: ["Before and after photos of people (Meta rejected these twice)", "Prices or discounts (every job is quoted in person)"],
+};
+
+/**
+ * Words Blot must never use, on branding.words_to_avoid. checkAdCopy refuses an ad that uses one
+ * as a whole word. A re-import can rewrite the list, so it keeps the field lock it always had.
+ */
+export const WORDS_GROUP = {
+  kind: "words_to_avoid", title: "Words to avoid", hint: "Words your ads must never use.",
+  examples: ["cheap", "guaranteed"],
+};
+
 /** The id each group's section carries, so the side nav can scroll to it. */
 export const sectionId = (kind) => `knows-${kind}`;

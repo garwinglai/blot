@@ -9,6 +9,8 @@ import { LockToggle } from "../../../brand/LockToggle";
  * examples and "Improve with AI"; the cross removes it for good. A quote kind keeps its marks,
  * since those are someone's exact words.
  *
+ * `fact.detail` is an optional second line, like an Off-limits rule's reason.
+ *
  * The lock sits first in the row. While its whole section is locked (`held`) it shows locked and
  * cannot be turned off from here, since the section's lock is the one keeping it.
  */
@@ -31,6 +33,7 @@ export default function FactRow({ fact, quote = false, lock = null, onOpen, onRe
         className="flex-1 min-w-0 py-1 text-left text-sm leading-relaxed text-ink"
       >
         {quote ? `"${fact.text}"` : fact.text}
+        {fact.detail && <span className="block text-xs text-slate">{fact.detail}</span>}
       </button>
       <IconButton
         icon={XMarkIcon}
