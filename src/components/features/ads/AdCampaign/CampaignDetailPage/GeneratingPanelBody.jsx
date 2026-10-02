@@ -1,6 +1,5 @@
 "use client";
 
-import { ChevronRightIcon } from "@heroicons/react/16/solid";
 import GeneratingChecklist from "./GeneratingChecklist";
 
 /**
@@ -10,7 +9,7 @@ import GeneratingChecklist from "./GeneratingChecklist";
  * ⚠️ FIXED WIDTH ON PURPOSE. The aside animates its own width when it folds; at a fixed width
  * this content is clipped as it closes instead of reflowing into a squashed column mid-slide.
  */
-export default function GeneratingPanelBody({ width, stopping, done, total, ads, onGoToAd, onViewAds, onStop, onToggle }) {
+export default function GeneratingPanelBody({ width, stopping, done, total, ads, onGoToAd, onViewAds, onStop }) {
   return (
     <div className="flex h-full flex-col" style={{ width }}>
       <div className="flex items-start gap-2.5 px-3.5 pt-3.5 pb-3 border-b border-hairline">
@@ -26,16 +25,6 @@ export default function GeneratingPanelBody({ width, stopping, done, total, ads,
               : "Open a finished ad to look. Editing unlocks once they all finish."}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onToggle}
-          aria-expanded="true"
-          aria-label="Collapse"
-          title="Collapse"
-          className="shrink-0 -mr-1.5 -mt-1 w-7 h-7 grid place-items-center rounded-lg text-slate hover:text-ink hover:bg-slate/10 transition-colors"
-        >
-          <ChevronRightIcon aria-hidden="true" className="w-4 h-4" />
-        </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-1.5 [scrollbar-width:thin]">
         <GeneratingChecklist ads={ads} onGoToAd={onGoToAd} />
