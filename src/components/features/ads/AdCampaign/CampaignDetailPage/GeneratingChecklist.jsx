@@ -12,7 +12,7 @@ import { CheckIcon } from "@heroicons/react/16/solid";
 export default function GeneratingChecklist({ ads = [], onGoToAd = null }) {
   if (!ads.length) return null;
   return (
-    <ul className="max-h-[9.5rem] overflow-y-auto overscroll-contain px-1 pb-1 [scrollbar-width:thin]" aria-label="Ads being built">
+    <ul className="px-1.5 pb-1.5" aria-label="Ads being built">
       {ads.map((ad) => {
         const open = ad.done && onGoToAd ? () => onGoToAd(ad.adIndex) : null;
         const Row = open ? "button" : "div";

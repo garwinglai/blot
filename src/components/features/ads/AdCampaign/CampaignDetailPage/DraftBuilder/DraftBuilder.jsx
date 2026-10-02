@@ -76,10 +76,10 @@ export default function DraftBuilder({
   filling = false,
   // The creative batch is building. Each ad it still owes spins in the tree.
   generating = false,
-  // Rendered in the footer bar, on the left of Review, so the "generating
-  // creatives" status reads the same on every node instead of each pane carrying
-  // its own copy. A function gets the ads being built ({ adIndex, name, done }) and
-  // a way to open one, for the pill's checklist (owner call 2026-09-29).
+  // Docked as a column on the right of the pane, so the "generating creatives"
+  // status reads the same on every node instead of each pane carrying its own
+  // copy. A function gets the ads being built ({ adIndex, name, done }) and a way
+  // to open one, for the panel's checklist (owner call 2026-09-29).
   status = null,
   // The campaign's monitoring agent, for the far left of the footer. Built by the caller, which
   // is the half that knows the campaign's live status — this file stays a shell.
@@ -220,11 +220,14 @@ export default function DraftBuilder({
               already carry this same 16px. */}
           <div className={`@container/pane ${paneBox(node.kind)}`}>{pane}</div>
         </div>
+        {/* ⚠️ THE BUILD STATUS IS A COLUMN BESIDE THE PANE, NOT A CARD OVER IT (owner call
+            2026-10-01). Every floating spot it has had covered something; docked here the pane
+            narrows instead. It folds itself to a thin strip. */}
+        {statusNode}
       </div>
 
       <div className="shrink-0">
         <BuilderFooter
-          status={statusNode}
           onReview={() => select({ kind: "review" })}
           onLaunch={onLaunch}
           onViewCampaign={onViewCampaign}
