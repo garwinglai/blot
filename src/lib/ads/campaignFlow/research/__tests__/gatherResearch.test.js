@@ -60,6 +60,26 @@ describe("gatherResearch", () => {
     expect(ids).not.toContain("product_url");
   });
 
+  // Pricing needs none of the page, so a slow page read must not hold it back.
+  it("prices the campaign while the page is still being read", async () => {
+    const { priceCampaign } = await import("@/lib/ads/business/priceCampaign");
+    priceCampaign.mockClear();
+    let pricedBeforePageDone = false;
+    const readPage = vi.fn(async () => {
+      await new Promise((r) => setTimeout(r, 40));
+      pricedBeforePageDone = priceCampaign.mock.calls.length > 0;
+      return { audit: { status: "ok", url: "https://blot.dev", findings: [] }, reused: true };
+    });
+    const out = await gatherResearch({
+      supabase: {}, userId: "u1", conversation: { metadata: {} }, productId: "p1", productTitle: "Blot",
+      intake: normalizeIntake({ dailyBudgetCents: 5000, goal: "more trial signups", objective: "LEADS" }),
+      brandKit: BRAND_KIT, readers: fakeReaders({ readPage }),
+    });
+    expect(pricedBeforePageDone).toBe(true);
+    expect(out.sections.economics).toMatchObject({ priced: true });
+    expect(out.sections.page).toMatchObject({ read: true });
+  });
+
   it("reads every source, streams a row per source, and asks what a lead is worth", async () => {
     const events = [];
     const out = await gatherResearch({

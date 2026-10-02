@@ -9,6 +9,42 @@
  */
 
 import { stepCountIs } from "ai";
+
+/** Which tool a step is made to call, or null for a free step. Pure. */
+export function forcedTool({ stepNumber, lastStep, mustCall = null, thenCall = null, tools = {} }) {
+  if (stepNumber === 0 && mustCall && tools[mustCall]) return mustCall;
+  if (!thenCall || !tools[thenCall.call]) return null;
+  const results = lastStep?.toolResults || [];
+  const recorded = results.some((r) => {
+    if (r.toolName !== thenCall.after) return false;
+    try {
+      return (typeof r.output === "string" ? JSON.parse(r.output) : r.output)?.recorded === true;
+    } catch {
+      return false;
+    }
+  });
+  return recorded && !results.some((r) => r.toolName === thenCall.call) ? thenCall.call : null;
+}
+
+/**
+ * Whether a tool result says the turn has nothing more to say: the step's message is assembled
+ * from what it recorded (runBlot's composeStepDocument), so the text is thrown away.
+ *
+ * ⚠️ THE TURN STOPS THERE, AND NO FALLBACK FILLS THE SILENCE. After propose_angle_options the
+ * stream used to run one more Opus step (the whole prefix re-read, thinking, then nothing), and
+ * the empty reply then woke the Haiku continuation below, whose words were thrown away too.
+ * Two model calls on every menu, concepts and "Generate more" turn, both discarded.
+ */
+export function saidNothingMore(outputs) {
+  return (outputs || []).some((o) => {
+    try {
+      const parsed = typeof o === "string" ? JSON.parse(o) : o;
+      return parsed?.say_nothing_more === true && parsed?.recorded !== false;
+    } catch {
+      return false;
+    }
+  });
+}
 import { streamTextWithFallback } from "../../core";
 import { isPromptCacheEnabled } from "../promptCacheFlag";
 import { chatThinkingProviderOptions } from "../chatThinking";
@@ -94,6 +130,12 @@ export async function* chatStreamUnified({
    * then nothing here changes at all.
    */
   mustCall = null,
+  /**
+   * { after, call }: once `after` has recorded, the next step is made to call `call`. For a tool
+   * that takes no arguments and is always the next move (build_campaign after propose_strategy),
+   * where a free step only spent thinking on deciding to do it. See phaseSettings.
+   */
+  thenCall = null,
 }) {
   // `systemPrompt` accepts a plain string OR the { stable, convStable, volatile }
   // split from buildSimplePromptParts. The split is what lets the cache breakpoints
@@ -254,14 +296,17 @@ export async function* chatStreamUnified({
       // text generation before propose_plan_document could run, so the closing
       // "review the brief / Build the ads" message rendered with NO plan card.
       // 12 leaves headroom for the grounding chain plus the propose call.
-      ...(hasTools && { tools: cachedTools, stopWhen: stepCountIs(12) }),
+      // ...and it ends the moment a step's work says the message is assembled from its record
+      // (see saidNothingMore), instead of paying a full model step for words that are thrown away.
+      ...(hasTools && { tools: cachedTools, stopWhen: [stepCountIs(12), ({ steps }) => saidNothingMore((steps.at(-1)?.toolResults || []).map((r) => r.output))] }),
       // See `mustCall` above. Guarded on the tool really being in this turn's set: a name
       // with no tool behind it is a provider error, and this must never be able to cost a
       // turn that would otherwise have worked.
-      ...(hasTools && mustCall && cachedTools[mustCall] && {
-        prepareStep: ({ stepNumber }) => (stepNumber === 0
-          ? { toolChoice: { type: "tool", toolName: mustCall } }
-          : undefined),
+      ...(hasTools && (mustCall || thenCall) && {
+        prepareStep: ({ stepNumber, steps }) => {
+          const forced = forcedTool({ stepNumber, lastStep: steps?.at(-1), mustCall, thenCall, tools: cachedTools });
+          return forced ? { toolChoice: { type: "tool", toolName: forced } } : undefined;
+        },
       }),
       // No output cap set on purpose. `maxTokens` used to sit here, which is not an
       // AI SDK v6 option (v6 spells it `maxOutputTokens`) and was silently dropped,
@@ -702,6 +747,7 @@ export async function* chatStreamUnified({
     && !pendingAction
     && !choiceOwnsTheTurn(promptForChoice)
     && !planDocument
+    && !saidNothingMore(Object.values(lastToolResults))
     && (!fullContent.trim() || (hasConsultResults && contentTooShort));
 
   if (needsFallback && !planDocument) {

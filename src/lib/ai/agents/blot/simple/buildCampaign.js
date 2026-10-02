@@ -115,6 +115,23 @@ export function viabilityNoteFor({ strategy, planData }) {
   ].filter(Boolean).join(" ");
 }
 
+/**
+ * What the model reads of build_campaign's result: everything but plan_data.
+ *
+ * ⚠️ THE PLAN IS FOR THE PANEL, NOT FOR THE HANDOFF. plan_data averaged 46k characters across
+ * 58 builds (~12-15k tokens), read by Opus right before it writes the handoff, which works from
+ * the strategy it just wrote, propose_strategy's numbers and the notes here, and is told not to
+ * restate the plan. The stream still lifts plan_data from the raw result (planDocument).
+ */
+export function buildResultForModel(output) {
+  try {
+    const { plan_data: _planData, ...rest } = JSON.parse(output);
+    return JSON.stringify(rest);
+  } catch {
+    return String(output ?? "");
+  }
+}
+
 export function createBuildCampaignTool(context) {
   const { supabase, userId } = context;
 
@@ -123,6 +140,7 @@ export function createBuildCampaignTool(context) {
       "Build the recorded strategy in one go: the plan, then every ad. Takes no arguments. "
       + "Call it once, straight after propose_strategy has recorded.",
     inputSchema: z.object({}),
+    toModelOutput: ({ output }) => ({ type: "text", value: buildResultForModel(output) }),
     execute: async () => {
       if (!supabase || !userId) return JSON.stringify({ error: "Authentication required" });
 

@@ -65,6 +65,28 @@ function pickStatedDailyCents(conversation) {
 }
 
 /**
+ * The logo's signed URL, from the assets row flagged is_logo. Single small query — the same
+ * cache section other places use, so it's deduped at the SWR level when the front end has
+ * already loaded assets. Null on any failure (fail closed).
+ */
+async function loadLogoUrl(supabase, userId) {
+  try {
+    const { data: logoRow } = await supabase
+      .from("assets")
+      .select("storage_path")
+      .eq("user_id", userId).eq("is_logo", true)
+      .order("created_at", { ascending: false })
+      .limit(1).maybeSingle();
+    if (!logoRow?.storage_path) return null;
+    const { data: signed } = await supabase.storage.from("assets")
+      .createSignedUrl(logoRow.storage_path, 31536000);
+    return signed?.signedUrl || null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/**
  * Segment past ad sets by event_type ("purchase" | "lead" | "subscribe" | etc.)
  * and aggregate per-segment performance. Surfaced on context_snapshot.meta so
  * downstream consumers (decision_context, projection cascade) never accidentally
@@ -131,7 +153,10 @@ export async function loadStrategistContext({
 
   // ── Always-on sections ────────────────────────────────────────────────
   const businessIdentity = loadBusiness({ brandKit, businessProfile });
-  const [economicsResult, connectionsResult, countsResult, locationData] = await Promise.all([
+  const heavy = mode === "plan" || mode === "analyze";
+  // The logo and the ad-account rows read nothing above, so they ride in the same batch rather
+  // than adding two more round trips after it.
+  const [economicsResult, connectionsResult, countsResult, locationData, logoUrl, metaRowsResult] = await Promise.all([
     loadSection({
       cache, updates, section: "economics", ttlMs: TTL.economics,
       loader: () => loadEconomics({ supabase, userId, brandKit }),
@@ -148,25 +173,9 @@ export async function loadStrategistContext({
       cache, updates, section: "business_location", ttlMs: TTL.business_location,
       loader: () => loadBusinessLocation({ supabase, userId }),
     }),
+    loadLogoUrl(supabase, userId),
+    heavy ? rowsForUser(supabase, userId, "ad_account_id, metadata") : null,
   ]);
-
-  // Logo URL: pull from the assets row flagged is_logo. Single small query —
-  // the same cache section other places use, so it's deduped at the SWR level
-  // when the front end has already loaded assets.
-  let logoUrl = null;
-  try {
-    const { data: logoRow } = await supabase
-      .from("assets")
-      .select("storage_path")
-      .eq("user_id", userId).eq("is_logo", true)
-      .order("created_at", { ascending: false })
-      .limit(1).maybeSingle();
-    if (logoRow?.storage_path) {
-      const { data: signed } = await supabase.storage.from("assets")
-        .createSignedUrl(logoRow.storage_path, 31536000);
-      logoUrl = signed?.signedUrl || null;
-    }
-  } catch (_) { /* fail closed */ }
 
   const setup_state = {
     has_brand_kit: !!businessIdentity.name,
@@ -184,7 +193,7 @@ export async function loadStrategistContext({
   let meta = null;
   let benchmarks = null;
 
-  if (mode === "plan" || mode === "analyze") {
+  if (heavy) {
     /**
      * ⚠️ THE ACCOUNT IS PART OF THE CACHE KEY. These sections live on the conversation
      * for hours, so a plain "meta_account" key kept serving the old account after the
@@ -192,7 +201,7 @@ export async function loadStrategistContext({
      * the account first is one cheap read; a different account is simply a miss.
      */
     const selectedAdAccountId = conversation?.metadata?.selected_ad_account_id || null;
-    const { data: metaRows } = await rowsForUser(supabase, userId, "ad_account_id, metadata");
+    const metaRows = metaRowsResult?.data;
     const metaAccountId = accountRowFor(metaRows, selectedAdAccountId)?.ad_account_id || null;
     const byAccount = (section) => (metaAccountId ? `${section}:${metaAccountId}` : section);
 

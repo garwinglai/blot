@@ -40,7 +40,7 @@ import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
 import { readOfferRecord, offerText } from "@/lib/ads/campaignFlow/offer/offerRecord";
 import { checkHooks, checkV2Concepts } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
 import { recordCheckRejection } from "@/lib/ads/campaignFlow/checkRejections";
-import { angleCount, menuConcepts, defaultPicks, conceptsOnMenu, appendToMenu } from "@/lib/ads/campaignFlow/angles/menuPicks";
+import { angleCount, adCount, menuConcepts, defaultPicks, conceptsOnMenu, appendToMenu } from "@/lib/ads/campaignFlow/angles/menuPicks";
 import { ownerTyped } from "./ownerQuote";
 
 const norm = (v) => String(v || "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -100,6 +100,8 @@ export function createProposeAngleOptionsTool(ctx) {
       const input = v2
         ? await writeAdsForTool(ctx, {
           kind: "menu", request, research, productId, ownAds,
+          // Never fewer than the budget runs, so the picks it runs all passed.
+          minAds: Math.max(2, adCount(research, 1)),
           check: (o) => [...checkAngleOptions(ideasToOptions(o.ads)), ...checkV2Concepts(menuConcepts(ideasToOptions(o.ads)), research, facts)],
         })
         : request;
@@ -276,6 +278,7 @@ export function createAddAngleOptionsTool(ctx) {
       const input = v2
         ? await writeAdsForTool(ctx, {
           kind: "more", request, research, productId, anglePick: record, concepts: conceptsRecord,
+          minAds: 1,
           check: (o) => { const m = mergedFrom(o); return m.unknown ? [] : faultsOf(m); },
         })
         : request;

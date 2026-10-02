@@ -40,6 +40,22 @@ const OFFER_IN = new Set([PHASES.GAPS, PHASES.ANGLE_PICK, PHASES.CONCEPTS, PHASE
 const CONCEPTS_IN = new Set([PHASES.BUILD]);
 const STRATEGY_IN = new Set([PHASES.BUILD]);
 
+/**
+ * Which half of research a step sees. The creative scope, except on the turn research ran when
+ * the owner left the budget or the goal to Blot.
+ *
+ * ⚠️ THAT TURN HAS TO SAY WHAT IT PICKED, AND THE CREATIVE SCOPE HOLDS NO PRICES. It lands on the
+ * own-ads step, so it saw no PRICING, and Blot stated a budget from memory: "$10-$15 per trial
+ * start, $75/day" (2026-10-02) on a product research had priced at $49. It used to fetch a
+ * benchmark with a tool instead, a second number the plan never stood on; those tools are held
+ * back during a build now (buildSimpleTools), so the priced answer has to be in front of it.
+ */
+export function researchScope(phase, { firstFlowTurn = false, intake = null } = {}) {
+  const scope = RESEARCH_SCOPE_BY_PHASE[phase] || RESEARCH_SCOPES.FULL;
+  const pickedForThem = Boolean(intake?.budget_deferred || intake?.goal_deferred);
+  return firstFlowTurn && pickedForThem && scope === RESEARCH_SCOPES.CREATIVE ? RESEARCH_SCOPES.FULL : scope;
+}
+
 export function renderCampaignTail({
   phase, productCheck = null, research = null, strategy = null, offer = null, ownAds = null, anglePick = null, concepts = null, images = null,
   intake = null, closedGaps = [], intakeUnread = false,
@@ -47,14 +63,16 @@ export function renderCampaignTail({
   // What the review step read out of the owner's own words this turn: the priced facts that
   // moved, and whether they claimed to have fixed something. See reviewBrief.
   moved = [], claimedAFix = false,
+  // The gaps questions appeared on this turn, so the owner's last words answered the step before.
+  gapsFirstAsk = false,
   // Creative v2 (creative/v2/flag.js): the concept step writes whole ads from the short brief.
   creativeV2 = false,
 } = {}) {
-  const brief = renderPhaseBrief(phase, { productTitle, productType, intake, productCheck, research, closedGaps, strategy, offer, ownAds, anglePick, concepts, images, sharedImages, intakeUnread, firstFlowTurn, moved, claimedAFix, creativeV2 });
+  const brief = renderPhaseBrief(phase, { productTitle, productType, intake, productCheck, research, closedGaps, strategy, offer, ownAds, anglePick, concepts, images, sharedImages, intakeUnread, firstFlowTurn, moved, claimedAFix, gapsFirstAsk, creativeV2 });
   if (!brief) return "";
   return [
     RESEARCH_IN.has(phase)
-      ? renderResearchBlock(research, { productTitle, sharedImages, scope: RESEARCH_SCOPE_BY_PHASE[phase] || RESEARCH_SCOPES.FULL, creativeV2 })
+      ? renderResearchBlock(research, { productTitle, sharedImages, scope: researchScope(phase, { firstFlowTurn, intake: intake || research?.intake }), creativeV2 })
       : "",
     OFFER_IN.has(phase) ? renderOfferBlock(offer) : "",
     CONCEPTS_IN.has(phase) ? renderConceptsBlock({ concepts, images, ownAds, research }) : "",

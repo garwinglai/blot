@@ -54,17 +54,43 @@ export async function gatherResearch({
   const creatives = buildCreativesSection({ sharedImages, referenceUrls });
   if (creatives.shared.length) { progress.start("creatives", L.creatives.start()); progress.done("creatives", L.creatives.found(creatives.shared.length)); }
 
+  const objectives = productRow ? candidateObjectives(objective, productRow.product_type) : [];
+  const pin = meta.economics_pin?.product_id === productId ? meta.economics_pin : null;
+  // The benchmark lookup is the slowest read, so it gets its own row, keyed per result type.
+  const benchmarkProgress = (candidate) => ({
+    start: () => progress.start(`benchmarks:${candidate}`, L.benchmarks.start(resultNoun(candidate)), { group: "benchmarks" }),
+    done: (found) => progress.done(`benchmarks:${candidate}`, L.benchmarks.found({ noun: resultNoun(candidate), ...found })),
+  });
+  const priceOne = async (candidate, priorKnowledge) => buildEconomicsOption(await priceCampaign({
+    benchmarkProgress: benchmarkProgress(candidate),
+    objective: candidate, product: productRow, dailyBudgetCents, industry,
+    brandRecognition: market?.brandRecognition, tax: market?.tax, statedLtvCents: market?.statedLtvCents, pin, priorKnowledge,
+    closeRatePct: intake.close_rate_pct, leadValueCents: intake.lead_value_cents,
+    // A real cost belongs to one kind of result, so it can't price a sale and a lead at once.
+    statedCpaCents: objectives.length === 1 ? intake.stated_cost_per_result_cents : null,
+  }), { currency });
+  const priceAll = (priorKnowledge) => Promise.all(objectives.map((c) => priceOne(c, priorKnowledge))).then((options) => ({ options }), (err) => ({ err }));
+
+  /**
+   * ⚠️ PRICING STARTS BESIDE THE READS, NOT AFTER THEM. It needs the product, the market and this
+   * product's own history, never the page, the pixel or past ad sets, but it used to wait for all
+   * of them: a cold page read (scrape + audit, 20-60s) and a cold benchmark lookup (web search,
+   * 20-30s) ran one after the other on the turn the owner first waits on. Same inputs, same
+   * result, now side by side.
+   */
+  const priorKnowledgeRead = readers.loadPriorKnowledge({ ...io, productId, objective }).catch(() => null);
+  const pricing = productRow ? priorKnowledgeRead.then((known) => priceAll(known)) : null;
+
   const [pageRes, pixel, past, priorKnowledge, customerLists, pastCampaigns, factRows] = await Promise.all([
     url ? tracked(progress, { key: "page", label: L.page.start(url), found: (r) => L.page.found(url, r), missed: L.page.missed(url), group: "reads" }, () => readers.readPage({ ...io, url, productId, objective })) : null,
     integration ? tracked(progress, { key: "pixel", label: L.pixel.start(), found: L.pixel.found, group: "reads" }, () => readers.readPixel({ ...io, integration })) : null,
     integration ? tracked(progress, { key: "past", label: L.past.start(integration.metadata?.ad_account_name), group: "reads" }, () => readPastCampaigns({ readers, ...io, ...cacheIo, integration, product: productRow, productId, objective, industry })) : null,
-    readers.loadPriorKnowledge({ ...io, productId, objective }).catch(() => null),
+    priorKnowledgeRead,
     integration && readers.loadCustomerLists ? readers.loadCustomerLists(io).catch(() => null) : null,
     readers.loadPastCampaignAngles ? readers.loadPastCampaignAngles({ ...io, productId }).catch(() => null) : null,
     readers.loadFacts && brandKit?.business_id ? readers.loadFacts({ ...io, businessId: brandKit.business_id, productId }).catch(() => []) : [],
   ]);
 
-  const objectives = productRow ? candidateObjectives(objective, productRow.product_type) : [];
   // A Sales or Leads build refuses while the pixel's events are unnamed, so it is a gap now rather than a refusal at build.
   const pixelUnmapped = Boolean(integration) && objectives.some((o) => pixelMappingGate({ objective: o, metadata: integration.metadata }));
   const accountSection = buildAccountSection({
@@ -78,27 +104,13 @@ export async function gatherResearch({
   let economics = buildEconomicsSection(null);
   if (productRow) {
     const budget = dailyBudgetCents ? formatMoney(dailyBudgetCents, currency) : null;
-    const pin = meta.economics_pin?.product_id === productId ? meta.economics_pin : null;
-    // The benchmark lookup is the slowest read, so it gets its own row, keyed per result type.
-    const benchmarkProgress = (candidate) => ({
-      start: () => progress.start(`benchmarks:${candidate}`, L.benchmarks.start(resultNoun(candidate)), { group: "benchmarks" }),
-      done: (found) => progress.done(`benchmarks:${candidate}`, L.benchmarks.found({ noun: resultNoun(candidate), ...found })),
-    });
-    const priceOne = async (candidate) => buildEconomicsOption(await priceCampaign({
-      benchmarkProgress: benchmarkProgress(candidate),
-      objective: candidate, product: productRow, dailyBudgetCents, industry,
-      brandRecognition: market?.brandRecognition, tax: market?.tax, statedLtvCents: market?.statedLtvCents, pin, priorKnowledge,
-      closeRatePct: intake.close_rate_pct, leadValueCents: intake.lead_value_cents,
-      // A real cost belongs to one kind of result, so it can't price a sale and a lead at once.
-      statedCpaCents: objectives.length === 1 ? intake.stated_cost_per_result_cents : null,
-    }), { currency });
     /**
      * ⚠️ THE PRICING ROW OPENS ONCE THE LOOKUPS ARE BACK. Dogfood 2026-09-29: it used to open
      * first and spin for exactly as long as the benchmark rows it waits on, so an owner saw
      * three spinners for two pieces of work and read it as stuck. The lookups have their own
      * rows; this one is the arithmetic on what they found.
      */
-    const priced = await Promise.all(objectives.map(priceOne)).then((options) => ({ options }), (err) => ({ err }));
+    const priced = await pricing;
     economics = await tracked(progress, { key: "economics", label: L.economics.start(objectives.map(resultNoun), budget), found: L.economics.found, fallback: buildEconomicsSection(null, { reason: "pricing_failed" }) },
       async () => {
         if (priced.err) throw priced.err;

@@ -195,7 +195,7 @@ leaving the door open, rather than asking whether the plan is acceptable.
 User: let's run $50/day, and the bundle is pushed at checkout as our best value.
 Blot: $50/day it is. That keeps us learning-limited like we covered, but it's the right way to build pixel signal this month.
 
-Next, the angles. I'm testing the design reason someone buys ("a pee pad that doesn't ruin your aesthetic") against the bundle-value reason ("most people grab three, here's why the math works"), both straight from what you told me. Anything you'd swap before I draw them?
+Next, the ads. Do you have pictures or ads of your own you want to run, or should I make them?
 </example>
 
 @ AND # PICKER EDUCATION

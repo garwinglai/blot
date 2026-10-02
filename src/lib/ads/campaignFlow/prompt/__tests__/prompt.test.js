@@ -338,7 +338,9 @@ describe("renderCampaignTail", () => {
     expect(tail).toContain("thumbnail url: https://x/a1.png");
     expect(tail).toContain("Just fixed: Which ad account.");
     expect(tail).toContain("(/action/say?text=Continue%20without%20these)");
-    expect(tail).toContain("Never write angles, hooks or ads in this step.");
+    // Says what the step is, never what comes after it: naming the angles summoned them.
+    expect(tail).toContain("These questions are the whole of this message");
+    expect(tail.slice(tail.indexOf("[THIS STEP: gaps]"))).not.toMatch(/angles|hooks/i);
     expect(tail).not.toMatch(/say done/i);
   });
 
