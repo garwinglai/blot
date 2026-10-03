@@ -102,7 +102,7 @@ export default function ProductPickerView({
           </div>
           <div className="border-t border-silver/30 px-4 py-2.5 flex items-center justify-between gap-3">
             <p className="text-[11px] text-slate">
-              Hold {modKey} and click to select multiple, then Enter
+              Hold {modKey} to select multiple
             </p>
             <div className="flex items-center gap-2 shrink-0">
               <button
