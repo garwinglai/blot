@@ -30,11 +30,11 @@
  */
 
 /**
- * The four that MAKE an ad. remove_background and upscale_image are utilities on
+ * The tools that MAKE an ad. remove_background and upscale_image are utilities on
  * an image the owner already has — they cannot produce a campaign creative, so
  * holding them would only take away something harmless.
  */
-export const STUDIO_AD_TOOLS = ["edit_image", "generate_ad", "replicate_ad", "compose_images"];
+export const STUDIO_AD_TOOLS = ["edit_image", "propose_ad_ideas", "generate_ad", "replicate_ad", "compose_images"];
 
 /**
  * Is this turn building a NEW campaign?

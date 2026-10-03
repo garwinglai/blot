@@ -1,0 +1,62 @@
+/**
+ * propose_ad_ideas: a few different angles, written by the one writer, saved, and printed in code
+ * with buttons that answer by number.
+ */
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const writeChatIdeas = vi.fn();
+const saveChatAdIdeas = vi.fn();
+vi.mock("../makeChatAds", () => ({ writeChatIdeas: (...a) => writeChatIdeas(...a) }));
+vi.mock("../resolveAdProduct", () => ({ resolveAdProduct: async () => ({ ok: true, productId: "p1", productUrls: [], title: "Pad" }) }));
+vi.mock("../imageProgress", () => ({ startImageProgress: () => ({ finish: () => {}, clear: () => {} }) }));
+vi.mock("@/lib/ads/creative/v2/chatAdIdeas", async (orig) => ({ ...(await orig()), saveChatAdIdeas: (...a) => saveChatAdIdeas(...a) }));
+
+const { createProposeAdIdeasTool, AD_IDEAS_TO_OFFER } = await import("../proposeAdIdeas");
+const { renderAdIdeasDocument, pickIdeas, makeIdeaText, MAKE_ALL_TEXT, YOU_PICK_TEXT } = await import("@/lib/ads/creative/v2/chatAdIdeas");
+
+const ideas = [
+  { argument: "Wool, not plastic", on_image_words: "Wool. Not plastic.", format: "street photo, feet mid-stride" },
+  { argument: "One pair, whole trip", on_image_words: "", format: "packed carry-on" },
+  { argument: "Into the wash", on_image_words: "Yes, in the machine.", format: "shoe going into a washer" },
+];
+
+beforeEach(() => {
+  writeChatIdeas.mockReset().mockResolvedValue({ ideas, checkThese: [] });
+  saveChatAdIdeas.mockReset().mockResolvedValue({ persisted: true });
+});
+
+describe("propose_ad_ideas", () => {
+  it("writes a range with the one writer, saves it, and parks the list for the reply", async () => {
+    const ctx = {};
+    const out = JSON.parse(await createProposeAdIdeasTool(ctx).execute({ product_ids: ["p1"], owner_asked: "something for travelers" }));
+    expect(writeChatIdeas.mock.calls[0][1]).toMatchObject({ kind: "ideas", ownerSaid: "something for travelers", count: AD_IDEAS_TO_OFFER });
+    expect(saveChatAdIdeas.mock.calls[0][1]).toEqual({ productId: "p1", ideas });
+    expect(ctx.adIdeasDocument).toMatch(/1\. \*\*Wool, not plastic\*\*/);
+    expect(out.do_this_next).toMatch(/do not list them/);
+  });
+});
+
+describe("the ideas list", () => {
+  const doc = renderAdIdeasDocument(ideas);
+
+  it("shows each idea's argument, its words and its picture", () => {
+    expect(doc).toMatch(/On the image: "Wool\. Not plastic\."/);
+    expect(doc).toMatch(/No words on the image/);
+    expect(doc).toMatch(/packed carry-on/);
+  });
+
+  it("answers by number, all, or 'you pick', and invites talk", () => {
+    for (const text of [makeIdeaText(1), makeIdeaText(3), MAKE_ALL_TEXT, YOU_PICK_TEXT]) {
+      expect(doc).toContain(`/action/say?text=${encodeURIComponent(text)}`);
+    }
+    expect(doc).toMatch(/tell me what to change/);
+  });
+
+  it("prints nothing for no ideas", () => {
+    expect(renderAdIdeasDocument([])).toBe("");
+  });
+
+  it("picks by number, once each, skipping numbers not on record", () => {
+    expect(pickIdeas(ideas, [3, 1, 3, 9]).map((i) => i.argument)).toEqual(["Into the wash", "Wool, not plastic"]);
+  });
+});

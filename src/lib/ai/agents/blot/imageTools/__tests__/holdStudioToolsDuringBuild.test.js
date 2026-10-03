@@ -13,6 +13,7 @@ function studioTools() {
   });
   return {
     edit_image: make("edit_image"),
+    propose_ad_ideas: make("propose_ad_ideas"),
     generate_ad: make("generate_ad"),
     replicate_ad: make("replicate_ad"),
     compose_images: make("compose_images"),
@@ -39,7 +40,7 @@ describe("isCampaignBuildTurn", () => {
 });
 
 describe("holdStudioToolsDuringBuild", () => {
-  it("holds the four that make an ad, mid-build", async () => {
+  it("holds the tools that make an ad, mid-build", async () => {
     const tools = holdStudioToolsDuringBuild(studioTools(), { mode: "plan" });
     for (const name of STUDIO_AD_TOOLS) {
       const result = JSON.parse(await tools[name].execute({}));

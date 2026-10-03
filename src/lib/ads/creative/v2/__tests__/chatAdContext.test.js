@@ -7,22 +7,19 @@ import { describe, it, expect, vi } from "vitest";
 vi.mock("@/services/analysis/creativeLedger", () => ({ fetchCreativeLedger: vi.fn() }));
 vi.mock("@/lib/ads/campaignFlow/research/researchReaders", () => ({ defaultReaders: {} }));
 
-const { alreadyMadeLines, chatAdSummary } = await import("../adsAlreadyMade");
+const { alreadyMadeLines, chatAdSummary, adsAlreadyMade } = await import("../adsAlreadyMade");
 const { buildAdProfile } = await import("../adProfile");
 const { renderAdWriterBrief } = await import("@/lib/ads/campaignFlow/prompt/phaseBrief");
 
-describe("the ads already made", () => {
-  it("lists a campaign's history and this chat's ads as lines, never ids", () => {
-    const lines = alreadyMadeLines({
-      ledger: [{ angle: "Price", hook: "Half the cost", pushed: true, ad_id: "123" }, { angle: "Speed", headline: "Done by 9", pushed: false }],
-      chatAds: ['Morning routine. On the image: "4am me"'],
-    });
-    expect(lines).toEqual([
-      '- Price: "Half the cost"',
-      '- Speed: "Done by 9" (never ran)',
-      '- Morning routine. On the image: "4am me" (made in this chat)',
-    ]);
+describe("what a live campaign already tested", () => {
+  it("lists the campaign's history as lines, never ids", () => {
+    const lines = alreadyMadeLines([{ angle: "Price", hook: "Half the cost", pushed: true, ad_id: "123" }, { angle: "Speed", headline: "Done by 9", pushed: false }]);
+    expect(lines).toEqual(['- Price: "Half the cost"', '- Speed: "Done by 9" (never ran)']);
     expect(lines.join(" ")).not.toMatch(/123/);
+  });
+
+  it("reads nothing outside a live campaign: plain chat is free creation", async () => {
+    expect(await adsAlreadyMade({ supabase: {}, userId: "u" })).toEqual([]);
   });
 
   it("names a chat ad by its argument and its words", () => {
@@ -31,18 +28,24 @@ describe("the ads already made", () => {
   });
 });
 
-describe("the chat brief", () => {
-  it("puts what is already made before the ask, and asks for a different bet", () => {
+describe("the chat briefs", () => {
+  it("on a live campaign, puts what it tested before the ask and asks for a different bet", () => {
     const brief = renderAdWriterBrief("chat", { count: 1, alreadyMade: ['- Price: "Half the cost"'] });
-    expect(brief.indexOf("ALREADY MADE")).toBeLessThan(brief.indexOf("Make one ad"));
-    expect(brief).toMatch(/a different bet from every one already made/);
+    expect(brief.indexOf("WHAT THIS CAMPAIGN HAS ALREADY TESTED")).toBeLessThan(brief.indexOf("Make one ad"));
+    expect(brief).toMatch(/a different bet from everything this campaign has tested/);
   });
 
-  it("asks for a set by its size, and carries what the results say", () => {
+  it("in plain chat, asks for the ads with no history, and carries what the results say when there are any", () => {
     const brief = renderAdWriterBrief("chat", { count: 3, resultsSay: "price ads are tiring" });
     expect(brief).toMatch(/Make 3 ads\./);
     expect(brief).toMatch(/WHAT THE RESULTS SAY: price ads are tiring/);
-    expect(brief).not.toMatch(/ALREADY MADE/);
+    expect(brief).not.toMatch(/ALREADY TESTED/);
+  });
+
+  it("offers a range of ideas to pick from", () => {
+    const brief = renderAdWriterBrief("ideas", { count: 3 });
+    expect(brief).toMatch(/Offer 3, each a different angle/);
+    expect(brief).toMatch(/different kind of picture/);
   });
 });
 

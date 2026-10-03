@@ -12,6 +12,7 @@ const makeChatAds = vi.fn();
 const resolveAdProduct = vi.fn();
 vi.mock("../generateAdImage", () => ({ generateAdImage: (...a) => generateAdImage(...a) }));
 vi.mock("../makeChatAds", () => ({ makeChatAds: (...a) => makeChatAds(...a) }));
+vi.mock("@/lib/ads/creative/v2/chatAdIdeas", async (orig) => ({ ...(await orig()) }));
 vi.mock("../resolveAdProduct", () => ({ resolveAdProduct: (...a) => resolveAdProduct(...a) }));
 vi.mock("../imageProgress", () => ({
   startImageProgress: () => ({ next: () => {}, finish: () => {}, clear: () => {} }),
@@ -37,12 +38,12 @@ describe("the one question", () => {
     expect(generateAdImage).not.toHaveBeenCalled();
   });
 
-  it("asks one short question and takes 'you pick' as an answer", async () => {
+  it("offers ideas outside a campaign, one question on a live one, and takes 'you pick' as an answer", async () => {
     const { do_this_next: next } = await run({});
-    expect(next).toMatch(/ONE short question/);
+    expect(next).toMatch(/propose_ad_ideas/);
+    expect(next).toMatch(/live campaign[^.]*\. then ask ONE short question|ONE short question/i);
     expect(next).toMatch(/you pick/i);
     expect(next).toMatch(/Never ask them for a photo/);
-    expect(next).toMatch(/Never ask a second question/);
   });
 
   it("no longer asks for the words", async () => {
@@ -97,4 +98,28 @@ it("a picture on a screen still goes the old way until reference images move", a
   await run({ owner_said: "put it on a phone", screen_image_url: "https://x/s.png" });
   expect(generateAdImage).toHaveBeenCalledTimes(1);
   expect(makeChatAds).not.toHaveBeenCalled();
+});
+
+describe("a picked idea", () => {
+  const offered = { metadata: { chat_ad_ideas: { product_id: "p9", ideas: [{ argument: "One" }, { argument: "Two" }, { argument: "Three" }] } } };
+  const pick = (args) => createGenerateAdTool({ conversation: offered }).execute({ owner_said: "Make idea 2", ...args }).then(JSON.parse);
+
+  it("is drawn exactly as offered, for the product it was written for", async () => {
+    await pick({ idea_numbers: [2] });
+    const [, args] = makeChatAds.mock.calls[0];
+    expect(args.ideas).toEqual([{ argument: "Two" }]);
+    expect(args.count).toBe(1);
+    expect(resolveAdProduct.mock.calls[0][1].productIds).toEqual(["p9"]);
+  });
+
+  it("'Make all of them' draws every one", async () => {
+    await pick({ idea_numbers: [1, 2, 3] });
+    expect(makeChatAds.mock.calls[0][1].ideas.map((i) => i.argument)).toEqual(["One", "Two", "Three"]);
+  });
+
+  it("asks for a fresh set when the ideas are gone", async () => {
+    const out = await createGenerateAdTool({ conversation: null }).execute({ owner_said: "Make idea 2", idea_numbers: [2] }).then(JSON.parse);
+    expect(out.error).toMatch(/aren't on record/);
+    expect(makeChatAds).not.toHaveBeenCalled();
+  });
 });

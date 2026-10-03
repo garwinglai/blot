@@ -1342,6 +1342,13 @@ async function runBlotImpl(args) {
 
   let finalContent = adsDocument || stripXmlFromContent(fullContent);
 
+  // propose_ad_ideas: the ideas and their buttons, printed in code under Blot's own line, so the
+  // numbers the owner taps are the ones on record (see proposeAdIdeas).
+  if (ctx.adIdeasDocument && !composes) {
+    safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: `\n\n${ctx.adIdeasDocument}` })}\n\n`));
+    finalContent = `${(finalContent || "").trimEnd()}\n\n${ctx.adIdeasDocument}`.trim();
+  }
+
   /**
    * ⚠️ THE TRADEOFFS ARE APPENDED, NOT REQUESTED. They reached the model as text under the
    * heading "TRADEOFFS THE OWNER HAS TO HEAR" and it still shipped two of four, dropping

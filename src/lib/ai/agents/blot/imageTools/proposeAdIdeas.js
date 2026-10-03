@@ -1,0 +1,54 @@
+/**
+ * propose_ad_ideas: in a chat that is not building a campaign, Blot offers a few different ad
+ * angles from what it knows about the business, and the owner picks, talks, or says "you pick".
+ *
+ * ⚠️ FREE CREATION (owner call 2026-10-02). Variety and Blot's own creativity, nothing about what
+ * was tested. The ideas are written whole by the one writer (kind "ideas") and saved, so a tap
+ * draws exactly the ad that was shown (generate_ad idea_numbers).
+ *
+ * ⚠️ THE LIST IS PRINTED IN CODE, UNDER BLOT'S LINE (runBlot appends context.adIdeasDocument). A
+ * model retelling its own list renumbers one or drops another, and the buttons answer by number.
+ */
+import { tool } from "ai";
+import { z } from "zod";
+import { saveChatAdIdeas, renderAdIdeasDocument } from "@/lib/ads/creative/v2/chatAdIdeas";
+import { resolveAdProduct } from "./resolveAdProduct";
+import { writeChatIdeas } from "./makeChatAds";
+import { startImageProgress } from "./imageProgress";
+
+export const AD_IDEAS_TO_OFFER = 3;
+
+export function createProposeAdIdeasTool(context) {
+  return tool({
+    description:
+      "Offer a few different ad ideas (angles) for the owner to pick from, written from what you know about the business. "
+      + "Use it when they ask for an ad or ad images outside a campaign, unless they already said exactly what they want "
+      + "or said 'you pick' (then call generate_ad). Also call it again when they want different ideas, passing what they said. "
+      + "The ideas print under your message with buttons: write one short line before them and never list them yourself.",
+    inputSchema: z.object({
+      product_ids: z.array(z.string()).optional().describe("Catalog product UUIDs, when the ads are for a catalog product."),
+      product_name: z.string().max(120).optional().describe("The product's name, when they named it in prose and you have no id."),
+      product_image_urls: z.array(z.string().url()).optional().describe("ONLY a photo of the product the owner attached this conversation."),
+      owner_asked: z.string().max(600).nullable().describe("What the owner said about the ads they want, in their words. Null when they said nothing about it."),
+    }),
+    execute: async ({ product_ids, product_name, product_image_urls, owner_asked }) => {
+      const progress = startImageProgress(context, ["Thinking up ideas"]);
+      try {
+        const product = await resolveAdProduct(context, { productImageUrls: product_image_urls, productIds: product_ids, productName: product_name });
+        if (!product.ok) { progress.clear(); return JSON.stringify({ error: product.error, suggestion: product.suggestion }); }
+        const { ideas } = await writeChatIdeas(context, { product, kind: "ideas", ownerSaid: owner_asked, count: AD_IDEAS_TO_OFFER });
+        await saveChatAdIdeas(context, { productId: product.productId, ideas });
+        context.adIdeasDocument = renderAdIdeasDocument(ideas);
+        progress.finish();
+        return JSON.stringify({
+          offered: ideas.map((idea, i) => `${i + 1}. ${idea.argument}`),
+          do_this_next: "Write ONE short line saying what range you went for. The ideas and their buttons print under it; do not list them. "
+            + "When they pick, call generate_ad with idea_numbers. 'You pick' means generate_ad without idea_numbers.",
+        });
+      } catch (err) {
+        progress.clear();
+        return JSON.stringify({ error: "Couldn't come up with ideas.", suggestion: err?.message || "Try again in a moment." });
+      }
+    },
+  });
+}

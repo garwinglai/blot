@@ -1,11 +1,14 @@
 /**
- * An ad asked for in chat, made the way a campaign's are (creative v2): the one writer
- * (writeAdIdeas) writes it whole from the business profile and the ads already made, a picture
- * the owner described is read (drawOwnerPicture) and put on it, and renderV2Creative draws it.
+ * Ads made in chat, the way a campaign's are (creative v2): the one writer (writeAdIdeas) writes
+ * them whole from the business profile, a picture the owner described is read (drawOwnerPicture)
+ * and put on, and renderV2Creative draws them.
  *
  * ⚠️ THE CHAT NEVER WRITES THE AD (project_one_ad_writer). It passes what the owner said, their
- * picture if they described one, and on a live campaign what the results say. Everything else is
- * the writer's, on the brief the test grades.
+ * picture if they described one, and on a live campaign what the results say.
+ *
+ * ⚠️ PLAIN CHAT IS FREE CREATION (owner call 2026-10-02): no list of what was tested. Only a new
+ * test on a live campaign reads the campaign's history (adsAlreadyMade), since testing something
+ * new is the point there.
  */
 import { adWriterPrompt, writeAdIdeas } from "@/lib/ads/creative/v2/writeAdIdeas";
 import { chatIdeasSchema } from "@/lib/ads/creative/v2/ideaSchema";
@@ -31,6 +34,9 @@ export const CHAT_RENDER_BUDGET_MS = 150000;
 /** The kit's primary colour, however it was stored. Pure. */
 export const primaryHex = (c) => c?.primary?.[0]?.hex || (Array.isArray(c) ? (c.find((x) => x?.role === "primary") || c[0])?.hex : null) || null;
 
+// A test run (the chat trial script) sets comped: its cost is recorded and charged to nobody.
+const meterOf = (context) => (kind) => meterFor(context, kind, { comped: Boolean(context.comped) });
+
 /** One written idea as the ad renderV2Creative draws, with the owner's picture on it when they described one. */
 export async function ideaToAd(idea, { picture = null, meter = null } = {}) {
   let concept = ideaToConcept(idea);
@@ -39,25 +45,15 @@ export async function ideaToAd(idea, { picture = null, meter = null } = {}) {
 }
 
 /**
- * @param {object} context the tool ctx
- * @param {{ product: { productId, productUrls, title }, ownerSaid: string, picture?: string|null, resultsSay?: string|null, count?: number, aspectRatio: string, progress?: object }} args
- * @returns {Promise<{ ads: { entry: object|null, idea: object, ad: object, error?: string }[], checkThese: string[] }>}
+ * Writes ideas with the one writer: "ideas" (a range to pick from) or "chat" (ads to draw now).
+ * @returns {Promise<{ ideas: object[], checkThese: string[], research: object }>}
  */
-export async function makeChatAds(context, { product, ownerSaid, picture = null, resultsSay = null, count = 1, aspectRatio, progress = null }) {
-  const { supabase, userId } = context;
-  const kit = context.brandKit || {};
-  // A test run (creativeEval's chat round) sets comped: its cost is recorded and charged to nobody.
-  const meter = (kind) => meterFor(context, kind, { comped: Boolean(context.comped) });
-  const [research, alreadyMade, logoUrl, quotes] = await Promise.all([
-    researchForAd(context, product.productId),
-    adsAlreadyMade(context),
-    resolveBrandLogoUrl(supabase, userId).catch(() => null),
-    loadCustomerQuotes(supabase, { userId }).catch(() => []),
-  ]);
+export async function writeChatIdeas(context, { product, kind = "chat", ownerSaid = null, picture = null, resultsSay = null, count = 1 }) {
+  const [research, alreadyMade] = await Promise.all([researchForAd(context, product.productId), context.activeCampaignId ? adsAlreadyMade(context) : []]);
   const offer = readOfferRecord(context.conversation, { productId: product.productId });
   const typed = [ownerSaid, picture].filter(Boolean).join(" ");
   const prompt = adWriterPrompt({
-    kind: "chat", research, productTitle: research?.sections?.product?.title || product.title,
+    kind, research, productTitle: research?.sections?.product?.title || product.title,
     offer, ownerAsked: typed, count, alreadyMade, resultsSay,
   });
   // ⚠️ A DESCRIBED PICTURE REPLACES THE WRITER'S (withOwnerPicture), so a check on the writer's
@@ -65,15 +61,26 @@ export async function makeChatAds(context, { product, ownerSaid, picture = null,
   // also in their picture, was flagged "said twice" and the owner was told to check a line that was fine.
   const asDrawn = (c) => (picture ? { ...c, design: { ...c.design, picture: null } } : c);
   const check = (o) => checkV2Concepts(menuConcepts(ideasToOptions(o.ads)).map(asDrawn), research, { offer: offer?.offer?.text || null, typed });
-  const { object, firstFaults, faults } = await writeAdIdeas({ prompt, schema: chatIdeasSchema(count), check, meter: meter("creative"), repairs: 1 });
+  const { object, firstFaults, faults } = await writeAdIdeas({ prompt, schema: chatIdeasSchema(count), check, meter: meterOf(context)("creative"), repairs: 1 });
   if (firstFaults.length) {
-    await recordCheckRejection({ supabase, userId, conversationId: context.conversationId, conversation: context.conversation, tool: "ad_writer:chat", errors: firstFaults }).catch(() => {});
+    await recordCheckRejection({ supabase: context.supabase, userId: context.userId, conversationId: context.conversationId, conversation: context.conversation, tool: `ad_writer:${kind}`, errors: firstFaults }).catch(() => {});
   }
-  progress?.next?.();
+  return { ideas: object.ads, checkThese: faults, research };
+}
 
+/** Draws written ideas side by side, each saved to the chat as its own card. */
+export async function drawChatAds(context, { ideas, product, picture = null, aspectRatio, research = null }) {
+  const meter = meterOf(context);
+  const kit = context.brandKit || {};
+  const [profile, logoUrl, quotes] = await Promise.all([
+    research || researchForAd(context, product.productId),
+    resolveBrandLogoUrl(context.supabase, context.userId).catch(() => null),
+    loadCustomerQuotes(context.supabase, { userId: context.userId }).catch(() => []),
+  ]);
+  const offer = readOfferRecord(context.conversation, { productId: product.productId });
   const brand = { name: kit.business_name || null, color: primaryHex(kit.colors), fonts: fontFamilies(kit.typography) };
-  const facts = [research?.sections?.product?.price_display, offer?.offer?.text].filter(Boolean);
-  const ads = await Promise.all(object.ads.map(async (idea) => {
+  const facts = [profile?.sections?.product?.price_display, offer?.offer?.text].filter(Boolean);
+  return Promise.all(ideas.map(async (idea) => {
     const ad = await ideaToAd(idea, { picture, meter: meter("creative") });
     try {
       const out = await renderV2Creative({
@@ -91,5 +98,15 @@ export async function makeChatAds(context, { product, ownerSaid, picture = null,
       return { entry: null, idea, ad, error: err?.message || "The picture didn't render." };
     }
   }));
-  return { ads, checkThese: faults };
+}
+
+/**
+ * Writes (unless the ideas were already offered and picked) and draws.
+ * @returns {Promise<{ ads: { entry: object|null, idea: object, ad: object, error?: string }[], checkThese: string[] }>}
+ */
+export async function makeChatAds(context, { product, ideas = null, ownerSaid, picture = null, resultsSay = null, count = 1, aspectRatio, progress = null }) {
+  const written = ideas?.length ? { ideas, checkThese: [], research: null } : await writeChatIdeas(context, { product, ownerSaid, picture, resultsSay, count });
+  progress?.next?.();
+  const ads = await drawChatAds(context, { ideas: written.ideas, product, picture, aspectRatio, research: written.research });
+  return { ads, checkThese: written.checkThese };
 }

@@ -11,6 +11,9 @@ export const GENERATE_AD_INPUT = {
   product_name: z.string().max(120).optional().describe("The product's name, when the owner named it in prose and you have no id. Resolved against their catalog server-side."),
   product_image_urls: z.array(z.string().url()).optional().describe("ONLY a photo of the product the owner attached this conversation. Never a logo, a competitor ad or a running ad: whatever is here is drawn as the product."),
   screen_image_url: z.string().url().optional().describe("A picture the owner attached that should appear ON a phone, laptop or screen inside the ad, reproduced exactly. Not the product, not a style reference."),
+  idea_numbers: z.array(z.number().int().min(1)).optional().describe(
+    "The ideas the owner picked from the ones propose_ad_ideas offered, by number ('Make idea 2' is [2], 'Make all of them' is every number). Each is drawn exactly as offered. Leave off for anything else.",
+  ),
   owner_said: z.string().max(600).optional().describe(
     "What the OWNER said about this ad, quoted: their request ('make an ad about how fast it ships') or their reply to your one question ('just make it'). REQUIRED. Quote them, never write it yourself.",
   ),
@@ -25,11 +28,11 @@ export const GENERATE_AD_INPUT = {
 };
 
 export const ASK_FIRST =
-  "Don't make it yet. Ask ONE short question: do they have an idea or a picture in mind, or should you pick? "
-  + "On a live campaign, first say in one line what you would test and why the results point there, so they have something to react to. "
-  + "Then call this again with their reply quoted in owner_said, and make it. 'Just make it' or 'you pick' is a full answer. "
+  "Don't make it yet. Outside a campaign, call propose_ad_ideas to offer a few angles to pick from. "
+  + "On a live campaign, say in one line what you would test and why the results point there, then ask ONE short question: an idea or picture in mind, or should you pick? "
+  + "Then call this again with their reply quoted in owner_said. 'You pick' is a full answer. "
   + "If their request already says what the ad should argue or show, skip the question and quote the request. "
-  + "Never ask them for a photo of the product: it is on file. Never ask a second question.";
+  + "Never ask them for a photo of the product: it is on file.";
 
 const SAY =
   "Each picture shows on its own card. Under it, say in one line what the ad argues, then give its copy exactly as written here "

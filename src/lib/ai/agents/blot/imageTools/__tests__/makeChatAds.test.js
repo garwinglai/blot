@@ -36,13 +36,23 @@ beforeEach(() => {
 });
 
 describe("makeChatAds", () => {
-  it("writes from the ads already made and what the owner said, with one repair", async () => {
+  it("in plain chat, writes from what the owner said with no history, with one repair", async () => {
     await makeChatAds(ctx, { product, ownerSaid: "about speed", count: 1, aspectRatio: "4:5" });
     const { prompt, repairs } = writeAdIdeas.mock.calls[0][0];
-    expect(prompt).toMatch(/ALREADY MADE FOR THIS BUSINESS/);
-    expect(prompt).toMatch(/Half the cost/);
+    expect(prompt).not.toMatch(/ALREADY TESTED|Half the cost/);
     expect(prompt).toMatch(/\[THE OWNER ASKED\][^\n]*about speed/);
     expect(repairs).toBe(1);
+  });
+
+  it("on a live campaign, writes from what the campaign already tested", async () => {
+    await makeChatAds({ ...ctx, activeCampaignId: "c1" }, { product, ownerSaid: "you pick", aspectRatio: "4:5" });
+    expect(writeAdIdeas.mock.calls[0][0].prompt).toMatch(/WHAT THIS CAMPAIGN HAS ALREADY TESTED[\s\S]*Half the cost/);
+  });
+
+  it("draws picked ideas as offered, without writing again", async () => {
+    const out = await makeChatAds(ctx, { product, ideas: [idea({ argument: "Picked" })], ownerSaid: "Make idea 1", aspectRatio: "4:5" });
+    expect(writeAdIdeas).not.toHaveBeenCalled();
+    expect(out.ads[0].ad.label).toBe("Picked");
   });
 
   it("draws on the v2 road inside the chat's budget and names the card by the ad", async () => {

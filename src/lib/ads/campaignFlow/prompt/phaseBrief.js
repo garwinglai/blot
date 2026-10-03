@@ -406,30 +406,44 @@ function anglePickV2ChatBrief() {
 const CREATIVE_DIRECTOR = "You are the creative director at the best performance ad shop in the world. This client is paying you to make Meta feed ads you would genuinely bet their money on.";
 
 /**
- * ⚠️ WHAT IS ALREADY MADE COMES FIRST, SO THE NEW AD IS A NEW BET (owner call 2026-10-02). A live
- * campaign's refresh used to be designed blind, from an `avoid` list the chat wrote, and could
- * hand back a variation of the ad it replaced.
+ * ⚠️ ON A LIVE CAMPAIGN, WHAT IT TESTED COMES FIRST, SO THE NEW AD IS A NEW BET (owner call
+ * 2026-10-02). A refresh used to be designed blind, from an `avoid` list the chat wrote, and could
+ * hand back a variation of the ad it replaced. Plain chat passes no list: it is free creation.
  */
 function chatAdBrief({ count = 1, alreadyMade = [], resultsSay = null }) {
-  const made = alreadyMade.length ? `ALREADY MADE FOR THIS BUSINESS (what has run or been drawn):\n${alreadyMade.join("\n")}` : null;
+  const made = alreadyMade.length ? `WHAT THIS CAMPAIGN HAS ALREADY TESTED:\n${alreadyMade.join("\n")}` : null;
   const ads = count === 1 ? "one ad" : `${count} ads`;
   return [
     CREATIVE_DIRECTOR,
     made,
     resultsSay ? `WHAT THE RESULTS SAY: ${resultsSay}` : null,
-    `Make ${ads}${made ? `, ${count === 1 ? "a" : "each a"} different bet from every one already made, never one of its lines again` : ""}.`
+    `Make ${ads}${made ? `${count === 1 ? ", a" : ", each a"} different bet from everything this campaign has tested, never one of its lines again` : ""}.`
     + " When the owner said what it should argue or show, it argues and shows that, the way they meant it. The rest is yours to make as strong as your best ad.",
     CONCEPT_CRAFT_V2,
   ].filter(Boolean).join("\n\n");
 }
 
 /**
+ * Ideas offered in a chat that is not building a campaign: a range to pick from, Blot's own
+ * creativity, nothing about what was tested (owner call 2026-10-02).
+ */
+function chatIdeasBrief({ count = 3 }) {
+  return [
+    CREATIVE_DIRECTOR,
+    `The owner wants ads for this business and will pick from what you offer. Offer ${count}, each a different angle: a different person, a different pain or desire, or a different moment, and each a different kind of picture.`
+    + " When the owner said what they want, every one serves it, in its own way. Each is a finished ad, the one you would make if they picked it.",
+    CONCEPT_CRAFT_V2,
+  ].join("\n\n");
+}
+
+/**
  * What writeAdIdeas sends, by job: "menu" (the first set, word for word what creativeEval graded),
- * "more" (five more under a menu that is up), "typed" (ads for angles the owner named) and "chat"
- * (an ad asked for outside a build: in plain chat, or a new test on a live campaign).
+ * "more" (five more under a menu that is up), "typed" (ads for angles the owner named), "ideas"
+ * (a few angles to pick from in plain chat) and "chat" (ads made in chat, or a new test on a live campaign).
  */
 export function renderAdWriterBrief(kind, ctx = {}) {
   if (kind === "chat") return chatAdBrief(ctx);
+  if (kind === "ideas") return chatIdeasBrief(ctx);
   if (kind === "more") {
     return [
       CREATIVE_DIRECTOR,

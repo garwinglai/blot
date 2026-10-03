@@ -28,6 +28,7 @@
 import { createEditImageTool } from "./editImage";
 import { createRemoveBackgroundTool } from "./removeBackground";
 import { createGenerateAdTool } from "./generateAd";
+import { createProposeAdIdeasTool } from "./proposeAdIdeas";
 import { createComposeImagesTool } from "./composeImages";
 import { createReplicateAdTool } from "./replicateAd";
 import { createUpscaleImageTool } from "./upscaleImage";
@@ -37,6 +38,7 @@ export function buildImageTools(context = {}) {
   return {
     edit_image: createEditImageTool(context),
     remove_background: createRemoveBackgroundTool(context),
+    propose_ad_ideas: createProposeAdIdeasTool(context),
     generate_ad: createGenerateAdTool(context),
     compose_images: createComposeImagesTool(context),
     replicate_ad: createReplicateAdTool(context),
