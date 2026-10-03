@@ -28,6 +28,7 @@ import { regenerateV2, regeneratesOnV2 } from "../generation/regenerateV2";
 import { COPY_FIELDS, buildCopyChange, buildMediaChange } from "../generation/buildRegenerationChanges";
 import { collectReferenceImageUrls } from "@/lib/ai/shared/referenceImages";
 import { resolveImageByName } from "@/lib/ai/shared/imageManifest";
+import { isButtonRedraw, isButtonWholeAd, ASK_FIRST } from "./buttonRequests";
 import { isRepeatRedraw, redrawFingerprint } from "../generation/repeatRedraw";
 import { shotWasOnTheRecord } from "../generation/shotWasOnTheRecord";
 import { getPhaseState, setPhaseState } from "../phaseState";
@@ -191,11 +192,16 @@ export function createProposeAdRegenerationTool(ctx) {
         })
         : null);
 
+      // A button press is never their answer: the picture is asked about first (buttonRequests.js).
+      if (regenerate_media && !reference_image_name && !own_ad_image_name && !use_reference && isButtonRedraw(ctx?.userMessage)) {
+        return ASK_FIRST(isButtonWholeAd(ctx?.userMessage));
+      }
+
       try {
         const auth = await verifyPlan(supabase, userId, planId);
         if (!auth.ok) return JSON.stringify({ error: auth.error });
 
-        const resolvedIndex = resolveAdIndex({ explicit: ad_index, ctxActive: activeAdIndex });
+        const resolvedIndex = resolveAdIndex({ explicit: ad_index, ctxActive: activeAdIndex, userMessage: ctx?.userMessage ?? null });
         if (resolvedIndex == null) {
           return JSON.stringify({
             error: "no_focused_ad",

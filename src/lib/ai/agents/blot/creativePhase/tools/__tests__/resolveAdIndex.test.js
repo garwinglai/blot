@@ -14,6 +14,13 @@ describe("resolveAdIndex", () => {
     expect(resolveAdIndex({ explicit: 2, ctxActive: 0 })).toBe(2);
   });
 
+  it("keeps the open ad when the model passes another one the owner never named (live test 2026-10-03)", () => {
+    const msg = "Regenerate the entire ad, including what it argues.";
+    expect(resolveAdIndex({ explicit: 9, ctxActive: 6, userMessage: msg })).toBe(6);
+    expect(resolveAdIndex({ explicit: 9, ctxActive: 6, userMessage: "now redo ad 10 too" })).toBe(9);
+    expect(resolveAdIndex({ explicit: 9, ctxActive: null, userMessage: msg })).toBe(9);
+  });
+
   it("falls to the surface's index, because the user acted on a specific ad", () => {
     expect(resolveAdIndex({ explicit: null, ctxActive: 1 })).toBe(1);
   });

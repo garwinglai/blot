@@ -17,6 +17,7 @@ import { resolveAdMediaType } from "../generation/regenerateAdMedia";
 import { verifyPlan, resolvePlanId } from "./sharedHelpers";
 import { deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { pictureAsk, wholeAdAsk, REGEN_ANSWERS, BUILD_ANSWERS } from "./adAsk";
+import { isButtonWholeAd } from "./buttonRequests";
 
 export function createAskRedrawOptionsTool(ctx) {
   const { supabase, userId, activeAdIndex } = ctx;
@@ -38,7 +39,7 @@ export function createAskRedrawOptionsTool(ctx) {
       try {
         const auth = await verifyPlan(supabase, userId, resolved.planId);
         if (!auth.ok) return JSON.stringify({ error: auth.error });
-        const adIndex = resolveAdIndex({ explicit: ad_index, ctxActive: activeAdIndex });
+        const adIndex = resolveAdIndex({ explicit: ad_index, ctxActive: activeAdIndex, userMessage: ctx?.userMessage ?? null });
         if (adIndex == null) return JSON.stringify({ error: "no_focused_ad", hint: "Ask the user which ad they mean." });
         const { data: draft } = await supabase.from("creative_cohort_drafts").select("creatives")
           .eq("plan_id", resolved.planId).eq("user_id", userId).maybeSingle();
@@ -50,7 +51,8 @@ export function createAskRedrawOptionsTool(ctx) {
         if (deriveStatus(box) !== "complete") {
           return JSON.stringify({ ad_index: adIndex, new_ad: true, sibling_angles: siblingAngles, suggestion: `${wholeAdAsk({ adNumber: adIndex + 1 })} ${BUILD_ANSWERS}` });
         }
-        if (whole_ad) {
+        // The drawer's "Entire ad" says so itself, whatever the model passed.
+        if (whole_ad || isButtonWholeAd(ctx?.userMessage)) {
           return JSON.stringify({
             ad_index: adIndex, current_angle: currentAngle, sibling_angles: siblingAngles,
             suggestion: `${wholeAdAsk({ currentAngle })} ${REGEN_ANSWERS} Add all three copy fields, and new_angle true unless they kept the argument.`,

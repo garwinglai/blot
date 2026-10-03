@@ -8,8 +8,8 @@
  * It replaced a bulleted list of options about the words on the image, which read as a form.
  */
 
-const CHOICES = "they can say what they have in mind, drop in an ad they like for you to build from, "
-  + "drop in their own finished ad to run as it is, or leave it to you";
+const CHOICES = "name all four ways to answer: they can say what they have in mind, drop in an ad they like for "
+  + "you to build from, drop in their own finished ad to run as it is, or leave it to you";
 
 const HOW = "ONE short message in plain words, no bullets and no list of options, then STOP and wait. "
   + "Never pick for them in this turn. ";
@@ -23,7 +23,7 @@ export function pictureAsk({ mediaType = "image" } = {}) {
     : "";
   return `${HOW}Ask what they would like changed in the picture, or any idea for it: ${CHOICES}. `
     + `${carousel}They kept what the ad argues, so ask nothing about its angle. `
-    + `Like: "What would you change in the picture? Tell me, drop in an ad you like or your own, or I can take it from here." ${NO_PLUMBING}`;
+    + `Like: "What would you change in the picture? Tell me, drop in an ad you like to build from, drop in your own finished ad, or I can take it from here." Their own ad is a separate choice from an ad they like: keep both. ${NO_PLUMBING}`;
 }
 
 /** The entire ad again, or a new ad: its angle and its picture, in one breath. Pure. */
@@ -32,10 +32,10 @@ export function wholeAdAsk({ currentAngle = null, adNumber = null } = {}) {
     ? `whether to keep arguing "${currentAngle}" (say it in plain words) or argue something new, which they can name`
     : "what it should argue, which they can name";
   const like = currentAngle
-    ? `"Keep it about [the angle, plainly], or say something new? And for the picture, tell me what you have in mind, drop in an ad you like or your own, or leave either part to me."`
-    : `"What should Ad ${adNumber || "N"} be about, and what should it show? Name an angle or describe the picture, drop in an ad you like or your own, or I can pick both. I can also show you a few ideas."`;
+    ? `"Keep it about [the angle, plainly], or say something new? And for the picture, tell me what you have in mind, drop in an ad you like to build from or your own finished ad, or leave either part to me."`
+    : `"What should Ad ${adNumber || "N"} be about, and what should it show? Name an angle or describe the picture, drop in an ad you like to build from or your own finished ad, or I can pick both. I can also show you a few ideas."`;
   return `${HOW}Ask ${angle}, and for the picture ${CHOICES}. Either part can be left to you. `
-    + `Do not list or invent angles yourself. Like: ${like} ${NO_PLUMBING}`;
+    + `Do not list or invent angles yourself. Their own ad is a separate choice from an ad they like: keep both. Like: ${like} ${NO_PLUMBING}`;
 }
 
 /** How each kind of answer reaches propose_ad_regeneration. */

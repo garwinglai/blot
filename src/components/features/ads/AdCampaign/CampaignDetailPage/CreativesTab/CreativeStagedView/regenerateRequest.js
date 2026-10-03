@@ -5,9 +5,10 @@
  * line asks for a variation of that part arguing the same thing, so Blot never asks about the
  * angle. "Entire ad" ticks every part and asks for the whole ad again, its angle included.
  *
- * ⚠️ A NEW PICTURE IS ASKED ABOUT FIRST (owner call 2026-10-03): with the image or the entire ad
- * ticked, Blot asks one quick question (what to change, an image, or leave it to Blot) before it
- * draws anything. Lines alone are rewritten without asking.
+ * ⚠️ A NEW PICTURE IS ASKED ABOUT FIRST (owner call 2026-10-03), BY THE TOOL, NOT THIS SENTENCE.
+ * The request stays bare so Blot calls ask_redraw_options, which holds the question and the ad. Live
+ * test 2026-10-03: "Ask me what I want first" in this sentence made Blot write its own question,
+ * copied from an earlier reply in the chat, about the wrong ad.
  *
  * ⚠️ No ad number in the sentence. The model's ad_index is 0-based, so a 1-based number in prose
  * invites an off-by-one. The ad's identity rides in the auto-send payload as data.
@@ -56,11 +57,10 @@ export function toggleSelection(selected, key) {
 /** The message sent to Blot, or null when nothing is ticked. */
 export function regenerateMessage(selected, mediaType = "image") {
   const show = "Show me the new version for approval before changing anything.";
-  if (selected.has(WHOLE_KEY)) return `Regenerate the entire ad, including what it argues. Ask me what I want for it first. ${show}`;
+  if (selected.has(WHOLE_KEY)) return `Regenerate the entire ad, including what it argues. ${show}`;
   const phrases = [];
   if (selected.has(IMAGE_KEY)) phrases.push(imagePhrase(mediaType));
   for (const f of COPY_FIELDS) if (selected.has(f.key)) phrases.push(`the ${f.phrase}`);
   if (!phrases.length) return null;
-  const ask = selected.has(IMAGE_KEY) ? " Ask me what I'd like changed first." : "";
-  return `Regenerate ${joinHuman(phrases)} for this ad, keeping the same angle.${ask} ${show}`;
+  return `Regenerate ${joinHuman(phrases)} for this ad, keeping the same angle. ${show}`;
 }

@@ -38,6 +38,7 @@ import { resolveGatherImageVision } from "./simple/resolveGatherImageVision";
 import { buildSimpleTools } from "./simple/buildSimpleTools";
 import { extractMentionIds, resolveTurnProductAnchor } from "./activeProductAnchor";
 import { buildSimpleCreativePrompt } from "./simple/buildSimpleCreativePrompt";
+import { isButtonRedraw, isButtonBuild } from "./creativePhase/tools/buttonRequests";
 import { buildSimpleCreativeTools } from "./simple/buildSimpleCreativeTools";
 import { chatStreamUnified } from "@/lib/ai/shared/chatRuntime/chatStreamUnified";
 import { createStrategyWriteProgress } from "@/lib/ads/campaignFlow/strategy/strategyWriteProgress";
@@ -1134,7 +1135,10 @@ async function runBlotImpl(args) {
       abortSignal,
       // The one tool this step exists to call, forced on the first model step. Null on
       // every turn but the one that opens the ads or the build. See phaseSettings.
-      mustCall: phaseRun.mustCall || null,
+      // ⚠️ A BUTTON PRESS ASKS FIRST (owner call 2026-10-03): the Regenerate drawer, the redraw button
+      // and "Ask Blot to build it" open with the one quick question. Forced, because Blot otherwise
+      // wrote "Generating a new Ad 6 now" before the tool turned it back (buttonRequests.js).
+      mustCall: phaseRun.mustCall || (simpleCreative && (isButtonRedraw(userMessageContent) || isButtonBuild(userMessageContent)) ? "ask_redraw_options" : null),
       // And the build, made the step after the strategy records. See phaseSettings.
       thenCall: phaseRun.thenCall || null,
     });

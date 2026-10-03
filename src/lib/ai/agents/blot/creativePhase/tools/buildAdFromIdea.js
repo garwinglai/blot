@@ -26,6 +26,7 @@ import { startGeneration } from "./startGeneration";
 import { readBoxReference } from "../generation/boxReference";
 import { resolveImageByName } from "@/lib/ai/shared/imageManifest";
 import { meterFor } from "@/lib/billing/credits";
+import { isButtonBuild, ASK_FIRST } from "./buttonRequests";
 
 export function createBuildAdFromIdeaTool(ctx) {
   return tool({
@@ -43,6 +44,8 @@ export function createBuildAdFromIdeaTool(ctx) {
       own_ad_image_name: z.string().optional().describe("Their own finished ad, by its name in the list of images they shared, to run as this ad's picture as it is."),
     }),
     execute: async ({ idea_number, ad_index, owner_said, reference_image_name, reference_mode, own_ad_image_name }) => {
+      // "Ask Blot to build it" is never their answer: what the ad should be is asked first.
+      if (isButtonBuild(ctx?.userMessage) && !Number.isInteger(idea_number) && !reference_image_name && !own_ad_image_name) return ASK_FIRST(false);
       const offered = readChatAdIdeas(ctx?.conversation);
       const draft = await loadDraftAdScope(ctx, { adIndex: Number.isInteger(ad_index) ? ad_index : offered.adIndex });
       if (!draft) return JSON.stringify({ error: "no_draft_in_scope", hint: "There's no campaign draft here. Outside a campaign, use generate_ad." });
