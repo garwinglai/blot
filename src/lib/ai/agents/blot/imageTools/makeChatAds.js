@@ -49,7 +49,7 @@ export async function ideaToAd(idea, { picture = null, meter = null } = {}) {
  * Writes ideas with the one writer: "ideas" (a range to pick from) or "chat" (ads to draw now).
  * @returns {Promise<{ ideas: object[], checkThese: string[], research: object }>}
  */
-export async function writeChatIdeas(context, { product, kind = "chat", ownerSaid = null, picture = null, resultsSay = null, count = 1, alreadyMade: given = null }) {
+export async function writeChatIdeas(context, { product, kind = "chat", ownerSaid = null, picture = null, resultsSay = null, count = 1, alreadyMade: given = null, copy = true }) {
   // `given`: the draft's own ads, when the ideas are for a campaign being built (a different bet
   // from each). Otherwise only a live campaign's history counts; plain chat reads none.
   const [research, alreadyMade] = await Promise.all([researchForAd(context, product.productId), given || (context.activeCampaignId ? adsAlreadyMade(context) : [])]);
@@ -57,7 +57,7 @@ export async function writeChatIdeas(context, { product, kind = "chat", ownerSai
   const typed = [ownerSaid, picture].filter(Boolean).join(" ");
   const prompt = adWriterPrompt({
     kind, research, productTitle: research?.sections?.product?.title || product.title,
-    offer, ownerAsked: typed, count, alreadyMade, resultsSay,
+    offer, ownerAsked: typed, count, alreadyMade, resultsSay, imageOnly: !copy,
   });
   // ⚠️ A DESCRIBED PICTURE REPLACES THE WRITER'S (withOwnerPicture), so a check on the writer's
   // picture judges nothing that runs. Trial 2026-10-02: the owner's own line, set as they asked and
@@ -67,7 +67,7 @@ export async function writeChatIdeas(context, { product, kind = "chat", ownerSai
     ...checkV2Concepts(menuConcepts(ideasToOptions(o.ads)).map(asDrawn), research, { offer: offer?.offer?.text || null, typed }),
     ...repeatsAnAd(o.ads, alreadyMade),
   ];
-  const { object, firstFaults, faults } = await writeAdIdeas({ prompt, schema: chatIdeasSchema(count), check, meter: meterOf(context)("creative"), repairs: 1 });
+  const { object, firstFaults, faults } = await writeAdIdeas({ prompt, schema: chatIdeasSchema(count, { copy }), check, meter: meterOf(context)("creative"), repairs: 1 });
   if (firstFaults.length) {
     await recordCheckRejection({ supabase: context.supabase, userId: context.userId, conversationId: context.conversationId, conversation: context.conversation, tool: `ad_writer:${kind}`, errors: firstFaults }).catch(() => {});
   }
@@ -111,7 +111,7 @@ export async function drawChatAds(context, { ideas, product, picture = null, asp
  * @returns {Promise<{ ads: { entry: object|null, idea: object, ad: object, error?: string }[], checkThese: string[] }>}
  */
 export async function makeChatAds(context, { product, ideas = null, ownerSaid, picture = null, resultsSay = null, count = 1, aspectRatio, progress = null }) {
-  const written = ideas?.length ? { ideas, checkThese: [], research: null } : await writeChatIdeas(context, { product, ownerSaid, picture, resultsSay, count });
+  const written = ideas?.length ? { ideas, checkThese: [], research: null } : await writeChatIdeas(context, { product, ownerSaid, picture, resultsSay, count, copy: Boolean(context.activeCampaignId) });
   progress?.next?.();
   const ads = await drawChatAds(context, { ideas: written.ideas, product, picture, aspectRatio, research: written.research });
   return { ads, checkThese: written.checkThese };

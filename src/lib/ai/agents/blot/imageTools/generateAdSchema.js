@@ -12,7 +12,7 @@ export const GENERATE_AD_INPUT = {
   product_image_urls: z.array(z.string().url()).optional().describe("ONLY a photo of the product the owner attached this conversation. Never a logo, a competitor ad or a running ad: whatever is here is drawn as the product."),
   screen_image_url: z.string().url().optional().describe("A picture the owner attached that should appear ON a phone, laptop or screen inside the ad, reproduced exactly. Not the product, not a style reference."),
   idea_numbers: z.array(z.number().int().min(1)).optional().describe(
-    "The ideas the owner picked from the ones propose_ad_ideas offered, by number ('Make idea 2' is [2], 'Make all of them' is every number). Each is drawn exactly as offered. Leave off for anything else.",
+    "The ideas the owner picked from the ones propose_ad_ideas offered, by number ('the second one' is [2], 'all of them' is every number). Each is drawn exactly as offered. Leave off for anything else.",
   ),
   owner_said: z.string().max(600).optional().describe(
     "What the OWNER said about this ad, quoted: their request ('make an ad about how fast it ships') or their reply to your one question ('just make it'). REQUIRED. Quote them, never write it yourself.",
@@ -38,17 +38,20 @@ const SAY =
   "Each picture shows on its own card. Under it, say in one line what the ad argues, then give its copy exactly as written here "
   + "(primary text, headline, description, button) as a short list. Never rewrite it. On a live campaign these are the words "
   + "propose_creative gets once the owner says to push it.";
+// ⚠️ OUTSIDE A CAMPAIGN THE ADS ARE IMAGES (owner call 2026-10-02): no copy was written, so none is shown.
+const SAY_IMAGE = "Each picture shows on its own card. Under it, say in one line what the ad argues. There is no copy: the owner asked for the image, so never write a headline, primary text or button for it.";
 
 /** The tool result: the images for the cards, and each ad's copy for the reply. Pure. */
 export function chatAdResult({ ads, checkThese = [] }) {
   const drawn = ads.filter((a) => a.entry);
+  const hasCopy = ads.some((a) => a.ad?.headline || a.ad?.primary_text);
   if (!drawn.length) return { error: "Couldn't draw that ad.", suggestion: ads[0]?.error || "Try again in a moment." };
   return {
     generated_images: drawn.map((a) => a.entry),
     ads: ads.map((a) => (a.entry
-      ? { image_id: a.entry.id, argues: a.idea.argument, on_the_image: a.ad.hook || null, primary_text: a.ad.primary_text, headline: a.ad.headline, description: a.ad.description, button: a.ad.cta || null }
+      ? { image_id: a.entry.id, argues: a.idea.argument, on_the_image: a.ad.hook || null, ...(hasCopy && { primary_text: a.ad.primary_text, headline: a.ad.headline, description: a.ad.description, button: a.ad.cta || null }) }
       : { argues: a.idea.argument, failed: a.error })),
     ...(checkThese.length && { check_these: checkThese, check_note: "These were still flagged after a rewrite. Tell the owner plainly which line to look at before it runs." }),
-    say: SAY,
+    say: hasCopy ? SAY : SAY_IMAGE,
   };
 }

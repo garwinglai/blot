@@ -411,7 +411,10 @@ const CREATIVE_DIRECTOR = "You are the creative director at the best performance
  * 2026-10-02). A refresh used to be designed blind, from an `avoid` list the chat wrote, and could
  * hand back a variation of the ad it replaced. Plain chat passes no list: it is free creation.
  */
-function chatAdBrief({ count = 1, alreadyMade = [], resultsSay = null }) {
+// Outside a campaign the owner asked for pictures (owner call 2026-10-02): the schema has no copy fields.
+const IMAGE_ONLY = "THE OWNER ASKED FOR IMAGES. There is no campaign, so write no ad copy: no headline, primary text, description or button. The words on the image are the only words, and the picture carries the ad.";
+
+function chatAdBrief({ count = 1, alreadyMade = [], resultsSay = null, imageOnly = false }) {
   const made = alreadyMade.length ? `WHAT THIS CAMPAIGN HAS ALREADY TESTED:\n${alreadyMade.join("\n")}` : null;
   const ads = count === 1 ? "one ad" : `${count} ads`;
   return [
@@ -420,6 +423,7 @@ function chatAdBrief({ count = 1, alreadyMade = [], resultsSay = null }) {
     resultsSay ? `WHAT THE RESULTS SAY: ${resultsSay}` : null,
     `Make ${ads}${made ? `${count === 1 ? ", a" : ", each a"} different bet from everything this campaign has tested, never one of its lines again` : ""}.`
     + " When the owner said what it should argue or show, it argues and shows that, the way they meant it. The rest is yours to make as strong as your best ad.",
+    imageOnly ? IMAGE_ONLY : null,
     CONCEPT_CRAFT_V2,
   ].filter(Boolean).join("\n\n");
 }
@@ -428,7 +432,7 @@ function chatAdBrief({ count = 1, alreadyMade = [], resultsSay = null }) {
  * Ideas offered in a chat that is not building a campaign: a range to pick from, Blot's own
  * creativity, nothing about what was tested (owner call 2026-10-02).
  */
-function chatIdeasBrief({ count = 3, alreadyMade = [] }) {
+function chatIdeasBrief({ count = 3, alreadyMade = [], imageOnly = false }) {
   return [
     CREATIVE_DIRECTOR,
     // A campaign's own ads, when the ideas are for an ad added to it: each idea is a new bet.
@@ -437,6 +441,7 @@ function chatIdeasBrief({ count = 3, alreadyMade = [] }) {
       : null,
     `The owner wants ads for this business and will pick from what you offer. Offer ${count}, each a different angle: a different person, a different pain or desire, or a different moment, and each a different kind of picture.`
     + " When the owner said what they want, every one serves it, in its own way. Each is a finished ad, the one you would make if they picked it.",
+    imageOnly ? IMAGE_ONLY : null,
     CONCEPT_CRAFT_V2,
   ].filter(Boolean).join("\n\n");
 }

@@ -60,10 +60,17 @@ export const ideasInputSchema = z.object({
 export const MORE_IDEAS = 5;
 export const MAX_CHAT_ADS = 4;
 
+/**
+ * ⚠️ AN IMAGE ASKED FOR OUTSIDE A CAMPAIGN HAS NO COPY (owner call 2026-10-02): the owner asked for
+ * a picture, and with no campaign there is no primary text, headline or button for it to run with.
+ * Only a draft's ad or a live campaign's test writes them, because those run.
+ */
+export const imageIdeaSchema = adIdeaSchema.omit({ headline: true, primary_text: true, description: true, cta: true });
+
 /** An ad (or a few) asked for in chat: written whole, the same way the campaign's are. */
-export const chatIdeasSchema = (count) => z.object({
+export const chatIdeasSchema = (count, { copy = true } = {}) => z.object({
   buyer_read: z.string().describe("The buyer in their own voice, two or three sentences, written before any ad."),
-  ads: z.array(adIdeaSchema).length(count).describe(count === 1 ? "The one ad." : `Exactly ${count} ads, each a different bet.`),
+  ads: z.array(copy ? adIdeaSchema : imageIdeaSchema).length(count).describe(count === 1 ? "The one ad." : `Exactly ${count} ads, each a different bet.`),
 });
 
 export const moreIdeasInputSchema = z.object({

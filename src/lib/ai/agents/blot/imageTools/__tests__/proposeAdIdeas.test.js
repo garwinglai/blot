@@ -12,7 +12,7 @@ vi.mock("../imageProgress", () => ({ startImageProgress: () => ({ finish: () => 
 vi.mock("@/lib/ads/creative/v2/chatAdIdeas", async (orig) => ({ ...(await orig()), saveChatAdIdeas: (...a) => saveChatAdIdeas(...a) }));
 
 const { createProposeAdIdeasTool, AD_IDEAS_TO_OFFER } = await import("../proposeAdIdeas");
-const { renderAdIdeasDocument, pickIdeas, makeIdeaText, MAKE_ALL_TEXT, YOU_PICK_TEXT } = await import("@/lib/ads/creative/v2/chatAdIdeas");
+const { renderAdIdeasDocument, pickIdeas } = await import("@/lib/ads/creative/v2/chatAdIdeas");
 
 const ideas = [
   { argument: "Wool, not plastic", on_image_words: "Wool. Not plastic.", format: "street photo, feet mid-stride" },
@@ -45,11 +45,13 @@ describe("the ideas list", () => {
     expect(doc).toMatch(/packed carry-on/);
   });
 
-  it("answers by number, all, or 'you pick', and invites talk", () => {
-    for (const text of [makeIdeaText(1), makeIdeaText(3), MAKE_ALL_TEXT, YOU_PICK_TEXT]) {
-      expect(doc).toContain(`/action/say?text=${encodeURIComponent(text)}`);
-    }
-    expect(doc).toMatch(/tell me what to change/);
+  it("has no buttons in plain chat: the owner answers in words (owner call 2026-10-02)", () => {
+    expect(doc).not.toContain("/action/say");
+    expect(doc).toMatch(/Tell me which to make, what to mix or change/);
+  });
+
+  it("keeps the build buttons on a draft's ad", () => {
+    expect(renderAdIdeasDocument(ideas, { adNumber: 4 })).toContain(`/action/say?text=${encodeURIComponent("Build idea 2 for Ad 4")}`);
   });
 
   it("prints nothing for no ideas", () => {

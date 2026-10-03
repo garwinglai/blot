@@ -89,3 +89,17 @@ describe("makeChatAds", () => {
     expect(out.ads[0].error).toBe("timed out");
   });
 });
+
+describe("an image asked for outside a campaign (owner call 2026-10-02)", () => {
+  it("writes no copy and shows none", async () => {
+    const { chatIdeasSchema } = await import("@/lib/ads/creative/v2/ideaSchema");
+    const { chatAdResult } = await import("../generateAdSchema");
+    const keys = Object.keys(chatIdeasSchema(1, { copy: false }).shape.ads.element.shape);
+    expect(keys).not.toContain("headline");
+    expect(keys).not.toContain("primary_text");
+    expect(Object.keys(chatIdeasSchema(1).shape.ads.element.shape)).toContain("headline");
+    const out = chatAdResult({ ads: [{ entry: { id: "img1" }, idea: { argument: "Wool, not plastic" }, ad: { hook: "Wool." } }] });
+    expect(out.ads[0]).toEqual({ image_id: "img1", argues: "Wool, not plastic", on_the_image: "Wool." });
+    expect(out.say).toMatch(/no copy/);
+  });
+});

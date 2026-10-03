@@ -9,11 +9,8 @@
 import { mergeConversationKey } from "@/lib/ads/campaignFlow/mergeConversationKey";
 
 export const CHAT_AD_IDEAS_KEY = "chat_ad_ideas";
-export const MAKE_ALL_TEXT = "Make all of them";
-export const YOU_PICK_TEXT = "You pick, make one";
 
 const say = (label, text) => `[${label}](/action/say?text=${encodeURIComponent(text)})`;
-export const makeIdeaText = (n) => `Make idea ${n}`;
 
 /** The ideas on record, the product they were written for, and on a draft the ad they are for. */
 export function readChatAdIdeas(conversation) {
@@ -52,10 +49,12 @@ export function renderAdIdeasDocument(ideas, { adNumber = null } = {}) {
     // writer's words can carry their own quote marks, which printed as ""Too small"".
     const words = String(idea.on_image_words || "").trim().replace(/^["“”']+|["“”']+$/g, "");
     const parts = [words ? `On the image: "${words}"` : "No words on the image", String(idea.format || "").trim()].filter(Boolean);
-    return `${i + 1}. **${String(idea.argument || "").trim()}** · ${parts.join(" · ")}`;
+    const argument = String(idea.argument || "").trim();
+    return `${i + 1}. **${argument.charAt(0).toUpperCase()}${argument.slice(1)}** · ${parts.join(" · ")}`;
   });
-  const taps = adNumber
-    ? [...ideas.map((_, i) => say(`Build idea ${i + 1}`, buildIdeaText(i + 1, adNumber))), say("You pick", youPickBuildText(adNumber))]
-    : [...ideas.map((_, i) => say(makeIdeaText(i + 1), makeIdeaText(i + 1))), say(MAKE_ALL_TEXT, MAKE_ALL_TEXT), say(YOU_PICK_TEXT, YOU_PICK_TEXT)];
+  // ⚠️ NO BUTTONS IN PLAIN CHAT (owner call 2026-10-02): the owner talks the ideas over with Blot,
+  // picks, mixes or redirects in their own words. A draft's ad keeps its build buttons.
+  if (!adNumber) return [lines.join("\n\n"), "Tell me which to make, what to mix or change, or describe the ad you want."].join("\n\n");
+  const taps = [...ideas.map((_, i) => say(`Build idea ${i + 1}`, buildIdeaText(i + 1, adNumber))), say("You pick", youPickBuildText(adNumber))];
   return [lines.join("\n\n"), taps.join(" "), "Or tell me what to change, or describe the ad you want."].join("\n\n");
 }
