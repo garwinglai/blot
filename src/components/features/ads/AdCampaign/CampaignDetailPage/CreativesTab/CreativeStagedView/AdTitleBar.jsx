@@ -28,7 +28,7 @@ import { renameAd } from "@/components/features/ads/AdCampaign/CampaignDetailPag
  * boxes) so both surfaces title the ad the same way. `planData` carries the launch
  * date once the campaign is live, so a launched ad keeps the date it launched with.
  */
-export default function AdTitleBar({ creative, planId = null, planData = null, readOnly = false, children = null }) {
+export default function AdTitleBar({ creative, planId = null, planData = null, readOnly = false, scrolled = false, children = null }) {
   const ordinal = `Ad ${(creative?.ad_index ?? 0) + 1}`;
   const name = buildAdName(creative, { planData });
   const autoName = buildAdName({ ...creative, name_override: null }, { planData });
@@ -36,10 +36,12 @@ export default function AdTitleBar({ creative, planId = null, planData = null, r
   const canRename = !readOnly && planId && Number.isInteger(adIndex);
 
   // The draft ad pane has no pane inset of its own (its form scrolls under the
-  // title), so the header brings its own.
+  // title), so the header brings its own, kept tight because it never scrolls away.
+  // ⚠️ THE EDGE SHOWS ONLY ONCE THE FORM IS UNDER IT. Every form section draws its own top
+  // rule, so a standing border here sat a few pixels above the first one: two lines.
   return (
     <PaneHeader
-      className="shrink-0 px-4 pt-4 pb-1"
+      className={`shrink-0 border-b px-4 pb-2.5 pt-3 transition-colors ${scrolled ? "border-hairline" : "border-transparent"}`}
       title={ordinal}
       name={{
         value: name === ordinal ? "" : name,
@@ -50,6 +52,7 @@ export default function AdTitleBar({ creative, planId = null, planData = null, r
         onSave: (next) => renameAd(planId, adIndex, overrideFor(next, autoName)),
       }}
       actions={children}
+      centerActions
     />
   );
 }

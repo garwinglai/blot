@@ -37,7 +37,10 @@ import EditPausedBanner from "./EditPausedBanner";
  * on its own columns.
  */
 function paneBox(kind) {
-  if (kind === "ad") return "";
+  // ⚠️ h-full, NOT NOTHING. The ad pane's columns are h-full, and a wrapper with no height gave
+  // them nothing to fill, so the pane grew to its whole form and this scroller scrolled the ad's
+  // title away with it. Given the height, the form scrolls under a title that stays put.
+  if (kind === "ad") return "h-full";
   // ⚠️ ONE MEASURE FOR CAMPAIGN AND AD SET, AGAIN. The ad set pane ran to 62rem
   // because its settings sat beside an estimate rail; the rail is gone and the
   // form inherited the width meant for two columns, so a select holding the word

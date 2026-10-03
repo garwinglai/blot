@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowPathIcon, ChevronLeftIcon } from "@heroicons/react/24/outline";
+import { ChevronLeftIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/Button";
 import CreativeEditableFields from "../CreativeEditableFields";
-import RegenerateAdModal from "./RegenerateAdModal";
+import RegenerateAdDrawer from "./RegenerateAdDrawer";
+import RegenerateAdButton from "./RegenerateAdButton";
 import AdTitleBar from "./AdTitleBar";
 import AdPreviewDrawer, { useAdPreview } from "../AdPreviewDrawer";
 
@@ -27,6 +28,8 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
   const [previewPlacement, setPreviewPlacement] = useState(null);
   const openPreview = (placement = null) => { setPreviewPlacement(placement); setPreviewOpen(true); };
   const [regenOpen, setRegenOpen] = useState(false);
+  // The form has scrolled under the title, so the title bar shows its bottom edge.
+  const [scrolled, setScrolled] = useState(false);
   // The regeneration runs inside a chat turn, so this clears on
   // blot:chat-turn-complete (see below), not on a fetch we own.
   const [isRegenerating, setIsRegenerating] = useState(false);
@@ -114,24 +117,27 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
       )}
       {/* Ad title row: the name on the left, "Regenerate ad" on the right. Shared
           with the empty pane via AdTitleBar so both surfaces title the ad alike. */}
-      <AdTitleBar creative={creative} planId={planId} planData={planData} readOnly={readOnly}>
+      <AdTitleBar creative={creative} planId={planId} planData={planData} readOnly={readOnly} scrolled={scrolled}>
         {/* The disabled fieldset also locks the Preview button beside the
             asset, so a launched ad opens its preview from here instead. */}
         {readOnly && (
           <Button variant="secondary" size="sm" onClick={() => setPreviewOpen(true)}>Preview</Button>
         )}
         {showRegenerate && !readOnly && (
-          <RegenerateAllButton
+          <RegenerateAdButton
             onClick={() => setRegenOpen(true)}
             loading={isRegenerating}
           />
         )}
       </AdTitleBar>
-      <div className="blot-scroll flex-1 min-h-0 overflow-y-auto px-4">
+      <div
+        className="blot-scroll flex-1 min-h-0 overflow-y-auto px-4"
+        onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}
+      >
         {/* Read-only after push: a disabled fieldset natively locks every
             input, textarea, and button inside (copy, asset swap, CTA, lead
             form), so the launched ads render as a view-only record. */}
-        <fieldset disabled={readOnly} className="min-w-0 border-0 p-0 m-0 pt-4 pb-6">
+        <fieldset disabled={readOnly} className="min-w-0 border-0 p-0 m-0 pt-2 pb-6">
           <CreativeEditableFields
             creative={creative}
             planId={planId}
@@ -156,7 +162,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
         products={products}
       />
 
-      <RegenerateAdModal
+      <RegenerateAdDrawer
         isOpen={regenOpen}
         onClose={() => setRegenOpen(false)}
         adIndex={creative?.ad_index ?? 0}
@@ -164,17 +170,5 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
         onConfirm={handleRegenConfirm}
       />
     </div>
-  );
-}
-
-/**
- * Redraft the ad, on the ad-title row. The shared ink button: square corners like the
- * page's other controls, and it spins its own icon while the redraft runs.
- */
-function RegenerateAllButton({ onClick, disabled = false, loading = false }) {
-  return (
-    <Button variant="secondary" size="sm" icon={ArrowPathIcon} onClick={onClick} disabled={disabled} loading={loading} aria-busy={loading}>
-      {loading ? "Regenerating…" : "Regenerate ad"}
-    </Button>
   );
 }

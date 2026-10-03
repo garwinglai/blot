@@ -19,10 +19,12 @@ import EditableName from "./EditableName";
  * onSave }). `context` rides on the label ("Ad 3 · in Retargeting"). `children`
  * sits under the title, for a pane with more to say up top (the campaign's numbers).
  */
-export default function PaneHeader({ title, name, context = null, actions = null, children = null, className = "mb-5" }) {
+export default function PaneHeader({ title, name, context = null, actions = null, children = null, className = "mb-5", centerActions = false }) {
+  // `centerActions` sits the buttons on the middle of the two title lines instead of the top
+  // one, for a header that is a bar of its own (the ad's pinned title) rather than a page top.
   return (
     <div className={className}>
-      <div className="flex min-w-0 items-start justify-between gap-4">
+      <div className={`flex min-w-0 justify-between gap-4 ${centerActions ? "items-center" : "items-start"}`}>
         <div className="min-w-0 flex-1">
           <p className="truncate text-[11.5px] font-medium text-slate">
             {title}
@@ -32,7 +34,7 @@ export default function PaneHeader({ title, name, context = null, actions = null
             <EditableName {...name} />
           </h2>
         </div>
-        {actions && <div className="flex shrink-0 items-center gap-2 pt-0.5">{actions}</div>}
+        {actions && <div className={`flex shrink-0 items-center gap-2 ${centerActions ? "" : "pt-0.5"}`}>{actions}</div>}
       </div>
       {children}
     </div>
