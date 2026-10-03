@@ -13,7 +13,8 @@
  */
 import { adLabel } from "@/lib/ads/creative/adNumbering";
 import { META_LIMITS } from "@/lib/ai/agents/blot/creativePhase/generation/metaLimits";
-import { figuresIn, figureValue, countsIn } from "@/lib/ads/creative/figures";
+import { figuresIn, figureValue, countsIn, measuresIn, MEASURE } from "@/lib/ads/creative/figures";
+import { meaningWords } from "@/lib/ads/creative/v2/repeatsAnAd";
 import { distinctiveTerms, carriesWhatItIs } from "../angles/saysWhatItIs";
 import { MAX_IMAGE_WORDS } from "@/lib/ads/creative/v2/designSchema";
 import { isV2 } from "@/lib/ads/creative/v2/flag";
@@ -176,6 +177,41 @@ export function inventedCounts(items, research, typed, name) {
     const counts = [...new Set(countsIn(item?.hook, item?.picture))].filter((c) => !theirs.has(String(parseInt(c, 10))));
     return counts.length
       ? [`${name(i)} shows ${counts.map((c) => `"${c}"`).join(", ")}, a count nothing about this business gives. Show it without the number, or use one it has.`]
+      : [];
+  });
+}
+
+/**
+ * A measurement the business never gave ("0.0 kg CO₂e", "4 oz. per shoe"), anywhere in the ad.
+ * Kept only when its facts give the same number in the same unit (live test 2026-10-02). Pure.
+ */
+export function inventedMeasures(items, research, typed, name) {
+  const theirs = new Set(measuresIn(JSON.stringify(research?.sections || {}), typed || ""));
+  return items.flatMap((item, i) => {
+    const said = [item?.hook, item?.picture, item?.headline, item?.primary_text, item?.description].flatMap((t) => String(t || "").match(MEASURE) || []);
+    const made = [...new Set(said)].filter((m) => !theirs.has(measuresIn(m)[0]));
+    return made.length
+      ? [`${name(i)} gives ${made.map((m) => `"${m}"`).join(", ")}, a measurement nothing about this business gives. This buyer can check it, so make the point without it, or use one the business has.`]
+      : [];
+  });
+}
+
+/**
+ * The headline saying what the words on the image already say (live test 2026-10-02: "Soft enough
+ * to skip socks" under "Soft enough to wear sockless."). Meta sets the headline right under the
+ * image, so the reader reads one point twice. Most of the shorter line's meaning words in the
+ * other, a word and its longer form counted as one ("sock", "sockless"). Pure.
+ */
+export function headlineRepeatsImage(items, name) {
+  const near = (x, y) => x === y || (x.length >= 4 && y.length >= 4 && (x.startsWith(y) || y.startsWith(x)));
+  return items.flatMap((item, i) => {
+    const a = [...meaningWords(item?.headline)];
+    const b = [...meaningWords(String(item?.hook || "").replace(/^["“”']+|["“”']+$/g, ""))];
+    if (a.length < 2 || b.length < 2) return [];
+    const [small, big] = a.length <= b.length ? [a, b] : [b, a];
+    const shared = small.filter((w) => big.some((v) => near(w, v))).length;
+    return shared / small.length >= 0.6
+      ? [`${name(i)}'s headline "${String(item.headline).trim()}" says what the words on the image already say ("${String(item.hook).trim()}"). The headline sits right under the image, so give it something the image does not say.`]
       : [];
   });
 }
@@ -387,7 +423,7 @@ export function checkV2Concepts(concepts, research, { offer = null, typed = "" }
   return [
     ...tooMany, ...checkLengths(items, { name }), ...machinePunctuation(items, name), ...missedThreshold(items, research, name, VISIBLE_FIELDS), ...speaksAsCustomer(items, name), ...misquoted(items, research, typed, name), ...inventedRate(items, research, { offer, typed }, name, VISIBLE_FIELDS), ...unmarkedQuote(items, research, name), ...setWithoutPhoto(items, name), ...spelledFigures(items, research, { offer, typed }, name, VISIBLE_FIELDS),
     ...usesBannedWords(items, research, name, VISIBLE_FIELDS), ...inventedFigures(items, research, { offer, typed }, name, VISIBLE_FIELDS), ...repeatsTheScreen(items, name),
-    ...titleCased(items, name, research), ...inventedCounts(items, research, typed, name),
+    ...titleCased(items, name, research), ...inventedCounts(items, research, typed, name), ...inventedMeasures(items, research, typed, name), ...headlineRepeatsImage(items, name),
   ];
 }
 

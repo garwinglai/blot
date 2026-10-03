@@ -112,3 +112,15 @@ export function figureValuesIn(...texts) {
  */
 export const COUNT = /\b\d+\s+(?:[a-z]+\s+){0,2}[a-z]{2,}s\b/g;
 export const countsIn = (...texts) => texts.flatMap((t) => String(t || "").match(COUNT) || []).filter((c) => parseInt(c, 10) > 1);
+
+/**
+ * A measurement: a number with a unit of weight, volume, distance or energy ("4 oz", "0.0 kg").
+ * Not money, a share or a multiple, so FIGURE_RE never saw it, and an idea offered "0.0 kg CO₂e"
+ * and "4 oz. per shoe" on its image with nothing about the business saying either (live test
+ * 2026-10-02). Units lowercase on purpose: "5G" is a network, not five grams. Keys pair the value
+ * with the unit, so a true "4 oz" is never vouched for by an unrelated "4". Pure.
+ */
+export const MEASURE = /\b(\d+(?:[.,]\d+)?)\s?(kg|g|mg|lbs?|oz|ml|l|km|mi|miles?|cm|mm|ft|kWh)\b/g;
+const UNIT = { lbs: "lb", miles: "mi", mile: "mi" };
+export const measuresIn = (...texts) => texts.flatMap((t) => [...String(t || "").matchAll(MEASURE)]
+  .map((m) => `${parseFloat(m[1].replace(",", "."))} ${UNIT[m[2]] || m[2]}`));
