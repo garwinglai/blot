@@ -5,7 +5,10 @@ import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { getUserTimeZone } from "@/lib/utils/timezone";
 import { agentStartNotice } from "@/lib/scheduler/startNotice";
+import { agentState } from "@/lib/scheduler/agentStatus";
+import { pausedLine } from "@/lib/scheduler/pausedReason";
 import ScheduleForm from "./ScheduleForm";
+import ScheduleSummary from "./ScheduleSummary";
 
 /**
  * Create an agent, or edit one. One modal for both, so the two can't drift into
@@ -118,12 +121,14 @@ export default function ScheduleModal({
       editing,
     });
 
+  const agentStatus = agentState(schedule || { is_active: true }, { isLive: campaignLive });
+
   return (
     <Modal
       isOpen={isOpen}
       onClose={close}
       title={title || (editing ? "Edit agent" : "New agent")}
-      maxWidth="max-w-lg"
+      maxWidth="max-w-3xl"
       showCloseButton
       footer={(
         <div className="flex items-center justify-between gap-2">
@@ -151,39 +156,31 @@ export default function ScheduleModal({
       )}
     >
       {/**
-        * ⚠️ WHAT IT DOES, BEFORE WHEN IT DOES IT. Everything below this line is timing, and the
-        * pill that opens this modal has room for a cadence and nothing else, so without a line
-        * here the owner can set an agent up having never been told what one produces.
+        * ⚠️ ONE STATUS, FROM THE SAME `agentState` THE FOOTER PILL USES. A new agent has no row
+        * yet, so it is read as switched on: Running on a live campaign, Waiting on any other.
+        * A paused agent's line is its pause reason, because "starts on its own" would be a lie.
         *
-        * The third clause is not filler. Approval before anything reaches Meta is the promise
-        * this whole product rests on, and "an agent that watches my campaign" is exactly the
-        * phrase that makes someone wonder whether it also acts on its own.
-        */}
-      <p className="mb-5 text-sm leading-relaxed text-slate">
-        Blot monitors your campaign, tells you what changed and what to do next, and never
-        changes anything on Meta without your approval.
-      </p>
-
-      {/**
-        * ⚠️ THIS SLOT IS NEVER EMPTY WHEN IT HAS SOMETHING TO SAY, and the empty case was the
+        * ⚠️ TWO COLUMNS, SPLIT BY WHAT THE OWNER DOES WITH THEM. The left is read (what the agent
+        * does, the window read back, whether it will start), the right is set. Stacked, the
+        * explanations sat between the inputs and every field had to be read to find the next one.
+        *
+        * ⚠️ THE STATUS IS NEVER EMPTY WHEN IT HAS SOMETHING TO SAY, and the empty case was the
         * bug. A new agent on a LIVE campaign starts spending at the next window while the button
         * looks identical to the one on a draft, so it names the moment. On a campaign that is
-        * NOT live it says so, and says what would start it — otherwise the owner sets up a
-        * morning report and finds out by its absence.
-        *
-        * ⚠️ NO PRICE IN THIS LINE. Credits are metered on actual usage rather than a fixed
-        * per-analysis charge, so any number here would be invented.
+        * NOT live it says so, and says what would start it.
         */}
-      {notice && (
-        <p className={`mb-5 rounded-lg border px-3 py-2 text-[13px] leading-relaxed ${
-          campaignLive ? "border-plum/20 bg-plum/[0.05] text-ink" : "border-apricot/30 bg-apricot/[0.08] text-ink"
-        }`}>
-          {notice}
-        </p>
-      )}
-
-      <ScheduleForm value={form} onChange={setForm} campaigns={campaigns} lockedCampaignName={lockedCampaignName} />
-      {error && <p className="mt-3 text-sm text-apricot-deep">{error}</p>}
+      <div className="grid gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+        <ScheduleSummary
+          value={form}
+          campaignName={picking ? picked?.name || null : lockedCampaignName}
+          state={agentStatus}
+          detail={agentStatus.tone === "paused" ? pausedLine(schedule) : notice}
+        />
+        <div>
+          <ScheduleForm value={form} onChange={setForm} campaigns={campaigns} lockedCampaignName={lockedCampaignName} />
+          {error && <p className="mt-3 text-sm text-apricot-deep">{error}</p>}
+        </div>
+      </div>
     </Modal>
   );
 }

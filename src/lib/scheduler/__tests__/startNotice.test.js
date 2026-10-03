@@ -14,16 +14,14 @@ const DAILY = { cadence: "daily", weekday: null, day_of_month: null, hour: 8, mi
 describe("agentStartNotice, campaign not live", () => {
   it("tells a never-launched campaign to launch", () => {
     const line = agentStartNotice(DAILY, { isLive: false, wentLiveAt: null });
-    expect(line).toMatch(/isn't live on Meta yet/);
-    expect(line).toMatch(/launch it/);
-    expect(line).not.toMatch(/paused/);
+    expect(line).toMatch(/goes live/);
+    expect(line).not.toMatch(/back on/);
   });
 
   it("tells a paused campaign to turn it back on, which is a different fix", () => {
     const line = agentStartNotice(DAILY, { isLive: false, wentLiveAt: "2026-09-01T00:00:00Z" });
-    expect(line).toMatch(/paused on Meta/);
-    expect(line).toMatch(/turn it back on/);
-    expect(line).not.toMatch(/launch it/);
+    expect(line).toMatch(/back on/);
+    expect(line).not.toMatch(/goes live/);
   });
 
   it("still says it when EDITING, because that is the 'why isn't this running' answer", () => {
@@ -32,12 +30,11 @@ describe("agentStartNotice, campaign not live", () => {
 });
 
 describe("agentStartNotice, campaign live", () => {
-  it("names the day and the window for a new agent", () => {
+  it("names the day for a new agent", () => {
     // ⚠️ NOT THE WORD "TOMORROW". nextRunAt applies the lead and refuses an instant already
     // gone, so the day depends on the hour it is set up at.
     const line = agentStartNotice(DAILY, { isLive: true, wentLiveAt: "2026-09-01T00:00:00Z" });
-    expect(line).toMatch(/^Your first report arrives \w+, \w+ \d+, between .+\.$/);
-    expect(line).toMatch(/6:00 and 8:00 AM/);
+    expect(line).toMatch(/^First report \w+, \w+ \d+\.$/);
   });
 
   it("says nothing when editing one that is already running", () => {
@@ -63,7 +60,7 @@ describe("agentStartNotice copy", () => {
 
   it("names the thing that would start it, never just that it will not run", () => {
     for (const wentLiveAt of [null, "2026-09-01T00:00:00Z"]) {
-      expect(agentStartNotice(DAILY, { isLive: false, wentLiveAt })).toMatch(/Blot starts watching/);
+      expect(agentStartNotice(DAILY, { isLive: false, wentLiveAt })).toMatch(/^Starts on its own/);
     }
   });
 });

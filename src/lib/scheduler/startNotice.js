@@ -21,7 +21,6 @@
  */
 
 import { nextRunAt } from "./nextRunAt";
-import { windowPhrase } from "./describeSchedule";
 
 /**
  * @param {Object} timing - the form's cadence/weekday/day_of_month/hour/minute/timezone
@@ -34,8 +33,8 @@ import { windowPhrase } from "./describeSchedule";
 export function agentStartNotice(timing, { isLive, wentLiveAt = null, editing = false }) {
   if (!isLive) {
     return wentLiveAt
-      ? "This campaign is paused on Meta, so nothing will run. Blot starts watching again the morning after you turn it back on."
-      : "This campaign isn't live on Meta yet, so nothing will run. Blot starts watching the morning after you launch it.";
+      ? "Starts on its own when the campaign is back on."
+      : "Starts on its own when the campaign goes live.";
   }
 
   /**
@@ -63,7 +62,8 @@ export function agentStartNotice(timing, { isLive, wentLiveAt = null, editing = 
     const day = new Intl.DateTimeFormat("en-US", {
       timeZone: timing.timezone, weekday: "long", month: "short", day: "numeric",
     }).format(run);
-    return `Your first report arrives ${day}, between ${windowPhrase(timing.hour, timing.minute)}.`;
+    // The window is already read back right above this line in the modal, so only the day is new.
+    return `First report ${day}.`;
   } catch {
     return null;
   }

@@ -5,9 +5,6 @@ import { SelectPopover } from "@/components/ui/SelectPopover";
 import {
   WEEKDAYS,
   TIME_OPTIONS,
-  zoneLabel,
-  describeWindow,
-  windowPhrase,
   ordinal,
 } from "@/lib/scheduler/describeSchedule";
 import { MAX_DAY_OF_MONTH } from "@/lib/scheduler/scheduleInput";
@@ -37,11 +34,9 @@ const DAYS_OF_MONTH = Array.from({ length: MAX_DAY_OF_MONTH }, (_, i) => ({
  * value you already chose. The day picker gets its own row rather than sharing one
  * with the cadence, so every field starts and ends in the same place.
  *
- * ⚠️ THE SENTENCE AT THE BOTTOM IS THE POINT. Four controls can combine into
- * something the owner didn't mean, and the only reliable check is reading it back in
- * words. It is plum because it is Blot's half of the deal — what Blot will do,
- * stated before they commit to it. It reads back the WINDOW, not the picked time,
- * because the window is what Blot actually promises.
+ * Inputs only. What the choices MEAN (the window read back, the two-hour lead, the
+ * timezone) sits in ScheduleSummary beside this, so this column stays one control per
+ * question and reads at a glance.
  */
 export default function ScheduleForm({ value, onChange, campaigns = [], lockedCampaignName = null }) {
   const set = (patch) => onChange({ ...value, ...patch });
@@ -89,43 +84,46 @@ export default function ScheduleForm({ value, onChange, campaigns = [], lockedCa
       </Field>
       )}
 
-      <Field label="How often">
-        <SelectPopover
-          ariaLabel="How often"
-          value={value.cadence}
-          onChange={(v) => set({ cadence: v })}
-          options={CADENCES}
-        />
-      </Field>
-
-      {value.cadence === "weekly" && (
-        <Field label="Which day">
+      <div className={value.cadence === "daily" ? "" : "grid grid-cols-2 gap-3"}>
+        <Field label="How often">
           <SelectPopover
-            ariaLabel="Which day of the week"
-            value={String(value.weekday ?? 1)}
-            onChange={(v) => set({ weekday: Number(v) })}
-            options={WEEKDAYS.map((d) => ({ key: String(d.value), label: d.label }))}
+            ariaLabel="How often"
+            value={value.cadence}
+            onChange={(v) => set({ cadence: v })}
+            options={CADENCES}
           />
         </Field>
-      )}
 
+        {value.cadence === "weekly" && (
+          <Field label="Which day">
+            <SelectPopover
+              ariaLabel="Which day of the week"
+              value={String(value.weekday ?? 1)}
+              onChange={(v) => set({ weekday: Number(v) })}
+              options={WEEKDAYS.map((d) => ({ key: String(d.value), label: d.label }))}
+            />
+          </Field>
+        )}
+
+        {value.cadence === "monthly" && (
+          <Field label="Which day">
+            <SelectPopover
+              ariaLabel="Which day of the month"
+              value={String(value.day_of_month ?? 1)}
+              onChange={(v) => set({ day_of_month: Number(v) })}
+              options={DAYS_OF_MONTH}
+            />
+          </Field>
+        )}
+      </div>
+      {/* Better said here than discovered in February by someone who picked the 30th. */}
       {value.cadence === "monthly" && (
-        <Field label="Which day">
-          <SelectPopover
-            ariaLabel="Which day of the month"
-            value={String(value.day_of_month ?? 1)}
-            onChange={(v) => set({ day_of_month: Number(v) })}
-            options={DAYS_OF_MONTH}
-          />
-          {/* Better said here than discovered in February by someone who picked the 30th. */}
-          <Hint>Stops at {MAX_DAY_OF_MONTH} so the report lands every month, February included.</Hint>
-        </Field>
+        <Hint>Stops at the {ordinal(MAX_DAY_OF_MONTH)} so the report lands every month, February included.</Hint>
       )}
 
       {/* ⚠️ THE LABEL ASKS WHEN THEY WANT IT BY, BECAUSE THAT IS WHAT THE FIELD MEANS. The run
-          starts two hours earlier so the read is waiting at the time they name, and the hint
-          says so with the actual numbers rather than leaving them to notice a mismatch between
-          the time they chose and the time the report showed up. */}
+          starts two hours earlier so the read is waiting at the time they name. The summary
+          column says so with the actual numbers. */}
       <Field label="Have it ready by">
         <SelectPopover
           ariaLabel="Have it ready by"
@@ -136,10 +134,6 @@ export default function ScheduleForm({ value, onChange, campaigns = [], lockedCa
           }}
           options={TIME_OPTIONS.map((t) => ({ key: `${t.hour}:${t.minute}`, label: t.label }))}
         />
-        <Hint>
-          Blot starts two hours early so it is done in time, so your analysis arrives between{" "}
-          {windowPhrase(value.hour, value.minute)}. Your timezone: {zoneLabel(value.timezone)}
-        </Hint>
       </Field>
 
       {/* ⚠️ NOT a Field. Field is a <label>, and a label belongs to exactly one
@@ -160,10 +154,6 @@ export default function ScheduleForm({ value, onChange, campaigns = [], lockedCa
           />
         </div>
       </fieldset>
-
-      <p className="rounded-lg border border-plum/20 bg-plum/5 px-3.5 py-3 text-[13px] leading-relaxed text-ink">
-        {describeWindow(value, { withZone: true })}
-      </p>
     </div>
   );
 }
