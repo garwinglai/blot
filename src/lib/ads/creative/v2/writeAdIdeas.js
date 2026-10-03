@@ -7,6 +7,7 @@
  * offer, what the owner asked for and the brief, and a refused set is sent back, as the chat used to.
  */
 import { referenceBlock, SCREEN_LINE } from "./reference/referenceBrief";
+import { CAROUSEL_BRIEF } from "./carousel/carouselIdea";
 import { z } from "zod";
 import { generateObjectWithFallback } from "@/lib/ai/core/router";
 import { renderResearchBlock, RESEARCH_SCOPES } from "@/lib/ads/campaignFlow/prompt/renderResearchBlock";
@@ -14,7 +15,7 @@ import { renderOfferBlock } from "@/lib/ads/campaignFlow/prompt/renderOfferBlock
 import { renderAdWriterBrief } from "@/lib/ads/campaignFlow/prompt/phaseBrief";
 
 /** The whole prompt, by job ("menu", "more", "typed"; see renderAdWriterBrief). Pure. */
-export function adWriterPrompt({ kind = "menu", research, productTitle = null, offer = null, ownerAsked = null, reference = null, screen = false, ...briefCtx }) {
+export function adWriterPrompt({ kind = "menu", research, productTitle = null, offer = null, ownerAsked = null, reference = null, screen = false, carousel = false, ...briefCtx }) {
   const asked = String(ownerAsked || "").trim();
   return [
     renderResearchBlock(research, { productTitle, scope: RESEARCH_SCOPES.CREATIVE, creativeV2: true }),
@@ -24,6 +25,8 @@ export function adWriterPrompt({ kind = "menu", research, productTitle = null, o
     referenceBlock(reference),
     screen ? SCREEN_LINE : null,
     renderAdWriterBrief(kind, { research, ...briefCtx }),
+    // A campaign ad made as a carousel: one ad, cards in swipe order (carousel/carouselIdea.js).
+    carousel ? CAROUSEL_BRIEF : null,
   ].filter(Boolean).join("\n\n");
 }
 

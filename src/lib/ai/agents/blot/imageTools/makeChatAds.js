@@ -23,6 +23,8 @@ import { checkV2Concepts } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
 import { repeatsAnAd } from "@/lib/ads/creative/v2/repeatsAnAd";
 import { judgeRepeats } from "@/lib/ads/creative/v2/sameBet";
 import { copiesReference, deviceInPhoto } from "@/lib/ads/creative/v2/reference/referenceBrief";
+import { carouselIdeasSchema, asCarouselAd } from "@/lib/ads/creative/v2/carousel/carouselIdea";
+import { checkCarousels } from "@/lib/ads/creative/v2/carousel/checkCarousel";
 import { readOfferRecord } from "@/lib/ads/campaignFlow/offer/offerRecord";
 import { recordCheckRejection } from "@/lib/ads/campaignFlow/checkRejections";
 import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
@@ -65,7 +67,7 @@ export async function ideaToAd(idea, { picture = null, meter = null } = {}) {
  * Writes ideas with the one writer: "ideas" (a range to pick from) or "chat" (ads to draw now).
  * @returns {Promise<{ ideas: object[], checkThese: string[], research: object }>}
  */
-export async function writeChatIdeas(context, { product, kind = "chat", ownerSaid = null, picture = null, resultsSay = null, count = 1, alreadyMade: given = null, copy = true, reference = null, screen = false }) {
+export async function writeChatIdeas(context, { product, kind = "chat", ownerSaid = null, picture = null, resultsSay = null, count = 1, alreadyMade: given = null, copy = true, reference = null, screen = false, carousel = false }) {
   // `given`: the draft's own ads, when the ideas are for a campaign being built (a different bet
   // from each). Otherwise only a live campaign's history counts; plain chat reads none.
   const [research, alreadyMade] = await Promise.all([researchForAd(context, product.productId), given || (context.activeCampaignId ? adsAlreadyMade(context) : [])]);
@@ -73,13 +75,14 @@ export async function writeChatIdeas(context, { product, kind = "chat", ownerSai
   const typed = [ownerSaid, picture].filter(Boolean).join(" ");
   const prompt = adWriterPrompt({
     kind, research, productTitle: research?.sections?.product?.title || product.title,
-    offer, ownerAsked: typed, count, alreadyMade, resultsSay, imageOnly: !copy, reference, screen,
+    offer, ownerAsked: typed, count, alreadyMade, resultsSay, imageOnly: !copy, reference, screen, carousel,
   });
   // ⚠️ A DESCRIBED PICTURE REPLACES THE WRITER'S (withOwnerPicture), so a check on the writer's
   // picture judges nothing that runs. Trial 2026-10-02: the owner's own line, set as they asked and
   // also in their picture, was flagged "said twice" and the owner was told to check a line that was fine.
   const asDrawn = (c) => (picture ? { ...c, design: { ...c.design, picture: null } } : c);
-  const check = (o) => [
+  // A carousel is one ad with cards: each card gets one ad's checks, and the set is held together.
+  const check = carousel ? (o) => [...checkCarousels(o.ads, research, { offer: offer?.offer?.text || null, typed }), ...repeatsAnAd(o.ads, alreadyMade)] : (o) => [
     ...checkV2Concepts(menuConcepts(ideasToOptions(o.ads)).map(asDrawn), research, { offer: offer?.offer?.text || null, typed }),
     ...repeatsAnAd(o.ads, alreadyMade),
     ...copiesReference(o.ads, reference?.read),
@@ -88,13 +91,14 @@ export async function writeChatIdeas(context, { product, kind = "chat", ownerSai
   const meter = meterOf(context)("creative");
   // Ideas for a campaign's ad must be new bets; a reworded repeat takes judgment (sameBet.js).
   const judge = alreadyMade.length ? (o) => judgeRepeats(o.ads, alreadyMade, { meter }) : null;
-  const { object, firstFaults, faults } = await writeAdIdeas({ prompt, schema: chatIdeasSchema(count, { copy }), check, judge, meter, repairs: 1 });
+  const { object, firstFaults, faults } = await writeAdIdeas({ prompt, schema: carousel ? carouselIdeasSchema(count) : chatIdeasSchema(count, { copy }), check, judge, meter, repairs: 1 });
   if (firstFaults.length) {
     await recordCheckRejection({ supabase: context.supabase, userId: context.userId, conversationId: context.conversationId, conversation: context.conversation, tool: `ad_writer:${kind}`, errors: firstFaults }).catch(() => {});
   }
   // A device still in the photo is the drawing's to live with, not a line the owner can check.
   const forDrawing = new Set(deviceInPhoto(object.ads, screen));
-  return { ideas: object.ads, checkThese: faults.filter((f) => !forDrawing.has(f)), research };
+  const ideas = carousel ? object.ads.map(asCarouselAd) : object.ads;
+  return { ideas, checkThese: faults.filter((f) => !forDrawing.has(f)), research };
 }
 
 /** Draws written ideas side by side, each saved to the chat as its own card. */
