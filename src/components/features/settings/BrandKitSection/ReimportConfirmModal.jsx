@@ -12,21 +12,21 @@ export default function ReimportConfirmModal({ isOpen, onConfirm, onCancel }) {
     <Modal
       isOpen={isOpen}
       onClose={onCancel}
-      title="Re-import your website?"
+      title="Re-analyze your website?"
       showCloseButton
       darkBackdrop
       maxWidth="max-w-sm"
     >
       <p className="text-slate mb-6">
-        Re-importing replaces everything you have not locked. Lock anything you
-        want to keep, then re-import.
+        Re-analyzing replaces everything you have not locked, Business Context included. Lock anything you
+        want to keep, then re-analyze.
       </p>
       <div className="flex gap-3 justify-end">
         <Button variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
         <Button variant="primary" onClick={onConfirm}>
-          Re-import
+          Re-analyze
         </Button>
       </div>
     </Modal>

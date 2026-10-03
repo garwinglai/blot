@@ -2,12 +2,13 @@ import { describe, it, expect } from "vitest";
 import {
   normalizeLocks, isLocked, toggleLock, isItemLocked, toggleItemLock,
   clampLocks, mergeLockedValueProps, LOCKABLE_FIELDS,
+  isFactLocked, isFactKindLocked, toggleFactKindLock, toggleFactLock,
 } from "../lockedFields";
 
 describe("normalizeLocks", () => {
   it("reads a missing or malformed value as nothing locked", () => {
     for (const raw of [undefined, null, "x", [], 3, { fields: "no" }]) {
-      expect(normalizeLocks(raw)).toEqual({ fields: [], value_props: [] });
+      expect(normalizeLocks(raw)).toEqual({ fields: [], value_props: [], fact_kinds: [], facts: [] });
     }
   });
 
@@ -47,7 +48,7 @@ describe("toggling", () => {
 describe("clampLocks", () => {
   it("keeps an item lock only for an item the list holds", () => {
     const out = clampLocks({ fields: ["logo", "nope"], value_props: ["A", "Gone"] }, ["a", "B"]);
-    expect(out).toEqual({ fields: ["logo"], value_props: ["a"] });
+    expect(out).toEqual({ fields: ["logo"], value_props: ["a"], fact_kinds: [], facts: [] });
   });
 });
 
@@ -67,5 +68,35 @@ describe("mergeLockedValueProps", () => {
   it("caps at eight like any save", () => {
     const scanned = Array.from({ length: 12 }, (_, i) => `s${i}`);
     expect(mergeLockedValueProps(current, scanned, { value_props: ["Kept line"] })).toHaveLength(8);
+  });
+});
+
+describe("fact locks", () => {
+  it("keeps only known kinds and string ids", () => {
+    const n = normalizeLocks({ fact_kinds: ["proof", "made_up", "proof"], facts: ["a", 3, "", "a"] });
+    expect(n.fact_kinds).toEqual(["proof"]);
+    expect(n.facts).toEqual(["a"]);
+  });
+
+  it("keeps a fact when its section or the row itself is locked", () => {
+    const locks = { fact_kinds: ["proof"], facts: ["f2"] };
+    expect(isFactLocked(locks, { id: "f1", kind: "proof" })).toBe(true);
+    expect(isFactLocked(locks, { id: "f2", kind: "detail" })).toBe(true);
+    expect(isFactLocked(locks, { id: "f3", kind: "detail" })).toBe(false);
+  });
+
+  it("toggles a section and a row on and off", () => {
+    const on = toggleFactKindLock(null, "voice_not_a_kind");
+    expect(on.fact_kinds).toEqual([]);
+    const kind = toggleFactKindLock(null, "brand_words");
+    expect(isFactKindLocked(kind, "brand_words")).toBe(true);
+    expect(isFactKindLocked(toggleFactKindLock(kind, "brand_words"), "brand_words")).toBe(false);
+    const row = toggleFactLock(kind, "f9");
+    expect(row).toMatchObject({ fact_kinds: ["brand_words"], facts: ["f9"] });
+    expect(toggleFactLock(row, "f9").facts).toEqual([]);
+  });
+
+  it("survives a save clamp", () => {
+    expect(clampLocks({ fields: [], fact_kinds: ["proof"], facts: ["f1"] }, [])).toMatchObject({ fact_kinds: ["proof"], facts: ["f1"] });
   });
 });

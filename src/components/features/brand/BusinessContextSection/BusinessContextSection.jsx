@@ -5,6 +5,7 @@ import { AddressAutocomplete } from "@/components/ui/AddressAutocomplete";
 import IndustryDropdown from "./IndustryDropdown";
 import AdRegionField from "./AdRegionField";
 import { LockToggle } from "../LockToggle";
+import FieldPreview from "./FieldPreview";
 
 function ScrapeGapBanner() {
   return (
@@ -61,6 +62,9 @@ export default function BusinessContextSection({
   // Brand Kit only: (field, label) => LockToggle props or null. A locked field
   // keeps its value when the website is re-imported. Onboarding passes none.
   lockFor = null,
+  // Brand Kit only: (field) => void. Description and Audience then show as text that opens a
+  // drawer with room for examples and "Improve with AI". Onboarding keeps the inline boxes.
+  onOpenField = null,
 }) {
   const handleChange = (field, value) => {
     onUpdate({ ...business, [field]: value });
@@ -107,7 +111,9 @@ export default function BusinessContextSection({
         {!essentialsOnly && (
           <div>
             <SectionHeader label="Description" subtitle="The elevator pitch" action={lockAction("business_description", "Description")} />
-            {showSkeleton("business_description") ? <FieldSkeleton tall /> : (
+            {showSkeleton("business_description") ? <FieldSkeleton tall /> : onOpenField ? (
+              <FieldPreview value={business?.business_description} label="Description" emptyText="Add what you sell and how people buy it" onOpen={() => onOpenField("business_description")} />
+            ) : (
               <TextArea
                 value={business?.business_description || ""}
                 onChange={(e) => handleChange("business_description", e.target.value)}
@@ -140,7 +146,9 @@ export default function BusinessContextSection({
         {!essentialsOnly && (
           <div>
             <SectionHeader label="Audience" subtitle="Who are you talking to?" action={lockAction("target_audience", "Audience")} />
-            {showSkeleton("target_audience") ? <FieldSkeleton tall /> : (
+            {showSkeleton("target_audience") ? <FieldSkeleton tall /> : onOpenField ? (
+              <FieldPreview value={business?.target_audience} label="Audience" emptyText="Add who buys and what sends them looking" onOpen={() => onOpenField("target_audience")} />
+            ) : (
               <TextArea
                 value={business?.target_audience || ""}
                 onChange={(e) => handleChange("target_audience", e.target.value)}

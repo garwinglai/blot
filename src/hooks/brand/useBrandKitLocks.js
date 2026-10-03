@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
-import { clampLocks, normalizeLocks, toggleItemLock, toggleLock } from "@/lib/brand/lockedFields";
+import { clampLocks, normalizeLocks, toggleItemLock, toggleLock, toggleFactKindLock, toggleFactLock } from "@/lib/brand/lockedFields";
 
 /**
  * The brand kit's locks, as the tabs use them. Saved through the same debounced
@@ -16,6 +16,9 @@ export function useBrandKitLocks(brandKit, update) {
 
   const toggle = useCallback((field) => update("locked_fields", toggleLock(raw, field)), [raw, update]);
   const toggleItem = useCallback((item) => update("locked_fields", toggleItemLock(raw, item)), [raw, update]);
+  // Business Context: a whole section by kind, or one fact by id.
+  const toggleFactKind = useCallback((kind) => update("locked_fields", toggleFactKindLock(raw, kind)), [raw, update]);
+  const toggleFact = useCallback((id) => update("locked_fields", toggleFactLock(raw, id)), [raw, update]);
 
   const updateValueProps = useCallback((items) => {
     update("value_props", items);
@@ -23,5 +26,8 @@ export function useBrandKitLocks(brandKit, update) {
     if (kept.value_props.length !== normalizeLocks(raw).value_props.length) update("locked_fields", kept);
   }, [raw, update]);
 
-  return { lockedFields, toggleLock: toggle, toggleValuePropLock: toggleItem, updateValueProps };
+  return {
+    lockedFields, toggleLock: toggle, toggleValuePropLock: toggleItem, updateValueProps,
+    toggleFactKindLock: toggleFactKind, toggleFactLock: toggleFact,
+  };
 }

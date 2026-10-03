@@ -8,8 +8,9 @@ import { IconButton, useFieldsReadOnly } from "@/components/ui";
  *
  * Renders nothing without `onToggle` or on a read-only panel. The pre-signup
  * panel shares these fields and has no re-import, so it passes no handler.
+ * `disabled` shows a lock that something above it holds, like a row in a locked section.
  */
-export default function LockToggle({ locked = false, label, onToggle, className = "" }) {
+export default function LockToggle({ locked = false, label, onToggle, disabled = false, className = "" }) {
   const readOnly = useFieldsReadOnly();
   if (readOnly || !onToggle) return null;
   return (
@@ -20,6 +21,7 @@ export default function LockToggle({ locked = false, label, onToggle, className 
       variant={locked ? "ghost" : "subtle"}
       size="xs"
       onClick={onToggle}
+      disabled={disabled}
       className={className}
     />
   );

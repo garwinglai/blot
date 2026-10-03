@@ -24,7 +24,7 @@ const lockable = (locked_fields) => kit({
 
 describe("the What you sell tab", () => {
   it("keeps the avatar key, so saved links still open it", () => {
-    expect(TABS.find((t) => t.key === "avatar")?.label).toBe("What you sell");
+    expect(TABS.find((t) => t.key === "avatar")?.label).toBe("Business Context");
   });
 
   it("renders every value prop with the limits on the input, and no tagline", () => {
@@ -64,10 +64,15 @@ describe("the Brand tab locks", () => {
   it("offers a lock beside each field a re-import overwrites", () => {
     const brandKit = { ...lockable({ fields: ["brand_colors"] }), colors: [], typography: [], voice: [], wordsToAvoid: [] };
     const html = renderToStaticMarkup(h(BrandTab, { brandKit }));
-    for (const name of ["Logo", "Typography", "Voice", "Words to Avoid"]) {
+    for (const name of ["Logo", "Typography"]) {
       expect(html).toContain(`aria-label="Lock ${name}"`);
     }
     expect(html).toContain('aria-label="Unlock Colours"');
+  });
+
+  it("no longer carries Off-limits or Words to avoid, which moved to Business Context", () => {
+    const brandKit = { ...lockable({ fields: [] }), colors: [], typography: [], voice: [], wordsToAvoid: ["cheap"], restrictedTopics: [{ topic: "Pricing" }] };
+    expect(renderToStaticMarkup(h(BrandTab, { brandKit }))).not.toMatch(/Off-limits|Words to Avoid|cheap|Pricing/);
   });
 });
 

@@ -120,6 +120,8 @@ export function useBrandKit() {
     lockedFields: locks.lockedFields,
     toggleLock: locks.toggleLock,
     toggleValuePropLock: locks.toggleValuePropLock,
+    toggleFactKindLock: locks.toggleFactKindLock,
+    toggleFactLock: locks.toggleFactLock,
     refetch: mutate,
   };
 }

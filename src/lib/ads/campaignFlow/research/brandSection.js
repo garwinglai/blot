@@ -33,6 +33,13 @@ function specialAdCategoriesFor(industryLabel) {
 
 const text = (v, max = 500) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
 const list = (v, max = 8) => (Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x : x?.text || x?.topic || null)).filter(Boolean).slice(0, max) : []);
+// An off-limits rule carries the owner's reason, so a writer can judge the edge cases the rule's
+// words do not cover. Without it "Pricing" reads the same whether it is a legal limit or a taste.
+const rules = (v, max = 8) => (Array.isArray(v) ? v.map((x) => {
+  if (typeof x === "string") return x.trim() || null;
+  const topic = x?.topic?.trim();
+  return topic ? (x.reason?.trim() ? `${topic} (${x.reason.trim()})` : topic) : null;
+}).filter(Boolean).slice(0, max) : []);
 
 export function buildBrandSection(brandKit) {
   const kit = brandKit || {};
@@ -54,7 +61,7 @@ export function buildBrandSection(brandKit) {
     tone: [...list(kit.tone_descriptors, 6), ...list(kit.brand_voice, 6)].slice(0, 8),
     positioning: text(kit.positioning_notes, 800),
     words_to_avoid: list(kit.words_to_avoid, 12),
-    off_limits: list(kit.restricted_topics, 8),
+    off_limits: rules(kit.restricted_topics, 8),
   };
 
   const missing = [];

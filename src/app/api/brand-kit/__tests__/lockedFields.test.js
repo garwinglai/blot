@@ -47,7 +47,7 @@ describe("saving locks", () => {
       value_props: ["Machine washable", "No socks"],
       locked_fields: { fields: ["industry", "made_up"], value_props: ["machine washable", "Deleted item"] },
     });
-    expect(last().locked_fields).toEqual({ fields: ["industry"], value_props: ["Machine washable"] });
+    expect(last().locked_fields).toEqual({ fields: ["industry"], value_props: ["Machine washable"], fact_kinds: [], facts: [] });
   });
 
   it("checks item locks against the stored list when the save has none", async () => {
@@ -73,6 +73,6 @@ describe("saving locks", () => {
 
   it("reads a missing column as nothing locked", async () => {
     const body = await (await GET()).json();
-    expect(body.locked_fields).toEqual({ fields: [], value_props: [] });
+    expect(body.locked_fields).toEqual({ fields: [], value_props: [], fact_kinds: [], facts: [] });
   });
 });
