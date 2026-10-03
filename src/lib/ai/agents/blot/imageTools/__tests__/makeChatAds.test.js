@@ -103,3 +103,35 @@ describe("an image asked for outside a campaign (owner call 2026-10-02)", () => 
     expect(out.say).toMatch(/no copy/);
   });
 });
+
+describe("what the drawing has and what is still off (reference trial 2026-10-03)", () => {
+  it("gets what is left of the turn, never more than a build ad, and 150s with no turn", async () => {
+    const { chatRenderBudget } = await import("../makeChatAds");
+    const now = 1_000_000;
+    expect(chatRenderBudget({ turnStartedAt: now - 30000 }, now)).toBe(190000);
+    expect(chatRenderBudget({ turnStartedAt: now - 70000 }, now)).toBe(170000);
+    expect(chatRenderBudget({ turnStartedAt: now - 280000 }, now)).toBe(0);
+    expect(chatRenderBudget({}, now)).toBe(CHAT_RENDER_BUDGET_MS);
+  });
+
+  it("says a fault still on a picture, by ad", async () => {
+    const { chatAdResult } = await import("../generateAdSchema");
+    const out = chatAdResult({ ads: [
+      { entry: { id: "a" }, idea: { argument: "x" }, ad: { hook: "h" }, stillOff: [] },
+      { entry: { id: "b" }, idea: { argument: "y" }, ad: { hook: "h" }, stillOff: ['"Your ad fixes" is hidden under another element'] },
+    ] });
+    expect(out.still_off).toEqual(['Ad 2: "Your ad fixes" is hidden under another element']);
+    expect(chatAdResult({ ads: [{ entry: { id: "a" }, idea: { argument: "x" }, ad: {} }] }).still_off).toBeUndefined();
+  });
+});
+
+describe("a screenshot's photo note stays with the drawing (trial 2026-10-03)", () => {
+  it("never reaches the owner as a line to check, while a real flag does", async () => {
+    const photo = "A wooden desk with a closed laptop beside it.";
+    const { deviceInPhoto } = await import("@/lib/ads/creative/v2/reference/referenceBrief");
+    const [deviceNote] = deviceInPhoto([{ photo }], true);
+    writeAdIdeas.mockResolvedValue({ object: { buyer_read: "b", ads: [idea({ photo })] }, firstFaults: [], faults: [deviceNote, "1 says a number nothing gives"] });
+    const { checkThese } = await makeChatAds(ctx, { product, ownerSaid: "on a phone", count: 1, aspectRatio: "4:5", screenUrl: "https://x/s.png" });
+    expect(checkThese).toEqual(["1 says a number nothing gives"]);
+  });
+});

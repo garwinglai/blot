@@ -33,6 +33,20 @@ import { emitGeneratedImage } from "./emitGeneratedImage";
 
 // The writer (~20-40s) and the reply share the turn's 300s with the drawing.
 export const CHAT_RENDER_BUDGET_MS = 150000;
+const TURN_MS = 300000;
+const REPLY_RESERVE_MS = 60000;
+const MOST_RENDER_MS = 190000;
+
+/**
+ * ⚠️ THE DRAWING GETS WHAT IS LEFT OF THE TURN (reference trial 2026-10-03). A fixed 150s shipped a
+ * Blot reference ad with its headline under a card when the next layout would have fit: the read
+ * and the writer had been quick. A slow writer, the other way, left 150s too much. A run with no
+ * turn (a trial script) keeps 150s. Pure.
+ */
+export function chatRenderBudget(ctx, now = Date.now()) {
+  if (!ctx?.turnStartedAt) return CHAT_RENDER_BUDGET_MS;
+  return Math.max(0, Math.min(MOST_RENDER_MS, TURN_MS - (now - ctx.turnStartedAt) - REPLY_RESERVE_MS));
+}
 
 /** The kit's primary colour, however it was stored. Pure. */
 export const primaryHex = (c) => c?.primary?.[0]?.hex || (Array.isArray(c) ? (c.find((x) => x?.role === "primary") || c[0])?.hex : null) || null;
@@ -78,7 +92,9 @@ export async function writeChatIdeas(context, { product, kind = "chat", ownerSai
   if (firstFaults.length) {
     await recordCheckRejection({ supabase: context.supabase, userId: context.userId, conversationId: context.conversationId, conversation: context.conversation, tool: `ad_writer:${kind}`, errors: firstFaults }).catch(() => {});
   }
-  return { ideas: object.ads, checkThese: faults, research };
+  // A device still in the photo is the drawing's to live with, not a line the owner can check.
+  const forDrawing = new Set(deviceInPhoto(object.ads, screen));
+  return { ideas: object.ads, checkThese: faults.filter((f) => !forDrawing.has(f)), research };
 }
 
 /** Draws written ideas side by side, each saved to the chat as its own card. */
@@ -98,7 +114,7 @@ export async function drawChatAds(context, { ideas, product, picture = null, asp
     try {
       const out = await renderV2Creative({
         ad, brand, logoUrl, productUrls: product.productUrls, facts, quotes,
-        ctx: context, aspectRatio, meter: meter("image"), budgetMs: CHAT_RENDER_BUDGET_MS, reference, screenUrl, person: Boolean(product.person),
+        ctx: context, aspectRatio, meter: meter("image"), budgetMs: chatRenderBudget(context), reference, screenUrl, person: Boolean(product.person),
       });
       if (!out.imageResult?.ok || !out.imageResult.url) return { entry: null, idea, ad, error: out.imageResult?.error || "The picture didn't render." };
       const entry = await emitGeneratedImage({
@@ -106,7 +122,8 @@ export async function drawChatAds(context, { ideas, product, picture = null, asp
         prompt: chatAdSummary(idea), generationPrompt: out.instruction,
         sourceImageUrl: product.productUrls[0] || null, width: out.imageResult.width, height: out.imageResult.height,
       });
-      return { entry, idea, ad };
+      // A measured fault still on the picture after its redraws is said, not shipped silently.
+      return { entry, idea, ad, stillOff: out.overflow || [] };
     } catch (err) {
       return { entry: null, idea, ad, error: err?.message || "The picture didn't render." };
     }

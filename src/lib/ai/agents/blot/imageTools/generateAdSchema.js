@@ -49,12 +49,15 @@ export function chatAdResult({ ads, checkThese = [] }) {
   const drawn = ads.filter((a) => a.entry);
   const hasCopy = ads.some((a) => a.ad?.headline || a.ad?.primary_text);
   if (!drawn.length) return { error: "Couldn't draw that ad.", suggestion: ads[0]?.error || "Try again in a moment." };
+  // A measured fault the drawing ran out of time to fix (reference trial 2026-10-03).
+  const stillOff = ads.flatMap((a, i) => (a.entry && a.stillOff?.length ? [`Ad ${i + 1}: ${a.stillOff.join("; ")}`] : []));
   return {
     generated_images: drawn.map((a) => a.entry),
     ads: ads.map((a) => (a.entry
       ? { image_id: a.entry.id, argues: a.idea.argument, on_the_image: a.ad.hook || null, ...(hasCopy && { primary_text: a.ad.primary_text, headline: a.ad.headline, description: a.ad.description, button: a.ad.cta || null }) }
       : { argues: a.idea.argument, failed: a.error })),
     ...(checkThese.length && { check_these: checkThese, check_note: "These were still flagged after a rewrite. Tell the owner plainly which line to look at before it runs." }),
+    ...(stillOff.length && { still_off: stillOff, still_off_note: "These pictures still have this after their redraws. Tell the owner in one short plain line what looks off and on which ad, and offer to redraw it." }),
     say: hasCopy ? SAY : SAY_IMAGE,
   };
 }

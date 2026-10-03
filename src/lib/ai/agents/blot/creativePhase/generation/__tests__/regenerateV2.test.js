@@ -129,6 +129,12 @@ describe("regenerateV2", () => {
     expect(readReference).not.toHaveBeenCalled();
   });
 
+  it("passes on a fault still on the picture after its redraws", async () => {
+    renderV2Creative.mockResolvedValue({ imageResult: { ok: true, url: "https://fal/x.png" }, instruction: "i", overflow: ['"Done by 9" runs outside its box'] });
+    const r = await regenerateV2({ ...args, redrawPicture: true });
+    expect(r.mediaResult.still_off).toEqual(['"Done by 9" runs outside its box']);
+  });
+
   it("an empty redraw says nothing changed", async () => {
     renderV2Creative.mockResolvedValue({ imageResult: { ok: false, error: "timed out" } });
     const r = await regenerateV2({ ...args, redrawPicture: true });

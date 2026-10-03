@@ -333,6 +333,8 @@ export async function runBlot(args) {
 }
 
 async function runBlotImpl(args) {
+  // When this turn began: a drawing tool spends what is left of the 300s (chatRenderBudget).
+  const turnStartedAt = Date.now();
   const {
     controller,
     encoder,
@@ -806,6 +808,7 @@ async function runBlotImpl(args) {
   const imageManifestBlock = renderImageManifest(imageManifest);
 
   const ctx = {
+    turnStartedAt,
     // The named list every image-resolving tool reads (generate_creative's
     // use_images, replicate_ad's reference_image_name).
     imageManifest,

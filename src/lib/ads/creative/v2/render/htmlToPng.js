@@ -13,7 +13,47 @@ import { inventedOnCanvas, punctuationOnCanvas, postFrameOnCanvas, placeholderOn
 
 const PAGE_TIMEOUT_MS = 30000;
 
-function findOverflow() {
+// ⚠️ A CARD TUCKED BEHIND A CARD IS A STACK, NOT A FAULT (reference trial 2026-10-03). A fanned stack
+// of cards (a reference ad's whole look) had its back cards' words read as "hidden under another
+// element" and "set on top of each other", so the layout redrew a finished ad until its time ran out.
+// Words whose own filled card is mostly covered by another card of about its size are the stack's.
+// A headline with no card of its own, or a panel with a pill or a photo over its words, still counts.
+function tuckedTexts() {
+  const frame = document.body.getBoundingClientRect();
+  const area = (b) => Math.max(0, b.width) * Math.max(0, b.height);
+  const box = (e) => {
+    if (e.tagName === "IMG" || /url\(/.test(getComputedStyle(e).backgroundImage)) return false;
+    const c = (getComputedStyle(e).backgroundColor.match(/[\d.]+/g) || []).map(Number);
+    const b = e.getBoundingClientRect();
+    return c.length >= 3 && (c[3] === undefined || c[3] > 0.5) && area(b) <= 0.85 * area(frame);
+  };
+  const cardOf = (el) => { for (let e = el; e && e !== document.body; e = e.parentElement) if (box(e)) return e; return null; };
+  const shared = (a, b) => area({ width: Math.min(a.right, b.right) - Math.max(a.left, b.left), height: Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) });
+  const out = new Set();
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+    const text = node.textContent.trim();
+    const card = node.parentElement && cardOf(node.parentElement);
+    if (!text || !card) continue;
+    const cb = card.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const tucked = [...range.getClientRects()].some((r) => [0.1, 0.5, 0.9].some((f) => {
+      const stack = document.elementsFromPoint(r.left + r.width * f, r.top + r.height / 2);
+      const at = stack.indexOf(card);
+      return at > 0 && stack.slice(0, at).some((e) => {
+        if (card.contains(e) || e.contains(card) || !box(e)) return false;
+        const eb = e.getBoundingClientRect();
+        return area(eb) >= 0.5 * area(cb) && shared(eb, cb) >= 0.4 * area(cb);
+      });
+    }));
+    if (tucked) out.add(text);
+  }
+  return [...out];
+}
+
+function findOverflow(tucked = []) {
+  const back = new Set(tucked);
   // Test set 2026-10-01 drew "Try them, $98" and "Book a free 15-min call" as buttons too, and
   // round 9 "Tap to find your size".
   const CTA = /^(tap to\b|shop|buy|order|learn more|sign up|get started|start (your )?free|try\b|book\b|claim\b|schedule\b|request\b|reserve\b|review my\b|see my\b|get (a|your|my)\b|add to (cart|bag)|download|subscribe|get offer)\b/i;
@@ -25,6 +65,7 @@ function findOverflow() {
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const text = node.textContent.trim();
+    if (back.has(text)) continue;
     if (!text) continue;
     const range = document.createRange();
     range.selectNodeContents(node);
@@ -73,6 +114,7 @@ function findOverflow() {
   const walk2 = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let node = walk2.nextNode(); node; node = walk2.nextNode()) {
     const text = node.textContent.trim();
+    if (back.has(text)) continue;
     if (!text || !node.parentElement) continue;
     const range = document.createRange();
     range.selectNodeContents(node);
@@ -156,6 +198,7 @@ function findOverflow() {
   const walk3 = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let node = walk3.nextNode(); node; node = walk3.nextNode()) {
     const text = node.textContent.trim();
+    if (back.has(text)) continue;
     const el = node.parentElement;
     if (!text || !el) continue;
     const cs = getComputedStyle(el);
@@ -246,6 +289,31 @@ function fitToFrame() {
 }
 
 /** Where the logo landed, so its contrast can be measured in the pixels. */
+// ⚠️ THE OWNER'S SCREENSHOT IS SHOWN WHOLE (reference trial 2026-10-03): a layout set it in a tablet
+// with its left edge cut off by the screen. Measured: cropped by an ancestor that clips, by the frame,
+// or by object-fit cover in a box of another shape.
+function screenCut(url) {
+  const img = [...document.images].find((i) => url && (i.getAttribute("src") === url || i.src === url));
+  if (!img || !img.naturalWidth) return [];
+  const r = img.getBoundingClientRect();
+  const slack = 0.02 * Math.max(r.width, r.height);
+  const frame = document.body.getBoundingClientRect();
+  const clips = [frame];
+  for (let e = img.parentElement; e && e !== document.documentElement; e = e.parentElement) {
+    const cs = getComputedStyle(e);
+    if (cs.overflow !== "visible" || cs.overflowX !== "visible" || cs.overflowY !== "visible") clips.push(e.getBoundingClientRect());
+  }
+  const cut = clips.some((c) => r.left < c.left - slack || r.right > c.right + slack || r.top < c.top - slack || r.bottom > c.bottom + slack);
+  const fit = getComputedStyle(img).objectFit;
+  const ratio = (r.width / r.height) / (img.naturalWidth / img.naturalHeight);
+  const cropped = fit === "cover" && Math.abs(ratio - 1) > 0.03;
+  if (cut || cropped) return [`the owner's screenshot is cut off; show all of it inside the device, in a screen of exactly its shape (aspect-ratio: ${img.naturalWidth} / ${img.naturalHeight}, object-fit: contain), with nothing past the screen's edges`];
+  // Whole but in a box of another shape: it sits between empty bands (trial 2026-10-03 again).
+  return fit === "contain" && Math.abs(ratio - 1) > 0.05
+    ? [`the owner's screenshot sits between empty bands inside the device; make the device's screen exactly its shape (aspect-ratio: ${img.naturalWidth} / ${img.naturalHeight}) so it fills the screen`]
+    : [];
+}
+
 function logoBox(url) {
   const img = [...document.images].find((i) => url && (i.getAttribute("src") === url || i.src === url));
   if (!img) return null;
@@ -258,7 +326,7 @@ function logoBox(url) {
  *   added by the layout writer (see inventedOnCanvas). Null skips the check.
  * @returns {Promise<{ png: Buffer, overflow: string[] }>}
  */
-export async function htmlToPng(html, { width, height, logoUrl = null, allowed = null, quotes = null, idea = null, words = null, brandName = null }) {
+export async function htmlToPng(html, { width, height, logoUrl = null, allowed = null, quotes = null, idea = null, words = null, brandName = null, screenUrl = null }) {
   const browser = await getBrowser();
   const page = await browser.newPage();
   try {
@@ -266,11 +334,15 @@ export async function htmlToPng(html, { width, height, logoUrl = null, allowed =
     await page.setContent(html, { waitUntil: "networkidle0", timeout: PAGE_TIMEOUT_MS });
     await page.evaluate(() => document.fonts.ready);
     await page.evaluate(fitToFrame);
-    const overflow = await page.evaluate(findOverflow);
+    const tucked = await page.evaluate(tuckedTexts);
+    const overflow = await page.evaluate(findOverflow, tucked);
     const logoRect = await page.evaluate(logoBox, logoUrl);
+    const screen = screenUrl ? await page.evaluate(screenCut, screenUrl) : [];
     const shown = await page.evaluate(() => document.body.innerText || "");
+    // A tucked card's words are the stack's look, not lines the layout added to be read.
+    const front = tucked.reduce((t, words) => t.split(words).join(" "), shown);
     const png = Buffer.from(await page.screenshot({ type: "png", clip: { x: 0, y: 0, width, height } }));
-    return { png, overflow: [...overflow, ...inventedOnCanvas(shown, allowed), ...punctuationOnCanvas(shown), ...postFrameOnCanvas(shown), ...placeholderOnCanvas(shown, allowed), ...priceUnitOnCanvas(shown, allowed), ...quoteOnCanvas(shown, quotes), ...addedWordsOnCanvas(shown, idea), ...missingWordsOnCanvas(shown, words), ...brandRepeatedOnCanvas(shown, brandName), ...(await inspectRender(png, { width, height, logoRect }))] };
+    return { png, overflow: [...overflow, ...screen, ...inventedOnCanvas(shown, allowed), ...punctuationOnCanvas(shown), ...postFrameOnCanvas(shown), ...placeholderOnCanvas(shown, allowed), ...priceUnitOnCanvas(shown, allowed), ...quoteOnCanvas(shown, quotes), ...addedWordsOnCanvas(front, idea), ...missingWordsOnCanvas(shown, words), ...brandRepeatedOnCanvas(shown, brandName), ...(await inspectRender(png, { width, height, logoRect }))] };
   } finally {
     await page.close().catch(() => {});
   }

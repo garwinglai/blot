@@ -387,8 +387,12 @@ export function createProposeAdRegenerationTool(ctx) {
             ? (mediaResult?.reference_used || false)
             : undefined,
           reference_fidelity: mediaResult?.reference_fidelity || undefined,
+          still_off: mediaResult?.still_off?.length ? mediaResult.still_off : undefined,
           suggestion:
             [
+              mediaResult?.still_off?.length
+                ? "The new picture still has what still_off lists after its redraws. Tell the owner in one short plain line what looks off on it, and that a redraw can fix it."
+                : null,
               regenerate_media && !mediaFailed && !mediaResult?.reference_used
                 ? "This redraw used NO reference ad. Do not say you matched, copied, or followed a reference, a layout they shared, or an ad they dragged in — none reached the generator. Describe only what you actually asked for."
                 : null,
