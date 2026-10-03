@@ -28,3 +28,19 @@ export function headerPhrase({
   if (cycling && !heardFromServer) return FIRST_STEP;
   return cycledPhrase || "Pondering...";
 }
+
+/** The row for the time Blot spends reasoning between tools, on a turn whose header names the work. */
+export const REASONING_ROW = "Thinking it through...";
+
+/**
+ * What a step is called in the list under the header. Pure.
+ *
+ * ⚠️ THE HEADLINE IS NOT A ROW. The server re-sends the turn's resting status between
+ * tools (see chatStreamUnified), and that sentence is the headline. Listed as is, the
+ * live row repeated the header word for word (live 2026-10-02: "Going over what's
+ * missing..." on top and again as the spinning row), so the title read as just the
+ * newest step instead of the one job the turn is doing.
+ */
+export function rowLabel(step, headline = null) {
+  return step && headline && step === headline ? REASONING_ROW : step;
+}

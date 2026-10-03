@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { headerPhrase, FIRST_STEP } from "./headerPhrase";
+import { headerPhrase, rowLabel, FIRST_STEP } from "./headerPhrase";
 import { ChevronDownIcon } from "@heroicons/react/24/outline";
 import { BlotMascot } from "@/components/ui/Icons";
 import { ALL_PHRASES, PLAN_PHRASES, pickFromPool } from "@/lib/ai/shared/thinkingPhrases";
@@ -30,11 +30,10 @@ function elapsedLabel(ms) {
 }
 
 /**
- * ⚠️ Not from zero. A counter starting at "0s" on every turn puts a stopwatch on
- * answers that arrive promptly, making a fast product look timed. It appears
- * only once someone might start wondering whether anything is happening.
+ * ⚠️ From zero, on every turn. It used to stay blank for the first five seconds so fast
+ * answers wouldn't look timed, but a blank slot read as "nothing is happening" for those
+ * five seconds, and the rows below were already ticking from 0s.
  */
-const SHOW_CLOCK_AFTER_MS = 5000;
 
 function useElapsed() {
   const [ms, setMs] = useState(0);
@@ -69,12 +68,14 @@ export default function ThinkingIndicator({
   const [cycledPhrase, setCycledPhrase] = useState(null);
   const cycleTimerRef = useRef(null);
   const elapsed = useElapsed();
-  const trail = useThinkingTrail(step, { initial: cycling && !step ? FIRST_STEP : null });
+  /** The step as the list names it. The headline belongs to the header alone (see rowLabel). */
+  const rowStep = rowLabel(step, headline);
+  const trail = useThinkingTrail(rowStep, { initial: cycling && !step ? FIRST_STEP : null });
   /** Whether the server has said anything yet this turn. Until it has, the header says the step it will say first. */
   const [heardFromServer, setHeardFromServer] = useState(Boolean(step));
   useEffect(() => { if (step) setHeardFromServer(true); }, [step]);
   /** Every step of the turn in one list, a checklist's rows in the place of the step that ran it. */
-  const { steps: rows, timings: rowTimings } = useTurnList({ step, pipelineSteps, trail });
+  const { steps: rows, timings: rowTimings } = useTurnList({ step: rowStep, pipelineSteps, trail });
   /**
    * Whether the list is showing. Open by default; the owner's click wins for
    * the rest of the turn.
@@ -159,7 +160,7 @@ export default function ThinkingIndicator({
           place to look. Tabular figures so a ticking number never reflows the
           row. */}
       <span className="ml-auto shrink-0 text-[11px] tabular-nums text-slate">
-        {elapsed >= SHOW_CLOCK_AFTER_MS ? elapsedLabel(elapsed) : ""}
+        {elapsedLabel(elapsed)}
       </span>
       {/* Last on the row, past the clock: the control that opens the list sits at
           the end of the thing it belongs to, and the two quiet elements keep the

@@ -8,7 +8,7 @@
  * The owner reads the header to know what they are waiting for, so it has to name the wait.
  */
 import { describe, it, expect } from "vitest";
-import { headerPhrase, FIRST_STEP } from "../headerPhrase";
+import { headerPhrase, rowLabel, REASONING_ROW, FIRST_STEP } from "../headerPhrase";
 
 const WRITING = "Writing your angles, hooks and copy, and drawing up the pictures, normally two to three minutes...";
 
@@ -45,5 +45,20 @@ describe("without one, nothing changes", () => {
 
   it("names the plan build when a checklist is up with no label yet", () => {
     expect(headerPhrase({ hasPipeline: true })).toBe("Building your plan");
+  });
+});
+
+describe("the list never repeats the header", () => {
+  const GAPS = "Going over what's missing...";
+
+  // Live 2026-10-02: the header and the spinning row both read "Going over what's missing...".
+  it("names the reasoning between tools as its own row when it is the headline", () => {
+    expect(rowLabel(GAPS, GAPS)).toBe(REASONING_ROW);
+  });
+
+  it("leaves every other step as it came", () => {
+    expect(rowLabel("Priced a sale at about $163.82", GAPS)).toBe("Priced a sale at about $163.82");
+    expect(rowLabel(GAPS, null)).toBe(GAPS);
+    expect(rowLabel(null, GAPS)).toBe(null);
   });
 });
