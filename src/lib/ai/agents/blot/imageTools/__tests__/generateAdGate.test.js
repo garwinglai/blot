@@ -123,3 +123,24 @@ describe("a picked idea", () => {
     expect(makeChatAds).not.toHaveBeenCalled();
   });
 });
+
+describe("a picked idea the owner changed (live test 2026-10-02)", () => {
+  const offered = { metadata: { chat_ad_ideas: { product_id: "p1", ideas: [
+    { argument: "Ads that fix themselves", on_image_words: "", picture: "A phone card" },
+    { argument: "Your morning review, done", on_image_words: "Your morning review, already done.", picture: "A designed phone chat: Blot reads \"Pause ad set B?\" with Approve and Deny." },
+  ] } } };
+  const pick = (args) => createGenerateAdTool({ conversation: offered }).execute({ owner_said: "the second one", idea_numbers: [2], ...args }).then(JSON.parse);
+
+  it("is rewritten with the change, starting from that idea, not drawn as offered", async () => {
+    await pick({ change: "early morning with coffee" });
+    const call = makeChatAds.mock.calls[0][1];
+    expect(call.ideas).toBeUndefined();
+    expect(call.ownerSaid).toMatch(/^early morning with coffee\. Start from this idea: Your morning review, done\. On the image: "Your morning review, already done\."\. Picture: A designed phone chat/);
+    expect(call.picture).toBeUndefined();
+  });
+
+  it("a plain pick is drawn exactly as offered", async () => {
+    await pick({});
+    expect(makeChatAds.mock.calls[0][1].ideas.map((i) => i.argument)).toEqual(["Your morning review, done"]);
+  });
+});

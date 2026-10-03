@@ -12,7 +12,10 @@ export const GENERATE_AD_INPUT = {
   product_image_urls: z.array(z.string().url()).optional().describe("ONLY a photo of the product the owner attached this conversation. Never a logo, a competitor ad or a running ad: whatever is here is drawn as the product."),
   screen_image_url: z.string().url().optional().describe("A picture the owner attached that should appear ON a phone, laptop or screen inside the ad, reproduced exactly. Not the product, not a style reference."),
   idea_numbers: z.array(z.number().int().min(1)).optional().describe(
-    "The ideas the owner picked from the ones propose_ad_ideas offered, by number ('the second one' is [2], 'all of them' is every number). Each is drawn exactly as offered. Leave off for anything else.",
+    "The ideas the owner picked from the ones propose_ad_ideas offered, by number ('the second one' is [2], 'all of them' is every number). Each is drawn exactly as offered, unless they changed it (change). Leave off for anything else.",
+  ),
+  change: z.string().max(400).optional().describe(
+    "When they picked an idea AND changed it ('the third one, but early morning with coffee'), what they changed, in their words. The idea is rewritten with it. Leave off for a plain pick.",
   ),
   owner_said: z.string().max(600).optional().describe(
     "What the OWNER said about this ad, quoted: their request ('make an ad about how fast it ships') or their reply to your one question ('just make it'). REQUIRED. Quote them, never write it yourself.",

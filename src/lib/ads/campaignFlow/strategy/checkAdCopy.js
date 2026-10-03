@@ -324,11 +324,18 @@ function inventedFigures(items, research, { offer = null, typed = "" }, name, fi
  * so the ad read the same line twice. Words on the image are compared with the words the picture
  * quotes (its screens and messages), case and punctuation aside.
  */
+// ⚠️ THE PICTURE NAMING THE AD'S OWN WORDS IS NOT A SCREEN (2026-10-03): "At the top, the words
+// "While you slept."" quotes the line to say where it goes, and was sent back as said twice.
+const NAMES_THE_WORDS = /\b(?:words?|headline|title|text|line|caption)\b[^"“]{0,20}$/i;
+
 function repeatsTheScreen(items, name) {
   return items.flatMap((item, i) => {
     const line = asWords(item.hook);
     if (line.split(" ").length < 2) return [];
-    return asWords(quotedInPicture(item.picture)).includes(line)
+    const picture = String(item.picture || "");
+    const onScreen = quotedInPicture(picture).split("\n")
+      .filter((q) => !(asWords(q) === line && NAMES_THE_WORDS.test(picture.slice(0, Math.max(0, picture.indexOf(q) - 1)).slice(-30))));
+    return asWords(onScreen.join("\n")).includes(line)
       ? [`${name(i)} sets "${String(item.hook).trim()}" on the image, and the screen in its picture already says it. Say it once: the words on the image say what the screen does not.`]
       : [];
   });

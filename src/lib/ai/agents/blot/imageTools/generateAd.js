@@ -14,6 +14,7 @@
  *
  * ⚠️ A SCREEN PICTURE STILL GOES THE OLD WAY until reference images move (migration item 4).
  */
+import { chatAdSummary } from "@/lib/ads/creative/v2/adsAlreadyMade";
 import { tool } from "ai";
 import { z } from "zod";
 import { AD_IMAGE_ASPECTS, DEFAULT_AD_IMAGE_ASPECT } from "@/lib/ads/creative/aspectRatio";
@@ -24,6 +25,12 @@ import { makeChatAds } from "./makeChatAds";
 import { chatAdProgress } from "./chatAdProgress";
 import { GENERATE_AD_INPUT, ASK_FIRST, chatAdResult } from "./generateAdSchema";
 import { readChatAdIdeas, pickIdeas } from "@/lib/ads/creative/v2/chatAdIdeas";
+
+/** What the writer reads for picked ideas the owner changed: their change, then each idea to start from. Pure. */
+export function changedPick(picked, change) {
+  const from = picked.map((idea) => `${chatAdSummary(idea)}. Picture: ${idea.picture}`).join(" / ");
+  return `${String(change).trim()}. Start from ${picked.length === 1 ? "this idea" : "these ideas, one ad each"}: ${from}`;
+}
 
 export function createGenerateAdTool(context) {
   return tool({
@@ -36,7 +43,7 @@ export function createGenerateAdTool(context) {
       + "propose_creative with the image id and the copy this returns. For their own background "
       + "picture use compose_images; to copy a reference ad use replicate_ad; to change an image use edit_image.",
     inputSchema: z.object(GENERATE_AD_INPUT),
-    execute: async ({ product_image_urls, product_ids, product_name, screen_image_url, idea_numbers, owner_said, picture, results_say, count, aspect_ratio }) => {
+    execute: async ({ product_image_urls, product_ids, product_name, screen_image_url, idea_numbers, owner_said, picture, change, results_say, count, aspect_ratio }) => {
       // A picked idea is drawn exactly as it was offered, for the product it was written for.
       const offered = idea_numbers?.length ? readChatAdIdeas(context?.conversation) : null;
       const picked = offered ? pickIdeas(offered.ideas, idea_numbers) : null;
@@ -60,7 +67,13 @@ export function createGenerateAdTool(context) {
         }
         const product = await resolveAdProduct(context, { productImageUrls: product_image_urls, productIds: product_ids, productName: product_name });
         if (!product.ok) { progress.fail(); return JSON.stringify({ error: product.error, suggestion: product.suggestion }); }
-        const made = await makeChatAds(context, { product, ideas: picked, ownerSaid: owner_said, picture: picture || null, resultsSay: results_say || null, count: n, aspectRatio, progress });
+        // ⚠️ A PICK WITH A CHANGE IS THAT IDEA REWRITTEN (live test 2026-10-02): "the third one, but
+        // early morning with coffee" went in as the owner's picture and replaced the idea's designed
+        // chat card with a photo of a phone, whose screen the image model painted as clip art.
+        const rewrite = picked?.length && (change?.trim() || picture?.trim()) ? changedPick(picked, change || picture) : null;
+        const made = rewrite
+          ? await makeChatAds(context, { product, ownerSaid: rewrite, resultsSay: results_say || null, count: n, aspectRatio, progress })
+          : await makeChatAds(context, { product, ideas: picked, ownerSaid: owner_said, picture: picture || null, resultsSay: results_say || null, count: n, aspectRatio, progress });
         progress.settle(made.ads);
         return JSON.stringify(chatAdResult(made));
       } catch (err) {

@@ -161,3 +161,25 @@ export function missingWordsOnCanvas(shownText, words) {
   const missing = want.filter((w) => !shown.has(w));
   return missing.length ? [`The ad's own words, "${String(words).trim()}", are not on it (missing: ${missing.slice(0, 6).join(", ")}). Set them exactly as written; they are the line the owner picked`] : [];
 }
+
+/**
+ * The brand's name set as text three times or more (live test 2026-10-02: "Blot" in a pill, the
+ * headline, a line under it and a chat header, besides the logo). The logo is an image, so it is
+ * not counted. Twice can be right (a headline and a depicted app's header). Pure.
+ */
+export function brandRepeatedOnCanvas(shownText, brandName) {
+  const name = flat(brandName);
+  if (!name) return [];
+  const times = (` ${flat(shownText).replace(/\./g, " ")} `.split(` ${name} `).length - 1);
+  return times >= 3 ? [`The brand's name is set ${times} times on the ad, besides the logo. Say it at most once in the words; the logo already says who this is`] : [];
+}
+
+/**
+ * The logo placed more than once (2026-10-03: once as the sign-off and once squeezed into a chat
+ * avatar, where the wide wordmark spilled out of the circle onto the name). The overlap check
+ * measures one logo, so a second one is never looked at. Read off the layout's HTML. Pure.
+ */
+export function logoPlacedTwice(html) {
+  const times = (String(html || "").match(/LOGO_URL/g) || []).length;
+  return times > 1 ? [`The logo is placed ${times} times. Place it once, as the sign-off; a depicted app's avatar is a plain circle in the brand's color`] : [];
+}

@@ -11,6 +11,7 @@
  * misspelled, and the owner's approved words are the ones that run. A layout is rewritten once,
  * with its measured faults (htmlToPng) or, when it measures clean, a look at the finished ad (reviewAd).
  */
+import { logoPlacedTwice } from "./inventedOnCanvas";
 import { renderCreativeChecked } from "@/lib/ai/agents/blot/creativePhase/generation/renderCreativeChecked";
 import { uploadToFal } from "@/services/fal/upload";
 import { writeAdHtml } from "./writeAdHtml";
@@ -37,11 +38,18 @@ export const sizeFor = (aspectRatio) => {
   return { width, height };
 };
 
+// ⚠️ A SCREEN IN A PHOTOGRAPH IS SWITCHED OFF (live test 2026-10-02): asked for a desk with a
+// phone showing Blot's morning review, the image model painted clip-art icons on the phone. What a
+// screen says is built by the layout, where its words come out real.
+const SCREEN = /\b(phones?|smartphones?|iphones?|laptops?|screens?|tablets?|ipads?|monitors?|computers?|displays?)\b/i;
+
 export function photoPrompt(ad, withProduct) {
   const lead = withProduct ? "Use the product from the reference image exactly as it looks. " : "";
+  const photo = ad.design.photo || ad.design.picture;
   // The look comes from the idea's own photo line; this asks only that it reads as a real photograph.
   // Positive and short: a named failure in an image prompt summons it (feedback 2026-09).
-  return `${lead}${ad.design.photo || ad.design.picture} A real photograph, with real textures, real light and the small imperfections of the moment. No text, words or logos anywhere.`;
+  const screens = SCREEN.test(photo) ? " Every screen in it is switched off and dark." : "";
+  return `${lead}${photo} A real photograph, with real textures, real light and the small imperfections of the moment.${screens} No text, words or logos anywhere.`;
 }
 
 async function photoFor({ ad, brand, productUrls, ctx, aspectRatio, meter }) {
@@ -85,7 +93,8 @@ export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls 
     const filled = html.replaceAll("PHOTO_URL", photo?.result.url || "").replaceAll("PRODUCT_URL", productUrls[0] || "").replaceAll("LOGO_URL", logoUrl || "");
     // The idea's own words, so words the layout adds can be counted (addedWordsOnCanvas).
     const idea = [ad.hook, ad.design.picture, brand?.name].filter(Boolean).join(" ");
-    return { html, ...(await htmlToPng(filled, { width, height, logoUrl, allowed, quotes, idea, words: ad.hook || null })) };
+    const shot = await htmlToPng(filled, { width, height, logoUrl, allowed, quotes, idea, words: ad.hook || null, brandName: brand?.name || null });
+    return { html, ...shot, overflow: [...shot.overflow, ...logoPlacedTwice(html)] };
   };
 
   /**

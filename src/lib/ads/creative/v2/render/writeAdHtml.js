@@ -66,7 +66,7 @@ export function adHtmlBrief({ ad, brand, width, height, hasLogo, logoTone = null
     // board of 20 ads as flat bottle icons. A real thing drawn in shapes reads as a placeholder.
     "Real things, a product, a person, a place, an ad made for someone, appear only as a photograph named here. Build everything else from type, interface and color.",
     hasLogo
-      ? "The logo is at LOGO_URL and already contains the brand's name, so place it small on its own, without the name set again beside it. Give it a height and let its width follow (object-fit: contain), so it is never cropped."
+      ? "The logo is at LOGO_URL and already contains the brand's name, so place it once, small, on its own, without the name set again beside it. Give it a height and let its width follow (object-fit: contain), so it is never cropped. A depicted app's avatar is a plain circle in the brand's color."
       : `There is no logo file. Set "${brand.name}" small in type as the sign-off.`,
     hasLogo && TONE[logoTone] ? TONE[logoTone] : null,
     "Make it look like a senior designer built it in Figma: one focal point, generous space, large confident type, real-looking interface details with real words. Where the layout shows photos or videos, the photograph fills them. When the photograph already holds a set of shots or both sides of a comparison, show it whole or each side from it, since its shots are the variety and the proof. Never repeat one image across tiles, and never leave a blank or colored tile, which reads as unfinished.",

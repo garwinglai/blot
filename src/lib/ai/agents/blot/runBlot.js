@@ -68,6 +68,7 @@ import { splitAskedGaps } from "@/lib/ads/campaignFlow/research/gaps";
 import { collectReferenceImageUrls } from "@/lib/ai/shared/referenceImages";
 import { stripXmlFromContent, stripGeneratedImageMarkdown } from "@/lib/utils/sanitizeContent";
 import { createStreamedImageFilter } from "@/lib/utils/streamedImageFilter";
+import { createStreamedPunctuationFilter } from "@/lib/utils/streamedPunctuationFilter";
 import { toDailyBudgetCents } from "@/lib/ads/business/extractBusinessMetrics";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
 import { resolveProductImages } from "@/lib/ai/shared/productImages";
@@ -1053,6 +1054,8 @@ async function runBlotImpl(args) {
   // Reads generatedImages live — the tool result always lands before the
   // narration that references it.
   const imageFilter = createStreamedImageFilter(() => generatedImages || []);
+  // After the image filter: the stream shows the punctuation the saved reply has.
+  const punctuation = createStreamedPunctuationFilter();
   dogfoodLog(`[perf] runBlot setup → stream ${Date.now() - runBlotStart}ms (context assembly)`);
   if (promptForChoice) emitSSE({ type: "prompt_for_choice", data: promptForChoice });
   /**
@@ -1216,7 +1219,7 @@ async function runBlotImpl(args) {
         streamedSoFar += chunk.content;
         // What goes ON THE WIRE is filtered, so a URL the model parroted back
         // never types itself across the bubble before the card replaces it.
-        const visible = composes ? "" : imageFilter.feed(chunk.content);
+        const visible = composes ? "" : punctuation.feed(imageFilter.feed(chunk.content));
         if (visible) {
           safeEnqueue(
             encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: visible })}\n\n`),
@@ -1225,7 +1228,7 @@ async function runBlotImpl(args) {
       }
     }
     // Release anything the filters were still holding (an "![" that never closed).
-    const tail = composes ? "" : imageFilter.flush();
+    const tail = composes ? "" : punctuation.feed(imageFilter.flush()) + punctuation.flush();
     if (tail) {
       safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: tail })}\n\n`));
     }

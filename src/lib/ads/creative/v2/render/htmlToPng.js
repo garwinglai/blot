@@ -9,7 +9,7 @@
  */
 import { getBrowser } from "./browser";
 import { inspectRender } from "./inspectRender";
-import { inventedOnCanvas, punctuationOnCanvas, postFrameOnCanvas, placeholderOnCanvas, priceUnitOnCanvas, quoteOnCanvas, addedWordsOnCanvas, missingWordsOnCanvas } from "./inventedOnCanvas";
+import { inventedOnCanvas, punctuationOnCanvas, postFrameOnCanvas, placeholderOnCanvas, priceUnitOnCanvas, quoteOnCanvas, addedWordsOnCanvas, missingWordsOnCanvas, brandRepeatedOnCanvas } from "./inventedOnCanvas";
 
 const PAGE_TIMEOUT_MS = 30000;
 
@@ -258,7 +258,7 @@ function logoBox(url) {
  *   added by the layout writer (see inventedOnCanvas). Null skips the check.
  * @returns {Promise<{ png: Buffer, overflow: string[] }>}
  */
-export async function htmlToPng(html, { width, height, logoUrl = null, allowed = null, quotes = null, idea = null, words = null }) {
+export async function htmlToPng(html, { width, height, logoUrl = null, allowed = null, quotes = null, idea = null, words = null, brandName = null }) {
   const browser = await getBrowser();
   const page = await browser.newPage();
   try {
@@ -270,7 +270,7 @@ export async function htmlToPng(html, { width, height, logoUrl = null, allowed =
     const logoRect = await page.evaluate(logoBox, logoUrl);
     const shown = await page.evaluate(() => document.body.innerText || "");
     const png = Buffer.from(await page.screenshot({ type: "png", clip: { x: 0, y: 0, width, height } }));
-    return { png, overflow: [...overflow, ...inventedOnCanvas(shown, allowed), ...punctuationOnCanvas(shown), ...postFrameOnCanvas(shown), ...placeholderOnCanvas(shown, allowed), ...priceUnitOnCanvas(shown, allowed), ...quoteOnCanvas(shown, quotes), ...addedWordsOnCanvas(shown, idea), ...missingWordsOnCanvas(shown, words), ...(await inspectRender(png, { width, height, logoRect }))] };
+    return { png, overflow: [...overflow, ...inventedOnCanvas(shown, allowed), ...punctuationOnCanvas(shown), ...postFrameOnCanvas(shown), ...placeholderOnCanvas(shown, allowed), ...priceUnitOnCanvas(shown, allowed), ...quoteOnCanvas(shown, quotes), ...addedWordsOnCanvas(shown, idea), ...missingWordsOnCanvas(shown, words), ...brandRepeatedOnCanvas(shown, brandName), ...(await inspectRender(png, { width, height, logoRect }))] };
   } finally {
     await page.close().catch(() => {});
   }

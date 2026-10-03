@@ -55,3 +55,30 @@ describe("the ad's own words on the canvas", () => {
     expect(missingWordsOnCanvas("anything", "")).toEqual([]);
   });
 });
+
+describe("the brand's name on the canvas (live test 2026-10-02)", () => {
+  it("sends back a name set three times, and lets twice stand", async () => {
+    const { brandRepeatedOnCanvas } = await import("../inventedOnCanvas");
+    const shown = "Built for founders\nRejected by agencies? Blot still says yes.\nBlot doesn't care how small you are.\nBlot · online now\nNo retainer.";
+    expect(brandRepeatedOnCanvas(shown, "Blot")[0]).toMatch(/set 3 times/);
+    expect(brandRepeatedOnCanvas("Blot still says yes.\nBlot · online now", "Blot")).toEqual([]);
+    expect(brandRepeatedOnCanvas(shown, null)).toEqual([]);
+  });
+});
+
+describe("the picture naming the ad's own words (2026-10-03)", () => {
+  const research = { sections: {} };
+  const concept = (hook, picture) => ({ id: "1", hook, design: { picture, render: "designed", photo: null }, draft: { headline: "h", primary_text: "p", description: "d", cta: "SIGN_UP" } });
+  it("is not a screen saying them twice, while a chat bubble still is", () => {
+    expect(checkV2Concepts([concept("While you slept.", 'A phone chat. At the top of the image the words "While you slept." Minimal.')], research).join(" ")).not.toMatch(/already says it/);
+    expect(checkV2Concepts([concept("While you slept.", 'A phone chat where Blot reads "While you slept." under the time.')], research).join(" ")).toMatch(/already says it/);
+  });
+});
+
+describe("the logo placed twice (2026-10-03)", () => {
+  it("is sent back, once is fine", async () => {
+    const { logoPlacedTwice } = await import("../inventedOnCanvas");
+    expect(logoPlacedTwice('<img class="avatar" src="LOGO_URL"><footer><img src="LOGO_URL"></footer>')[0]).toMatch(/placed 2 times/);
+    expect(logoPlacedTwice('<footer><img src="LOGO_URL"></footer>')).toEqual([]);
+  });
+});

@@ -33,6 +33,9 @@ export function reviewBrief({ ad, brand, quotes = null }) {
     `It was meant to show: ${ad.design.picture}`,
     ad.hook ? `The words on it should be exactly: "${ad.hook}"` : "It should carry no words of its own beyond what lives inside a depicted screen or conversation.",
     "Look only for what is broken: a word too small or too faint to read on a phone, text cut off or set on top of other text, a misspelling, a logo you cannot make out, a depicted screen too small to read, or something that looks unfinished.",
+    // ⚠️ SAID TWICE IS BROKEN, NOT TASTE (live test 2026-10-02): a badge, a pill or a small line
+    // restating the main words ("Pack lighter" over "One pair. Whole trip."), and "Blot" five times.
+    "Also broken: the same point said twice, where a badge, a pill or a small line restates the main words in other words, or the brand's name set again and again.",
     // A reworded quote is a false statement, so it is broken, not a matter of taste (round 10).
     !Array.isArray(quotes) ? null : quotes.length ? `A customer's real words, the only ones that may appear as a quote: ${quotes.slice(0, 6).map((q) => `"${q}"`).join(" ")} Words set as a customer quote that are not one of these, or a quote credited to a person, are broken.` : "Any words set as a customer quote, or credited to a customer, are broken.",
     "Space, palette, layout and style are the designer's call, not a fix. When nothing is broken, it ships.",

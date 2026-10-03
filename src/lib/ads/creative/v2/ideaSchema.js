@@ -33,6 +33,9 @@ export const adIdeaSchema = z.object({
     // pass as real on the software ads. One look for every photo would be a template, so the idea
     // names the way this ad would really be shot, and an editorial or studio shoot stays open.
     + "Say how it is shot, the way this ad would really be shot: a phone snapshot for a moment from someone's day, a professional or editorial shoot for a product or a finished room. "
+    // ⚠️ A SCREEN'S CONTENT IS NEVER PHOTOGRAPHED (live test 2026-10-02): the image model paints
+    // it as clip art. The photograph gets the device switched off, the layout draws the screen.
+    + "A phone, laptop or screen in the photograph is switched off: what a screen says is built by the layout, where its words come out real. "
     + "Null only when everything in it is type, a screen, a chart or numbers.",
   ),
   headline: z.string().describe("40 characters at most, so none of it is cut, shown under the image: the reason to act or the name of the thing, never a slogan."),

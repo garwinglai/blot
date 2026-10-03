@@ -118,3 +118,11 @@ describe("a dropped connection", () => {
     await expect(onceMoreOnReset(() => { throw new Error("422 bad image"); }, { waitMs: 0 })).rejects.toThrow("422");
   });
 });
+
+describe("a screen in a photograph (live test 2026-10-02)", () => {
+  it("is asked for switched off, since the layout draws what a screen says", async () => {
+    const { photoPrompt } = await import("../renderV2Creative");
+    expect(photoPrompt({ design: { photo: "A wooden desk at dawn, coffee, a phone beside it." } }, false)).toMatch(/Every screen in it is switched off and dark\./);
+    expect(photoPrompt({ design: { photo: "A wool sneaker on a mossy rock." } }, false)).not.toMatch(/screen/);
+  });
+});
