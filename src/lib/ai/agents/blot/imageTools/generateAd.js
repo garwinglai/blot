@@ -11,15 +11,12 @@
  * about what was tested. On a live campaign the writer reads the campaign's history instead.
  * There is no words gate: the writer writes the words, the owner sees the finished ad, and nothing
  * reaches Meta without propose_creative's approval. `owner_said` stays a quote, not a checkbox.
- *
- * ⚠️ A SCREEN PICTURE STILL GOES THE OLD WAY until reference images move (migration item 4).
  */
 import { chatAdSummary } from "@/lib/ads/creative/v2/adsAlreadyMade";
 import { tool } from "ai";
 import { z } from "zod";
 import { AD_IMAGE_ASPECTS, DEFAULT_AD_IMAGE_ASPECT } from "@/lib/ads/creative/aspectRatio";
 import { MAX_CHAT_ADS } from "@/lib/ads/creative/v2/ideaSchema";
-import { generateAdImage } from "./generateAdImage";
 import { resolveAdProduct } from "./resolveAdProduct";
 import { makeChatAds } from "./makeChatAds";
 import { chatAdProgress } from "./chatAdProgress";
@@ -59,12 +56,9 @@ export function createGenerateAdTool(context) {
       const n = picked?.length || Math.min(Math.max(Number(count) || 1, 1), MAX_CHAT_ADS);
       const progress = chatAdProgress(context, n);
       try {
-        if (screen_image_url) {
-          const gen = await generateAdImage(context, { productImageUrls: product_image_urls, productIds: product_ids, productName: product_name || null, angle: { label: owner_said.slice(0, 80) }, scene: picture || null, aspectRatio, screenImageUrl: screen_image_url });
-          if (!gen.ok) { progress.fail(); return JSON.stringify({ error: gen.error, suggestion: gen.suggestion }); }
-          progress.finish();
-          return JSON.stringify({ generated_images: [gen.entry] });
-        }
+        // ⚠️ A SCREENSHOT IS PLACED, NEVER REPAINTED (migration item 4, 2026-10-03): it went to the old
+        // art director, which redrew it. The layout puts the real image inside a drawn phone or screen.
+        const screenUrl = screen_image_url || null;
         const product = await resolveAdProduct(context, { productImageUrls: product_image_urls, productIds: product_ids, productName: product_name });
         if (!product.ok) { progress.fail(); return JSON.stringify({ error: product.error, suggestion: product.suggestion }); }
         // ⚠️ A PICK WITH A CHANGE IS THAT IDEA REWRITTEN (live test 2026-10-02): "the third one, but
@@ -72,8 +66,8 @@ export function createGenerateAdTool(context) {
         // chat card with a photo of a phone, whose screen the image model painted as clip art.
         const rewrite = picked?.length && (change?.trim() || picture?.trim()) ? changedPick(picked, change || picture) : null;
         const made = rewrite
-          ? await makeChatAds(context, { product, ownerSaid: rewrite, resultsSay: results_say || null, count: n, aspectRatio, progress })
-          : await makeChatAds(context, { product, ideas: picked, ownerSaid: owner_said, picture: picture || null, resultsSay: results_say || null, count: n, aspectRatio, progress });
+          ? await makeChatAds(context, { product, ownerSaid: rewrite, resultsSay: results_say || null, count: n, aspectRatio, progress, screenUrl })
+          : await makeChatAds(context, { product, ideas: picked, ownerSaid: owner_said, picture: picture || null, resultsSay: results_say || null, count: n, aspectRatio, progress, screenUrl });
         progress.settle(made.ads);
         return JSON.stringify(chatAdResult(made));
       } catch (err) {

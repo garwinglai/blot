@@ -22,6 +22,7 @@ import { menuConcepts } from "@/lib/ads/campaignFlow/angles/menuPicks";
 import { checkV2Concepts } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
 import { repeatsAnAd } from "@/lib/ads/creative/v2/repeatsAnAd";
 import { judgeRepeats } from "@/lib/ads/creative/v2/sameBet";
+import { copiesReference, deviceInPhoto } from "@/lib/ads/creative/v2/reference/referenceBrief";
 import { readOfferRecord } from "@/lib/ads/campaignFlow/offer/offerRecord";
 import { recordCheckRejection } from "@/lib/ads/campaignFlow/checkRejections";
 import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
@@ -50,7 +51,7 @@ export async function ideaToAd(idea, { picture = null, meter = null } = {}) {
  * Writes ideas with the one writer: "ideas" (a range to pick from) or "chat" (ads to draw now).
  * @returns {Promise<{ ideas: object[], checkThese: string[], research: object }>}
  */
-export async function writeChatIdeas(context, { product, kind = "chat", ownerSaid = null, picture = null, resultsSay = null, count = 1, alreadyMade: given = null, copy = true }) {
+export async function writeChatIdeas(context, { product, kind = "chat", ownerSaid = null, picture = null, resultsSay = null, count = 1, alreadyMade: given = null, copy = true, reference = null, screen = false }) {
   // `given`: the draft's own ads, when the ideas are for a campaign being built (a different bet
   // from each). Otherwise only a live campaign's history counts; plain chat reads none.
   const [research, alreadyMade] = await Promise.all([researchForAd(context, product.productId), given || (context.activeCampaignId ? adsAlreadyMade(context) : [])]);
@@ -58,7 +59,7 @@ export async function writeChatIdeas(context, { product, kind = "chat", ownerSai
   const typed = [ownerSaid, picture].filter(Boolean).join(" ");
   const prompt = adWriterPrompt({
     kind, research, productTitle: research?.sections?.product?.title || product.title,
-    offer, ownerAsked: typed, count, alreadyMade, resultsSay, imageOnly: !copy,
+    offer, ownerAsked: typed, count, alreadyMade, resultsSay, imageOnly: !copy, reference, screen,
   });
   // ⚠️ A DESCRIBED PICTURE REPLACES THE WRITER'S (withOwnerPicture), so a check on the writer's
   // picture judges nothing that runs. Trial 2026-10-02: the owner's own line, set as they asked and
@@ -67,6 +68,8 @@ export async function writeChatIdeas(context, { product, kind = "chat", ownerSai
   const check = (o) => [
     ...checkV2Concepts(menuConcepts(ideasToOptions(o.ads)).map(asDrawn), research, { offer: offer?.offer?.text || null, typed }),
     ...repeatsAnAd(o.ads, alreadyMade),
+    ...copiesReference(o.ads, reference?.read),
+    ...deviceInPhoto(o.ads, screen),
   ];
   const meter = meterOf(context)("creative");
   // Ideas for a campaign's ad must be new bets; a reworded repeat takes judgment (sameBet.js).
@@ -79,7 +82,7 @@ export async function writeChatIdeas(context, { product, kind = "chat", ownerSai
 }
 
 /** Draws written ideas side by side, each saved to the chat as its own card. */
-export async function drawChatAds(context, { ideas, product, picture = null, aspectRatio, research = null }) {
+export async function drawChatAds(context, { ideas, product, picture = null, aspectRatio, research = null, reference = null, screenUrl = null }) {
   const meter = meterOf(context);
   const kit = context.brandKit || {};
   const [profile, logoUrl, quotes] = await Promise.all([
@@ -95,7 +98,7 @@ export async function drawChatAds(context, { ideas, product, picture = null, asp
     try {
       const out = await renderV2Creative({
         ad, brand, logoUrl, productUrls: product.productUrls, facts, quotes,
-        ctx: context, aspectRatio, meter: meter("image"), budgetMs: CHAT_RENDER_BUDGET_MS,
+        ctx: context, aspectRatio, meter: meter("image"), budgetMs: CHAT_RENDER_BUDGET_MS, reference, screenUrl, person: Boolean(product.person),
       });
       if (!out.imageResult?.ok || !out.imageResult.url) return { entry: null, idea, ad, error: out.imageResult?.error || "The picture didn't render." };
       const entry = await emitGeneratedImage({
@@ -114,9 +117,9 @@ export async function drawChatAds(context, { ideas, product, picture = null, asp
  * Writes (unless the ideas were already offered and picked) and draws.
  * @returns {Promise<{ ads: { entry: object|null, idea: object, ad: object, error?: string }[], checkThese: string[] }>}
  */
-export async function makeChatAds(context, { product, ideas = null, ownerSaid, picture = null, resultsSay = null, count = 1, aspectRatio, progress = null }) {
-  const written = ideas?.length ? { ideas, checkThese: [], research: null } : await writeChatIdeas(context, { product, ownerSaid, picture, resultsSay, count, copy: Boolean(context.activeCampaignId) });
+export async function makeChatAds(context, { product, ideas = null, ownerSaid, picture = null, resultsSay = null, count = 1, aspectRatio, progress = null, reference = null, screenUrl = null }) {
+  const written = ideas?.length ? { ideas, checkThese: [], research: null } : await writeChatIdeas(context, { product, ownerSaid, picture, resultsSay, count, copy: Boolean(context.activeCampaignId), reference, screen: Boolean(screenUrl) });
   progress?.next?.();
-  const ads = await drawChatAds(context, { ideas: written.ideas, product, picture, aspectRatio, research: written.research });
+  const ads = await drawChatAds(context, { ideas: written.ideas, product, picture, aspectRatio, research: written.research, reference, screenUrl });
   return { ads, checkThese: written.checkThese };
 }

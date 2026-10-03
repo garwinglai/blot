@@ -12,6 +12,14 @@
  * with its measured faults (htmlToPng) or, when it measures clean, a look at the finished ad (reviewAd).
  */
 import { logoPlacedTwice } from "./inventedOnCanvas";
+import { measureImageRatio } from "@/lib/ads/creative/measureImageRatio";
+
+/** "landscape", "portrait" or "square" from a "w:h" ratio, or null. Pure. */
+export function shapeOf(ratio) {
+  const [w, h] = String(ratio || "").split(":").map(Number);
+  if (!w || !h) return null;
+  return w / h > 1.15 ? "landscape" : w / h < 0.87 ? "portrait" : "square";
+}
 import { renderCreativeChecked } from "@/lib/ai/agents/blot/creativePhase/generation/renderCreativeChecked";
 import { uploadToFal } from "@/services/fal/upload";
 import { writeAdHtml } from "./writeAdHtml";
@@ -19,6 +27,7 @@ import { htmlToPng } from "./htmlToPng";
 import { logoTone } from "./inspectRender";
 import { reviewAd } from "./reviewAd";
 import { onceMoreOnReset } from "./onceMoreOnReset";
+import { DEVICE } from "../reference/referenceBrief";
 
 const SIZES = { "1:1": [1080, 1080], "4:5": [1080, 1350], "9:16": [1080, 1920] };
 const PHOTO_TIMEOUT_MS = 120000;
@@ -41,19 +50,19 @@ export const sizeFor = (aspectRatio) => {
 // ⚠️ A SCREEN IN A PHOTOGRAPH IS SWITCHED OFF (live test 2026-10-02): asked for a desk with a
 // phone showing Blot's morning review, the image model painted clip-art icons on the phone. What a
 // screen says is built by the layout, where its words come out real.
-const SCREEN = /\b(phones?|smartphones?|iphones?|laptops?|screens?|tablets?|ipads?|monitors?|computers?|displays?)\b/i;
 
-export function photoPrompt(ad, withProduct) {
-  const lead = withProduct ? "Use the product from the reference image exactly as it looks. " : "";
+export function photoPrompt(ad, withProduct, person = false) {
+  // A person's photo (a headshot the owner gave) keeps their face and likeness, not a product's.
+  const lead = !withProduct ? "" : person ? "Feature the person from the reference image, their face and likeness exactly as they look. " : "Use the product from the reference image exactly as it looks. ";
   const photo = ad.design.photo || ad.design.picture;
   // The look comes from the idea's own photo line; this asks only that it reads as a real photograph.
   // Positive and short: a named failure in an image prompt summons it (feedback 2026-09).
-  const screens = SCREEN.test(photo) ? " Every screen in it is switched off and dark." : "";
+  const screens = DEVICE.test(photo) ? " Every screen in it is switched off and dark." : "";
   return `${lead}${photo} A real photograph, with real textures, real light and the small imperfections of the moment.${screens} No text, words or logos anywhere.`;
 }
 
-async function photoFor({ ad, brand, productUrls, ctx, aspectRatio, meter }) {
-  const prompt = photoPrompt(ad, productUrls.length > 0);
+async function photoFor({ ad, brand, productUrls, ctx, aspectRatio, meter, person = false }) {
+  const prompt = photoPrompt(ad, productUrls.length > 0, person);
   const result = await renderCreativeChecked({
     // The words and the mark are set over this photograph afterwards, in code.
     advertiser: brand.name, textless: true, expectsBrand: false, meter,
@@ -65,7 +74,9 @@ async function photoFor({ ad, brand, productUrls, ctx, aspectRatio, meter }) {
 /** @returns {Promise<{ imageResult, instruction, overflow: string[] }>} same shape generateOneCreative returns */
 // budgetMs: the wall clock this ad gets. A chat turn has less than a build, since the writer and
 // the reply share its 300s.
-export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls = [], facts = [], quotes = null, ctx = null, aspectRatio = "4:5", meter = null, budgetMs = RENDER_BUDGET_MS }) {
+// reference: an ad the owner gave to build from ({ url, mode: "exact" | "like" }); screenUrl: their
+// screenshot, placed inside a drawn phone or screen as the real image (migration item 4).
+export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls = [], facts = [], quotes = null, ctx = null, aspectRatio = "4:5", meter = null, budgetMs = RENDER_BUDGET_MS, reference = null, screenUrl = null, person = false }) {
   const { width, height } = sizeFor(aspectRatio);
   let photo = null;
   // Any ad that shows something real gets a photograph, whether it fills the frame or sits in a
@@ -73,12 +84,13 @@ export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls 
   let photoMs = 0;
   if (ad.design.render === "photo" || ad.design.photo) {
     const t = Date.now();
-    photo = await onceMoreOnReset(() => photoFor({ ad, brand, productUrls, ctx, aspectRatio, meter }));
+    photo = await onceMoreOnReset(() => photoFor({ ad, brand, productUrls, ctx, aspectRatio, meter, person }));
     photoMs = Date.now() - t;
     if (!photo.result?.ok || !photo.result.url) return { imageResult: photo.result, instruction: photo.prompt, overflow: [] };
   }
 
   const tone = logoUrl ? await logoTone(logoUrl) : null;
+  const screenShape = screenUrl ? shapeOf(await measureImageRatio(screenUrl)) : null;
   // The only figures this ad may show: its own words, already checked against the business's facts,
   // and those facts themselves (the product's price, the offer), so a true "$98" is never pulled.
   const allowed = [ad.hook, ad.design.picture, ad.headline, ad.primary_text, ad.description, ad.draft?.headline, ad.draft?.primary_text, ad.draft?.description, ...facts].filter(Boolean);
@@ -89,8 +101,8 @@ export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls 
   const ideaQuotes = Array.isArray(quotes) && usesCustomerWords(`${ad.hook || ""} ${ad.design.picture || ""}`, quotes);
   const quotesForLayout = !Array.isArray(quotes) ? null : ideaQuotes ? quotes : [];
   const draw = async (faults) => {
-    const html = await writeAdHtml({ ad, brand, width, height, hasLogo: Boolean(logoUrl), logoTone: tone, hasPhoto: Boolean(photo), hasProduct: productUrls.length > 0, quotes: quotesForLayout, overflow: faults });
-    const filled = html.replaceAll("PHOTO_URL", photo?.result.url || "").replaceAll("PRODUCT_URL", productUrls[0] || "").replaceAll("LOGO_URL", logoUrl || "");
+    const html = await writeAdHtml({ ad, brand, width, height, hasLogo: Boolean(logoUrl), logoTone: tone, hasPhoto: Boolean(photo), hasProduct: productUrls.length > 0, quotes: quotesForLayout, overflow: faults, reference, hasScreen: Boolean(screenUrl), screenShape });
+    const filled = html.replaceAll("PHOTO_URL", photo?.result.url || "").replaceAll("PRODUCT_URL", productUrls[0] || "").replaceAll("LOGO_URL", logoUrl || "").replaceAll("SCREEN_URL", screenUrl || "");
     // The idea's own words, so words the layout adds can be counted (addedWordsOnCanvas).
     const idea = [ad.hook, ad.design.picture, brand?.name].filter(Boolean).join(" ");
     const shot = await htmlToPng(filled, { width, height, logoUrl, allowed, quotes, idea, words: ad.hook || null, brandName: brand?.name || null });

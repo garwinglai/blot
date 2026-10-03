@@ -17,18 +17,16 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const renderCreativeChecked = vi.fn();
+const makeChatAds = vi.fn();
 const resolveBrandLogoUrl = vi.fn();
-const buildReplicationInstruction = vi.fn(() => "INSTRUCTION");
 
-vi.mock("@/lib/ai/agents/blot/creativePhase/generation/renderCreativeChecked", () => ({
-  renderCreativeChecked: (...a) => renderCreativeChecked(...a),
-}));
+// Drawn on the one writer since migration item 4 (2026-10-03): the reference is read and followed.
+vi.mock("../makeChatAds", () => ({ makeChatAds: (...a) => makeChatAds(...a) }));
+vi.mock("@/lib/ads/creative/v2/reference/readReference", () => ({ readReference: async () => ({ kind: "product hero", layout: "l", look: "k", photo: null, shows: "s", words: [] }) }));
+vi.mock("../resolveAdProduct", () => ({ resolveAdProduct: async (_c, { productImageUrls }) => ({ ok: true, productId: null, productUrls: productImageUrls, title: null }) }));
+vi.mock("../chatAdProgress", () => ({ chatAdProgress: () => ({ settle: () => {}, fail: () => {}, finish: () => {}, next: () => {} }) }));
 vi.mock("@/lib/ads/creative/resolveBrandLogo", () => ({
   resolveBrandLogoUrl: (...a) => resolveBrandLogoUrl(...a),
-}));
-vi.mock("@/lib/ads/creative/buildReplicationInstruction", () => ({
-  buildReplicationInstruction: (...a) => buildReplicationInstruction(...a),
 }));
 vi.mock("@/lib/ads/creative/measureImageRatio", () => ({
   measureImageRatio: async () => "1:1",
@@ -54,9 +52,8 @@ const run = (args = {}, over = {}) =>
   createReplicateAdTool(ctx(over)).execute({ fidelity: "exact", ...args });
 
 beforeEach(() => {
-  renderCreativeChecked.mockReset().mockResolvedValue({ ok: true, entry: { id: "img_1" } });
+  makeChatAds.mockReset().mockResolvedValue({ ads: [{ entry: { id: "img_1" }, idea: { argument: "a" }, ad: { hook: "h" } }], checkThese: [] });
   resolveBrandLogoUrl.mockReset().mockResolvedValue(LOGO);
-  buildReplicationInstruction.mockClear();
 });
 
 describe("no product photo, but a logo on file", () => {
@@ -77,37 +74,17 @@ describe("no product photo, but a logo on file", () => {
 
   it("spends nothing while it is asking", async () => {
     await run();
-    expect(renderCreativeChecked).not.toHaveBeenCalled();
+    expect(makeChatAds).not.toHaveBeenCalled();
   });
 
-  it("renders once the user has actually said yes", async () => {
+  it("draws once the user has actually said yes, following the reference with nothing featured", async () => {
     const out = JSON.parse(await run({ no_product_photo_ok: true }));
-
-    expect(out.generated_images).toBeTruthy();
-    expect(renderCreativeChecked).toHaveBeenCalledOnce();
-  });
-
-  it("sends the reference and the logo, in that order, and nothing else", async () => {
-    await run({ no_product_photo_ok: true });
-
-    const { renderArgs } = renderCreativeChecked.mock.calls[0][0];
-    expect(renderArgs.imageUrls).toEqual([REFERENCE, LOGO]);
-  });
-
-  it("hands the instruction a logo-only element set, so it takes the productless branch", async () => {
-    await run({ no_product_photo_ok: true });
-
-    // hasSubject === false is what makes it re-render the hero area rather than
-    // "place the provided product" while pointing at a logo.
-    expect(buildReplicationInstruction).toHaveBeenCalledWith(
-      expect.objectContaining({ elements: [{ role: "logo" }] }),
-    );
-  });
-
-  it("records no source image, since nothing was featured", async () => {
-    await run({ no_product_photo_ok: true });
-    const { renderArgs } = renderCreativeChecked.mock.calls[0][0];
-    expect(renderArgs.destination.sourceImageUrl).toBeNull();
+    expect(out.generated_images).toEqual([{ id: "img_1" }]);
+    expect(makeChatAds).toHaveBeenCalledOnce();
+    const call = makeChatAds.mock.calls[0][1];
+    expect(call.reference).toMatchObject({ url: REFERENCE, mode: "exact" });
+    expect(call.product.productUrls).toEqual([]);
+    expect(call.aspectRatio).toBe("1:1");
   });
 });
 
@@ -118,36 +95,25 @@ describe("no product photo and no logo either", () => {
     const out = JSON.parse(await run());
 
     expect(out.error).toBe("No product image to feature.");
-    expect(renderCreativeChecked).not.toHaveBeenCalled();
+    expect(makeChatAds).not.toHaveBeenCalled();
   });
 
   it("refuses even when the model claims consent, because consent cannot conjure artwork", async () => {
     const out = JSON.parse(await run({ no_product_photo_ok: true }));
 
     expect(out.error).toBe("No product image to feature.");
-    expect(renderCreativeChecked).not.toHaveBeenCalled();
+    expect(makeChatAds).not.toHaveBeenCalled();
   });
 });
 
 describe("a product photo IS available", () => {
-  it("never asks — it just builds, exactly as before", async () => {
+  it("never asks: it builds, featuring the product", async () => {
     const out = JSON.parse(
       await run({}, { referenceableProducts: [{ url: PRODUCT, label: "Pullover" }] }),
     );
-
     expect(out.needs_clarification).toBeUndefined();
     expect(out.generated_images).toBeTruthy();
-    const { renderArgs } = renderCreativeChecked.mock.calls[0][0];
-    expect(renderArgs.imageUrls).toEqual([REFERENCE, PRODUCT, LOGO]);
-  });
-
-  it("keeps the product as the subject and the logo last", async () => {
-    await run({}, { referenceableProducts: [{ url: PRODUCT, label: "Pullover" }] });
-
-    const { elements } = buildReplicationInstruction.mock.calls[0][0];
-    expect(elements).toHaveLength(2);
-    expect(elements[0].role).not.toBe("logo");
-    expect(elements[1]).toEqual({ role: "logo" });
+    expect(makeChatAds.mock.calls[0][1].product.productUrls).toEqual([PRODUCT]);
   });
 });
 
@@ -162,7 +128,7 @@ describe("no reference ad at all", () => {
     // and offer to invent a whole ad out of a logo.
     expect(out.needs_clarification).toBe("which_image_is_the_reference");
     expect(out.needs_clarification).not.toBe("no_product_photo");
-    expect(renderCreativeChecked).not.toHaveBeenCalled();
+    expect(makeChatAds).not.toHaveBeenCalled();
   });
 
   it("does not render even when the model claims the productless consent", async () => {
@@ -171,6 +137,6 @@ describe("no reference ad at all", () => {
       { imageUrls: [], referenceImageUrls: [], referenceableProducts: [] },
     );
 
-    expect(renderCreativeChecked).not.toHaveBeenCalled();
+    expect(makeChatAds).not.toHaveBeenCalled();
   });
 });

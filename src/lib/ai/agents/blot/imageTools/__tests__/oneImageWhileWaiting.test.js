@@ -30,7 +30,6 @@ const read = (rel) => readFileSync(join(process.cwd(), "src/lib/ai/agents/blot",
 /** The chat image tools. A person is watching every one of these. */
 const WATCHED = [
   ["generate_ad", "imageTools/generateAdImage.js"],
-  ["replicate_ad", "imageTools/replicateAd.js"],
   ["compose_images", "imageTools/composeImages.js"],
 ];
 

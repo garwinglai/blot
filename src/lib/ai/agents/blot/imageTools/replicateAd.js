@@ -20,13 +20,23 @@
 
 import { tool } from "ai";
 import { z } from "zod";
-import { renderCreative } from "@/lib/ads/creative/renderCreative";
-import { renderCreativeChecked } from "@/lib/ai/agents/blot/creativePhase/generation/renderCreativeChecked";
-import { buildReplicationInstruction } from "@/lib/ads/creative/buildReplicationInstruction";
+import { readReference } from "@/lib/ads/creative/v2/reference/readReference";
+import { meterFor } from "@/lib/billing/credits";
+import { makeChatAds } from "./makeChatAds";
+import { resolveAdProduct } from "./resolveAdProduct";
+import { chatAdProgress } from "./chatAdProgress";
+import { chatAdResult } from "./generateAdSchema";
 import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
 import { resolveImageByName } from "@/lib/ai/shared/imageManifest";
 import { resolveReplicationImages } from "./resolveReplicationImages";
 import { measureImageRatio } from "@/lib/ads/creative/measureImageRatio";
+
+/** The still shape nearest the reference's own: square for a square or wide one, else portrait. Pure. */
+export function aspectFor(ratio) {
+  if (ratio === "1:1" || ratio === "4:5") return ratio;
+  const [w, h] = String(ratio || "").split(":").map(Number);
+  return w && h && w >= h ? "1:1" : "4:5";
+}
 
 export function createReplicateAdTool(context) {
   return tool({
@@ -196,7 +206,7 @@ export function createReplicateAdTool(context) {
               suggestion: "Ask the user which product this is for — they can @-mention it from their catalog.",
             });
           }
-          // A logo alone IS buildable — buildReplicationInstruction keys on whether
+          // A logo alone IS buildable — the layout keys on whether
           // there is a SUBJECT, and with only a logo it copies the layout, stamps
           // the mark, and re-renders the hero area for this advertiser. The campaign
           // path (generateOneCreative) already does exactly this.
@@ -224,75 +234,30 @@ export function createReplicateAdTool(context) {
           }
         }
 
-        const elements = elementUrls.map((_, i) => ({
-          role: element_roles?.[i] || null,
-        }));
-        const instruction = buildReplicationInstruction({
-          elements: [...elements, ...(logoUrl ? [{ role: "logo" }] : [])],
-          prompt: prompt || null,
-          headline: headline || null,
-          fidelity,
-          brandName: context?.brandKit?.business_name || null,
+        // ⚠️ ON THE ONE WRITER (migration item 4, owner call 2026-10-03). The reference is read
+        // into plain facts the writer follows, and the layout sees the image itself: "exact" keeps
+        // its layout and look with their words and product, "inspired" keeps its structure and feel
+        // and changes what is in it. Its words, claims and brand never carry over (copiesReference,
+        // and the usual checks hold every word to this business's facts).
+        const progress = chatAdProgress(context, 1);
+        const meter = meterFor(context, "creative", { comped: Boolean(context?.comped) });
+        const [read, ratio] = await Promise.all([readReference(referenceUrl, { meter }), measureImageRatio(referenceUrl)]);
+        const person = (element_roles || []).includes("person");
+        const product = elementUrls.length
+          ? await resolveAdProduct(context, { productImageUrls: elementUrls })
+          : { ok: true, productId: null, productUrls: [], title: null };
+        if (!product.ok) { progress.fail(); return JSON.stringify({ error: product.error, suggestion: product.suggestion }); }
+        const said = [
+          prompt,
+          headline ? `Words on the image: "${headline}"` : null,
+          person ? "The person in their photo is in the ad, their face and likeness exactly as they look." : null,
+        ].filter(Boolean).join(". ") || (fidelity === "exact" ? "The same layout and look, with our product and our words." : "Something like this, in our own way.");
+        const made = await makeChatAds(context, {
+          product: { ...product, person }, ownerSaid: said, aspectRatio: aspectFor(ratio), progress,
+          reference: { url: referenceUrl, mode: fidelity === "exact" ? "exact" : "like", read },
         });
-
-        // Order matters: reference first (style), then the locked elements.
-        // needsText: an ad being replicated is text-heavy by definition — the
-        // headline, badge, and offer bar ARE the layout. Without this the model
-        // picker is free to choose something that can't render legible in-image
-        // text, and the replication comes back as a bare product render.
-        // Progress starts inside renderCreative, past the resolution +
-        // clarification gates above: a turn that stops to ask which image is the
-        // reference should not flash a checklist.
-        // Keep the reference's own shape rather than trusting the model to
-        // follow it. Left unpinned, a square reference comes back slightly off
-        // square (1104x960 in testing) and Meta crops the layout we just
-        // reproduced. Unmeasurable → omit, which is the old behaviour.
-        const referenceRatio = await measureImageRatio(referenceUrl);
-        // ⚠️ GATED 2026-08-16. This tool shipped a live replication with its
-        // headline rendered TWICE — once on the outer field, once inside the card —
-        // because the chat tools called renderCreative directly and only the
-        // campaign build was ever checked.
-        const result = await renderCreativeChecked({
-          advertiser: context?.brandKit?.business_name || null,
-          headline: headline || null,
-          // One image: somebody is waiting. See renderCreativeChecked's header
-          // for the measurement and generateAdImage for the same call.
-          enabled: false,
-          meter: context?.meter,
-          progressLabels: ["Recreating that ad"],
-          renderArgs: {
-          intent: "replicate",
-          approvedPrompt: instruction,
-          imageUrls: [referenceUrl, ...elementUrls, ...(logoUrl ? [logoUrl] : [])],
-          ...(referenceRatio ? { aspectRatio: referenceRatio } : {}),
-          needsText: true,
-          model: context?.imageModel,
-          ctx: context,
-          errorCopy: { error: "Couldn't replicate that ad." },
-          destination: {
-            kind: "chat",
-            // Both fidelities are "replicated" — the exact/inspired distinction is
-            // already carried by the recorded instruction, and no consumer branches
-            // on it. (Note "replicated" predates DERIVATION_TYPES and isn't listed
-            // there; validation only checks it's a string. Not widening that gap.)
-            derivationType: "replicated",
-            prompt: prompt || null,
-            // The assembled instruction, not just the user's optional tweak — the
-            // only record of which fidelity ran and what the model was told.
-            // renderCreative defaults generationPrompt to the approved text, so
-            // this is belt-and-braces rather than load-bearing.
-            generationPrompt: instruction,
-            // inherit if built on a prior creative. Null on a productless
-            // replication — there is no element image to have descended from,
-            // and undefined would read as "not supplied" rather than "none".
-            sourceImageUrl: elementUrls[0] || null,
-          },
-          },
-        });
-        if (!result.ok) {
-          return JSON.stringify({ error: result.error, suggestion: result.suggestion });
-        }
-        return JSON.stringify({ generated_images: [result.entry] });
+        progress.settle(made.ads);
+        return JSON.stringify(chatAdResult(made));
       } catch (err) {
         return JSON.stringify({
           error: "Couldn't replicate that ad.",

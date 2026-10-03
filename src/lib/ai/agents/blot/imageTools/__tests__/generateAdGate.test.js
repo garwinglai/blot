@@ -94,10 +94,10 @@ describe("the v2 road", () => {
   });
 });
 
-it("a picture on a screen still goes the old way until reference images move", async () => {
+it("a screenshot goes on the one writer, placed as the real image (migration item 4)", async () => {
   await run({ owner_said: "put it on a phone", screen_image_url: "https://x/s.png" });
-  expect(generateAdImage).toHaveBeenCalledTimes(1);
-  expect(makeChatAds).not.toHaveBeenCalled();
+  expect(generateAdImage).not.toHaveBeenCalled();
+  expect(makeChatAds.mock.calls[0][1].screenUrl).toBe("https://x/s.png");
 });
 
 describe("a picked idea", () => {

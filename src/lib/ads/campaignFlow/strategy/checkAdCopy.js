@@ -326,7 +326,9 @@ function inventedFigures(items, research, { offer = null, typed = "" }, name, fi
  */
 // ⚠️ THE PICTURE NAMING THE AD'S OWN WORDS IS NOT A SCREEN (2026-10-03): "At the top, the words
 // "While you slept."" quotes the line to say where it goes, and was sent back as said twice.
-const NAMES_THE_WORDS = /\b(?:words?|headline|title|text|line|caption)\b[^"“]{0,20}$/i;
+// The cue can sit a long way back ("a headline in very large, heavy rounded sans-serif reading "…""),
+// so the window runs to the last quote mark before it, up to a sentence's length.
+const NAMES_THE_WORDS = /\b(?:words?|headline|title|text|caption|tagline)\b[^"“.]{0,90}$/i;
 
 function repeatsTheScreen(items, name) {
   return items.flatMap((item, i) => {
@@ -334,7 +336,7 @@ function repeatsTheScreen(items, name) {
     if (line.split(" ").length < 2) return [];
     const picture = String(item.picture || "");
     const onScreen = quotedInPicture(picture).split("\n")
-      .filter((q) => !(asWords(q) === line && NAMES_THE_WORDS.test(picture.slice(0, Math.max(0, picture.indexOf(q) - 1)).slice(-30))));
+      .filter((q) => !(asWords(q) === line && NAMES_THE_WORDS.test(picture.slice(0, Math.max(0, picture.indexOf(q) - 1)).slice(-100))));
     return asWords(onScreen.join("\n")).includes(line)
       ? [`${name(i)} sets "${String(item.hook).trim()}" on the image, and the screen in its picture already says it. Say it once: the words on the image say what the screen does not.`]
       : [];
@@ -421,9 +423,18 @@ const wordCount = (text) => String(text || "").trim().split(/\s+/).filter(Boolea
  * refused 7 of 10 first-draft concepts as unsaid, and the retries opened "Blot runs / watches /
  * finds your Meta ads". Owner call the same day: light guardrails for edge cases, the model decides.
  */
+/**
+ * A share of the frame in the picture's layout ("the bottom 45% of the frame", "top ~45%") is where
+ * things sit, not a number the ad says (reference trial 2026-10-03: it was sent back as invented).
+ * Removed before the number checks read the picture. Pure.
+ */
+export const withoutLayoutShares = (picture) => String(picture || "")
+  .replace(/\b(?:the\s+)?(top|bottom|upper|lower|left|right|middle|centre|center)\s+(?:~|about\s+|roughly\s+)?\d+(?:\.\d+)?\s?%(?:\s+of\s+the\s+(?:frame|image|canvas|ad|picture|width|height|space))?/gi, "the $1 part")
+  .replace(/(?:~|about\s+|roughly\s+)?\d+(?:\.\d+)?\s?%\s+of\s+the\s+(?:frame|image|canvas|ad|picture|width|height|space)/gi, "part of the frame");
+
 export function checkV2Concepts(concepts, research, { offer = null, typed = "" } = {}) {
   const name = (i) => concepts[i].id || `Concept ${i + 1}`;
-  const items = concepts.map((c) => ({ hook: c.hook, headline: c.draft?.headline, primary_text: c.draft?.primary_text, description: c.draft?.description, picture: c.design?.picture, photo: c.design?.photo }));
+  const items = concepts.map((c) => ({ hook: c.hook, headline: c.draft?.headline, primary_text: c.draft?.primary_text, description: c.draft?.description, picture: withoutLayoutShares(c.design?.picture), photo: c.design?.photo }));
   const tooMany = items.flatMap((item, i) => (wordCount(item.hook) <= MAX_IMAGE_WORDS ? [] : [
     `${name(i)} puts ${wordCount(item.hook)} words on the picture. Keep it to ${MAX_IMAGE_WORDS} or fewer and let the headline and primary text carry the rest.`,
   ]));

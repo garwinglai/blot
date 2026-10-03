@@ -31,7 +31,22 @@ const TONE = {
   mid: "The logo is mid-toned, so it needs a clearly lighter or darker area behind it.",
 };
 
-export function adHtmlBrief({ ad, brand, width, height, hasLogo, logoTone = null, hasPhoto, hasProduct = false, quotes = null, overflow = [] }) {
+// ⚠️ THE ATTACHED AD IS FOLLOWED, NEVER COPIED (owner call 2026-10-03, migration item 4).
+const FOLLOW = {
+  exact: "The attached image is the ad to follow. Rebuild its layout and look exactly: the same arrangement and proportions, the same type sizes, weights and feel, the same colors and kind of ground, with this ad's own words, photograph and logo in their places.",
+  like: "The attached image is an ad the owner likes. Keep its structure and its look and feel (where things sit, the type, the colors, the mood), filled with this ad's own content, which need not show the same items.",
+};
+
+// ⚠️ THE DEVICE FITS THE SCREENSHOT (reference trial 2026-10-03): a wide screenshot set in an upright
+// phone sat between thick black bands. The shape is measured, and the device is chosen to fit it.
+// Trial 2026-10-03 again: a drawn avatar and message bar framed a screenshot that had its own bar.
+const SCREEN_FIT = {
+  landscape: "It is wide, so show it in a laptop, a browser window or a phone turned sideways, filling the screen.",
+  portrait: "It is tall, so show it in an upright phone, filling the screen.",
+  square: "It is square, so show it in a tablet or a square card, filling it.",
+};
+
+export function adHtmlBrief({ ad, brand, width, height, hasLogo, logoTone = null, hasPhoto, hasProduct = false, quotes = null, overflow = [], reference = null, hasScreen = false, screenShape = null }) {
   const copy = [ad.headline && `headline "${ad.headline}"`, ad.primary_text && `primary text "${ad.primary_text}"`, ad.description && `description "${ad.description}"`].filter(Boolean);
   return [
     `Build this Meta feed ad as one self-contained HTML file, exactly ${width}x${height} px (body margin 0, overflow hidden).`,
@@ -47,6 +62,8 @@ export function adHtmlBrief({ ad, brand, width, height, hasLogo, logoTone = null
     // ⚠️ ONLY WHAT IT NAMES (regenerate trial 2026-10-02): a chart of a dying ad, for a photo studio
     // with no product, came back with a drawn serum bottle labeled with the studio's own name.
     `What the image shows, and all it shows: ${ad.design.picture}`,
+    reference?.url ? `${FOLLOW[reference.mode] || FOLLOW.like} None of the attached ad's words, numbers, logo or product appear.` : null,
+    hasScreen ? `The owner's screenshot is at SCREEN_URL. Show it whole inside the device in the picture, as the real image, never redrawn or covered. Draw the device's real body (its bezel, edges and shadow) and let the screenshot be its whole screen, with no notch or anything else over it. ${SCREEN_FIT[screenShape] || "Fit the device to its shape so it fills the screen, with no empty bands."}` : null,
     ad.hook ? `Words on the image, exactly: "${ad.hook}"` : "No large words on the image beyond what lives inside a depicted screen or conversation.",
     copy.length ? `The ad's copy, which Meta shows around the image: ${copy.join(", ")}.` : null,
     // ⚠️ NOT THE COPY ITSELF. Round 1 of the test set (2026-10-01) set the whole primary text and
@@ -75,14 +92,19 @@ export function adHtmlBrief({ ad, brand, width, height, hasLogo, logoTone = null
     overflow.length ? `The last version had these problems: ${overflow.join("; ")}. Fix every one, keeping every line inside the frame and using only the images named here.` : null,
     // ⚠️ NAME ONLY THE IMAGES THAT EXIST (round 11, 2026-10-01): listed with no product photo on file,
     // PRODUCT_URL was used anyway, replaced with nothing, and the ad shipped an empty image box.
-    `Google Fonts via <link> are fine. The only images are ${[hasPhoto && "PHOTO_URL", hasProduct && "PRODUCT_URL", hasLogo && "LOGO_URL"].filter(Boolean).join(", ") || "none"}; anything else is built in HTML and CSS from type, interface and color. Output only the HTML in one \`\`\`html block.`,
+    `Google Fonts via <link> are fine. The only images are ${[hasPhoto && "PHOTO_URL", hasProduct && "PRODUCT_URL", hasLogo && "LOGO_URL", hasScreen && "SCREEN_URL"].filter(Boolean).join(", ") || "none"}; anything else is built in HTML and CSS from type, interface and color. Output only the HTML in one \`\`\`html block.`,
   ].filter(Boolean).join("\n");
 }
 
 /** @returns {Promise<string>} the HTML, with PHOTO_URL / LOGO_URL placeholders still in it */
 export async function writeAdHtml(args) {
+  const brief = adHtmlBrief(args);
+  // The reference ad goes in as an image the layout can see; the brief says how to follow it.
+  const input = args.reference?.url
+    ? { messages: [{ role: "user", content: [{ type: "text", text: brief }, { type: "image", image: new URL(args.reference.url) }] }] }
+    : { prompt: brief };
   const result = await generateTextWithFallback("analysis", {
-    prompt: adHtmlBrief(args),
+    ...input,
     // Thinking shares this budget with the page, so a dense layout needs room, but not so much that
     // one call outlasts a build's lease (dogfood 2026-10-02: 18k tokens, 3 minutes). A page cut off at
     // the cap still parses (pick) and its faults go to the redraw.
