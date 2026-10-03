@@ -14,6 +14,7 @@
  * repeated label instead, which is also how `bridgeToExperiments` builds one experiment
  * per angle and how the ad namer knows to break ties inside one.
  */
+import { resolveBuildableFormat } from "@/lib/ads/creative/videoAdsEnabled";
 
 const BUDGET_ORIGIN = Object.freeze({ owner_stated: "user_stated", blot_recommended: "user_deferred" });
 
@@ -94,7 +95,8 @@ export function toBuildInput({ strategy, research = null, productId = null }) {
     tags: ad.tags || null,
     // The whole ad as its concept drew it (creative/v2). Present, the render draws it by kind.
     ...(ad.design ? { design: ad.design } : {}),
-    recommended_format: "image",
+    // A carousel only when the writer made it one and the switch is on (resolveBuildableFormat).
+    recommended_format: resolveBuildableFormat(ad.design?.carousel ? "carousel" : "image"),
     ad_count_in_angle: 1,
   }));
 

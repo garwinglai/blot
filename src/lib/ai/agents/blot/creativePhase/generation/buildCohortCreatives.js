@@ -38,6 +38,9 @@ import { refreshStaleBrandPages } from "@/lib/brand/refreshStalePages";
 import { buildCreativePhaseContext } from "../buildCreativePhaseContext";
 import { generateOneCreative } from "./generateOneCreative";
 import { generateCarouselCards } from "./generateCarouselCards";
+import { isV2Carousel, needsCards, writeBoxCards, drawV2CarouselBox, carouselInputs } from "./buildV2Carousel";
+import { CAROUSEL_ADS_ENABLED } from "@/lib/ads/creative/videoAdsEnabled";
+import { MIN_CAROUSEL_CARDS } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { generateProductMotionVideo } from "./generateProductMotionVideo";
 import { planCohortBriefs } from "./planCohortBriefs";
 import { copyForBox } from "./buildCreativeContext";
@@ -639,6 +642,32 @@ async function buildCohortCreativesImpl({
           },
           userId,
         });
+        return { ok: false };
+      }
+
+      // ⚠️ A WRITTEN V2 CAROUSEL IS DRAWN ON THE V2 ROAD (migration item 4, 2026-10-03): card 1 sets
+      // the look, the rest follow it, each card saved as it lands so a run that ends mid-carousel
+      // resumes (buildV2Carousel.js). Behind the switch; with it off the box builds as one image.
+      if (CAROUSEL_ADS_ENABLED && mode === "generate" && (isV2Carousel(box) || needsCards(box))) {
+        const productId = resolvedProduct?.product_id || resolvedProduct?.id || null;
+        // A carousel the campaign's writer marked gets its cards written first, from the picked ad.
+        const carouselBox = needsCards(box)
+          ? await writeBoxCards(ctx, { supabase, userId, planId, box, creatives, product: { productId, productUrls: [], title: resolvedProduct?.title || null } }).catch(() => null)
+          : box;
+        const inputs = carouselBox && await carouselInputs({ supabase, userId, creativeCtx, productId });
+        const { cards } = carouselBox ? await drawV2CarouselBox({ supabase, userId, planId, box: carouselBox, ...inputs, ctx, meter: meterFor(ctx, "image"), gate }) : { cards: [] };
+        if (cards.length >= MIN_CAROUSEL_CARDS) {
+          const bound = await bindBox(carouselBox, { angle: carouselBox.angle, media_type: "carousel", cards, copy: copyForBox(null, carouselBox, {}), cta: ctaFor(carouselBox, null) });
+          if (!bound) return abortReason === "lost_lease" ? { ok: false, canceled: true } : { ok: false };
+          return landed(bound, box, mode);
+        }
+        failures++;
+        failedAds.push({ ad_index: box.ad_index, angle: box.angle?.label || null, reason: "carousel_generation_failed" });
+        await logEvent({
+          level: "warn", source: "creative-build", eventType: "cohort.box_generation_failed",
+          message: `Ad ${box.ad_index} carousel drew ${cards.length} of ${carouselBox?.angle?.cards?.length || 0} cards`,
+          context: { plan_id: planId, ad_index: box.ad_index, mode, reason: "carousel_generation_failed" }, userId,
+        }).catch(() => {});
         return { ok: false };
       }
 

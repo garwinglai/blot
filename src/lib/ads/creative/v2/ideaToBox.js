@@ -16,6 +16,8 @@ export function ideaToBoxAngle(idea) {
     angle_strategy: null,
     tags: concept.tags,
     design: concept.design,
+    // A carousel's written cards (carousel/carouselIdea.js); card 1 is the design above.
+    ...(Array.isArray(idea?.cards) && idea.cards.length && { cards: idea.cards, recommended_format: "carousel" }),
   };
 }
 

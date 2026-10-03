@@ -120,3 +120,18 @@ describe("an image in their answer (owner call 2026-10-03)", () => {
     expect(patches).toHaveLength(0);
   });
 });
+
+describe("a new draft ad built as a carousel (switch on, campaign drafts only)", () => {
+  it("is written as a carousel, from the picked idea when there is one", async () => {
+    vi.resetModules();
+    vi.stubEnv("CAROUSEL_ADS_ENABLED", "true");
+    const { createBuildAdFromIdeaTool: withSwitch } = await import("../buildAdFromIdea");
+    const tool = withSwitch({ supabase: {}, userId: "u1", creativePhasePlanId: "plan1" });
+    expect(tool.inputSchema.shape.carousel).toBeTruthy();
+    await tool.execute({ idea_number: 1, carousel: true });
+    expect(writeChatIdeas.mock.calls.at(-1)[1]).toMatchObject({ carousel: true });
+    expect(writeChatIdeas.mock.calls.at(-1)[1].ownerSaid).toMatch(/Start from this idea: Straight answers/);
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+});

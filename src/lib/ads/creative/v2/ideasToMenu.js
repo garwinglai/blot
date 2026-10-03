@@ -23,7 +23,8 @@ export function ideaToConcept(ad) {
   return {
     hook: String(ad.on_image_words || "").trim(),
     idea: ad.why_it_stops || ad.feel || "",
-    design: { format: ad.format, picture: ad.picture, render: snap(ad.render, RENDERS, ad.photo ? "photo" : "designed"), photo: ad.photo ?? null },
+    // A campaign ad the writer marked as a carousel (ideaSchema menuAdSchema); its cards come at the build.
+    design: { format: ad.format, picture: ad.picture, render: snap(ad.render, RENDERS, ad.photo ? "photo" : "designed"), photo: ad.photo ?? null, ...(ad.carousel === true && { carousel: true }) },
     // An off-list button is left null, so the build falls back to the objective's (ctaFor).
     draft: { headline: ad.headline, primary_text: ad.primary_text, description: ad.description, cta: snap(ad.cta, META_CTAS, null) },
     tags: {

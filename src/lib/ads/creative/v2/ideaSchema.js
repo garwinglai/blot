@@ -14,6 +14,7 @@ import { AWARENESS_STAGES } from "@/lib/ai/agents/blot/creativePhase/generation/
 import { FORMATS, HOOK_TYPES, OFFER_KINDS } from "@/lib/ads/creative/creativeTags";
 import { META_CTAS } from "@/lib/ai/agents/blot/creativePhase/generation/singleAdSchema";
 import { RENDERS, MAX_IMAGE_WORDS } from "./designSchema";
+import { CAROUSEL_ADS_ENABLED } from "@/lib/ads/creative/videoAdsEnabled";
 
 export const adIdeaSchema = z.object({
   who: z.string().describe("Who this ad is for, in a few words."),
@@ -53,9 +54,20 @@ export const adIdeaSchema = z.object({
   offer: z.string().describe(`Only for sorting results: the offer the ad leads with, one of ${OFFER_KINDS.join(", ")}.`),
 });
 
+/**
+ * ⚠️ A CAMPAIGN'S ADS MAY BE CAROUSELS, ONLY WHILE THE SWITCH IS ON (owner call 2026-10-03: campaign
+ * drafts only, never plain chat). The writer marks the ad; its cards are written at the build
+ * (writeOpenBoxes), from the ad the owner picked. Last, so it is decided on an ad already written.
+ */
+const menuAdSchema = CAROUSEL_ADS_ENABLED
+  ? adIdeaSchema.extend({
+    carousel: z.boolean().describe("True when this ad's argument needs several steps a swipe shows best (a process, a before and after, several proofs, a set of products): it is then built as a carousel of square cards. False for one picture, which most ads are."),
+  })
+  : adIdeaSchema;
+
 export const ideasInputSchema = z.object({
   buyer_read: z.string().describe("The buyer in their own voice, two or three sentences, written before any ad. Said back to the owner so they can correct it."),
-  ads: z.array(adIdeaSchema).min(1).max(12).describe("The ads, in the order you would bet on them."),
+  ads: z.array(menuAdSchema).min(1).max(12).describe("The ads, in the order you would bet on them."),
   heard: z.string().nullable().describe("One short sentence to the owner, printed first: what they just told you and what you will do with it. Null on a second set."),
   change_summary: z.string().nullable().describe("On a second set: what you changed and why. Null the first time."),
 });
@@ -77,7 +89,7 @@ export const chatIdeasSchema = (count, { copy = true } = {}) => z.object({
 });
 
 export const moreIdeasInputSchema = z.object({
-  ads: z.array(adIdeaSchema).min(MORE_IDEAS).max(MORE_IDEAS).describe(`Exactly ${MORE_IDEAS} new ads, each a different bet from every one already up.`),
+  ads: z.array(menuAdSchema).min(MORE_IDEAS).max(MORE_IDEAS).describe(`Exactly ${MORE_IDEAS} new ads, each a different bet from every one already up.`),
 });
 
 /**
@@ -87,7 +99,7 @@ export const moreIdeasInputSchema = z.object({
 export const typedIdeasInputSchema = z.object({
   heard: z.string().nullable().describe("One short sentence to the owner, printed first: what they just told you and what you will do with it."),
   change_summary: z.string().nullable().describe("On a second set: what you changed and why. Null the first time."),
-  ads: z.array(adIdeaSchema).min(1).max(12).describe(
+  ads: z.array(menuAdSchema).min(1).max(12).describe(
     "One or two finished ads for each chosen angle, in the order they were chosen, strongest first. `argument` is the chosen angle's label, word for word.",
   ),
 });

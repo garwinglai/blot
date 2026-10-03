@@ -27,6 +27,7 @@ import { readBoxReference } from "../generation/boxReference";
 import { resolveImageByName } from "@/lib/ai/shared/imageManifest";
 import { meterFor } from "@/lib/billing/credits";
 import { isButtonBuild, ASK_FIRST } from "./buttonRequests";
+import { CAROUSEL_ADS_ENABLED } from "@/lib/ads/creative/videoAdsEnabled";
 
 export function createBuildAdFromIdeaTool(ctx) {
   return tool({
@@ -42,8 +43,10 @@ export function createBuildAdFromIdeaTool(ctx) {
       reference_image_name: z.string().optional().describe("An image they dropped in to build this ad from, by its name in the list of images they shared."),
       reference_mode: z.enum(["exact", "inspired"]).optional().describe("'exact' when they want that ad copied with their words and product; 'inspired' (the default) keeps its structure and feel."),
       own_ad_image_name: z.string().optional().describe("Their own finished ad, by its name in the list of images they shared, to run as this ad's picture as it is."),
+      // Campaign drafts only, while the switch is on (owner call 2026-10-03).
+      ...(CAROUSEL_ADS_ENABLED && { carousel: z.boolean().optional().describe("True when they want this ad as a carousel of square cards, or it argues in steps a swipe shows best. It is written and drawn card by card.") }),
     }),
-    execute: async ({ idea_number, ad_index, owner_said, reference_image_name, reference_mode, own_ad_image_name }) => {
+    execute: async ({ idea_number, ad_index, owner_said, reference_image_name, reference_mode, own_ad_image_name, carousel = false }) => {
       // "Ask Blot to build it" is never their answer: what the ad should be is asked first.
       if (isButtonBuild(ctx?.userMessage) && !Number.isInteger(idea_number) && !reference_image_name && !own_ad_image_name) return ASK_FIRST(false);
       const offered = readChatAdIdeas(ctx?.conversation);
@@ -69,7 +72,9 @@ export function createBuildAdFromIdeaTool(ctx) {
       const provided = ownAdUrl ? { url: ownAdUrl, use: "drop_in", ad_ready: true } : referenceUrl ? { url: referenceUrl, use: exact ? "replicate" : "like_this" } : null;
       // A pick with a change ("the second one but warmer"), or with an image, is that idea rewritten.
       const said = [owner_said, ownAdUrl && "The picture is their own finished ad, used as it is."].filter(Boolean).join(" ");
-      const changed = idea && (said || referenceUrl);
+      // A carousel is always written whole, from a picked idea when there is one.
+      const asCarousel = CAROUSEL_ADS_ENABLED && carousel && !ownAdUrl;
+      const changed = idea && (said || referenceUrl || asCarousel);
       const ownerSaid = changed ? `${said}. Start from this idea: ${chatAdSummary(idea)}. Picture: ${idea.picture}` : said || null;
       if (changed) idea = null;
       const progress = idea ? null : startImageProgress(ctx, ["Writing the ad"]);
@@ -78,7 +83,7 @@ export function createBuildAdFromIdeaTool(ctx) {
           const reference = referenceUrl ? await readBoxReference({ url: referenceUrl, mode: exact ? "exact" : "like" }, { meter: meterFor(ctx, "creative") }) : null;
           const written = await writeChatIdeas(ctx, {
             product: planProduct(draft.plan), kind: "chat", count: 1, ownerSaid,
-            alreadyMade: otherAdLines(draft.creatives, draft.adIndex), reference,
+            alreadyMade: otherAdLines(draft.creatives, draft.adIndex), reference, carousel: asCarousel,
           });
           idea = written.ideas?.[0];
           checkThese = written.checkThese || [];
