@@ -157,7 +157,11 @@ export function createAskRedrawOptionsTool(ctx) {
             // DETAILS, and the shot is still described in one line before anything
             // is drawn (see propose_ad_regeneration's no_shot_agreed). Offering it
             // as a blank cheque would promise something the tool now refuses.
-            "leave the shot to you, and you'll say what you have in mind before drawing it",
+            // ⚠️ "YOU DECIDE" IS A FULL ANSWER on a single image (owner call 2026-10-02): the ad
+            // writer redoes it. A carousel or video still says what it has in mind first.
+            mediaType === "image"
+              ? "leave it to you, and you'll make it stronger your way"
+              : "leave the shot to you, and you'll say what you have in mind before drawing it",
           ],
           // The kinds of shot they're allowed to ask for, in this business's own
           // vocabulary. Named by the suggestion below, so it has to actually be here.

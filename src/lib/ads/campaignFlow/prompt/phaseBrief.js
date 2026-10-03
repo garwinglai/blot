@@ -5,6 +5,7 @@
  * how Blot reasons and writes is left to Blot. Pure.
  */
 import { CONCEPT_CRAFT_V2 } from "@/lib/ads/creative/v2/conceptCraft";
+import { reviseBrief } from "@/lib/ads/creative/v2/reviseBrief";
 import { MORE_IDEAS } from "@/lib/ads/creative/v2/ideaSchema";
 import { deriveAdCapacity } from "../angles/adCapacity";
 import { isV2 } from "@/lib/ads/creative/v2/flag";
@@ -444,6 +445,7 @@ function chatIdeasBrief({ count = 3 }) {
 export function renderAdWriterBrief(kind, ctx = {}) {
   if (kind === "chat") return chatAdBrief(ctx);
   if (kind === "ideas") return chatIdeasBrief(ctx);
+  if (kind === "revise") return [reviseBrief(ctx), CONCEPT_CRAFT_V2].join("\n\n");
   if (kind === "more") {
     return [
       CREATIVE_DIRECTOR,

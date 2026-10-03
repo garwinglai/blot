@@ -105,3 +105,10 @@ export function figureValue(figure) {
 export function figureValuesIn(...texts) {
   return new Set(figuresIn(...texts).map(figureValue));
 }
+
+/**
+ * A count of things: a number before a plural noun ("3 live campaigns", "20 ads"). A clock time, a
+ * date ("7 May") and a label ("ad set 2") are not counts. One thing is never a claim. Pure.
+ */
+export const COUNT = /\b\d+\s+(?:[a-z]+\s+){0,2}[a-z]{2,}s\b/g;
+export const countsIn = (...texts) => texts.flatMap((t) => String(t || "").match(COUNT) || []).filter((c) => parseInt(c, 10) > 1);

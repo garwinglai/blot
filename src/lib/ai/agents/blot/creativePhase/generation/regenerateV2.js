@@ -1,0 +1,99 @@
+/**
+ * "Regenerate ad" on the v2 road: the one writer redoes the ad (reviseAd), the parts asked for
+ * come back as the card's proposals, and a picture redraw is drawn by renderV2Creative.
+ *
+ * ⚠️ A DIRECTION IS WHAT THE OWNER SAID, AND NO DIRECTION IS BLOT'S CALL (owner call 2026-10-02).
+ * It used to knock the redraw off v2 onto the old art director, and nothing was drawn until a shot
+ * was agreed. Now what they asked for goes to the writer, and "you decide" is a full answer.
+ *
+ * ⚠️ NOT YET FOR A CAROUSEL, A VIDEO OR A REFERENCE AD: those stay on regenerateAdMedia until
+ * migration item 4.
+ */
+import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
+import { buildAdProfile } from "@/lib/ads/creative/v2/adProfile";
+import { reviseAd, otherAdLines } from "@/lib/ads/creative/v2/reviseAd";
+import { renderV2Creative } from "@/lib/ads/creative/v2/render/renderV2Creative";
+import { ideaToAd, primaryHex, CHAT_RENDER_BUDGET_MS } from "@/lib/ai/agents/blot/imageTools/makeChatAds";
+import { buildBrandKit } from "@/lib/brand/buildBrandKit";
+import { fontFamilies } from "@/lib/brand/fontFamilies";
+import { getPlanProductForCreative } from "@/lib/ads/plan/planAccessors";
+import { currentCopyValue } from "@/lib/ads/cohortDraft/rowBaseline";
+import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
+import { loadCustomerQuotes } from "@/services/brand/businessFacts";
+import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
+import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
+import { meterFor } from "@/lib/billing/credits";
+import { resolveBoxMode } from "./buildCohortCreatives";
+
+/**
+ * Whether this redo takes the v2 road: a single image Blot draws, not one built from a reference
+ * ad or one of the owner's own finished images. Pure.
+ */
+export function regeneratesOnV2({ mediaType, referenceUrl = null, box = null }) {
+  const p = box?.provided_image;
+  const use = p ? p.use || (p.ad_ready === true ? "drop_in" : "seed") : null;
+  return mediaType === "image" && !referenceUrl && !["drop_in", "replicate", "like_this"].includes(use);
+}
+
+/** The words the new picture carries, by what the owner chose. Pure. */
+export function wordsFor({ overlayMode = "keep", overlayText = null, current = null, written = "" }) {
+  const explicit = typeof overlayText === "string" && overlayText.trim() ? overlayText.trim() : null;
+  if (overlayMode === "none") return "";
+  if (explicit) return explicit;
+  if (overlayMode === "keep" && current) return current;
+  return written || "";
+}
+
+/**
+ * `save` is where the drawn picture goes (the assets library); a trial run passes its own.
+ * @returns {Promise<{ copyResult: { values: object }|null, mediaResult: object|null, faults: string[] }>}
+ */
+export async function regenerateV2({ supabase, userId, plan, box, creatives = [], ctx = null, fields = [], redrawPicture = false, ownerAsked = null, overlayMode = "keep", overlayText = null, save = saveImageToAssets }) {
+  const brandKit = ctx?.brandKit || await buildBrandKit(supabase, userId);
+  const product = getPlanProductForCreative(plan?.plan_data);
+  const research = readResearch(ctx?.conversation, { productId: product?.id || null })
+    || await buildAdProfile({ supabase, userId, brandKit, productId: product?.id || null });
+  const copy = { headline: currentCopyValue(box, "headline"), primary_text: currentCopyValue(box, "primary_text"), description: currentCopyValue(box, "description") };
+  const current = box?.overlay?.text ?? box?.angle?.hook ?? null;
+  const meter = (kind) => meterFor({ userId, supabase, emitSSE: ctx?.emitSSE }, kind);
+
+  const { idea, faults } = await reviseAd({
+    research, box, copy, words: current, parts: [...(redrawPicture ? ["picture"] : []), ...fields],
+    ownerAsked, otherAds: otherAdLines(creatives, box?.ad_index), meter: meter("creative"),
+  });
+  const ad = await ideaToAd(idea);
+  const values = Object.fromEntries(fields.map((f) => [f, f === "cta" ? ad.cta : idea[f]]).filter(([, v]) => v != null));
+  if (!redrawPicture) return { copyResult: fields.length ? { values } : null, mediaResult: null, faults };
+
+  const providedId = box?.provided_image?.asset_id || null;
+  const seedUrls = resolveBoxMode(box, providedId ? await resolveAssetUrls(supabase, userId, [providedId]) : {}).seedUrls || [];
+  const productUrls = [...seedUrls, product?.image_url].filter(Boolean).slice(0, 1);
+  const hook = wordsFor({ overlayMode, overlayText, current, written: ad.hook });
+  const [logoUrl, quotes] = await Promise.all([resolveBrandLogoUrl(supabase, userId).catch(() => null), loadCustomerQuotes(supabase, { userId }).catch(() => [])]);
+  const price = research?.sections?.product?.price_display || null;
+  const out = await renderV2Creative({
+    ad: { ...ad, hook }, brand: { name: brandKit?.business_name || null, color: primaryHex(brandKit?.colors), fonts: fontFamilies(brandKit?.typography) },
+    logoUrl, productUrls, facts: [price].filter(Boolean), quotes, ctx: { ...(ctx || {}), userId, supabase }, aspectRatio: "4:5",
+    meter: meter("image"), budgetMs: CHAT_RENDER_BUDGET_MS,
+  });
+  if (!out.imageResult?.ok || !out.imageResult.url) {
+    return { copyResult: fields.length ? { values } : null, mediaResult: { error: out.imageResult?.error || "image_generation_failed", message: "The image didn't come back this time, so nothing changed. Try again." }, faults };
+  }
+  // ⚠️ NOT "lifestyle": Blot's own ads filed as lifestyle photos were fed back as brand material.
+  const saved = await save({
+    imageUrl: out.imageResult.url, fileName: `regen-${String(plan?.id || "").slice(0, 8)}-ad${box?.ad_index}`,
+    userId, supabase, category: "general", sourceUrl: out.imageResult.url, generationPrompt: out.instruction || null,
+  });
+  if (!saved?.success || !saved?.data?.id) {
+    return { copyResult: fields.length ? { values } : null, mediaResult: { error: "asset_save_failed", message: "The new image couldn't be saved. Try again." }, faults };
+  }
+  return {
+    copyResult: fields.length ? { values } : null,
+    mediaResult: {
+      mediaType: "image", assetId: saved.data.id, previewUrl: saved.data.url || null,
+      overlay: hook ? { text: hook, callouts: [], reassurance: null } : null,
+      words_carried: hook || null, reference_used: false, direction_used: ownerAsked || null,
+    },
+    faults,
+  };
+}

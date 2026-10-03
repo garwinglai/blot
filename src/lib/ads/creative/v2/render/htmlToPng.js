@@ -55,7 +55,9 @@ function findOverflow() {
       const w = Math.min(r.right, b.right) - Math.max(r.left, b.left); const h = Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top);
       // ⚠️ ANY REAL OVERLAP (test set 2026-10-02): a wordmark logo set beside "Blot" in type ran into
       // it by a fifth of the word, under the old 20% bar, for the third time.
-      return w > 2 && h > 2 && w * h > 0.05 * r.width * r.height;
+      // ⚠️ AND MEASURED AGAINST THE SMALLER OF THE TWO (regenerate trial 2026-10-02): a logo pill over
+      // "before" covered a word but a tiny share of the whole headline line, and passed.
+      return w > 2 && h > 2 && w * h > 0.05 * Math.min(r.width * r.height, b.width * b.height);
     }));
     if (onImage) out.push(`"${text.slice(0, 40)}" is set on top of a logo or icon; give it its own space`);
     // Meta draws the real button under the ad and forbids a drawn one; a depicted screen's own

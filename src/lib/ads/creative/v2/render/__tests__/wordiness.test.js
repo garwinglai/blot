@@ -33,3 +33,15 @@ describe("one line, said once", () => {
     expect(checkV2Concepts([concept("You text it. It builds it.", said)], research).join(" ")).not.toMatch(/already says it/);
   });
 });
+
+describe("a count the ad was never given", () => {
+  it("is named", async () => {
+    const { inventedOnCanvas } = await import("../inventedOnCanvas");
+    expect(inventedOnCanvas("Blot reviewed your 3 live campaigns while you slept", ["Your ad fixes, ready before coffee"])[0]).toMatch(/3 live campaigns/);
+  });
+  it("stands when the ad's own words give it, and clocks, dates and labels pass", async () => {
+    const { inventedOnCanvas } = await import("../inventedOnCanvas");
+    expect(inventedOnCanvas("1 photo in. 20 ads out.", ["One photo in, 20 ads out"])).toEqual([]);
+    expect(inventedOnCanvas("7:03 AM Tuesday, 7 May. Pause ad set 2, cost per lead too high", ["Your ad fixes"])).toEqual([]);
+  });
+});

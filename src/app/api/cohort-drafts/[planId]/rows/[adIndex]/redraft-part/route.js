@@ -27,7 +27,7 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { spendGate } from "@/lib/billing/creditGate";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
-import { regenerateFields } from "@/lib/ai/agents/blot/creativePhase/generation/regenerateFields";
+import { regenerateV2 } from "@/lib/ai/agents/blot/creativePhase/generation/regenerateV2";
 import { regenerateAdMedia } from "@/lib/ai/agents/blot/creativePhase/generation/regenerateAdMedia";
 import {
   COPY_FIELDS,
@@ -112,22 +112,10 @@ export async function POST(request, { params }) {
           if (result.error) throw new RedraftError(result.message || "Couldn't redraw that ad.");
           return buildMediaChange(supabase, user.id, box, result);
         }
-        const { values } = await regenerateFields({
-          supabase,
-          userId: user.id,
-          plan,
-          creative: box,
-          fields: [part],
-          // Differentiation context: the other ads on this angle, so the rewrite
-          // opens differently instead of restating them.
-          priorAdsInAngle: creatives.filter(
-            (c) =>
-              c.ad_index !== adIndex
-              && c.angle?.label
-              && box.angle?.label
-              && c.angle.label === box.angle.label,
-          ),
-        });
+        // The one ad writer, the same as the card that showed this row (regenerateV2): it sees the
+        // whole ad and the campaign's other ads, under the campaign's checks.
+        const { copyResult } = await regenerateV2({ supabase, userId: user.id, plan, box, creatives, fields: [part] });
+        const values = copyResult?.values;
         return buildCopyChange(box, part, values?.[part]);
       },
     );

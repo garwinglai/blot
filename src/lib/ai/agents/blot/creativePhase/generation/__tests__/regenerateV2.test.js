@@ -1,0 +1,124 @@
+/**
+ * "Regenerate ad" on the v2 road: the one writer redoes the ad, only the parts asked for come back
+ * as proposals, and a redrawn picture carries the words the owner chose.
+ */
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const writeAdIdeas = vi.fn();
+const renderV2Creative = vi.fn();
+const saveImageToAssets = vi.fn();
+vi.mock("@/lib/ads/creative/v2/writeAdIdeas", async (orig) => ({ ...(await orig()), writeAdIdeas: (...a) => writeAdIdeas(...a) }));
+vi.mock("@/lib/ads/creative/v2/render/renderV2Creative", () => ({ renderV2Creative: (...a) => renderV2Creative(...a) }));
+vi.mock("@/services/assets/saveImageToAssets", () => ({ saveImageToAssets: (...a) => saveImageToAssets(...a) }));
+vi.mock("@/lib/ads/creative/v2/adProfile", () => ({ buildAdProfile: async () => ({ sections: { product: { title: "Pad", price_display: "$49" } } }) }));
+vi.mock("@/lib/ads/creative/resolveBrandLogo", () => ({ resolveBrandLogoUrl: async () => null }));
+vi.mock("@/services/brand/businessFacts", () => ({ loadCustomerQuotes: async () => [] }));
+vi.mock("@/services/assets/resolveAssetUrls", () => ({ resolveAssetUrls: async () => ({}) }));
+vi.mock("@/lib/brand/buildBrandKit", () => ({ buildBrandKit: async () => ({ business_name: "Acme" }) }));
+
+const { regenerateV2, regeneratesOnV2, wordsFor } = await import("../regenerateV2");
+const { reviseBrief, currentAdLines } = await import("@/lib/ads/creative/v2/reviseBrief");
+const { otherAdLines, samePicture } = await import("@/lib/ads/creative/v2/reviseAd");
+
+const idea = {
+  who: "w", feel: "f", awareness: "problem_aware", argument: "Time saved", why: "y", format: "chat", why_it_stops: "s",
+  picture: "A phone chat", on_image_words: "New words", render: "designed", photo: null,
+  headline: "New headline", primary_text: "New primary", description: "New desc", cta: "SHOP_NOW", kind: "chat_demo", hook_type: "bold_claim", offer: "none",
+};
+const v2Box = {
+  ad_index: 1, angle: { label: "Time saved", hook: "Done by 9", design: { picture: "A chat", render: "designed", format: "chat" } },
+  copy: { headlines: [{ text: "Old headline" }], primary_texts: [{ text: "Old primary" }], descriptions: [{ text: "Old desc" }] },
+};
+const creatives = [{ ad_index: 0, angle: { label: "Price", hook: "Half the cost" } }, v2Box];
+const args = { supabase: {}, userId: "u", plan: { id: "plan-1234", plan_data: {} }, box: v2Box, creatives };
+
+beforeEach(() => {
+  writeAdIdeas.mockReset().mockResolvedValue({ object: { buyer_read: "b", ads: [idea] }, firstFaults: [], faults: [] });
+  renderV2Creative.mockReset().mockResolvedValue({ imageResult: { ok: true, url: "https://fal/x.png" }, instruction: "[creative v2 · designed · chat]" });
+  saveImageToAssets.mockReset().mockResolvedValue({ success: true, data: { id: "asset-9", url: "https://cdn/x.png" } });
+});
+
+describe("which ads take the v2 road", () => {
+  it("a single image Blot draws", () => {
+    expect(regeneratesOnV2({ mediaType: "image", box: v2Box })).toBe(true);
+    expect(regeneratesOnV2({ mediaType: "image", box: { provided_image: { asset_id: "a", use: "seed" } } })).toBe(true);
+  });
+  it("not yet a carousel, a video, a reference ad or the owner's own finished image", () => {
+    expect(regeneratesOnV2({ mediaType: "carousel", box: v2Box })).toBe(false);
+    expect(regeneratesOnV2({ mediaType: "video", box: v2Box })).toBe(false);
+    expect(regeneratesOnV2({ mediaType: "image", referenceUrl: "https://ref", box: v2Box })).toBe(false);
+    expect(regeneratesOnV2({ mediaType: "image", box: { provided_image: { asset_id: "a", ad_ready: true } } })).toBe(false);
+    expect(regeneratesOnV2({ mediaType: "image", box: { provided_image: { asset_id: "a", use: "like_this" } } })).toBe(false);
+  });
+});
+
+describe("the words on a redrawn picture", () => {
+  it("keeps the current words, sets theirs, or none", () => {
+    expect(wordsFor({ overlayMode: "keep", current: "Done by 9", written: "New" })).toBe("Done by 9");
+    expect(wordsFor({ overlayMode: "new", overlayText: "50% off", current: "Done by 9" })).toBe("50% off");
+    expect(wordsFor({ overlayMode: "new", current: "Done by 9", written: "New" })).toBe("New");
+    expect(wordsFor({ overlayMode: "none", current: "Done by 9", written: "New" })).toBe("");
+  });
+  it("an ad with no words on record gets the writer's", () => {
+    expect(wordsFor({ overlayMode: "keep", current: null, written: "New" })).toBe("New");
+  });
+});
+
+describe("the brief", () => {
+  const current = currentAdLines({ argument: "Time saved", words: "Done by 9", picture: "A chat", headline: "H", primaryText: "P", description: "D" });
+  it("names the parts, keeps the argument and the rest word for word, and sees the other ads", () => {
+    const brief = reviseBrief({ current, parts: ["picture", "headline"], otherAds: ['- Price: "Half the cost"'] });
+    expect(brief).toMatch(/wants the picture, the headline redone/);
+    expect(brief).toMatch(/Keep what it argues/);
+    expect(brief).toMatch(/word for word/);
+    expect(brief).toMatch(/Half the cost/);
+  });
+  it("'you decide' is the writer's call and a new take, not a polish; what they said is followed", () => {
+    expect(reviseBrief({ current, parts: ["picture"] })).toMatch(/clearly different take on the same argument/);
+    expect(reviseBrief({ current, parts: ["headline"] })).toMatch(/write those parts a new way/);
+    expect(reviseBrief({ current, parts: ["picture"], ownerSaid: true })).toMatch(/Do what they asked/);
+  });
+  it("an ad from before v2 is written up whole", () => {
+    expect(reviseBrief({ current, parts: ["picture"], old: true })).toMatch(/Write it whole/);
+  });
+  it("lists the other ads, not this one", () => {
+    expect(otherAdLines(creatives, 1)).toEqual(['- Price: "Half the cost"']);
+  });
+});
+
+describe("regenerateV2", () => {
+  it("returns only the copy fields asked for, from one writer call, with no drawing", async () => {
+    const r = await regenerateV2({ ...args, fields: ["headline"], ownerAsked: "shorter headline" });
+    expect(writeAdIdeas).toHaveBeenCalledTimes(1);
+    expect(writeAdIdeas.mock.calls[0][0].prompt).toMatch(/\[THE OWNER ASKED\][^\n]*shorter headline/);
+    expect(writeAdIdeas.mock.calls[0][0].prompt).toMatch(/Headline: Old headline/);
+    expect(r.copyResult.values).toEqual({ headline: "New headline" });
+    expect(r.mediaResult).toBeNull();
+    expect(renderV2Creative).not.toHaveBeenCalled();
+  });
+
+  it("redraws on v2 with the words they kept, and saves it off the brand's photo shelf", async () => {
+    const r = await regenerateV2({ ...args, redrawPicture: true, overlayMode: "keep" });
+    expect(renderV2Creative.mock.calls[0][0].ad.hook).toBe("Done by 9");
+    expect(saveImageToAssets.mock.calls[0][0].category).toBe("general");
+    expect(r.mediaResult).toMatchObject({ mediaType: "image", assetId: "asset-9", overlay: { text: "Done by 9" }, words_carried: "Done by 9" });
+  });
+
+  it("an empty redraw says nothing changed", async () => {
+    renderV2Creative.mockResolvedValue({ imageResult: { ok: false, error: "timed out" } });
+    const r = await regenerateV2({ ...args, redrawPicture: true });
+    expect(r.mediaResult.error).toBe("timed out");
+    expect(saveImageToAssets).not.toHaveBeenCalled();
+  });
+});
+
+describe("a redrawn picture that is the one it had", () => {
+  const old = 'A clean phone card titled "This morning" with three short recommendation rows, each with an Approve / Deny toggle: "Pause ad set 2, cost per lead too high", "Raise budget on your top ad", "New creative ready to test".';
+  it("is sent back", () => {
+    const again = 'A clean designed phone screen titled "This morning" at the top. Below it, three short recommendation rows stacked, each with a small green Approve and grey Deny toggle on the right: "Pause ad set 2. Cost per lead too high.", "Raise budget on your top ad.", "New creative ready to test."';
+    expect(samePicture(old, again)[0]).toMatch(/already has/);
+  });
+  it("a different take passes", () => {
+    expect(samePicture(old, "A founder in a dim kitchen at 6am, coffee in hand, smiling at a phone that shows one approved change and the words done before breakfast.")).toEqual([]);
+  });
+});

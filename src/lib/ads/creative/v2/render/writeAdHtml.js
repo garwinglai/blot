@@ -44,7 +44,9 @@ export function adHtmlBrief({ ad, brand, width, height, hasLogo, logoTone = null
     brand.fonts?.length ? `The brand's typeface: ${brand.fonts.join(", ")} (Google Fonts). Use it where it suits.` : null,
     ad.label ? `The ad argues: ${ad.label}.${ad.buyer_reason ? ` Why this buyer acts on it: ${ad.buyer_reason}` : ""}` : null,
     `Format: ${ad.design.format}.`,
-    `What the image shows: ${ad.design.picture}`,
+    // ⚠️ ONLY WHAT IT NAMES (regenerate trial 2026-10-02): a chart of a dying ad, for a photo studio
+    // with no product, came back with a drawn serum bottle labeled with the studio's own name.
+    `What the image shows, and all it shows: ${ad.design.picture}`,
     ad.hook ? `Words on the image, exactly: "${ad.hook}"` : "No large words on the image beyond what lives inside a depicted screen or conversation.",
     copy.length ? `The ad's copy, which Meta shows around the image: ${copy.join(", ")}.` : null,
     // ⚠️ NOT THE COPY ITSELF. Round 1 of the test set (2026-10-01) set the whole primary text and

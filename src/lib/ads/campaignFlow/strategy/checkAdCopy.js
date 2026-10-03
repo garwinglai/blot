@@ -13,7 +13,7 @@
  */
 import { adLabel } from "@/lib/ads/creative/adNumbering";
 import { META_LIMITS } from "@/lib/ai/agents/blot/creativePhase/generation/metaLimits";
-import { figuresIn, figureValue } from "@/lib/ads/creative/figures";
+import { figuresIn, figureValue, countsIn } from "@/lib/ads/creative/figures";
 import { distinctiveTerms, carriesWhatItIs } from "../angles/saysWhatItIs";
 import { MAX_IMAGE_WORDS } from "@/lib/ads/creative/v2/designSchema";
 import { isV2 } from "@/lib/ads/creative/v2/flag";
@@ -164,6 +164,40 @@ const SET = /\b(board|grid|wall|collage|mosaic)\b/i;
 const COMPARE = /\b(vs\.?|versus|before|after|side[- ]by[- ]side|split)\b/i;
 const SHOTS = /\b(ads?|shots?|photos?|images?|creatives?|stills?|videos?)\b/i;
 const BOTH = /\b(both|two|split|side[- ]by[- ]side|left|right|before|after|pair|beside|next to|halves)\b/i;
+/**
+ * A count of things the business never gave ("your 3 live campaigns"), in the words on the image or
+ * the picture, which the layout then draws as a fact. The canvas check trusts the idea's own words,
+ * so the idea is held to the facts here. Pure.
+ */
+export function inventedCounts(items, research, typed, name) {
+  const s = research?.sections || {};
+  const theirs = new Set(`${JSON.stringify(s)} ${typed || ""}`.match(/\d+/g) || []);
+  return items.flatMap((item, i) => {
+    const counts = [...new Set(countsIn(item?.hook, item?.picture))].filter((c) => !theirs.has(String(parseInt(c, 10))));
+    return counts.length
+      ? [`${name(i)} shows ${counts.map((c) => `"${c}"`).join(", ")}, a count nothing about this business gives. Show it without the number, or use one it has.`]
+      : [];
+  });
+}
+
+/**
+ * A headline in Title Case ("Your Creative Wore Out. Ship It."), which reads as a slogan, not a
+ * sentence. Most words after the first start with a capital, and at least three do. The product's
+ * and the business's own names are capitals by right, so their words never count. Pure.
+ */
+export function titleCased(items, name, research = null) {
+  const s = research?.sections || {};
+  const own = new Set(`${s.product?.title || ""} ${s.brand?.business?.name || ""}`.toLowerCase().match(/[a-z][a-z']*/g) || []);
+  return items.flatMap((item, i) => {
+    const words = String(item?.headline || "").match(/[A-Za-z][A-Za-z']*/g) || [];
+    const rest = words.slice(1).filter((w) => !own.has(w.toLowerCase()));
+    const caps = rest.filter((w) => /^[A-Z]/.test(w)).length;
+    return caps >= 3 && caps / rest.length >= 0.75
+      ? [`${name(i)}'s headline is in Title Case ("${String(item.headline).trim()}"). Write it as a sentence: a capital at the start and on names only.`]
+      : [];
+  });
+}
+
 function setWithoutPhoto(items, name) {
   return items.flatMap((item, i) => {
     const picture = item?.picture || ""; const photo = item?.photo;
@@ -353,6 +387,7 @@ export function checkV2Concepts(concepts, research, { offer = null, typed = "" }
   return [
     ...tooMany, ...checkLengths(items, { name }), ...machinePunctuation(items, name), ...missedThreshold(items, research, name, VISIBLE_FIELDS), ...speaksAsCustomer(items, name), ...misquoted(items, research, typed, name), ...inventedRate(items, research, { offer, typed }, name, VISIBLE_FIELDS), ...unmarkedQuote(items, research, name), ...setWithoutPhoto(items, name), ...spelledFigures(items, research, { offer, typed }, name, VISIBLE_FIELDS),
     ...usesBannedWords(items, research, name, VISIBLE_FIELDS), ...inventedFigures(items, research, { offer, typed }, name, VISIBLE_FIELDS), ...repeatsTheScreen(items, name),
+    ...titleCased(items, name, research), ...inventedCounts(items, research, typed, name),
   ];
 }
 

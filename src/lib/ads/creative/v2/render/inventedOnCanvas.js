@@ -6,7 +6,7 @@
  * so they are the whole list of figures this ad may show. Smoke render 2026-09-30: an Allbirds
  * layout printed "$110" under a shoe that costs $98, a price nothing in the concept named.
  */
-import { figuresIn, figureValue } from "@/lib/ads/creative/figures";
+import { figuresIn, figureValue, COUNT } from "@/lib/ads/creative/figures";
 
 /** The punctuation that reads as machine-written (checkAdCopy AI_PUNCTUATION). */
 const MACHINE_PUNCTUATION = /[—;]/;
@@ -17,7 +17,9 @@ const MACHINE_PUNCTUATION = /[—;]/;
  * "7.1 kg CO2e" and "a free 15-min call". A decimal, a k/M count or a number with a time unit is a
  * figure here, and it stands when the same number appears in the ad's own words.
  */
-const PLAIN_NUMBER = /\b\d+\.\d+\b|\b\d+(?:\.\d+)?\s?[kKmM]\b|\b\d+\+?\s?-?\s?(?:min|mins|minute|minutes|hr|hrs|hour|hours|day|days|week|weeks|month|months)\b/g;
+// ⚠️ AND A COUNT OF THINGS (chat round 2 and the regenerate trial, 2026-10-02): "Blot reviewed your
+// 3 live campaigns" twice, a count nothing gave it (COUNT, figures.js).
+const PLAIN_NUMBER = new RegExp(`${/\b\d+\.\d+\b|\b\d+(?:\.\d+)?\s?[kKmM]\b|\b\d+\+?\s?-?\s?(?:min|mins|minute|minutes|hr|hrs|hour|hours|day|days|week|weeks|month|months)\b/.source}|${COUNT.source}`, "g");
 const digits = (s) => (String(s).match(/\d+(?:\.\d+)?/) || [""])[0].replace(/\.0+$/, "");
 
 /** @returns {string[]} faults worded for the layout writer */
