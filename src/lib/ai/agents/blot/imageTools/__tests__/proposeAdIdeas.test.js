@@ -50,8 +50,10 @@ describe("the ideas list", () => {
     expect(doc).toMatch(/Tell me which to make, what to mix or change/);
   });
 
-  it("keeps the build buttons on a draft's ad", () => {
-    expect(renderAdIdeasDocument(ideas, { adNumber: 4 })).toContain(`/action/say?text=${encodeURIComponent("Build idea 2 for Ad 4")}`);
+  it("has no buttons on a draft's ad either, and names the ad (owner call 2026-10-02)", () => {
+    const draftDoc = renderAdIdeasDocument(ideas, { adNumber: 4 });
+    expect(draftDoc).not.toContain("/action/say");
+    expect(draftDoc).toMatch(/Tell me which to build for Ad 4/);
   });
 
   it("prints nothing for no ideas", () => {
@@ -76,7 +78,7 @@ describe("propose_ad_ideas on a campaign draft", () => {
     expect(saveChatAdIdeas.mock.calls[0][1]).toMatchObject({ planId: "plan1", adIndex: 2 });
     expect(out.for_ad).toBe("Ad 3");
     expect(out.do_this_next).toMatch(/build_ad_from_idea/);
-    expect(ctx.adIdeasDocument).toContain(encodeURIComponent("Build idea 1 for Ad 3"));
+    expect(ctx.adIdeasDocument).toMatch(/Tell me which to build for Ad 3/);
     spy.mockRestore();
   });
 });

@@ -67,7 +67,7 @@ export function createProposeAdIdeasTool(context) {
           do_this_next: "Write ONE short sentence before the ideas and nothing else, plain, like \"Here are three different ads to pick from.\" The ideas print under it; do not list them. "
             + (draft ? "" : "They are ads to make, not angles to test, so never call them tests or angles. ")
             + (draft
-              ? `When they pick, call build_ad_from_idea with idea_number (it builds Ad ${adNumber} in the editor). 'You pick' means build_ad_from_idea without idea_number.`
+              ? `They answer in their own words. A pick ('the second one') is build_ad_from_idea with idea_number (it builds Ad ${adNumber} in the editor), plus owner_said when they change it ('2 but warmer'). 'You pick' is build_ad_from_idea without idea_number. Talking it over or wanting other directions is a reply, or propose_ad_ideas again with what they said.`
               : "They answer in their own words. A pick ('the second one', 'make 1 and 3') is generate_ad with idea_numbers, plus owner_said when they change it ('2 but warmer'). 'You pick' is generate_ad without idea_numbers. Talking it over or wanting other directions is a reply, or propose_ad_ideas again with what they said."),
         });
       } catch (err) {

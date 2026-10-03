@@ -48,7 +48,9 @@ export function wordsFor({ overlayMode = "keep", overlayText = null, current = n
  * `save` is where the drawn picture goes (the assets library); a trial run passes its own.
  * @returns {Promise<{ copyResult: { values: object }|null, mediaResult: object|null, faults: string[] }>}
  */
-export async function regenerateV2({ supabase, userId, plan, box, creatives = [], ctx = null, fields = [], redrawPicture = false, ownerAsked = null, overlayMode = "keep", overlayText = null, save = saveImageToAssets }) {
+export async function regenerateV2({ supabase, userId, plan, box, creatives = [], ctx = null, fields = [], redrawPicture = false, ownerAsked = null, overlayMode: askedOverlay = "keep", overlayText = null, newAngle = false, save = saveImageToAssets }) {
+  // A new argument brings its own words: the old ones argued the old thing (owner call 2026-10-02).
+  const overlayMode = newAngle && askedOverlay === "keep" ? "new" : askedOverlay;
   const brandKit = ctx?.brandKit || await buildBrandKit(supabase, userId);
   const product = getPlanProductForCreative(plan?.plan_data);
   const research = readResearch(ctx?.conversation, { productId: product?.id || null })
@@ -58,7 +60,7 @@ export async function regenerateV2({ supabase, userId, plan, box, creatives = []
   const meter = (kind) => meterFor({ userId, supabase, emitSSE: ctx?.emitSSE }, kind);
 
   const { idea, faults } = await reviseAd({
-    research, box, copy, words: current, parts: [...(redrawPicture ? ["picture"] : []), ...fields],
+    research, box, copy, words: current, parts: [...(newAngle ? ["angle"] : []), ...(redrawPicture ? ["picture"] : []), ...fields],
     ownerAsked, otherAds: otherAdLines(creatives, box?.ad_index), meter: meter("creative"),
   });
   const ad = await ideaToAd(idea);
@@ -94,7 +96,7 @@ export async function regenerateV2({ supabase, userId, plan, box, creatives = []
       overlay: hook ? { text: hook, callouts: [], reassurance: null } : null,
       // The picture the new image was drawn from, written with it on approval, so the next
       // regenerate starts from this picture and not the one it replaced (live test 2026-10-02).
-      angle: { ...(box?.angle || {}), hook: hook || null, design: ad.design },
+      angle: { ...(box?.angle || {}), ...(newAngle && { label: idea.argument, buyer_reason: idea.why || null }), hook: hook || null, design: ad.design },
       words_carried: hook || null, reference_used: false, direction_used: ownerAsked || null,
     },
     faults,

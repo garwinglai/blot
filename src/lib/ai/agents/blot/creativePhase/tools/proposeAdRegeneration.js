@@ -58,8 +58,10 @@ export function createProposeAdRegenerationTool(ctx) {
       "When the user drags in an ad and asks you to build from it, set use_reference — the url is " +
       "resolved server-side, so never retype it. NEVER claim you matched, copied or followed a " +
       "reference unless the result comes back with reference_used true. " +
-      "Changing the ANGLE is a different job: the angle is what the ad argues, so a new angle is a " +
-      "new ad, not a redraw. If they want that, say so and edit the angle first, then redraw. " +
+      "PARTS KEEP THE ANGLE, THE ENTIRE AD CAN CHANGE IT. A redo of the picture or some lines is a " +
+      "variation arguing the same thing: never ask about the angle. 'Regenerate the entire ad' reopens " +
+      "it: call ask_redraw_options with whole_ad true and stop, then call this with regenerate_media, " +
+      "every copy field, owner_said, and new_angle true unless they kept the argument. " +
       "Do NOT call it to answer a QUESTION. 'Why did you pick that headline?', 'is this too " +
       "long?', 'what does CTR mean' — answer in prose. Every call spends the user's credits, so " +
       "only regenerate when they asked for something different, not when they asked about " +
@@ -108,6 +110,10 @@ export function createProposeAdRegenerationTool(ctx) {
           "What they said about the shot, in their own words ('outdoors', 'show it in use', 'less "
           + "clutter'). Leave it empty when they left the picture to you.",
         ),
+      new_angle: z
+        .boolean()
+        .optional()
+        .describe("True only for the entire ad when they want it to argue something new (or left that to you). The ad writer writes a new argument with it."),
       use_reference: z
         .enum(["exact", "inspired"])
         .optional()
@@ -120,7 +126,7 @@ export function createProposeAdRegenerationTool(ctx) {
           + "purpose must not quietly steer an unrelated redraw.",
         ),
     }),
-    execute: async ({ ad_index, fields, regenerate_media, overlay_mode, overlay_text, owner_said, image_direction, use_reference }) => {
+    execute: async ({ ad_index, fields, regenerate_media, overlay_mode, overlay_text, owner_said, image_direction, use_reference, new_angle }) => {
       const resolved = resolvePlanId(ctx);
       if (resolved.error) return resolved.error;
       const planId = resolved.planId;
@@ -282,7 +288,7 @@ export function createProposeAdRegenerationTool(ctx) {
           ? await regenerateV2({
             supabase, userId, plan: auth.plan, box, creatives, ctx, fields: copyFields, redrawPicture: regenerate_media,
             ownerAsked: [owner_said, image_direction].filter((t) => t && t.trim()).join(" ") || null,
-            overlayMode: overlay_mode || "keep", overlayText: overlay_text || null,
+            overlayMode: overlay_mode || "keep", overlayText: overlay_text || null, newAngle: Boolean(new_angle),
           }).then((r) => [r.copyResult, r.mediaResult]).catch((err) => [copyFields.length ? { error: err?.message || "copy_regen_failed" } : null, regenerate_media ? { error: "media_regen_threw", message: err?.message || "Couldn't redraw that ad." } : null])
           : await Promise.all([
           // Copy is the same on every format, so it is always the one writer's (regenerateV2).

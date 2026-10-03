@@ -21,6 +21,7 @@ import { renderV2Creative } from "@/lib/ads/creative/v2/render/renderV2Creative"
 import { menuConcepts } from "@/lib/ads/campaignFlow/angles/menuPicks";
 import { checkV2Concepts } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
 import { repeatsAnAd } from "@/lib/ads/creative/v2/repeatsAnAd";
+import { judgeRepeats } from "@/lib/ads/creative/v2/sameBet";
 import { readOfferRecord } from "@/lib/ads/campaignFlow/offer/offerRecord";
 import { recordCheckRejection } from "@/lib/ads/campaignFlow/checkRejections";
 import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
@@ -67,7 +68,10 @@ export async function writeChatIdeas(context, { product, kind = "chat", ownerSai
     ...checkV2Concepts(menuConcepts(ideasToOptions(o.ads)).map(asDrawn), research, { offer: offer?.offer?.text || null, typed }),
     ...repeatsAnAd(o.ads, alreadyMade),
   ];
-  const { object, firstFaults, faults } = await writeAdIdeas({ prompt, schema: chatIdeasSchema(count, { copy }), check, meter: meterOf(context)("creative"), repairs: 1 });
+  const meter = meterOf(context)("creative");
+  // Ideas for a campaign's ad must be new bets; a reworded repeat takes judgment (sameBet.js).
+  const judge = alreadyMade.length ? (o) => judgeRepeats(o.ads, alreadyMade, { meter }) : null;
+  const { object, firstFaults, faults } = await writeAdIdeas({ prompt, schema: chatIdeasSchema(count, { copy }), check, judge, meter, repairs: 1 });
   if (firstFaults.length) {
     await recordCheckRejection({ supabase: context.supabase, userId: context.userId, conversationId: context.conversationId, conversation: context.conversation, tool: `ad_writer:${kind}`, errors: firstFaults }).catch(() => {});
   }

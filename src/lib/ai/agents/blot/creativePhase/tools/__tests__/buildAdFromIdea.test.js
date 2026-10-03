@@ -57,6 +57,12 @@ describe("build_ad_from_idea", () => {
     expect(Array.isArray(writeChatIdeas.mock.calls[0][1].alreadyMade)).toBe(true);
   });
 
+  it("rewrites a picked idea with the owner's change ('the second one but warmer')", async () => {
+    await run({ idea_number: 2, owner_said: "the second one but warmer" });
+    expect(writeChatIdeas.mock.calls[0][1].ownerSaid).toMatch(/^the second one but warmer\. Start from this idea: No retainer/);
+    expect(draft.creatives[2].angle.label).toBe("Blot's own");
+  });
+
   it("refuses ideas offered for another campaign, or a number not on record", async () => {
     offered = { ...offered, planId: "planX" };
     expect((await run({ idea_number: 1 })).error).toBe("ideas_not_for_this_campaign");

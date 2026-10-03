@@ -10,6 +10,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { readChatAdIdeas, pickIdeas } from "@/lib/ads/creative/v2/chatAdIdeas";
+import { chatAdSummary } from "@/lib/ads/creative/v2/adsAlreadyMade";
 import { withIdea } from "@/lib/ads/creative/v2/ideaToBox";
 import { otherAdLines } from "@/lib/ads/creative/v2/reviseAd";
 import { writeChatIdeas } from "@/lib/ai/agents/blot/imageTools/makeChatAds";
@@ -22,13 +23,13 @@ import { startGeneration } from "./startGeneration";
 export function createBuildAdFromIdeaTool(ctx) {
   return tool({
     description:
-      "Build one ad on the campaign draft from an idea propose_ad_ideas offered for it ('Build idea 2 for Ad 3' is idea_number 2), "
+      "Build one ad on the campaign draft from an idea propose_ad_ideas offered for it ('the second one' is idea_number 2), "
       + "or from Blot's own idea when they said 'you pick'. It writes the idea into the ad and builds it in the editor, "
       + "where it fills in on its own. It does not ask again: they already picked.",
     inputSchema: z.object({
       idea_number: z.number().int().min(1).optional().describe("The idea they picked, by its number. Leave off on 'you pick'."),
       ad_index: z.number().int().min(0).optional().describe("The ad to build (0-based). Defaults to the ad the ideas were offered for."),
-      owner_said: z.string().max(400).optional().describe("What they said, quoted, when it was more than a tap ('idea 2 but warmer')."),
+      owner_said: z.string().max(400).optional().describe("What they said, quoted, when they changed or described it ('the second one but warmer'). Leave off for a plain pick."),
     }),
     execute: async ({ idea_number, ad_index, owner_said }) => {
       const offered = readChatAdIdeas(ctx?.conversation);
@@ -44,11 +45,15 @@ export function createBuildAdFromIdeaTool(ctx) {
         idea = pickIdeas(offered.ideas, [idea_number])[0] || null;
         if (!idea) return JSON.stringify({ error: "idea_not_on_record", hint: "Those ideas aren't on record any more. Call propose_ad_ideas for a fresh set." });
       }
+      // A pick with a change ("the second one but warmer") is that idea rewritten with the change.
+      const changed = idea && String(owner_said || "").trim();
+      const ownerSaid = changed ? `${owner_said}. Start from this idea: ${chatAdSummary(idea)}. Picture: ${idea.picture}` : owner_said || null;
+      if (changed) idea = null;
       const progress = idea ? null : startImageProgress(ctx, ["Writing the ad"]);
       try {
         if (!idea) {
           const written = await writeChatIdeas(ctx, {
-            product: planProduct(draft.plan), kind: "chat", count: 1, ownerSaid: owner_said || null,
+            product: planProduct(draft.plan), kind: "chat", count: 1, ownerSaid,
             alreadyMade: otherAdLines(draft.creatives, draft.adIndex),
           });
           idea = written.ideas?.[0];

@@ -24,10 +24,21 @@ const leftToYou = (parts) => (parts.includes("picture")
   ? "They left it to you: give it a clearly different take on the same argument, a new picture idea (another moment, scene or kind of picture), the one you would bet their money on."
   : "They left it to you: write those parts a new way, the way you would if this were your money.");
 
+/**
+ * The entire ad, what it argues included (owner call 2026-10-02: "Entire ad" on the Regenerate
+ * picker reopens the angle; a single part never does).
+ */
+const wholeAd = (ownerSaid) => "The owner wants the entire ad redone, what it argues included. "
+  + (ownerSaid
+    ? "Do what they asked: argue what they named, or, if they kept the argument, make a completely fresh ad for it."
+    : "They left it to you: argue a reason to buy that neither this ad nor any of the campaign's other ads argue, the one you would bet their money on."
+      + " The same reason told through a new picture, a new moment or new words is the same bet, and the campaign would pay to test it twice.")
+  + " Write all of it new: the argument, the picture, the words on it and the copy. Send back the whole ad.";
+
 /** [THIS STEP] for a redo. Pure. */
 export function reviseBrief({ current, parts = [], otherAds = [], old = false, ownerSaid = false }) {
   const named = parts.map((p) => PART_NAMES[p] || p);
-  const job = old
+  const job = parts.includes("angle") ? wholeAd(ownerSaid) : old
     ? "It was made before you wrote ads whole, so it has no picture of its own. Write it whole: keep what it argues, and make the picture, the words on it and the copy yours."
     : `The owner wants ${named.join(", ") || "it"} redone. ${ownerSaid ? "Do what they asked." : leftToYou(parts)}`
       + " Keep what it argues. Everything they did not ask about stays exactly as it is, word for word, unless leaving it would make the ad say two different things. Send back the whole ad.";

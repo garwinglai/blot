@@ -125,3 +125,25 @@ describe("a redrawn picture that is the one it had", () => {
     expect(samePicture(old, "A founder in a dim kitchen at 6am, coffee in hand, smiling at a phone that shows one approved change and the words done before breakfast.")).toEqual([]);
   });
 });
+
+describe("the entire ad, its angle included (owner call 2026-10-02)", () => {
+  it("asks the writer for a new argument, and carries it to the ad on approval", async () => {
+    const newIdea = { ...idea, argument: "No agency minimum", why: "They were turned away", on_image_words: "Too small for them" };
+    writeAdIdeas.mockResolvedValue({ object: { buyer_read: "b", ads: [newIdea] }, firstFaults: [], faults: [] });
+    const r = await regenerateV2({ ...args, fields: ["headline", "primary_text", "description"], redrawPicture: true, newAngle: true });
+    expect(writeAdIdeas.mock.calls[0][0].prompt).toMatch(/entire ad redone, what it argues included/);
+    expect(renderV2Creative.mock.calls[0][0].ad.hook).toBe("Too small for them");
+    expect(r.mediaResult.angle).toMatchObject({ label: "No agency minimum", buyer_reason: "They were turned away", hook: "Too small for them" });
+  });
+
+  it("a part alone keeps the argument and the ad's angle name", async () => {
+    const r = await regenerateV2({ ...args, redrawPicture: true });
+    expect(writeAdIdeas.mock.calls[0][0].prompt).toMatch(/Keep what it argues/);
+    expect(r.mediaResult.angle.label).toBe("Time saved");
+  });
+
+  it("hands a new argument the owner named, or a fresh ad for the kept one, to the writer", () => {
+    expect(reviseBrief({ current: "x", parts: ["angle", "picture"], ownerSaid: true })).toMatch(/Do what they asked: argue what they named/);
+    expect(reviseBrief({ current: "x", parts: ["angle", "picture"] })).toMatch(/neither this ad nor any of the campaign's other ads argue/);
+  });
+});

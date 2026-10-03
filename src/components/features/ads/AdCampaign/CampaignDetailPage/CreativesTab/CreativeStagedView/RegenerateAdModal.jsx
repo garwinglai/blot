@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Modal } from "@/components/ui";
+import { WHOLE_KEY, IMAGE_KEY, COPY_FIELDS, imageLabel, toggleSelection, regenerateMessage } from "./regenerateRequest";
 
 /**
  * Modal triggered by the "Regenerate ad" button. User checks which parts of the
@@ -18,51 +19,18 @@ import { Modal } from "@/components/ui";
  * started in the conversation.
  */
 
-const COPY_FIELDS = [
-  { key: "headline", label: "Headline", phrase: "headline" },
-  { key: "primary_text", label: "Primary text", phrase: "primary text" },
-  { key: "description", label: "Description", phrase: "description" },
-];
-
-const IMAGE_KEY = "__image__";
-
-// The picture is called what it is on this ad, so the checkbox matches what the
-// Format field above it says.
-function imageLabel(mediaType) {
-  if (mediaType === "carousel") return "Carousel images";
-  if (mediaType === "video") return "Ad video";
-  return "Ad image";
-}
-
-function imagePhrase(mediaType) {
-  if (mediaType === "carousel") return "the carousel images";
-  if (mediaType === "video") return "the ad video";
-  return "the ad image";
-}
-
-function joinHuman(words) {
-  if (words.length === 0) return "";
-  if (words.length === 1) return words[0];
-  if (words.length === 2) return `${words[0]} and ${words[1]}`;
-  return `${words.slice(0, -1).join(", ")}, and ${words[words.length - 1]}`;
-}
-
 export default function RegenerateAdModal({ isOpen, onClose, adIndex, mediaType = "image", onConfirm }) {
   const [selected, setSelected] = useState(() => new Set());
 
+  // "Entire ad" only on a single image for now: the whole-ad redo runs on the one ad writer, which
+  // draws single images (carousel and video join in migration item 4).
   const options = [
+    ...(mediaType === "image" ? [{ key: WHOLE_KEY, label: "Entire ad" }] : []),
     { key: IMAGE_KEY, label: imageLabel(mediaType) },
     ...COPY_FIELDS,
   ];
 
-  const toggle = (key) => {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  };
+  const toggle = (key) => setSelected((prev) => toggleSelection(prev, key));
 
   const handleClose = () => {
     setSelected(new Set());
@@ -70,25 +38,11 @@ export default function RegenerateAdModal({ isOpen, onClose, adIndex, mediaType 
   };
 
   const handleRegen = () => {
-    if (selected.size === 0) return;
-    const phrases = [];
-    if (selected.has(IMAGE_KEY)) phrases.push(imagePhrase(mediaType));
-    for (const f of COPY_FIELDS) if (selected.has(f.key)) phrases.push(`the ${f.phrase}`);
-    // Named parts and an explicit "show me first" — the tool description already
-    // routes a regenerate ask to the approval card, and this leaves no room to
-    // read the request as permission to write.
-    //
-    // Deliberately says nothing about WHAT should change. Clicking a button is
-    // not a brief: the picture they have came out of a considered prompt, and
-    // re-rolling it blind usually lands in the same place for the same money.
-    // Blot asks one question first (see propose_ad_regeneration), so this must
-    // not read as a direction it already has.
-    // ⚠️ No ad number in the sentence. The model's ad_index is 0-based, so a
-    // 1-based number in prose invites an off-by-one. The ad's identity rides in
-    // the auto-send payload as data.
-    onConfirm?.(
-      `Regenerate ${joinHuman(phrases)} for this ad. Show me the new version for approval before changing anything.`,
-    );
+    // Named parts and an explicit "show me first", so nothing reads as permission to write. It
+    // says nothing about WHAT should change: clicking a button is not a brief, and Blot asks first.
+    const message = regenerateMessage(selected, mediaType);
+    if (!message) return;
+    onConfirm?.(message);
     setSelected(new Set());
     onClose?.();
   };
@@ -96,8 +50,9 @@ export default function RegenerateAdModal({ isOpen, onClose, adIndex, mediaType 
   return (
     <Modal isOpen={isOpen} onClose={handleClose} title="Regenerate parts of this ad" showCloseButton>
       <p className="text-[12px] text-slate mb-4">
-        Pick which parts to redraft. Blot picks it up in chat, checks what you
-        want different, and shows you the new version before anything changes here.
+        Pick the parts to redo. One part keeps what the ad argues. The entire ad
+        can argue something new. Blot asks in chat and shows you the new version
+        before anything changes here.
       </p>
       <div className="space-y-1 mb-5">
         {options.map((field) => {

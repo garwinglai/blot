@@ -69,8 +69,9 @@ export function createAskRedrawOptionsTool(ctx) {
     // in a round trip through a tool.
     inputSchema: z.object({
       ad_index: z.number().int().min(0).optional(),
+      whole_ad: z.boolean().optional().describe("True when they asked for the ENTIRE ad again (the Regenerate-ad button's \"Entire ad\"): the question is about its angle."),
     }),
-    execute: async ({ ad_index }) => {
+    execute: async ({ ad_index, whole_ad }) => {
       const resolved = resolvePlanId(ctx);
       if (resolved.error) return resolved.error;
       const planId = resolved.planId;
@@ -129,6 +130,20 @@ export function createAskRedrawOptionsTool(ctx) {
         // more strings back at them turns the question into noise.
         const currentWords = overlay?.text || null;
         const currentAngle = box?.angle?.label || null;
+
+        // ⚠️ "ENTIRE AD" REOPENS THE ANGLE, ONE PART KEEPS IT (owner call 2026-10-02). The whole-ad
+        // question is about what it argues; the ad writer then writes all of it.
+        if (whole_ad) {
+          return JSON.stringify({
+            ad_index: adIndex, current_angle: currentAngle, sibling_angles: siblingAngles,
+            suggestion:
+              `ASK ONE QUESTION, IN CHAT, AND STOP. This ad argues "${currentAngle || "(not recorded)"}" (say it in plain words). `
+              + "Ask whether to keep that argument with a completely fresh ad, argue something new (they can name it or describe it), "
+              + "or leave it to you, in which case the ad writer picks a reason to buy none of the other ads argue. "
+              + "Do not list or invent angles yourself. Then WAIT. Their answer goes to propose_ad_regeneration with "
+              + "regenerate_media true, all three copy fields, owner_said quoting them, and new_angle true unless they chose to keep the argument.",
+          });
+        }
 
         return JSON.stringify({
           ad_index: adIndex,
@@ -190,15 +205,10 @@ export function createAskRedrawOptionsTool(ctx) {
             + "fixed choices. "
             + "In the same sentence, tell them they can drag in an ad they like and you'll build "
             + "from it. "
-            + (currentAngle
-              ? `Add ONE final line, separate from the picture question: this ad currently argues "${currentAngle}", `
-                + "and if that is the part that's wrong you'll change the argument first rather than "
-                + "just redraw it. Name the angle in plain words, not as a label. Do NOT propose a "
-                + "replacement angle unless they say they want one"
-                + (siblingAngles.length
-                  ? `, and when you do, keep it clear of what the other ads already argue: ${siblingAngles.join("; ")}. `
-                  : ". ")
-              : "")
+            // ⚠️ ONE PART KEEPS THE ANGLE (owner call 2026-10-02): they ticked the picture, not the
+            // whole ad, so it is a variation arguing the same thing. Asking about the angle here re-asks
+            // what the picker already answered; "Entire ad" is how they reopen it.
+            + "They kept what the ad argues, so ask nothing about its angle or argument. "
             + "Then WAIT. Do not call propose_ad_regeneration in this turn. "
             + (carriesWordsOnImage
               ? (currentWords

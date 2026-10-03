@@ -55,7 +55,7 @@ export function withoutFaultedAds(object, check) {
  *   waiting on the drawing too.
  * @returns {Promise<{ object, firstFaults: string[], faults: string[] }>} faults are what is still wrong after the repairs
  */
-export async function writeAdIdeas({ prompt, schema, check, meter = null, repairs = REPAIRS }) {
+export async function writeAdIdeas({ prompt, schema, check, judge = null, meter = null, repairs = REPAIRS }) {
   const call = (messages, shape = schema) => generateObjectWithFallback("analysis", {
     schema: shape, messages, maxOutputTokens: 16000,
     providerOptions: { anthropic: { thinking: { type: "adaptive" }, effort: "high" } },
@@ -81,6 +81,22 @@ export async function writeAdIdeas({ prompt, schema, check, meter = null, repair
     } else {
       ({ object } = await call([...before, { role: "user", content: `That set was sent back: ${sentBack}\nSend the whole set again with every one fixed.` }]));
     }
+    faults = check(object);
+  }
+  // A judgment code cannot make (an idea re-arguing an ad the campaign has: sameBet.js), asked once
+  // after the checks. Only the ads it names go back, the rest stay as written.
+  const element = schema?.shape?.ads?.element;
+  const judged = judge && element ? await judge(object) : [];
+  if (judged.length) {
+    const bad = judged.map((j) => j.index);
+    const named = bad.map((i) => `ad ${i + 1} ("${object.ads[i].argument}")`).join(", ");
+    const { object: fixed } = await call([
+      { role: "user", content: prompt }, { role: "assistant", content: JSON.stringify(object) },
+      { role: "user", content: `That set was sent back: ${JSON.stringify({ recorded: false, fix_these: judged.map((j) => j.fault) })}\nThe faults are in ${named} of your list. Send only those ${bad.length} again, in that order, each fixed and still a different bet from every other ad in the set.` },
+    ], z.object({ ads: z.array(element).length(bad.length) }));
+    const ads = [...object.ads];
+    bad.forEach((at, k) => { ads[at] = fixed.ads[k]; });
+    object = { ...object, ads };
     faults = check(object);
   }
   return { object, firstFaults, faults };

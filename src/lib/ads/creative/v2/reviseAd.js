@@ -10,6 +10,7 @@
  * ⚠️ AN AD FROM BEFORE V2 IS WRITTEN UP WHOLE (owner call 2026-10-02): it has no picture of its own,
  * so it keeps its argument and gets everything else new.
  */
+import { judgeRepeats } from "./sameBet";
 import { adWriterPrompt, writeAdIdeas } from "./writeAdIdeas";
 import { chatIdeasSchema } from "./ideaSchema";
 import { ideasToOptions } from "./ideasToMenu";
@@ -57,6 +58,8 @@ export async function reviseAd({ research, box, copy = {}, words = null, parts, 
     ...checkV2Concepts(menuConcepts(ideasToOptions(o.ads)), research, { typed: ownerAsked || "" }),
     ...(parts.includes("picture") ? samePicture(before, o.ads?.[0]?.picture) : []),
   ];
-  const { object, faults } = await writeAdIdeas({ prompt, schema: chatIdeasSchema(1), check, meter, repairs: 1 });
+  // The entire ad's new argument must be a new bet; a reworded repeat takes judgment (sameBet.js).
+  const judge = parts.includes("angle") && otherAds.length ? (o) => judgeRepeats(o.ads, otherAds, { meter }) : null;
+  const { object, faults } = await writeAdIdeas({ prompt, schema: chatIdeasSchema(1), check, judge, meter, repairs: 1 });
   return { idea: object.ads[0], faults };
 }
