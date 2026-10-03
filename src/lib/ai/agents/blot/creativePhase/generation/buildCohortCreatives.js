@@ -46,6 +46,7 @@ import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
 import { getPlanProduct, getPlanProductForCreative } from "@/lib/ads/plan/planAccessors";
 import { resolveBuildableFormat } from "@/lib/ads/creative/videoAdsEnabled";
 import { loadDraft, updateDraft, patchPhaseState, readPhaseStateOnly } from "../tools/sharedHelpers";
+import { getPhaseState } from "../phaseState";
 import { logEvent } from "@/lib/utils/eventLog";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { meterFor } from "@/lib/billing/credits";
@@ -278,7 +279,12 @@ async function buildCohortCreativesImpl({
 }) {
   const resolvedProduct = product || getPlanProductForCreative(plan?.plan_data);
 
-  const { creatives } = await loadDraft(supabase, userId, planId);
+  const { creatives, locked_state: startState } = await loadDraft(supabase, userId, planId);
+  // When the whole build began, stamped by whatever flipped it to generating. Carried through
+  // every progress write so the owner's timer counts from the start, not from the last landing.
+  // A resumed run (the cron, a takeover) keeps the original start, since the owner has been
+  // waiting since then.
+  const buildStartedAt = getPhaseState(startState).generation_progress?.started_at || new Date().toISOString();
   const openBoxes = (creatives || []).filter((c) => deriveStatus(c) !== "complete");
   if (openBoxes.length === 0) {
     return { filled: 0, requested: 0, failures: 0, nothing_to_do: true };
@@ -452,7 +458,7 @@ async function buildCohortCreativesImpl({
         total: (creatives || []).length,
         completed: (creatives || []).filter((c) => deriveStatus(c) === "complete").length,
         current_angle: box.angle?.label || null,
-        started_at: new Date().toISOString(),
+        started_at: buildStartedAt,
       },
     });
 

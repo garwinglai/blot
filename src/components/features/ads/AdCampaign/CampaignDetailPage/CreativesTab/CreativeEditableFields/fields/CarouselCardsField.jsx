@@ -10,7 +10,6 @@ import { useRegenPulse } from "../useRegenPulse";
 import FieldShell from "./FieldShell";
 import PreviewButton from "./PreviewButton";
 import AssetPickerModal from "./AssetPickerModal";
-import AssetPreviewModal from "./AssetPreviewModal";
 import CarouselCardRow from "./CarouselCardRow";
 
 /**
@@ -24,7 +23,6 @@ export default function CarouselCardsField({ planId, adIndex, creative, onSaved,
   const { rawAssets, isLoading: assetsLoading } = useAssets();
   const { openCanvasModal } = useWorkspace();
   const [pickerFor, setPickerFor] = useState(null); // card index being (re)imaged, or null
-  const [enlarged, setEnlarged] = useState(null); // { url, label, asset } | null
 
   const { value, onChange, saving, error } = useFieldSaver({
     planId, adIndex, rowKey: "cards",
@@ -106,7 +104,7 @@ export default function CarouselCardsField({ planId, adIndex, creative, onSaved,
                 resolving={swapping || (assetsLoading && Boolean(card.asset_id) && !asset)}
                 total={cards.length}
                 onPickImage={() => setPickerFor(i)}
-                onEnlarge={() => asset?.url && setEnlarged({ url: asset.url, label: null, asset })}
+                onOpenPreview={onOpenPreview ? () => onOpenPreview() : null}
                 onEdit={() => editCard(i, asset)}
                 onHeadline={(t) => patchCard(i, { headline: t || null })}
                 onDescription={(t) => patchCard(i, { description: t || null })}
@@ -147,7 +145,6 @@ export default function CarouselCardsField({ planId, adIndex, creative, onSaved,
         />
       )}
 
-      <AssetPreviewModal preview={enlarged} onClose={() => setEnlarged(null)} />
     </>
   );
 }

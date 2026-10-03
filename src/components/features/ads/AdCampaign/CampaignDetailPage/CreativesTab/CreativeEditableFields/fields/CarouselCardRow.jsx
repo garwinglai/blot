@@ -1,6 +1,6 @@
 "use client";
 
-import { PhotoIcon, TrashIcon, ArrowUpIcon, ArrowDownIcon, ArrowsPointingOutIcon, PencilSquareIcon } from "@heroicons/react/24/outline";
+import { PhotoIcon, TrashIcon, ArrowUpIcon, ArrowDownIcon, PencilSquareIcon } from "@heroicons/react/24/outline";
 import { META_LIMITS } from "@/lib/ai/agents/blot/creativePhase/generation/metaLimits";
 import ThumbImage from "./ThumbImage";
 import MediaSkeleton from "../../MediaSkeleton";
@@ -10,13 +10,14 @@ const THUMB_PX = 76;
 /**
  * One carousel card: image thumb + per-card headline/description + reorder/remove.
  *
- * The thumb behaves like the single-image asset field — click to enlarge, hover
- * for the enlarge + edit affordances (edit opens the canvas on THIS card's image).
+ * The thumb behaves like the single-image asset field: click to preview the ad, hover
+ * for the edit affordance (edit opens the canvas on THIS card's image). On a locked
+ * form the wrapper takes no pointer, so no hover promises a click that does nothing.
  * "Change" sits under the thumb and swaps the image through the asset picker.
  */
 export default function CarouselCardRow({
   index, card, asset, total, resolving = false,
-  onPickImage, onEnlarge, onEdit,
+  onPickImage, onOpenPreview, onEdit,
   onHeadline, onDescription, onRemove, onMoveUp, onMoveDown,
 }) {
   const isVideo = (asset?.mime_type || "").startsWith("video/");
@@ -26,26 +27,24 @@ export default function CarouselCardRow({
     <div className="flex gap-2.5 p-2 rounded-md border border-slate/20 bg-card">
       <div className="shrink-0 flex flex-col items-center gap-1">
         <div
-          className="group relative rounded-md border border-slate/25 overflow-hidden bg-paper"
+          className="group relative rounded-md border border-slate/25 overflow-hidden bg-paper has-[:disabled]:pointer-events-none"
           style={{ width: THUMB_PX, height: THUMB_PX }}
         >
           {hasImage ? (
             <>
               <button
                 type="button"
-                onClick={onEnlarge}
-                aria-label={`Enlarge card ${index + 1} image`}
-                className="block w-full h-full cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-plum/30"
+                onClick={onOpenPreview || undefined}
+                aria-label={`Preview the ad from card ${index + 1}`}
+                title="Preview"
+                className="block w-full h-full cursor-pointer focus:outline-none focus:ring-2 focus:ring-plum/30"
               >
                 <ThumbImage src={asset.url} isVideo={isVideo} />
               </button>
-              <div className="pointer-events-none absolute inset-0 bg-coal/0 group-hover:bg-coal/45 transition-colors" />
-              {/* pointer-events-none on the row so the gaps around the icons fall
-                  through to the enlarge button underneath; the icons re-enable it. */}
+              <div className="pointer-events-none absolute inset-0 bg-coal/0 group-hover:bg-coal/30 transition-colors" />
+              {/* pointer-events-none on the row so the gaps around the icon fall
+                  through to the preview button underneath; the icon re-enables it. */}
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                <OverlayBtn label={`Enlarge card ${index + 1} image`} onClick={onEnlarge}>
-                  <ArrowsPointingOutIcon className="w-3.5 h-3.5" />
-                </OverlayBtn>
                 {/* The canvas edits images only, so a video card gets no Edit. */}
                 {!isVideo && (
                   <OverlayBtn label={`Edit card ${index + 1} image`} onClick={onEdit}>
@@ -105,7 +104,7 @@ export default function CarouselCardRow({
   );
 }
 
-/** Hover action sitting on top of the thumb (enlarge / edit). */
+/** Hover action sitting on top of the thumb (edit). */
 function OverlayBtn({ label, onClick, children }) {
   return (
     <button

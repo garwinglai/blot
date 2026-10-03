@@ -863,10 +863,35 @@ export function useChatOrchestration() {
     if (!draftPanelOpen) openPanel("campaigns", { listTab: "drafts" });
   }, [streamingPlanPending, planPendingProduct, draftPanelOpen, openPanel, setCampaignBuilding]);
 
+  /**
+   * The draft opens the moment it is saved, not when Blot finishes talking about it.
+   *
+   * ⚠️ ON THE plan_document EVENT, NOT THE FINAL MESSAGE. The plan row exists as soon as
+   * build_campaign returns, but the message carrying plan_id only lands after Blot's closing
+   * prose has streamed. Waiting for it left the owner on a Drafts list with the building row
+   * gone and nothing to click but the draft they had to find themselves. The draft view
+   * brings its own loading states, and the creatives still generating show in their panel.
+   *
+   * Same courtesy as the build row: someone already reading a draft is left on it.
+   */
+  const streamOpenedPlanIdRef = useRef(null);
+  useEffect(() => {
+    const planId = streamingPlanData?.plan_id;
+    const campaignId = streamingPlanData?.campaign_entity_id;
+    if (!planId || !campaignId) return;
+    if (streamOpenedPlanIdRef.current === planId) return;
+    streamOpenedPlanIdRef.current = planId;
+    if (draftPanelOpen) return;
+    openPanel("campaigns", { campaignId, draftView: true });
+    setPlanViewed(true);
+  }, [streamingPlanData, draftPanelOpen, openPanel, setPlanViewed]);
+
   // Auto-open the draft panel when a freshly BUILT plan lands (build_campaign or
   // propose_plan_document). The "View plan" pill still shows, but the user
   // shouldn't have to click to see the plan they just asked for.
   // One-shot per message id (mirrors the update_plan auto-open above).
+  // The stream usually opened it already (above). Re-opening here would undo an owner who
+  // closed it while Blot finished its reply.
   const autoOpenedPlanDocRef = useRef(null);
   useEffect(() => {
     if (!msgs?.length) return;
@@ -877,6 +902,7 @@ export function useChatOrchestration() {
     if (autoOpenedPlanDocRef.current === lastMsg.id) return;
     autoOpenedPlanDocRef.current = lastMsg.id;
     if (draftPanelOpen) return;
+    if (streamOpenedPlanIdRef.current === meta.plan_id) return;
     let campaignId = meta.campaign_entity_id || plan?.campaign_entity_id || null;
     if (!campaignId) {
       for (let i = msgs.length - 1; i >= 0; i--) {

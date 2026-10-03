@@ -1,32 +1,46 @@
 "use client";
 
+import { BlotMascot } from "@/components/ui/Icons";
 import GeneratingChecklist from "./GeneratingChecklist";
+import GeneratingProgressBar from "./GeneratingProgressBar";
+import { etaLine, formatElapsed } from "./generatingEta";
 
 /**
- * The open side panel: what is happening and why editing waits, every ad with its tick, and
- * the two things the owner can do about it (look at the ads, or stop).
+ * The open side panel: Blot at work, how many ads exist so far, every ad with its picture
+ * as it lands, and the two things the owner can do about it (look at the ads, or stop).
+ *
+ * The clock sits under the bar beside the usual range. The range is plain words, the clock is
+ * numbers, so the two never read as one claim.
+ *
+ * Why editing waits is said once, above the pane (EditPausedBanner), so it isn't here too.
  *
  * ⚠️ FIXED WIDTH ON PURPOSE. The aside animates its own width when it folds; at a fixed width
  * this content is clipped as it closes instead of reflowing into a squashed column mid-slide.
  */
-export default function GeneratingPanelBody({ width, stopping, done, total, ads, onGoToAd, onViewAds, onStop }) {
+export default function GeneratingPanelBody({ width, stopping, done, total, elapsed = 0, ads, onGoToAd, onViewAds, onStop }) {
+  const eta = stopping ? null : etaLine(total, elapsed);
+  const count = stopping ? "Finishing the one in progress" : total > 0 ? `${done} of ${total} ready` : "Getting started";
   return (
     <div className="flex h-full flex-col" style={{ width }}>
-      <div className="flex items-start gap-2.5 px-3.5 pt-3.5 pb-3 border-b border-hairline">
-        <span className="w-4 h-4 rounded-full border-2 border-plum/25 border-t-plum animate-spin shrink-0" />
-        <div className="min-w-0 flex-1 -mt-px">
-          <p className="text-[12px] font-medium text-ink">{stopping ? "Stopping…" : "Generating creatives…"}</p>
-          {!stopping && total > 0 && (
-            <p className="text-[11px] text-slate tabular-nums">{done} of {total} done</p>
-          )}
-          <p className="mt-1.5 text-[11px] leading-snug text-slate">
-            {stopping
-              ? "Finishing the ad in progress, then stopping."
-              : "Open a finished ad to look. Editing unlocks once they all finish."}
-          </p>
+      <div className="px-4 pt-4 pb-3.5">
+        <div className="flex items-center gap-3">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-plum/10" aria-hidden="true">
+            <BlotMascot className="h-6 w-6" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-[13px] font-semibold text-ink">{stopping ? "Stopping…" : "Making your ads"}</p>
+            <p className="text-[12px] text-slate tabular-nums" aria-live="polite">{count}</p>
+          </div>
         </div>
+        <GeneratingProgressBar ads={ads} stopping={stopping} className="mt-3.5" />
+        {!stopping && (
+          <div className="mt-2 flex items-baseline justify-between gap-2 text-[11px] text-slate">
+            <span>{eta}</span>
+            <span className="tabular-nums">{formatElapsed(elapsed)}</span>
+          </div>
+        )}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-1.5 [scrollbar-width:thin]">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:thin]">
         <GeneratingChecklist ads={ads} onGoToAd={onGoToAd} />
       </div>
       {(onViewAds || onStop) && (

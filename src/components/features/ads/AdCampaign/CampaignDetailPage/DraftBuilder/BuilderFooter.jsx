@@ -6,7 +6,7 @@ import { ArrowRightIcon } from "@heroicons/react/24/outline";
 /**
  * One button, and an honest reason when it is off.
  *
- * Off the Review node it reads "Review" and unlocks when the tree has no
+ * Off the Review node it reads "Next: Review" and unlocks when the tree has no
  * warnings left. It is the only way to Review: the tree has no row for it. On
  * Review it becomes "Launch as Drafts in Meta" — the
  * label says drafts because that is what the push actually creates: campaign,
@@ -43,7 +43,7 @@ export default function BuilderFooter({
           type="button"
           onClick={onViewCampaign}
           disabled={!onViewCampaign}
-          className="px-4 py-2 rounded-lg bg-sage text-cream text-[13px] font-medium hover:bg-sage/90 transition-colors whitespace-nowrap inline-flex items-center gap-1.5 disabled:bg-slate/30 disabled:cursor-not-allowed"
+          className="self-stretch px-4 py-2 rounded-lg bg-sage text-cream text-[13px] font-medium hover:bg-sage/90 transition-colors whitespace-nowrap inline-flex items-center gap-1.5 disabled:bg-slate/30 disabled:cursor-not-allowed"
         >
           <CheckIcon className="w-3.5 h-3.5" strokeWidth={3} />
           View campaign
@@ -53,7 +53,7 @@ export default function BuilderFooter({
     );
   }
 
-  const label = onReviewNode ? "Launch as Drafts in Meta" : "Review";
+  const label = onReviewNode ? "Launch as Drafts in Meta" : "Next: Review";
   const disabled = onReviewNode ? launchBlocked || !ready : !ready;
   const handler = onReviewNode ? onLaunch : onReview;
 
@@ -75,7 +75,7 @@ export default function BuilderFooter({
         type="button"
         onClick={() => handler?.()}
         disabled={disabled || busy || !handler}
-        className="px-4 py-2 rounded-lg bg-apricot text-ink text-[13px] font-medium hover:bg-apricot/90 transition-colors whitespace-nowrap disabled:bg-slate/30 disabled:cursor-not-allowed"
+        className="self-stretch inline-flex items-center px-4 py-2 rounded-lg bg-apricot text-ink text-[13px] font-medium hover:bg-apricot/90 transition-colors whitespace-nowrap disabled:bg-slate/30 disabled:cursor-not-allowed"
       >
         {busy ? "Working…" : label}
       </button>
@@ -90,8 +90,9 @@ function Bar({ autoAgent, children }) {
           Pinned to the far left it read as a separate feature with a lake of empty bar between
           it and the thing it describes. It is the flexible half of this group, so `min-w-0` here
           and `shrink-0` on the action is what truncates its sentence rather than pushing Launch
-          off a narrow panel. */}
-      <div className="px-6 py-3 flex items-center justify-end gap-3">
+          off a narrow panel. The row stretches so the action matches the agent's two-line
+          height instead of floating short beside it. */}
+      <div className="px-6 py-3 flex items-stretch justify-end gap-3">
         {autoAgent && <div className="flex min-w-0 items-center">{autoAgent}</div>}
         <div className="flex shrink-0 items-center gap-3">{children}</div>
       </div>

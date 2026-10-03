@@ -60,9 +60,9 @@ describe("BuilderNavTree", () => {
 const footer = (props = {}) => renderToStaticMarkup(h(BuilderFooter, { onReview: () => {}, onLaunch: () => {}, ...props }));
 
 describe("BuilderFooter", () => {
-  it("says Review off the review section, and keeps the count and the lock", () => {
+  it("says Next: Review off the review section, and keeps the count and the lock", () => {
     const html = footer({ ready: false, missingCount: 2 });
-    expect(html).toContain(">Review</button>");
+    expect(html).toContain(">Next: Review</button>");
     expect(html).toContain("2 things left");
     expect(html).toMatch(/<button[^>]*\sdisabled=""/);
   });

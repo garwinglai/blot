@@ -44,6 +44,9 @@ export function toPreviewProps(ad, brand) {
  */
 export default function SetupAdPane({ ad, ordinal = 1, adSetIndex = 0, planData = null, planId = null, adSetName, onReplace, onChanged }) {
   const [previewOpen, setPreviewOpen] = useState(false);
+  // The placement a clicked picture runs in, so the 9:16 opens on Stories. Null keeps the last one.
+  const [previewPlacement, setPreviewPlacement] = useState(null);
+  const openPreview = (placement = null) => { setPreviewPlacement(placement); setPreviewOpen(true); };
   const { brandKit } = useBrandKit();
   const { confirm, modal } = useSetupConfirm();
   const props = toPreviewProps(ad, {
@@ -85,11 +88,12 @@ export default function SetupAdPane({ ad, ordinal = 1, adSetIndex = 0, planData 
           // source never writes to the plan.
           planId={planId}
           planData={formPlanData}
-          onOpenPreview={() => setPreviewOpen(true)}
+          onOpenPreview={openPreview}
         />
       </AdFormSourceProvider>
       <AdPreviewDrawer
         isOpen={previewOpen}
+        placement={previewPlacement}
         onClose={() => setPreviewOpen(false)}
         preview={preview}
         brand={{ business_name: props.brand.name, avatar_url: props.brand.avatar_url }}

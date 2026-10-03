@@ -1204,6 +1204,8 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
                 // One row per ad, ticked as it lands; a finished one opens read-only.
                 ads={ads}
                 onGoToAd={goToAd}
+                // The build's own start, so the clock survives a reload.
+                startedAt={getPhaseState(readinessCohort?.locked_state).generation_progress?.started_at || null}
               />
             ) : null}
           />

@@ -60,11 +60,13 @@ describe("NodeMarker while an ad is building", () => {
     expect(html).not.toContain("animate-spin");
   });
 
-  it("uses the generating card's spinner, in the same 16px slot", () => {
+  it("spins like the panel's building rows, in the tree's 16px slot", () => {
+    // Size apart, one spinner: the tree row and the panel row for the same ad must read as one thing.
+    const look = (cls) => cls?.split(" ").filter((c) => !/^([wh]-|shrink-)/.test(c)).join(" ");
     const row = spinnerClass(renderToStaticMarkup(h(NodeMarker, { generating: true })));
-    const card = spinnerClass(renderToStaticMarkup(h(GeneratingStatus, { onCancel: () => {} })));
+    const panel = spinnerClass(renderToStaticMarkup(h(GeneratingStatus, { onCancel: () => {}, ads: [{ adIndex: 0, name: "A", done: false }] })));
     expect(row).toBeTruthy();
-    expect(row).toBe(card);
+    expect(look(row)).toBe(look(panel)?.replace(" motion-reduce:animate-none", ""));
     expect(row).toContain("w-4");
     expect(row).toContain("h-4");
   });
@@ -101,11 +103,18 @@ describe("GeneratingStatus", () => {
   });
 
   it("counts what has landed, because that is the only progress anything here knows", () => {
-    expect(html({ done: 3, total: 4 })).toContain("3 of 4 done");
+    expect(html({ done: 3, total: 4 })).toContain("3 of 4 ready");
+  });
+
+  it("shows a clock from the build's start and how long builds usually take", () => {
+    const startedAt = new Date(Date.now() - 65_000).toISOString();
+    const out = html({ done: 0, total: 2, startedAt, ads: [{ adIndex: 0, name: "A", done: false }] });
+    expect(out).toContain("Usually 2 to 4 min");
+    expect(out).toMatch(/1:0[5-6]/);
   });
 
   it("claims no count before the plan says how many ads there are", () => {
-    expect(html({ done: 0, total: 0 })).not.toContain("done");
+    expect(html({ done: 0, total: 0 })).not.toMatch(/\d+ of \d+/);
   });
 });
 

@@ -23,6 +23,9 @@ import AdPreviewDrawer, { useAdPreview } from "../AdPreviewDrawer";
  */
 export default function CreativePreviewArea({ creative, brand, products, planId, planData = null, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, liveOverlay = {}, onPreviewChange, readOnly = false, onExitManual = null }) {
   const [previewOpen, setPreviewOpen] = useState(false);
+  // The placement a clicked picture runs in, so the 9:16 opens on Stories. Null keeps the last one.
+  const [previewPlacement, setPreviewPlacement] = useState(null);
+  const openPreview = (placement = null) => { setPreviewPlacement(placement); setPreviewOpen(true); };
   const [regenOpen, setRegenOpen] = useState(false);
   // The regeneration runs inside a chat turn, so this clears on
   // blot:chat-turn-complete (see below), not on a fetch we own.
@@ -139,13 +142,14 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
             leadFormSpec={leadFormSpec}
             onLeadFormSaved={onLeadFormSaved}
             onPreviewChange={onPreviewChange}
-            onOpenPreview={() => setPreviewOpen(true)}
+            onOpenPreview={openPreview}
           />
         </fieldset>
       </div>
 
       <AdPreviewDrawer
         isOpen={previewOpen}
+        placement={previewPlacement}
         onClose={() => setPreviewOpen(false)}
         preview={preview}
         brand={brand}

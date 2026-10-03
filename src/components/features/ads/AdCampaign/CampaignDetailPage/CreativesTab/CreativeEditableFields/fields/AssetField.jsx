@@ -10,16 +10,17 @@ import { useFieldSaver } from "../useFieldSaver";
 import { useRegenPulse } from "../useRegenPulse";
 import FieldShell from "./FieldShell";
 import AssetPickerModal from "./AssetPickerModal";
-import AssetPreviewModal from "./AssetPreviewModal";
 import ThumbImage from "./ThumbImage";
 import MediaSkeleton from "../../MediaSkeleton";
 import PreviewButton from "./PreviewButton";
+import AssetViewerModal from "./AssetViewerModal";
 import { useAdFormSource, useFieldLock } from "../adFormSource";
 import { AD_FIELDS } from "@/lib/ads/meta/liveEditability";
 
-// Default display size of the primary (editable) creative image. Big enough to
-// judge the ad at a glance without opening the enlarge modal.
-const PRIMARY_SIZE = 208;
+// Width of the primary (editable) creative image. Half the field's width
+// (container query units, see the @container wrapper below), so it grows and
+// shrinks with the panel, held between a readable floor and a sane ceiling.
+const PRIMARY_SIZE = "clamp(240px, 50cqw, 440px)";
 
 /**
  * Attaches an asset (image/video) to a creative. row_key="asset" stores the
@@ -34,7 +35,7 @@ const PRIMARY_SIZE = 208;
  */
 export default function AssetField({ planId, adIndex, creative, needed = false, onSaved, onPreviewChange, onOpenPreview = null }) {
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [enlarged, setEnlarged] = useState(null); // { url, label, asset } | null
+  const [viewing, setViewing] = useState(null); // { url, label, asset } | null
   const { rawAssets, isLoading: assetsLoading } = useAssets();
   const { openCanvasModal } = useWorkspace();
   const lock = useFieldLock(AD_FIELDS.ASSET);
@@ -125,45 +126,47 @@ export default function AssetField({ planId, adIndex, creative, needed = false, 
           </span>
         }
       >
-        {primary && !swapping ? (
-          <div className="flex items-start gap-3">
-            <PrimaryAsset
-              thumb={primary}
-              onEnlarge={() => setEnlarged(primary)}
-              onEdit={lock ? null : () => handleEdit(primary)}
-            />
-            {secondaries.length > 0 && (
-              <div className="flex items-end gap-2.5 pt-1">
-                {secondaries.map((t) => (
-                  <VariantThumb key={t.label || "asset"} thumb={t} onEnlarge={() => setEnlarged(t)} />
-                ))}
-              </div>
-            )}
-          </div>
-        ) : resolving ? (
-          <div
-            className="rounded-lg border border-slate/25 overflow-hidden bg-paper"
-            style={{ width: PRIMARY_SIZE }}
-          >
-            <MediaSkeleton aspectRatio="1 / 1" />
-          </div>
-        ) : lock ? (
-          <div
-            className="flex items-center justify-center rounded-md border border-dashed border-slate/30 bg-paper text-[11px] text-slate"
-            style={{ width: PRIMARY_SIZE, aspectRatio: "1 / 1" }}
-          >
-            No image on this ad
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setPickerOpen(true)}
-            className="w-full aspect-[4/3] max-w-[180px] rounded-md border border-dashed border-slate/30 bg-paper hover:border-plum/40 flex flex-col items-center justify-center gap-1 text-slate hover:text-plum transition-colors"
-          >
-            <PhotoIcon className="w-6 h-6" />
-            <span className="text-[11px] font-medium">+ Asset</span>
-          </button>
-        )}
+        <div className="@container">
+          {primary && !swapping ? (
+            <div className="flex items-start gap-3">
+              <PrimaryAsset
+                thumb={primary}
+                onOpen={() => setViewing(primary)}
+                onEdit={lock ? null : () => handleEdit(primary)}
+              />
+              {secondaries.length > 0 && (
+                <div className="flex items-end gap-2.5 pt-1">
+                  {secondaries.map((t) => (
+                    <VariantThumb key={t.label || "asset"} thumb={t} onOpen={() => setViewing(t)} />
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : resolving ? (
+            <div
+              className="rounded-lg border border-slate/25 overflow-hidden bg-paper"
+              style={{ width: PRIMARY_SIZE }}
+            >
+              <MediaSkeleton aspectRatio="1 / 1" />
+            </div>
+          ) : lock ? (
+            <div
+              className="flex items-center justify-center rounded-md border border-dashed border-slate/30 bg-paper text-[11px] text-slate"
+              style={{ width: PRIMARY_SIZE, aspectRatio: "1 / 1" }}
+            >
+              No image on this ad
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setPickerOpen(true)}
+              className="w-full aspect-[4/3] max-w-[180px] rounded-md border border-dashed border-slate/30 bg-paper hover:border-plum/40 flex flex-col items-center justify-center gap-1 text-slate hover:text-plum transition-colors"
+            >
+              <PhotoIcon className="w-6 h-6" />
+              <span className="text-[11px] font-medium">+ Asset</span>
+            </button>
+          )}
+        </div>
         {/* A live ad's picture is swapped by Blot making a new one with the owner,
             so the way to change it is a conversation, not the picker. */}
         {lock && onReplaceAsset && (
@@ -186,17 +189,22 @@ export default function AssetField({ planId, adIndex, creative, needed = false, 
         />
       )}
 
-      <AssetPreviewModal preview={enlarged} onClose={() => setEnlarged(null)} />
+      <AssetViewerModal viewing={viewing} onClose={() => setViewing(null)} />
     </>
   );
 }
 
 /**
- * The primary (editable) creative image, shown large. Click to enlarge; the
- * "Edit" button (bottom-right) opens the canvas editor. Videos show a placeholder
- * and no Edit button (the canvas edits images only).
+ * The primary (editable) creative image, shown large. Click to open the image
+ * full screen (AssetViewerModal); the "Edit" button (bottom-right) opens the canvas editor. Videos show
+ * a placeholder and no Edit button (the canvas edits images only).
+ *
+ * ⚠️ NO HOVER HINT ON A LOCKED FORM. A disabled fieldset (a launched ad, or one
+ * opened while the rest of the batch builds) disables this button, but `:hover`
+ * still fired on the wrapper, so the hint promised a click that did nothing. The
+ * hover group is the button itself, and a disabled button takes no pointer.
  */
-function PrimaryAsset({ thumb, onEnlarge, onEdit }) {
+function PrimaryAsset({ thumb, onOpen, onEdit }) {
   const isImage = thumb.asset?.url && !(thumb.asset?.mime_type || "").startsWith("video/");
   // Known ratio (a labelled variant) → frame to that ratio. A single asset with
   // no label → render at the image's NATURAL aspect instead of forcing a square,
@@ -223,7 +231,7 @@ function PrimaryAsset({ thumb, onEnlarge, onEdit }) {
   return (
     <div className="flex flex-col items-start gap-1">
       <div
-        className="group relative rounded-lg border border-slate/25 overflow-hidden bg-paper"
+        className="relative rounded-lg border border-slate/25 overflow-hidden bg-paper"
         style={
           known
             ? { width: PRIMARY_SIZE, aspectRatio: aspectToCss(thumb.label) }
@@ -231,11 +239,10 @@ function PrimaryAsset({ thumb, onEnlarge, onEdit }) {
         }
       >
         {!loaded && <div className="absolute inset-0 animate-pulse bg-slate/15 pointer-events-none z-[1]" aria-hidden="true" />}
-        <button
-          type="button"
-          onClick={onEnlarge}
-          aria-label={`Enlarge ${thumb.label || "asset"}`}
-          className={`block w-full cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-plum/30 ${known ? "h-full" : ""}`}
+        <MediaButton
+          onClick={onOpen}
+          label={`View the image large${thumb.label ? ` at ${thumb.label}` : ""}`}
+          className={`block w-full ${known ? "h-full" : ""}`}
         >
           {isImage ? (
             <img ref={mediaRef} src={thumb.url} alt="" onLoad={() => setLoaded(true)} onError={() => setLoaded(true)} className={mediaClass} />
@@ -250,19 +257,16 @@ function PrimaryAsset({ thumb, onEnlarge, onEdit }) {
               className={mediaClass}
             />
           )}
-          {/* Enlarge affordance — surfaces on hover, mirrors the variant thumbs. */}
-          <div className="absolute inset-0 bg-coal/0 group-hover:bg-coal/20 transition-colors flex items-center justify-center pointer-events-none">
-            <ArrowsPointingOutIcon className="w-5 h-5 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
-          </div>
+          {onOpen && <PreviewHint />}
           {/* Video marker — bottom-LEFT so it never collides with Edit. */}
           {!isImage && <VideoBadge />}
-        </button>
+        </MediaButton>
         {isImage && onEdit && (
           <button
             type="button"
             onClick={onEdit}
             aria-label="Edit image"
-            className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-md bg-coal/70 px-2 py-1 text-[11px] font-medium text-white backdrop-blur-sm hover:bg-coal/85 transition-colors focus:outline-none focus:ring-2 focus:ring-white/50"
+            className="absolute bottom-2 right-2 disabled:hidden inline-flex items-center gap-1 rounded-md bg-coal/70 px-2 py-1 text-[11px] font-medium text-white backdrop-blur-sm hover:bg-coal/85 transition-colors focus:outline-none focus:ring-2 focus:ring-white/50"
           >
             <PencilSquareIcon className="w-3.5 h-3.5" />
             Edit
@@ -278,29 +282,60 @@ function PrimaryAsset({ thumb, onEnlarge, onEdit }) {
 
 /**
  * One secondary aspect thumbnail, sized to its ratio (fixed height, ratio-derived
- * width). Click to enlarge. Label sits underneath.
+ * width). Click to open that image full screen. Label sits
+ * underneath.
  */
-function VariantThumb({ thumb, onEnlarge }) {
+function VariantThumb({ thumb, onOpen }) {
   const isImage = thumb.asset?.url && !(thumb.asset?.mime_type || "").startsWith("video/");
   return (
     <div className="flex flex-col items-center gap-1">
-      <button
-        type="button"
-        onClick={onEnlarge}
-        aria-label={`Enlarge ${thumb.label || "asset"}`}
-        className="group relative rounded-md border border-slate/25 overflow-hidden bg-paper hover:border-slate/40 focus:outline-none focus:ring-2 focus:ring-plum/30 transition-colors"
+      <MediaButton
+        onClick={onOpen}
+        label={`View the ${thumb.label || ""} image large`}
+        className="relative rounded-md border border-slate/25 overflow-hidden bg-paper"
         style={{ height: 84, aspectRatio: aspectToCss(thumb.label || "1:1") }}
       >
         <ThumbImage src={thumb.url} isVideo={!isImage} />
-        <div className="absolute inset-0 bg-coal/0 group-hover:bg-coal/25 transition-colors flex items-center justify-center">
-          <ArrowsPointingOutIcon className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
-        </div>
+        {onOpen && <PreviewHint small />}
         {!isImage && <VideoBadge />}
-      </button>
+      </MediaButton>
       {thumb.label && (
         <span className="text-[10px] text-slate font-medium leading-none">{thumb.label}</span>
       )}
     </div>
+  );
+}
+
+/**
+ * The picture as a control that opens it full screen, or as a plain frame when
+ * there is nothing to open. `group` lives here (see PrimaryAsset), and a disabled
+ * button drops the pointer so a locked form shows no hint.
+ */
+function MediaButton({ onClick, label, className = "", style, children }) {
+  if (!onClick) return <div className={className} style={style}>{children}</div>;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title="View large"
+      className={`group cursor-zoom-in disabled:pointer-events-none focus:outline-none focus-visible:ring-2 focus-visible:ring-plum/30 ${className}`}
+      style={style}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** What a click does, shown on hover: open the picture large. */
+function PreviewHint({ small = false }) {
+  return (
+    <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-coal/0 transition-colors group-hover:bg-coal/25 group-focus-visible:bg-coal/25">
+      <span className={`inline-flex items-center gap-1 rounded-full bg-coal/70 font-medium text-white opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 ${small ? "p-1.5" : "px-2.5 py-1 text-[11px]"}`}>
+        <ArrowsPointingOutIcon className="h-3.5 w-3.5" aria-hidden="true" />
+        {!small && "View large"}
+      </span>
+    </span>
   );
 }
 

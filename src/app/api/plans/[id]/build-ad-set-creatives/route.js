@@ -13,7 +13,7 @@
 
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
-import { makeBlankCreative } from "@/lib/ads/cohortDraft/cohortDraftShape";
+import { makeBlankCreative, deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { loadDraft, writeDraft, patchPhaseState } from "@/lib/ai/agents/blot/creativePhase/tools/sharedHelpers";
 import { PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhase/phaseState";
 import { buildCohortCreatives } from "@/lib/ai/agents/blot/creativePhase/generation/buildCohortCreatives";
@@ -100,6 +100,13 @@ export async function POST(request, { params }) {
   await patchPhaseState(supabase, user.id, planId, {
     status: PHASE_STATUSES.GENERATING,
     canceled_at: null,
+    // A fresh start for the owner's timer, else it counts from the plan's first build.
+    generation_progress: {
+      total: (creatives || []).length + newBoxes.length,
+      completed: (creatives || []).filter((c) => deriveStatus(c) === "complete").length,
+      current_angle: null,
+      started_at: new Date().toISOString(),
+    },
   });
   try {
     const result = await buildCohortCreatives({

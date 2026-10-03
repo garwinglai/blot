@@ -14,6 +14,7 @@ import RailResizeHandle from "./RailResizeHandle";
 import { generatingAdIndexes } from "./generatingAds";
 import { useNodeEdit } from "./useNodeEdit";
 import EditNodeModal from "./EditNodeModal";
+import EditPausedBanner from "./EditPausedBanner";
 
 /**
  * A draft campaign as one screen: the structure on the left, whatever is
@@ -155,10 +156,12 @@ export default function DraftBuilder({
   }
 
   // The ads the build is making, named as the tree names them, each done once its creative lands.
+  // Its picture rides along, so a finished row can show the ad it made.
+  const assetByAd = new Map((creatives || []).map((c) => [c?.ad_index ?? 0, c?.asset_id || null]));
   const statusNode = typeof status === "function"
     ? status({
       ads: (completeness?.ads || []).slice().sort((a, b) => a.adIndex - b.adIndex)
-        .map((ad) => ({ adIndex: ad.adIndex, name: ad.name, done: !generatingAds.has(ad.adIndex) })),
+        .map((ad) => ({ adIndex: ad.adIndex, name: ad.name, done: !generatingAds.has(ad.adIndex), assetId: assetByAd.get(ad.adIndex) || null })),
       goToAd: (adIndex) => select({ kind: "ad", adIndex }),
     })
     : status;
@@ -197,28 +200,33 @@ export default function DraftBuilder({
         {/* Draggable divider. touch-none so a touch drag resizes instead of scrolling the pane. */}
         <RailResizeHandle onPointerDown={startRailDrag} />
 
-        <div data-page-scroll="" className="relative flex-1 min-w-0 min-h-0 overflow-y-auto">
-          {filling && (
-            // Blot is writing. Dim rather than replace — the owner should see
-            // their own fields being filled in, not a screen that went away.
-            <div className="absolute inset-0 z-20 flex items-start justify-center pt-24 bg-paper/70 backdrop-blur-[1px]">
-              <div className="flex items-center gap-2.5 rounded-lg border border-plum/25 bg-paper px-4 py-2.5 shadow-sm">
-                <LoadingSpinner size="sm" />
-                <span className="text-[13px] text-ink">Blot is filling this in…</span>
+        <div className="flex-1 min-w-0 min-h-0 flex flex-col">
+          {/* Outside the scroller, so it stays put while the pane scrolls and the ad pane's
+              full-height columns lose its height instead of overflowing by it. */}
+          {generating && <EditPausedBanner />}
+          <div data-page-scroll="" className="relative flex-1 min-w-0 min-h-0 overflow-y-auto">
+            {filling && (
+              // Blot is writing. Dim rather than replace — the owner should see
+              // their own fields being filled in, not a screen that went away.
+              <div className="absolute inset-0 z-20 flex items-start justify-center pt-24 bg-paper/70 backdrop-blur-[1px]">
+                <div className="flex items-center gap-2.5 rounded-lg border border-plum/25 bg-paper px-4 py-2.5 shadow-sm">
+                  <LoadingSpinner size="sm" />
+                  <span className="text-[13px] text-ink">Blot is filling this in…</span>
+                </div>
               </div>
-            </div>
-          )}
-          {/* ⚠️ ONE INSET AND ONE MEASURE FOR EVERY PANE, AND THEY LIVE HERE. Each
-              pane used to bring its own and no two agreed: the plan sat 32px down in
-              an 800px column, the campaign was centred in a 672px one, the ad sets
-              left-aligned at 0. Clicking through the tree moved the page under the
-              reader every time. A pane sets no page padding, no max width and no
-              mx-auto — it fills what it is given.
+            )}
+            {/* ⚠️ ONE INSET AND ONE MEASURE FOR EVERY PANE, AND THEY LIVE HERE. Each
+                pane used to bring its own and no two agreed: the plan sat 32px down in
+                an 800px column, the campaign was centred in a 672px one, the ad sets
+                left-aligned at 0. Clicking through the tree moved the page under the
+                reader every time. A pane sets no page padding, no max width and no
+                mx-auto — it fills what it is given.
 
-              The ad pane is the one exception and takes none of it: it is a
-              full-height two-column layout that fills the pane, and its own columns
-              already carry this same 16px. */}
-          <div className={`@container/pane ${paneBox(node.kind)}`}>{pane}</div>
+                The ad pane is the one exception and takes none of it: it is a
+                full-height two-column layout that fills the pane, and its own columns
+                already carry this same 16px. */}
+            <div className={`@container/pane ${paneBox(node.kind)}`}>{pane}</div>
+          </div>
         </div>
         {/* ⚠️ THE BUILD STATUS IS A COLUMN BESIDE THE PANE, NOT A CARD OVER IT (owner call
             2026-10-01). Every floating spot it has had covered something; docked here the pane

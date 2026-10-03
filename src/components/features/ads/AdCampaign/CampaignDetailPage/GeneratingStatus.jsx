@@ -8,6 +8,7 @@ import StopGeneratingModal from "./StopGeneratingModal";
 import GeneratingPanelBody from "./GeneratingPanelBody";
 import GeneratingStrip from "./GeneratingStrip";
 import GeneratingTab from "./GeneratingTab";
+import useElapsedSeconds from "./useElapsedSeconds";
 
 const OPEN_WIDTH = 240;
 const FOLDED_WIDTH = 44;
@@ -26,18 +27,21 @@ const FOLDED_WIDTH = 44;
  *
  * Editing is locked during this window (a half-built plan shouldn't be edited under the
  * user), so it says why, counts what has landed, and lists every ad with a tick as each one
- * lands (owner call 2026-09-29). A ticked ad opens from the list.
+ * lands (owner call 2026-09-29). A ticked ad opens from the list. A clock counts from the
+ * build's start next to how long builds usually take, so the wait has an edge.
  *
  * Stop ends the build and keeps the ads already made. ⚠️ It asks first — see
  * StopGeneratingModal. It is a square, not an ✕: an ✕ next to a progress indicator reads
  * as "dismiss this", and dismissing is the opposite of what it does.
  */
-export default function GeneratingStatus({ onViewAds, onCancel, done = 0, total = 0, ads = [], onGoToAd = null }) {
+export default function GeneratingStatus({ onViewAds, onCancel, done = 0, total = 0, ads = [], onGoToAd = null, startedAt = null }) {
   const [stopping, setStopping] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [open, setOpen] = useState(true);
   const reduceMotion = useReducedMotion();
   const remaining = total > done ? total - done : 0;
+  // One clock for both faces, so folding and unfolding never restarts it.
+  const elapsed = useElapsedSeconds(startedAt);
 
   async function handleCancel() {
     if (stopping) return;
@@ -52,7 +56,7 @@ export default function GeneratingStatus({ onViewAds, onCancel, done = 0, total 
     }
   }
 
-  const shared = { stopping, done, total, onToggle: () => setOpen((v) => !v) };
+  const shared = { stopping, done, total, elapsed, onToggle: () => setOpen((v) => !v) };
 
   return (
     <motion.aside
