@@ -50,10 +50,12 @@ export function withoutFaultedAds(object, check) {
  * written again whole (~20-30s of Opus), and a set still refused went back to the chat, which
  * asked for a fresh one. Now the writer sees its whole set and sends back only the ads named,
  * so the rest stay exactly as checked, under the same checks.
- * @param {{ prompt: string, schema: import("zod").ZodTypeAny, check: (object) => string[], meter?: object }} args
+ * @param {{ prompt: string, schema: import("zod").ZodTypeAny, check: (object) => string[], meter?: object, repairs?: number }} args
+ *   repairs: how many times a refused set goes back. The chat asks for one, since the owner is
+ *   waiting on the drawing too.
  * @returns {Promise<{ object, firstFaults: string[], faults: string[] }>} faults are what is still wrong after the repairs
  */
-export async function writeAdIdeas({ prompt, schema, check, meter = null }) {
+export async function writeAdIdeas({ prompt, schema, check, meter = null, repairs = REPAIRS }) {
   const call = (messages, shape = schema) => generateObjectWithFallback("analysis", {
     schema: shape, messages, maxOutputTokens: 16000,
     providerOptions: { anthropic: { thinking: { type: "adaptive" }, effort: "high" } },
@@ -62,7 +64,7 @@ export async function writeAdIdeas({ prompt, schema, check, meter = null }) {
   let { object } = await call([{ role: "user", content: prompt }]);
   const firstFaults = check(object);
   let faults = firstFaults;
-  for (let round = 0; faults.length && round < REPAIRS; round += 1) {
+  for (let round = 0; faults.length && round < repairs; round += 1) {
     const sentBack = JSON.stringify({ recorded: false, fix_these: faults });
     const before = [{ role: "user", content: prompt }, { role: "assistant", content: JSON.stringify(object) }];
     const bad = adsAtFault(object, check);

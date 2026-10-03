@@ -55,7 +55,9 @@ async function photoFor({ ad, brand, productUrls, ctx, aspectRatio, meter }) {
 }
 
 /** @returns {Promise<{ imageResult, instruction, overflow: string[] }>} same shape generateOneCreative returns */
-export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls = [], facts = [], quotes = null, ctx = null, aspectRatio = "4:5", meter = null }) {
+// budgetMs: the wall clock this ad gets. A chat turn has less than a build, since the writer and
+// the reply share its 300s.
+export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls = [], facts = [], quotes = null, ctx = null, aspectRatio = "4:5", meter = null, budgetMs = RENDER_BUDGET_MS }) {
   const { width, height } = sizeFor(aspectRatio);
   let photo = null;
   // Any ad that shows something real gets a photograph, whether it fills the frame or sits in a
@@ -101,7 +103,7 @@ export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls 
   // at 2-3 minutes each kept an ad past both: every run was declared dead mid-ad and restarted from
   // scratch, so nothing was ever saved. Past the budget the best draw so far ships.
   const startedAt = Date.now() - (photo ? photoMs : 0);
-  const left = () => RENDER_BUDGET_MS - (Date.now() - startedAt);
+  const left = () => budgetMs - (Date.now() - startedAt);
   let drawn = await draw([]);
   let best = drawn;
   let lastDrawMs = Date.now() - startedAt - (photo ? photoMs : 0);

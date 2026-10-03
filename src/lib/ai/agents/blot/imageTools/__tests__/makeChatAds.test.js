@@ -1,0 +1,81 @@
+/**
+ * makeChatAds: the chat's ad goes through the one writer and the v2 render, carrying the ads
+ * already made, and a picture the owner described is put on it.
+ */
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const writeAdIdeas = vi.fn();
+const renderV2Creative = vi.fn();
+const emitGeneratedImage = vi.fn();
+const drawOwnerPicture = vi.fn();
+vi.mock("@/lib/ads/creative/v2/writeAdIdeas", async (orig) => ({ ...(await orig()), writeAdIdeas: (...a) => writeAdIdeas(...a) }));
+vi.mock("@/lib/ads/creative/v2/render/renderV2Creative", () => ({ renderV2Creative: (...a) => renderV2Creative(...a) }));
+vi.mock("@/lib/ads/creative/v2/drawOwnerPicture", () => ({ drawOwnerPicture: (...a) => drawOwnerPicture(...a) }));
+vi.mock("../emitGeneratedImage", () => ({ emitGeneratedImage: (...a) => emitGeneratedImage(...a) }));
+vi.mock("@/lib/ads/creative/v2/adProfile", () => ({ researchForAd: async () => ({ sections: { product: { title: "Pad", price_display: "$49" } } }) }));
+vi.mock("@/lib/ads/creative/v2/adsAlreadyMade", async (orig) => ({ ...(await orig()), adsAlreadyMade: async () => ['- Price: "Half the cost"'] }));
+vi.mock("@/lib/ads/creative/resolveBrandLogo", () => ({ resolveBrandLogoUrl: async () => "https://x/logo.png" }));
+vi.mock("@/services/brand/businessFacts", () => ({ loadCustomerQuotes: async () => [] }));
+vi.mock("@/lib/ads/campaignFlow/checkRejections", () => ({ recordCheckRejection: async () => {} }));
+
+const { makeChatAds, CHAT_RENDER_BUDGET_MS } = await import("../makeChatAds");
+
+const idea = (over = {}) => ({
+  who: "w", feel: "f", awareness: "problem_aware", argument: "Time saved", why: "y", format: "chat", why_it_stops: "s",
+  picture: 'A chat that says "Done by 9"', on_image_words: "Done by 9", render: "designed", photo: null,
+  headline: "Done by 9am", primary_text: "pt", description: "d", cta: "SHOP_NOW", kind: "chat_demo", hook_type: "bold_claim", offer: "none", ...over,
+});
+const ctx = { supabase: {}, userId: "u", brandKit: { business_name: "Acme", colors: [{ role: "primary", hex: "#123456" }] }, conversation: null };
+const product = { productId: "p1", productUrls: ["https://x/p.png"], title: "Pad" };
+
+beforeEach(() => {
+  writeAdIdeas.mockReset().mockResolvedValue({ object: { buyer_read: "b", ads: [idea()] }, firstFaults: [], faults: [] });
+  renderV2Creative.mockReset().mockResolvedValue({ imageResult: { ok: true, url: "https://fal/x.png", width: 1080, height: 1350 }, instruction: "[creative v2 · designed · chat] …" });
+  emitGeneratedImage.mockReset().mockResolvedValue({ id: "img_1" });
+  drawOwnerPicture.mockReset().mockResolvedValue({ hook: "Their words", photo: "a shoe", picks: null, render: "designed" });
+});
+
+describe("makeChatAds", () => {
+  it("writes from the ads already made and what the owner said, with one repair", async () => {
+    await makeChatAds(ctx, { product, ownerSaid: "about speed", count: 1, aspectRatio: "4:5" });
+    const { prompt, repairs } = writeAdIdeas.mock.calls[0][0];
+    expect(prompt).toMatch(/ALREADY MADE FOR THIS BUSINESS/);
+    expect(prompt).toMatch(/Half the cost/);
+    expect(prompt).toMatch(/\[THE OWNER ASKED\][^\n]*about speed/);
+    expect(repairs).toBe(1);
+  });
+
+  it("draws on the v2 road inside the chat's budget and names the card by the ad", async () => {
+    const out = await makeChatAds(ctx, { product, ownerSaid: "go", aspectRatio: "4:5" });
+    const args = renderV2Creative.mock.calls[0][0];
+    expect(args).toMatchObject({ productUrls: ["https://x/p.png"], logoUrl: "https://x/logo.png", budgetMs: CHAT_RENDER_BUDGET_MS, aspectRatio: "4:5" });
+    expect(args.brand).toMatchObject({ name: "Acme", color: "#123456" });
+    expect(args.facts).toContain("$49");
+    expect(emitGeneratedImage.mock.calls[0][0]).toMatchObject({ prompt: 'Time saved. On the image: "Done by 9"', generationPrompt: expect.stringMatching(/^\[creative v2/) });
+    expect(out.ads[0].entry).toEqual({ id: "img_1" });
+  });
+
+  it("puts a described picture on the ad, their words on the image", async () => {
+    const out = await makeChatAds(ctx, { product, ownerSaid: "like this", picture: "a split screen", aspectRatio: "4:5" });
+    expect(drawOwnerPicture).toHaveBeenCalledWith(expect.objectContaining({ angle: "Time saved" }), "a split screen", expect.any(Object));
+    expect(out.ads[0].ad.hook).toBe("Their words");
+    expect(out.ads[0].ad.design.owner_described).toBe(true);
+  });
+
+  it("never flags the writer's picture when the owner's replaces it", async () => {
+    await makeChatAds(ctx, { product, ownerSaid: "go", aspectRatio: "4:5" });
+    const plain = writeAdIdeas.mock.calls[0][0].check({ ads: [idea()] });
+    expect(plain.join(" ")).toMatch(/already says it/);
+    await makeChatAds(ctx, { product, ownerSaid: "go", picture: "a chat that says Done by 9", aspectRatio: "4:5" });
+    const described = writeAdIdeas.mock.calls[1][0].check({ ads: [idea()] });
+    expect(described.join(" ")).not.toMatch(/already says it/);
+  });
+
+  it("keeps the other ads when one fails to draw", async () => {
+    writeAdIdeas.mockResolvedValue({ object: { buyer_read: "b", ads: [idea(), idea({ argument: "Calm" })] }, firstFaults: [], faults: [] });
+    renderV2Creative.mockResolvedValueOnce({ imageResult: { ok: false, error: "timed out" } });
+    const out = await makeChatAds(ctx, { product, ownerSaid: "two", count: 2, aspectRatio: "4:5" });
+    expect(out.ads.map((a) => Boolean(a.entry))).toEqual([false, true]);
+    expect(out.ads[0].error).toBe("timed out");
+  });
+});

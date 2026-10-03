@@ -58,6 +58,13 @@ export const ideasInputSchema = z.object({
 });
 
 export const MORE_IDEAS = 5;
+export const MAX_CHAT_ADS = 4;
+
+/** An ad (or a few) asked for in chat: written whole, the same way the campaign's are. */
+export const chatIdeasSchema = (count) => z.object({
+  buyer_read: z.string().describe("The buyer in their own voice, two or three sentences, written before any ad."),
+  ads: z.array(adIdeaSchema).length(count).describe(count === 1 ? "The one ad." : `Exactly ${count} ads, each a different bet.`),
+});
 
 export const moreIdeasInputSchema = z.object({
   ads: z.array(adIdeaSchema).min(MORE_IDEAS).max(MORE_IDEAS).describe(`Exactly ${MORE_IDEAS} new ads, each a different bet from every one already up.`),

@@ -29,9 +29,12 @@ describe("telling one picture apart from a campaign", () => {
     expect(buildAdScopeBlock(true)).toMatch(/belongs to it/);
   });
 
-  it("treats a short reply as an answer and handing over the call as completing both image gates", () => {
+  it("asks one question for an ad, takes handing over the call as the answer, and never writes the ad itself", () => {
     expect(idle()).toMatch(/A short reply to your own question answers that question/);
-    expect(idle()).toMatch(/owner_said and text_owner_said/);
+    expect(idle()).toMatch(/quoted in owner_said/);
+    expect(idle()).toMatch(/"You pick" is a full answer/);
+    expect(idle()).toMatch(/never write them yourself/);
+    expect(idle()).not.toMatch(/text_owner_said/);
   });
 
   it("starts a campaign only when they ask, and asks when it is unclear", () => {

@@ -20,10 +20,7 @@ import fs from "fs";
 import { config as loadEnv } from "dotenv";
 import { clients } from "./liveSession.mjs";
 import { buildBrandKit } from "@/lib/brand/buildBrandKit";
-import { buildBrandSection } from "@/lib/ads/campaignFlow/research/brandSection";
-import { buildFactsSection } from "@/lib/ads/campaignFlow/research/factsSection";
-import { buildProductSection } from "@/lib/ads/campaignFlow/research/productSection";
-import { loadBusinessFacts } from "@/services/brand/businessFacts";
+import { buildAdProfile } from "@/lib/ads/creative/v2/adProfile";
 import { adWriterPrompt, writeAdIdeas } from "@/lib/ads/creative/v2/writeAdIdeas";
 import { ideasInputSchema } from "@/lib/ads/creative/v2/ideaSchema";
 import { ideasToOptions } from "@/lib/ads/creative/v2/ideasToMenu";
@@ -75,15 +72,8 @@ async function runBrandMetered(key, b, user, meter) {
   fs.mkdirSync(dir, { recursive: true });
   const kit = await buildBrandKit(admin, user.id);
   const row = await productFor(user.id, b.productId);
-  const research = {
-    gathered_at: new Date().toISOString(),
-    intake: { goal: b.goal, daily_budget_cents: b.budget, currency: "USD" },
-    sections: {
-      brand: buildBrandSection(kit),
-      facts: buildFactsSection(await loadBusinessFacts(admin, { businessId: kit.business_id, productId: row?.id })),
-      product: buildProductSection(row, { currency: "USD" }),
-    },
-  };
+  // The profile a chat ad reads (adProfile), with this brand's campaign intake.
+  const research = await buildAdProfile({ supabase: admin, userId: user.id, brandKit: kit, productId: row?.id || null, intake: { goal: b.goal, daily_budget_cents: b.budget, currency: "USD" } });
   // ⚠️ THE CHAT'S OWN WRITER (writeAdIdeas, 2026-10-02): the same prompt and the same one rewrite
   // propose_angle_options runs, so a round here is what a real campaign gets.
   const prompt = adWriterPrompt({ kind: "menu", research, productTitle: row?.title });

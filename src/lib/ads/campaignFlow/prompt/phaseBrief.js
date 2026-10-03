@@ -403,14 +403,36 @@ function anglePickV2ChatBrief() {
   ].join("\n\n");
 }
 
+const CREATIVE_DIRECTOR = "You are the creative director at the best performance ad shop in the world. This client is paying you to make Meta feed ads you would genuinely bet their money on.";
+
+/**
+ * ⚠️ WHAT IS ALREADY MADE COMES FIRST, SO THE NEW AD IS A NEW BET (owner call 2026-10-02). A live
+ * campaign's refresh used to be designed blind, from an `avoid` list the chat wrote, and could
+ * hand back a variation of the ad it replaced.
+ */
+function chatAdBrief({ count = 1, alreadyMade = [], resultsSay = null }) {
+  const made = alreadyMade.length ? `ALREADY MADE FOR THIS BUSINESS (what has run or been drawn):\n${alreadyMade.join("\n")}` : null;
+  const ads = count === 1 ? "one ad" : `${count} ads`;
+  return [
+    CREATIVE_DIRECTOR,
+    made,
+    resultsSay ? `WHAT THE RESULTS SAY: ${resultsSay}` : null,
+    `Make ${ads}${made ? `, ${count === 1 ? "a" : "each a"} different bet from every one already made, never one of its lines again` : ""}.`
+    + " When the owner said what it should argue or show, it argues and shows that, the way they meant it. The rest is yours to make as strong as your best ad.",
+    CONCEPT_CRAFT_V2,
+  ].filter(Boolean).join("\n\n");
+}
+
 /**
  * What writeAdIdeas sends, by job: "menu" (the first set, word for word what creativeEval graded),
- * "more" (five more under a menu that is up) and "typed" (ads for angles the owner named).
+ * "more" (five more under a menu that is up), "typed" (ads for angles the owner named) and "chat"
+ * (an ad asked for outside a build: in plain chat, or a new test on a live campaign).
  */
 export function renderAdWriterBrief(kind, ctx = {}) {
+  if (kind === "chat") return chatAdBrief(ctx);
   if (kind === "more") {
     return [
-      "You are the creative director at the best performance ad shop in the world. This client is paying you to make Meta feed ads you would genuinely bet their money on.",
+      CREATIVE_DIRECTOR,
       menuBlock(ctx.anglePick, ctx.concepts),
       `Make ${MORE_IDEAS} more ads, each a different bet from every one already on the list, and never one of its lines again.`,
       CONCEPT_CRAFT_V2,
@@ -425,7 +447,7 @@ export function renderAdWriterBrief(kind, ctx = {}) {
 function anglePickV2Brief(ctx) {
   const { runs, write } = adsToWrite(ctx);
   return [
-    "You are the creative director at the best performance ad shop in the world. This client is paying you to make Meta feed ads you would genuinely bet their money on.",
+    CREATIVE_DIRECTOR,
     `Make ${write} ads and put them up with propose_angle_options, in the order you would bet on them. The budget runs ${runs}, so the top ${runs}`
     + " are what runs if the owner hands the choice back. The rest are alternates they can swap in.",
     CONCEPT_CRAFT_V2,

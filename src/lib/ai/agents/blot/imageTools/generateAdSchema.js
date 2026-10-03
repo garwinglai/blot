@@ -1,0 +1,51 @@
+/**
+ * generate_ad's inputs, its one question, and what it hands back. The chat passes what the owner
+ * said; the ad itself is written by the one writer (makeChatAds).
+ */
+import { z } from "zod";
+import { AD_IMAGE_ASPECTS } from "@/lib/ads/creative/aspectRatio";
+import { MAX_CHAT_ADS } from "@/lib/ads/creative/v2/ideaSchema";
+
+export const GENERATE_AD_INPUT = {
+  product_ids: z.array(z.string()).optional().describe("Catalog product UUIDs (from [ACTIVE PRODUCT], [MENTIONS] or the campaign's product line). Pass these alone for a catalog product: its real photo and details are pulled server-side."),
+  product_name: z.string().max(120).optional().describe("The product's name, when the owner named it in prose and you have no id. Resolved against their catalog server-side."),
+  product_image_urls: z.array(z.string().url()).optional().describe("ONLY a photo of the product the owner attached this conversation. Never a logo, a competitor ad or a running ad: whatever is here is drawn as the product."),
+  screen_image_url: z.string().url().optional().describe("A picture the owner attached that should appear ON a phone, laptop or screen inside the ad, reproduced exactly. Not the product, not a style reference."),
+  owner_said: z.string().max(600).optional().describe(
+    "What the OWNER said about this ad, quoted: their request ('make an ad about how fast it ships') or their reply to your one question ('just make it'). REQUIRED. Quote them, never write it yourself.",
+  ),
+  picture: z.string().max(600).optional().describe(
+    "The picture the owner described, in their own words, only when they described one ('a split screen, left side says...'). Never your own idea of a picture: the writer makes the picture.",
+  ),
+  results_say: z.string().max(300).optional().describe(
+    "On a live campaign only: what the results say this new ad should try, in one or two plain sentences ('the two price ads are tiring; nothing has tested the buyer's morning'). Leave it off in plain chat.",
+  ),
+  count: z.number().int().min(1).max(MAX_CHAT_ADS).optional().describe(`How many ads, when the owner asked for more than one (at most ${MAX_CHAT_ADS}). They are written together as different bets, in ONE call. Default 1.`),
+  aspect_ratio: z.enum(AD_IMAGE_ASPECTS).optional().describe("'4:5' portrait (the default, more of the feed) or '1:1' square when they ask for square."),
+};
+
+export const ASK_FIRST =
+  "Don't make it yet. Ask ONE short question: do they have an idea or a picture in mind, or should you pick? "
+  + "On a live campaign, first say in one line what you would test and why the results point there, so they have something to react to. "
+  + "Then call this again with their reply quoted in owner_said, and make it. 'Just make it' or 'you pick' is a full answer. "
+  + "If their request already says what the ad should argue or show, skip the question and quote the request. "
+  + "Never ask them for a photo of the product: it is on file. Never ask a second question.";
+
+const SAY =
+  "Each picture shows on its own card. Under it, say in one line what the ad argues, then give its copy exactly as written here "
+  + "(primary text, headline, description, button) as a short list. Never rewrite it. On a live campaign these are the words "
+  + "propose_creative gets once the owner says to push it.";
+
+/** The tool result: the images for the cards, and each ad's copy for the reply. Pure. */
+export function chatAdResult({ ads, checkThese = [] }) {
+  const drawn = ads.filter((a) => a.entry);
+  if (!drawn.length) return { error: "Couldn't draw that ad.", suggestion: ads[0]?.error || "Try again in a moment." };
+  return {
+    generated_images: drawn.map((a) => a.entry),
+    ads: ads.map((a) => (a.entry
+      ? { image_id: a.entry.id, argues: a.idea.argument, on_the_image: a.ad.hook || null, primary_text: a.ad.primary_text, headline: a.ad.headline, description: a.ad.description, button: a.ad.cta || null }
+      : { argues: a.idea.argument, failed: a.error })),
+    ...(checkThese.length && { check_these: checkThese, check_note: "These were still flagged after a rewrite. Tell the owner plainly which line to look at before it runs." }),
+    say: SAY,
+  };
+}
