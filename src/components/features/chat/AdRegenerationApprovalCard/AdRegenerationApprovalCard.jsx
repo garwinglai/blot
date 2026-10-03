@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { mutate as globalMutate } from "swr";
-import { ArrowPathIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/Button";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { applyRegeneration, affectedFieldKeys, RowChangedError } from "./applyRegeneration";
-import ProposalImagePreview from "./ProposalImagePreview";
+import ChangeRow from "./ChangeRow";
+import { FIELD_LABELS, labelOf } from "./changeLabels";
 import { buildRedrawPrompt, buildRedrawLabel } from "./redrawPrompt";
 
 /**
@@ -37,17 +37,6 @@ import { buildRedrawPrompt, buildRedrawLabel } from "./redrawPrompt";
  * that inheritance reads persisted rows, the two ways of redrafting are kept
  * from overlapping — see redraftBlocked below.
  */
-
-// Keyed by both the copy field names a change carries and the row keys a
-// conflict reports, so one map names everything the card ever has to say.
-const FIELD_LABELS = {
-  headline: "Headline",
-  primary_text: "Primary text",
-  description: "Description",
-  cta: "Button",
-  asset: "Ad image",
-  cards: "Carousel images",
-};
 
 export default function AdRegenerationApprovalCard({
   pendingAction,
@@ -351,7 +340,7 @@ export default function AdRegenerationApprovalCard({
   const approvableCount = changes.filter((c) => !c.unchanged).length;
 
   return (
-    <div className="mt-3 p-3 rounded-lg border border-slate/15 bg-white">
+    <div className="mt-3 p-3 rounded-xl border border-hairline bg-card">
       <p className="text-[11px] font-semibold uppercase tracking-wide text-slate mb-2">
         Ad {adIndex + 1} · redraft
         {isApplied ? " · applied" : isKept ? " · kept as is" : ""}
@@ -476,132 +465,4 @@ function swapProposedImage(change, { assetId, url, cardIndex }) {
 /** What a row is about, so the same part is never held twice. */
 function partKey(change) {
   return change?.kind === "media" ? "media" : `copy:${change?.field}`;
-}
-
-function labelOf(change) {
-  return change.kind === "media" ? (change.label || "Ad image") : (FIELD_LABELS[change.field] || change.field);
-}
-
-// Why a row has nothing to approve. Two different problems, so two different
-// sentences — "write it again" and "it didn't come back" aren't the same news.
-const UNCHANGED_NOTES = {
-  same_as_current: "Came back the same as what's on the ad. Redraft for a different take.",
-  not_generated: "This one didn't come back. Redraft to try again.",
-};
-
-/**
- * One reviewable part: checkbox + label on the left, a redraft button on the
- * right, then old and new. Text shows the two versions stacked (old struck
- * through); pictures get the bigger side-by-side treatment.
- *
- * A row that came back identical to the ad still shows — the user ticked it, so
- * it owes them an answer — but it carries no checkbox, because there is nothing
- * to apply. Its redraft button is the whole point of it being here.
- */
-function ChangeRow({ change, checked, disabled, redrafting, spent, redraftBlocked, onToggle, onRedraft, onEditImage }) {
-  const unchanged = Boolean(change.unchanged);
-  const Wrapper = unchanged ? "div" : "label";
-  return (
-    <Wrapper
-      className={`flex gap-2.5 p-2 rounded-md border transition-colors ${
-        // A row that's working reads as the loudest thing on the card, since a
-        // redraft can run for a while.
-        redrafting
-          ? "border-plum/50 bg-plum/[0.07]"
-          : unchanged
-            ? "border-slate/15 border-dashed"
-            : `cursor-pointer ${checked ? "border-plum/30 bg-plum/[0.04]" : "border-slate/15 hover:bg-slate/5"}`
-      }`}
-    >
-      {unchanged ? (
-        <span className="mt-0.5 w-4 h-4 shrink-0" aria-hidden="true" />
-      ) : (
-        <input
-          type="checkbox"
-          checked={checked}
-          disabled={disabled}
-          onChange={onToggle}
-          className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate/30 text-plum focus:ring-plum/30 cursor-pointer"
-        />
-      )}
-      <div className="min-w-0 flex-1">
-        <div className="flex items-start justify-between gap-2 mb-1">
-          <p className={`text-[11px] font-semibold ${unchanged ? "text-slate" : "text-ink"}`}>
-            {labelOf(change)}
-          </p>
-          <RedraftButton
-            onClick={onRedraft}
-            disabled={disabled}
-            spinning={redrafting}
-            toChat={change.kind === "media"}
-            spent={spent}
-            blocked={redraftBlocked}
-          />
-        </div>
-        {redrafting ? (
-          <div className="space-y-1 text-[12px]">
-            <p className="flex items-center gap-1.5 text-ink font-medium">
-              <ArrowPathIcon className="w-3.5 h-3.5 shrink-0 animate-spin text-plum" aria-hidden="true" />
-              Redrafting the {labelOf(change).toLowerCase()}…
-            </p>
-            {/* What's being replaced stays on screen, so the row keeps its
-                height and the card doesn't jump under the cursor. Copy only:
-                a media row's `current` is asset ids, not something to read. */}
-            {change.kind !== "media" && (
-              <p className="text-slate break-words">{change.current || "(empty)"}</p>
-            )}
-          </div>
-        ) : unchanged ? (
-          <div className="space-y-1 text-[12px]">
-            <p className="text-slate break-words">{change.current || "(empty)"}</p>
-            <p className="text-[11px] text-slate">
-              {UNCHANGED_NOTES[change.reason] || UNCHANGED_NOTES.same_as_current}
-            </p>
-          </div>
-        ) : change.kind === "media" ? (
-          <ProposalImagePreview change={change} onEditCard={onEditImage} disabled={disabled} />
-        ) : (
-          <div className="space-y-1 text-[12px]">
-            <p className="text-slate line-through break-words">{change.current || "(empty)"}</p>
-            <p className="text-ink break-words">{change.proposed}</p>
-          </div>
-        )}
-      </div>
-    </Wrapper>
-  );
-}
-
-/**
-  * Rerun just this part. A button inside a label, so the click stops here.
-  *
-  * `toChat` rows don't rerun on click, they hand the ask to the composer — so
-  * the label has to say that, or the picture appearing to do nothing reads as a
-  * broken button.
-  */
-function RedraftButton({ onClick, disabled, spinning, toChat = false, spent = false, blocked = false }) {
-  const label = spent
-    ? "Already asked. Blot is on it in the chat below"
-    : blocked
-      ? toChat
-        ? "Finishing the other redraft first"
-        : "Redraw in progress. You can redraft this on the new card"
-      : toChat
-        ? "Redraw this in chat"
-        : "Redraft just this part";
-  return (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        onClick?.();
-      }}
-      disabled={disabled || spent || blocked}
-      title={label}
-      aria-label={label}
-      className="shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-full border border-slate/25 text-slate hover:text-plum hover:border-plum/40 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-    >
-      <ArrowPathIcon className={`w-3.5 h-3.5 ${spinning ? "animate-spin" : ""}`} />
-    </button>
-  );
 }

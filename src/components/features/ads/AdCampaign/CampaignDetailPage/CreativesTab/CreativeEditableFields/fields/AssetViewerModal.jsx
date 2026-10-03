@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { PromptDetail } from "@/components/ui";
+import { useZoomTransition } from "./useZoomTransition";
 
 /**
  * Near full-screen look at one creative image (or video). Facts sit in a narrow
@@ -10,22 +11,25 @@ import { PromptDetail } from "@/components/ui";
  * picture fills the rest, so the user can judge the image itself. Clicking the
  * thumbnail opens this; the Preview button is what shows the ad in placement.
  *
- * `viewing` is { url, label, asset } or null; null keeps the modal closed.
+ * `viewing` is { url, label, asset, origin? } or null; null keeps the modal closed. `origin` is
+ * the thumbnail that was clicked: given one, the picture zooms out of it and back into it on
+ * close (useZoomTransition). Without one the modal just fades.
  */
 export default function AssetViewerModal({ viewing, onClose }) {
   // Measured off the rendered <img>. The assets table stores no pixel dims.
   const [dims, setDims] = useState(null);
   const isVideo = (viewing?.asset?.mime_type || "").startsWith("video/");
 
-  const close = () => {
+  const zoom = useZoomTransition(viewing, () => {
     setDims(null);
     onClose?.();
-  };
+  }, isVideo);
 
   return (
     <Modal
       isOpen={Boolean(viewing)}
-      onClose={close}
+      onClose={zoom.requestClose}
+      visible={zoom.visible}
       maxWidth="max-w-[96vw]"
       heightClass="h-[94vh]"
       showCloseButton
@@ -50,16 +54,18 @@ export default function AssetViewerModal({ viewing, onClose }) {
                 <video src={viewing.url} controls autoPlay playsInline className="w-full h-full object-contain" />
               ) : (
                 <img
+                  ref={zoom.imgRef}
                   src={viewing.url}
                   alt=""
                   onLoad={(e) => setDims({ w: e.target.naturalWidth, h: e.target.naturalHeight })}
-                  className="w-full h-full object-contain"
+                  className={`w-full h-full object-contain ${zoom.showReal ? "" : "invisible"}`}
                 />
               )}
             </div>
           </div>
         </div>
       )}
+      {zoom.ghostNode}
     </Modal>
   );
 }

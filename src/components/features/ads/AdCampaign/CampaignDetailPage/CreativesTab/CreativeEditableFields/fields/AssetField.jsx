@@ -35,7 +35,7 @@ const PRIMARY_SIZE = "clamp(240px, 50cqw, 440px)";
  */
 export default function AssetField({ planId, adIndex, creative, needed = false, onSaved, onPreviewChange, onOpenPreview = null }) {
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [viewing, setViewing] = useState(null); // { url, label, asset } | null
+  const [viewing, setViewing] = useState(null); // { url, label, asset, origin } | null
   const { rawAssets, isLoading: assetsLoading } = useAssets();
   const { openCanvasModal } = useWorkspace();
   const lock = useFieldLock(AD_FIELDS.ASSET);
@@ -131,13 +131,13 @@ export default function AssetField({ planId, adIndex, creative, needed = false, 
             <div className="flex items-start gap-3">
               <PrimaryAsset
                 thumb={primary}
-                onOpen={() => setViewing(primary)}
+                onOpen={(e) => setViewing({ ...primary, origin: e?.currentTarget })}
                 onEdit={lock ? null : () => handleEdit(primary)}
               />
               {secondaries.length > 0 && (
                 <div className="flex items-end gap-2.5 pt-1">
                   {secondaries.map((t) => (
-                    <VariantThumb key={t.label || "asset"} thumb={t} onOpen={() => setViewing(t)} />
+                    <VariantThumb key={t.label || "asset"} thumb={t} onOpen={(e) => setViewing({ ...t, origin: e?.currentTarget })} />
                   ))}
                 </div>
               )}

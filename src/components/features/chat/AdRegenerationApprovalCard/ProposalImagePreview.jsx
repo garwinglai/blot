@@ -2,89 +2,60 @@
 
 import { useState } from "react";
 import { ArrowsPointingOutIcon, PencilSquareIcon } from "@heroicons/react/24/outline";
-import { Modal } from "@/components/ui";
-
-// The "now" row is a reference point, not something to judge — it stays small.
-// The proposal is the decision, so it gets its own line at 3x, which is the
-// smallest size where you can actually tell whether the ad works.
-const NOW_SIZE = 56;
-const NEW_SIZE = 168;
+import { useAssets } from "@/hooks/brand";
+import CompareColumns from "./CompareColumns";
+import AssetViewerModal from "@/components/features/ads/AdCampaign/CampaignDetailPage/CreativesTab/CreativeEditableFields/fields/AssetViewerModal";
 
 /**
- * Old-vs-new preview for the media row of a redraft proposal.
+ * Current-vs-new preview for the media row of a redraft proposal. Both sides are the SAME size
+ * so the pair reads as a balanced comparison; Current is dimmed by CompareColumns. A carousel's
+ * cards tile two across inside each side.
  *
  * Both sides carry the editor's usual affordances on the proposal: click to
- * enlarge, Edit to open the canvas. The canvas edit saves to the library and
+ * enlarge, Edit to open the canvas. Enlarging opens the draft editor's own
+ * AssetViewerModal, so a picture looks the same large wherever it is opened. The canvas edit saves to the library and
  * swaps the result into this card WITHOUT touching the ad — the approval is
  * still the only thing that writes.
  */
 export default function ProposalImagePreview({ change, onEditCard, disabled = false }) {
-  const [enlarged, setEnlarged] = useState(null);
+  const [enlarged, setEnlarged] = useState(null); // { url, origin } | null
+  const { rawAssets } = useAssets();
   const isVideo = change.media_type === "video";
   const now = (change.current_urls || []).filter(Boolean);
   const next = (change.proposed_urls || []).filter(Boolean);
 
+  const tiles = (urls, editable) => (
+    <div className={urls.length > 1 ? "grid grid-cols-2 gap-1.5" : ""}>
+      {urls.map((url, i) => (
+        <Frame
+          key={url}
+          url={url}
+          isVideo={isVideo}
+          onEnlarge={(origin) => setEnlarged({ url, origin })}
+          // Video frames aren't canvas-editable, same rule as the ad editor.
+          onEdit={editable && !isVideo && onEditCard ? () => onEditCard(i) : null}
+          disabled={disabled}
+        />
+      ))}
+    </div>
+  );
+
   return (
-    <div className="space-y-2">
-      {now.length > 0 && (
-        <div>
-          <Caption muted>Now</Caption>
-          <div className="flex items-center gap-1">
-            {now.map((url) => (
-              <Frame
-                key={url}
-                url={url}
-                size={NOW_SIZE}
-                isVideo={isVideo}
-                muted
-                onEnlarge={() => setEnlarged(url)}
-              />
-            ))}
-          </div>
-        </div>
-      )}
+    <div>
+      <CompareColumns showCurrent={now.length > 0} current={tiles(now, false)} next={tiles(next, true)} />
 
-      <div>
-        <Caption>New</Caption>
-        <div className="flex flex-wrap items-start gap-2">
-          {next.map((url, i) => (
-            <Frame
-              key={url}
-              url={url}
-              size={NEW_SIZE}
-              isVideo={isVideo}
-              onEnlarge={() => setEnlarged(url)}
-              // Video frames aren't canvas-editable, same rule as the ad editor.
-              onEdit={!isVideo && onEditCard ? () => onEditCard(i) : null}
-              disabled={disabled}
-            />
-          ))}
-        </div>
-      </div>
-
-      <Modal
-        isOpen={Boolean(enlarged)}
-        onClose={() => setEnlarged(null)}
-        title={change.label || "Ad image"}
-        showCloseButton
-        maxWidth="max-w-2xl"
-      >
-        {enlarged && (
-          isVideo
-            ? <video src={enlarged} controls playsInline className="w-full rounded-md" />
-            : <img src={enlarged} alt="" className="w-full rounded-md" />
-        )}
-      </Modal>
+      <AssetViewerModal viewing={enlarged ? toViewing(enlarged, isVideo, rawAssets) : null} onClose={() => setEnlarged(null)} />
     </div>
   );
 }
 
-function Caption({ children, muted }) {
-  return (
-    <p className={`text-[10px] uppercase tracking-wide mb-1 ${muted ? "text-slate" : "text-slate font-semibold"}`}>
-      {children}
-    </p>
-  );
+/**
+ * The viewer's { url, label, asset } for a proposal url. The library row, when the picture has one,
+ * fills the viewer's name and prompt. Otherwise a bare stand-in that still says image or video.
+ */
+function toViewing({ url, origin }, isVideo, rawAssets) {
+  const asset = (rawAssets || []).find((a) => a.url === url);
+  return { url, origin, label: null, asset: asset || { url, mime_type: isVideo ? "video/mp4" : "image/png" } };
 }
 
 /**
@@ -92,16 +63,16 @@ function Caption({ children, muted }) {
  * the change row's `<label>`, and a click on a nested control would otherwise
  * toggle that row's checkbox on its way up.
  */
-function Frame({ url, size, isVideo, muted, onEnlarge, onEdit, disabled }) {
+function Frame({ url, isVideo, onEnlarge, onEdit, disabled }) {
+  // The clicked element rides along, so the viewer can zoom out of it and back into it.
   const stop = (fn) => (e) => {
     e.preventDefault();
     e.stopPropagation();
-    fn?.();
+    fn?.(e.currentTarget);
   };
   return (
     <div
-      className={`group relative rounded-md overflow-hidden border border-slate/20 bg-paper ${muted ? "opacity-60" : ""}`}
-      style={{ width: size, height: size }}
+      className="group relative aspect-square w-full max-w-[280px] overflow-hidden rounded-md border border-hairline bg-paper"
     >
       <button
         type="button"

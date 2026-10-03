@@ -38,6 +38,9 @@ export default function Modal({
   // either is set the box switches from padded-block to a flex column.
   heightClass = null,
   footer = null,
+  // Opacity of the scrim and the box, faded over 200ms. Only a caller that animates
+  // its own entrance and exit (AssetViewerModal's zoom) sets it; everyone else stays at true.
+  visible = true,
   children,
 }) {
   // Close on Escape key
@@ -92,11 +95,16 @@ export default function Modal({
 
   const isTall = !!heightClass || !!footer;
 
+  // ⚠️ THE FADE IS ON THE SCRIM AND THE BOX, NEVER ON THEIR SHARED WRAPPER. An ancestor below
+  // full opacity becomes the scrim's backdrop root, so `backdrop-blur` has nothing behind it to
+  // blur for the whole fade and snaps on at the end: a visible blink on open and on close.
+  const fade = `transition-opacity duration-200 ${visible ? "opacity-100" : "opacity-0"}`;
+
   const modalContent = (
     <div className={`fixed inset-0 z-[100] flex items-center justify-center p-4`}>
       {/* Backdrop */}
       <div
-        className={`absolute inset-0 ${backdropClass}`}
+        className={`absolute inset-0 ${backdropClass} ${fade}`}
         onClick={closeOnBackdrop ? onClose : undefined}
       />
 
@@ -104,7 +112,7 @@ export default function Modal({
       {isTall ? (
         // Tall layout: fixed height, pinned header + footer, scrollable body.
         <div
-          className={`relative bg-raised rounded-2xl shadow-xl border border-silver/50 w-full ${maxWidth} ${heightClass || "max-h-[90vh]"} flex flex-col overflow-hidden`}
+          className={`relative bg-raised rounded-2xl shadow-xl border border-silver/50 w-full ${maxWidth} ${heightClass || "max-h-[90vh]"} flex flex-col overflow-hidden ${fade}`}
           style={glowStyle}
         >
           {(title || showCloseButton || titleAccessory) && (
@@ -127,7 +135,7 @@ export default function Modal({
         </div>
       ) : (
         <div
-          className={`relative bg-raised rounded-2xl shadow-xl border border-silver/50 w-full ${maxWidth} p-6`}
+          className={`relative bg-raised rounded-2xl shadow-xl border border-silver/50 w-full ${maxWidth} p-6 ${fade}`}
           style={glowStyle}
         >
           {/* Header with optional close button */}
