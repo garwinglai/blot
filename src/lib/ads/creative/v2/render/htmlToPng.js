@@ -9,7 +9,7 @@
  */
 import { getBrowser } from "./browser";
 import { inspectRender } from "./inspectRender";
-import { inventedOnCanvas, punctuationOnCanvas, postFrameOnCanvas, placeholderOnCanvas, priceUnitOnCanvas, quoteOnCanvas } from "./inventedOnCanvas";
+import { inventedOnCanvas, punctuationOnCanvas, postFrameOnCanvas, placeholderOnCanvas, priceUnitOnCanvas, quoteOnCanvas, addedWordsOnCanvas } from "./inventedOnCanvas";
 
 const PAGE_TIMEOUT_MS = 30000;
 
@@ -53,7 +53,9 @@ function findOverflow() {
     const small = [...document.images, ...backed].map((im) => im.getBoundingClientRect()).filter((b) => b.width > 8 && b.width * b.height < 0.025 * W * H); // logo or icon size, not a captioned tile
     const onImage = rects.some((r) => small.some((b) => {
       const w = Math.min(r.right, b.right) - Math.max(r.left, b.left); const h = Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top);
-      return w > 0 && h > 0 && w * h > 0.2 * r.width * r.height;
+      // ⚠️ ANY REAL OVERLAP (test set 2026-10-02): a wordmark logo set beside "Blot" in type ran into
+      // it by a fifth of the word, under the old 20% bar, for the third time.
+      return w > 2 && h > 2 && w * h > 0.05 * r.width * r.height;
     }));
     if (onImage) out.push(`"${text.slice(0, 40)}" is set on top of a logo or icon; give it its own space`);
     // Meta draws the real button under the ad and forbids a drawn one; a depicted screen's own
@@ -188,12 +190,13 @@ function findOverflow() {
   const tiles = Math.max(0, ...[...groups.values()].flatMap((s) => [...s.values()]));
   if (tiles >= 4) out.push(`${tiles} boxes drawn from shapes stand in for pictures; a set of shots or ads comes only from the photograph, so show the photograph that holds them, large, cropped to a side with object-position where needed, and draw no tiles for it`);
   // ⚠️ ONE LINE TWICE (dogfood 2026-10-02): "AI that runs your Meta ads" set as the headline and
-  // again over the photo. A run of three words or more painted twice is a part repeating another.
+  // again over the photo, and "This morning" as a pill and again as the card's title. A run of two
+  // words or more painted twice is a part repeating another; a lone "Approve" per row is not.
   const said = new Map();
   const runs2 = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = runs2.nextNode(); n; n = runs2.nextNode()) {
     const t = n.textContent.trim().toLowerCase().replace(/\s+/g, " ");
-    if (t.split(" ").length >= 3) said.set(t, (said.get(t) || 0) + 1);
+    if (t.split(" ").length >= 2) said.set(t, (said.get(t) || 0) + 1);
   }
   for (const [t, n] of said) if (n > 1) out.push(`"${t.slice(0, 40)}" is set ${n} times; say it once`);
   // An image that did not load is a hole in the ad (a made-up src, a dead link).
@@ -253,7 +256,7 @@ function logoBox(url) {
  *   added by the layout writer (see inventedOnCanvas). Null skips the check.
  * @returns {Promise<{ png: Buffer, overflow: string[] }>}
  */
-export async function htmlToPng(html, { width, height, logoUrl = null, allowed = null, quotes = null }) {
+export async function htmlToPng(html, { width, height, logoUrl = null, allowed = null, quotes = null, idea = null }) {
   const browser = await getBrowser();
   const page = await browser.newPage();
   try {
@@ -265,7 +268,7 @@ export async function htmlToPng(html, { width, height, logoUrl = null, allowed =
     const logoRect = await page.evaluate(logoBox, logoUrl);
     const shown = await page.evaluate(() => document.body.innerText || "");
     const png = Buffer.from(await page.screenshot({ type: "png", clip: { x: 0, y: 0, width, height } }));
-    return { png, overflow: [...overflow, ...inventedOnCanvas(shown, allowed), ...punctuationOnCanvas(shown), ...postFrameOnCanvas(shown), ...placeholderOnCanvas(shown, allowed), ...priceUnitOnCanvas(shown, allowed), ...quoteOnCanvas(shown, quotes), ...(await inspectRender(png, { width, height, logoRect }))] };
+    return { png, overflow: [...overflow, ...inventedOnCanvas(shown, allowed), ...punctuationOnCanvas(shown), ...postFrameOnCanvas(shown), ...placeholderOnCanvas(shown, allowed), ...priceUnitOnCanvas(shown, allowed), ...quoteOnCanvas(shown, quotes), ...addedWordsOnCanvas(shown, idea), ...(await inspectRender(png, { width, height, logoRect }))] };
   } finally {
     await page.close().catch(() => {});
   }

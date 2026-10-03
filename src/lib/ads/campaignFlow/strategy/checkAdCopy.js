@@ -248,6 +248,22 @@ function inventedFigures(items, research, { offer = null, typed = "" }, name, fi
  * The hook is set as the largest thing on a 4:5 picture a phone shows about 400px wide.
  * Past about two lines it cannot be read at a glance. Loose on purpose: clarity over brevity.
  */
+/**
+ * ⚠️ ONE LINE, SAID ONCE (dogfood 2026-10-02): the words on the image were "Build me a campaign."
+ * and the chat drawn in the picture already said "Build me a campaign for my new skincare line",
+ * so the ad read the same line twice. Words on the image are compared with the words the picture
+ * quotes (its screens and messages), case and punctuation aside.
+ */
+function repeatsTheScreen(items, name) {
+  return items.flatMap((item, i) => {
+    const line = asWords(item.hook);
+    if (line.split(" ").length < 2) return [];
+    return asWords(quotedInPicture(item.picture)).includes(line)
+      ? [`${name(i)} sets "${String(item.hook).trim()}" on the image, and the screen in its picture already says it. Say it once: the words on the image say what the screen does not.`]
+      : [];
+  });
+}
+
 const HOOK_DRAWABLE_MAX = 90;
 
 function hookFitsThePicture(items, name) {
@@ -336,7 +352,7 @@ export function checkV2Concepts(concepts, research, { offer = null, typed = "" }
   ]));
   return [
     ...tooMany, ...checkLengths(items, { name }), ...machinePunctuation(items, name), ...missedThreshold(items, research, name, VISIBLE_FIELDS), ...speaksAsCustomer(items, name), ...misquoted(items, research, typed, name), ...inventedRate(items, research, { offer, typed }, name, VISIBLE_FIELDS), ...unmarkedQuote(items, research, name), ...setWithoutPhoto(items, name), ...spelledFigures(items, research, { offer, typed }, name, VISIBLE_FIELDS),
-    ...usesBannedWords(items, research, name, VISIBLE_FIELDS), ...inventedFigures(items, research, { offer, typed }, name, VISIBLE_FIELDS),
+    ...usesBannedWords(items, research, name, VISIBLE_FIELDS), ...inventedFigures(items, research, { offer, typed }, name, VISIBLE_FIELDS), ...repeatsTheScreen(items, name),
   ];
 }
 

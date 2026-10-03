@@ -81,7 +81,9 @@ export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls 
   const draw = async (faults) => {
     const html = await writeAdHtml({ ad, brand, width, height, hasLogo: Boolean(logoUrl), logoTone: tone, hasPhoto: Boolean(photo), hasProduct: productUrls.length > 0, quotes: quotesForLayout, overflow: faults });
     const filled = html.replaceAll("PHOTO_URL", photo?.result.url || "").replaceAll("PRODUCT_URL", productUrls[0] || "").replaceAll("LOGO_URL", logoUrl || "");
-    return { html, ...(await htmlToPng(filled, { width, height, logoUrl, allowed, quotes })) };
+    // The idea's own words, so words the layout adds can be counted (addedWordsOnCanvas).
+    const idea = [ad.hook, ad.design.picture, brand?.name].filter(Boolean).join(" ");
+    return { html, ...(await htmlToPng(filled, { width, height, logoUrl, allowed, quotes, idea })) };
   };
 
   /**

@@ -124,3 +124,24 @@ export function quoteOnCanvas(shownText, quotes) {
   if (credit) out.push(`"${credit}" credits a quote to someone; a quote is credited to no one`);
   return out;
 }
+
+/**
+ * Words the layout set that the idea never asked for, past a handful. Pure.
+ *
+ * ⚠️ COUNTED, BECAUSE "AT MOST ONE SMALL LINE" WAS NOT KEPT (dogfood 2026-10-02): an owner asked
+ * for a title, a chat bubble and an ad, and got those plus a paragraph, three labels, a caption
+ * and a second bubble, about 65 words to read. A word not in the idea's own (its line, its picture,
+ * the brand name) is the layout's; a few are the chrome a screen needs, more is noise.
+ * Null idea means the caller gave none, so nothing is counted.
+ */
+export const ADDED_WORDS_MAX = 14;
+export function addedWordsOnCanvas(shownText, idea) {
+  if (typeof idea !== "string") return [];
+  const own = new Set(flat(idea).replace(/\./g, " ").split(" ").filter(Boolean));
+  const lines = String(shownText || "").split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  const added = lines.map((l) => ({ l, extra: flat(l).replace(/\./g, " ").split(" ").filter((w) => w && !own.has(w)) })).filter((x) => x.extra.length);
+  const n = added.reduce((sum, x) => sum + x.extra.length, 0);
+  if (n <= ADDED_WORDS_MAX) return [];
+  const worst = [...added].sort((a, b) => b.extra.length - a.extra.length).slice(0, 3).map((x) => `"${x.l.slice(0, 40)}"`);
+  return [`${n} words on the ad are the layout's own, not the idea's (${worst.join(", ")}); every word gets read, so keep the idea's words, the logo and at most one short line`];
+}

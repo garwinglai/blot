@@ -51,7 +51,7 @@ export function adHtmlBrief({ ad, brand, width, height, hasLogo, logoTone = null
     // headline on the image, where Meta already shows them under it.
     // ⚠️ AND NOTHING EXTRA (owner call 2026-10-01). "Supporting type is welcome" filled ads with pills
     // that said what the picture already did ("One in, twenty out"), and pulled focus from it.
-    "Set what the idea asks for: its words, its picture, the logo. Add at most one small line, and only when the ad would be unclear without it. The headline and primary text already run around the image, so never set them on it again. Every word and number comes from what is written here and keeps the meaning it has here. Punctuate with commas and full stops.",
+    "Set what the idea asks for: its words, its picture, the logo. Every word on it gets read, labels, badges and status lines too, so add at most one small line, and only when the ad would be unclear without it. The headline and primary text already run around the image, so never set them on it again. Every word and number comes from what is written here and keeps the meaning it has here. Punctuate with commas and full stops.",
     quoteRule(quotes),
     hasPhoto && ad.design.render === "photo" ? "The photograph is at PHOTO_URL. Make it the main visual (object-fit: cover) and set the words over or beside it in real type, readable on a phone." : null,
     // ⚠️ THE PHOTOGRAPH IS THE PICTURE, NOT ITS LEFT HALF (dogfood 2026-10-02): told to use it "for
