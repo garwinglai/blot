@@ -13,8 +13,9 @@ describe("the regenerate picker", () => {
   });
 
   it("asks for parts on the same angle, and for the entire ad with the angle question first", () => {
-    expect(regenerateMessage(new Set([IMAGE_KEY, "headline"]))).toBe("Regenerate the ad image and the headline for this ad, keeping the same angle. Show me the new version for approval before changing anything.");
-    expect(regenerateMessage(toggleSelection(new Set(), WHOLE_KEY))).toMatch(/^Regenerate the entire ad, including what it argues\. Ask me about the angle first\./);
+    expect(regenerateMessage(new Set([IMAGE_KEY, "headline"]))).toBe("Regenerate the ad image and the headline for this ad, keeping the same angle. Ask me what I'd like changed first. Show me the new version for approval before changing anything.");
+    expect(regenerateMessage(new Set(["headline"]))).toBe("Regenerate the headline for this ad, keeping the same angle. Show me the new version for approval before changing anything.");
+    expect(regenerateMessage(toggleSelection(new Set(), WHOLE_KEY))).toMatch(/^Regenerate the entire ad, including what it argues\. Ask me what I want for it first\./);
     expect(regenerateMessage(new Set())).toBeNull();
   });
 });

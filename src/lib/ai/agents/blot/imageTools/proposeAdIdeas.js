@@ -30,8 +30,8 @@ export function createProposeAdIdeasTool(context) {
     description:
       "Offer a few different ad ideas (angles) for the owner to pick from, written from what you know about the business. "
       + "Use it when they ask for an ad or ad images outside a campaign, unless they already said exactly what they want "
-      + "or said 'you pick' (then call generate_ad). On a campaign draft, use it to build an ad that has no idea yet (an ad "
-      + "added from the Ads page or with add_ad): the ideas are for that ad and a pick builds into it. Also call it again "
+      + "or said 'you pick' (then call generate_ad). On a campaign draft, use it only when they want ideas to pick from for an ad not built yet "
+      + "(first ask_redraw_options asks what they want for it): the ideas are for that ad and a pick builds into it. Also call it again "
       + "when they want different ideas, passing what they said. "
       + "The ideas print under your message with buttons: write one short line before them and never list them yourself.",
     inputSchema: z.object({

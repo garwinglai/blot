@@ -47,7 +47,7 @@ export function wordsFor({ overlayMode = "keep", overlayText = null, current = n
  * `save` is where the drawn picture goes (the assets library); a trial run passes its own.
  * @returns {Promise<{ copyResult: { values: object }|null, mediaResult: object|null, faults: string[] }>}
  */
-export async function regenerateV2({ supabase, userId, plan, box, creatives = [], ctx = null, fields = [], redrawPicture = false, ownerAsked = null, overlayMode: askedOverlay = "keep", overlayText = null, newAngle = false, referenceUrl = null, replicateExactly = false, save = saveImageToAssets }) {
+export async function regenerateV2({ supabase, userId, plan, box, creatives = [], ctx = null, fields = [], redrawPicture = false, ownerAsked = null, overlayMode: askedOverlay = "keep", overlayText = null, newAngle = false, referenceUrl = null, replicateExactly = false, ownAdUrl = null, save = saveImageToAssets }) {
   // A new argument brings its own words: the old ones argued the old thing (owner call 2026-10-02).
   const overlayMode = newAngle && askedOverlay === "keep" ? "new" : askedOverlay;
   const brandKit = ctx?.brandKit || await buildBrandKit(supabase, userId);
@@ -57,6 +57,7 @@ export async function regenerateV2({ supabase, userId, plan, box, creatives = []
   const copy = { headline: currentCopyValue(box, "headline"), primary_text: currentCopyValue(box, "primary_text"), description: currentCopyValue(box, "description") };
   const current = box?.overlay?.text ?? box?.angle?.hook ?? null;
   const meter = (kind) => meterFor({ userId, supabase, emitSSE: ctx?.emitSSE }, kind);
+  if (ownAdUrl) return ownAdRedo({ supabase, userId, plan, box, creatives, research, copy, current, fields, ownerAsked, newAngle, ownAdUrl, meter, save });
   // The ad dragged in now wins over the one the box was built from.
   const given = referenceUrl ? { url: referenceUrl, mode: replicateExactly ? "exact" : "like" } : await boxReference(supabase, userId, box);
   const reference = redrawPicture ? await readBoxReference(given, { meter: meter("creative") }) : null;
@@ -102,5 +103,37 @@ export async function regenerateV2({ supabase, userId, plan, box, creatives = []
       words_carried: hook || null, reference_used: Boolean(reference), still_off: out.overflow || [], direction_used: ownerAsked || null,
     },
     faults,
+  };
+}
+
+/**
+ * Their own finished ad as this ad's picture (owner call 2026-10-03): nothing is drawn. The writer
+ * runs only for the copy parts asked for, or a new argument, and knows the picture is theirs.
+ */
+async function ownAdRedo({ supabase, userId, plan, box, creatives, research, copy, current, fields, ownerAsked, newAngle, ownAdUrl, meter, save }) {
+  const parts = [...(newAngle ? ["angle"] : []), ...fields];
+  const written = parts.length
+    ? await reviseAd({
+      research, box, copy, words: current, parts, otherAds: otherAdLines(creatives, box?.ad_index), meter: meter("creative"),
+      ownerAsked: [ownerAsked, "The picture is their own finished ad, used as it is."].filter(Boolean).join(" "),
+    })
+    : { idea: null, faults: [] };
+  const ad = written.idea ? await ideaToAd(written.idea) : null;
+  const values = ad ? Object.fromEntries(fields.map((f) => [f, f === "cta" ? ad.cta : written.idea[f]]).filter(([, v]) => v != null)) : {};
+  const saved = await save({
+    imageUrl: ownAdUrl, fileName: `own-ad-${String(plan?.id || "").slice(0, 8)}-ad${box?.ad_index}`,
+    userId, supabase, category: "general", sourceUrl: ownAdUrl, generationPrompt: null,
+  });
+  const copyResult = fields.length ? { values } : null;
+  if (!saved?.success || !saved?.data?.id) return { copyResult, mediaResult: { error: "asset_save_failed", message: "Their ad couldn't be saved. Try again." }, faults: written.faults };
+  const design = { ...(box?.angle?.design || {}), picture: "The owner's own finished ad, used as it is.", render: "photo", photo: null };
+  return {
+    copyResult,
+    mediaResult: {
+      mediaType: "image", assetId: saved.data.id, previewUrl: saved.data.url || null, overlay: null,
+      angle: { ...(box?.angle || {}), ...(newAngle && written.idea && { label: written.idea.argument, buyer_reason: written.idea.why || null }), hook: null, design },
+      words_carried: null, reference_used: false, own_ad: true, direction_used: ownerAsked || null, still_off: [],
+    },
+    faults: written.faults,
   };
 }

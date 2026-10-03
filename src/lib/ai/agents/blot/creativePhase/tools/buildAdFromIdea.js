@@ -6,6 +6,10 @@
  *
  * ⚠️ STRAIGHT INTO THE DRAFT, NO APPROVAL CARD (owner call 2026-10-02): it is a draft, nothing is
  * live, and the owner chose the idea. Regenerate or delete changes it.
+ *
+ * ⚠️ THEIR ANSWER TO THE QUICK QUESTION (owner call 2026-10-03, adAsk.js) can be an image: one to
+ * build from (the ad is written from its read and drawn with it) or their own finished ad (it runs
+ * as it is, and the writer writes the rest of the ad around it).
  */
 import { tool } from "ai";
 import { z } from "zod";
@@ -19,19 +23,26 @@ import { planProduct } from "../generation/writeOpenBoxes";
 import { loadDraftAdScope, NO_OPEN_AD } from "./draftAdScope";
 import { updateDraft } from "./sharedHelpers";
 import { startGeneration } from "./startGeneration";
+import { readBoxReference } from "../generation/boxReference";
+import { resolveImageByName } from "@/lib/ai/shared/imageManifest";
+import { meterFor } from "@/lib/billing/credits";
 
 export function createBuildAdFromIdeaTool(ctx) {
   return tool({
     description:
-      "Build one ad on the campaign draft from an idea propose_ad_ideas offered for it ('the second one' is idea_number 2), "
-      + "or from Blot's own idea when they said 'you pick'. It writes the idea into the ad and builds it in the editor, "
-      + "where it fills in on its own. It does not ask again: they already picked.",
+      "Build one ad on the campaign draft from their answer to the quick question (ask_redraw_options): what they said "
+      + "(owner_said), an image to build from (reference_image_name), their own finished ad (own_ad_image_name), or "
+      + "'you pick' (none of these). Also from an idea propose_ad_ideas offered ('the second one' is idea_number 2). "
+      + "It writes the ad and builds it in the editor, where it fills in on its own. It does not ask again.",
     inputSchema: z.object({
       idea_number: z.number().int().min(1).optional().describe("The idea they picked, by its number. Leave off on 'you pick'."),
       ad_index: z.number().int().min(0).optional().describe("The ad to build (0-based). Defaults to the ad the ideas were offered for."),
       owner_said: z.string().max(400).optional().describe("What they said, quoted, when they changed or described it ('the second one but warmer'). Leave off for a plain pick."),
+      reference_image_name: z.string().optional().describe("An image they dropped in to build this ad from, by its name in the list of images they shared."),
+      reference_mode: z.enum(["exact", "inspired"]).optional().describe("'exact' when they want that ad copied with their words and product; 'inspired' (the default) keeps its structure and feel."),
+      own_ad_image_name: z.string().optional().describe("Their own finished ad, by its name in the list of images they shared, to run as this ad's picture as it is."),
     }),
-    execute: async ({ idea_number, ad_index, owner_said }) => {
+    execute: async ({ idea_number, ad_index, owner_said, reference_image_name, reference_mode, own_ad_image_name }) => {
       const offered = readChatAdIdeas(ctx?.conversation);
       const draft = await loadDraftAdScope(ctx, { adIndex: Number.isInteger(ad_index) ? ad_index : offered.adIndex });
       if (!draft) return JSON.stringify({ error: "no_draft_in_scope", hint: "There's no campaign draft here. Outside a campaign, use generate_ad." });
@@ -45,23 +56,33 @@ export function createBuildAdFromIdeaTool(ctx) {
         idea = pickIdeas(offered.ideas, [idea_number])[0] || null;
         if (!idea) return JSON.stringify({ error: "idea_not_on_record", hint: "Those ideas aren't on record any more. Call propose_ad_ideas for a fresh set." });
       }
-      // A pick with a change ("the second one but warmer") is that idea rewritten with the change.
-      const changed = idea && String(owner_said || "").trim();
-      const ownerSaid = changed ? `${owner_said}. Start from this idea: ${chatAdSummary(idea)}. Picture: ${idea.picture}` : owner_said || null;
+      const named = (name) => (name ? resolveImageByName(ctx?.imageManifest || [], name)?.url || null : null);
+      const referenceUrl = named(reference_image_name);
+      const ownAdUrl = named(own_ad_image_name);
+      if ((reference_image_name && !referenceUrl) || (own_ad_image_name && !ownAdUrl)) {
+        return JSON.stringify({ error: "image_not_found", images_available: (ctx?.imageManifest || []).map((e) => e.name), hint: "Use one of images_available, or ask them to drop the image in again." });
+      }
+      const exact = reference_mode === "exact";
+      const provided = ownAdUrl ? { url: ownAdUrl, use: "drop_in", ad_ready: true } : referenceUrl ? { url: referenceUrl, use: exact ? "replicate" : "like_this" } : null;
+      // A pick with a change ("the second one but warmer"), or with an image, is that idea rewritten.
+      const said = [owner_said, ownAdUrl && "The picture is their own finished ad, used as it is."].filter(Boolean).join(" ");
+      const changed = idea && (said || referenceUrl);
+      const ownerSaid = changed ? `${said}. Start from this idea: ${chatAdSummary(idea)}. Picture: ${idea.picture}` : said || null;
       if (changed) idea = null;
       const progress = idea ? null : startImageProgress(ctx, ["Writing the ad"]);
       try {
         if (!idea) {
+          const reference = referenceUrl ? await readBoxReference({ url: referenceUrl, mode: exact ? "exact" : "like" }, { meter: meterFor(ctx, "creative") }) : null;
           const written = await writeChatIdeas(ctx, {
             product: planProduct(draft.plan), kind: "chat", count: 1, ownerSaid,
-            alreadyMade: otherAdLines(draft.creatives, draft.adIndex),
+            alreadyMade: otherAdLines(draft.creatives, draft.adIndex), reference,
           });
           idea = written.ideas?.[0];
           checkThese = written.checkThese || [];
         }
         if (!idea) { progress?.clear(); return JSON.stringify({ error: "Couldn't write the ad.", suggestion: "Try again in a moment." }); }
         const written = await updateDraft(ctx.supabase, ctx.userId, draft.planId, (creatives) => ({
-          creatives: creatives.map((c) => (c?.ad_index === draft.adIndex ? withIdea(c, idea) : c)),
+          creatives: creatives.map((c) => (c?.ad_index === draft.adIndex ? { ...withIdea(c, idea), ...(provided && { provided_image: provided }) } : c)),
         }));
         await startGeneration(ctx.supabase, ctx.userId, draft.planId, { creatives: written || draft.creatives, only: [draft.adIndex] });
         progress?.finish();

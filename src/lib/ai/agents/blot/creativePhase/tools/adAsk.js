@@ -1,0 +1,50 @@
+/**
+ * The one quick question before Blot makes or remakes a draft ad's picture.
+ *
+ * ⚠️ THE OWNER GETS THE FIRST SAY ON THE PICTURE, EVERY TIME (owner call 2026-10-03). Regenerate
+ * (the button, the approval card's redraw, or asked in chat) and a new ad all open with one short
+ * question in chat: say what to change, drop in an ad to build from, drop in their own finished ad,
+ * or leave it to Blot. A new ad, or the entire ad again, asks about the angle in the same breath.
+ * It replaced a bulleted list of options about the words on the image, which read as a form.
+ */
+
+const CHOICES = "they can say what they have in mind, drop in an ad they like for you to build from, "
+  + "drop in their own finished ad to run as it is, or leave it to you";
+
+const HOW = "ONE short message in plain words, no bullets and no list of options, then STOP and wait. "
+  + "Never pick for them in this turn. ";
+
+const NO_PLUMBING = "Say nothing about what is saved, stored or on file.";
+
+/** The picture again, arguing the same thing. Pure. */
+export function pictureAsk({ mediaType = "image" } = {}) {
+  const carousel = mediaType === "carousel"
+    ? "It is a carousel: each card keeps its own headline, and only the pictures change. "
+    : "";
+  return `${HOW}Ask what they would like changed in the picture, or any idea for it: ${CHOICES}. `
+    + `${carousel}They kept what the ad argues, so ask nothing about its angle. `
+    + `Like: "What would you change in the picture? Tell me, drop in an ad you like or your own, or I can take it from here." ${NO_PLUMBING}`;
+}
+
+/** The entire ad again, or a new ad: its angle and its picture, in one breath. Pure. */
+export function wholeAdAsk({ currentAngle = null, adNumber = null } = {}) {
+  const angle = currentAngle
+    ? `whether to keep arguing "${currentAngle}" (say it in plain words) or argue something new, which they can name`
+    : "what it should argue, which they can name";
+  const like = currentAngle
+    ? `"Keep it about [the angle, plainly], or say something new? And for the picture, tell me what you have in mind, drop in an ad you like or your own, or leave either part to me."`
+    : `"What should Ad ${adNumber || "N"} be about, and what should it show? Name an angle or describe the picture, drop in an ad you like or your own, or I can pick both. I can also show you a few ideas."`;
+  return `${HOW}Ask ${angle}, and for the picture ${CHOICES}. Either part can be left to you. `
+    + `Do not list or invent angles yourself. Like: ${like} ${NO_PLUMBING}`;
+}
+
+/** How each kind of answer reaches propose_ad_regeneration. */
+export const REGEN_ANSWERS = "Their answer goes to propose_ad_regeneration with regenerate_media true: what they described "
+  + "as image_direction (their words quoted); an image they dropped in to build from as reference_image_name with "
+  + "use_reference ('exact' when they want it copied, else 'inspired'); their own finished ad as own_ad_image_name; "
+  + "'up to you' as owner_said.";
+
+/** How each kind of answer reaches build_ad_from_idea. */
+export const BUILD_ANSWERS = "Their answer goes to build_ad_from_idea: what they said (an angle, a picture) quoted in "
+  + "owner_said; an image to build from as reference_image_name with reference_mode; their own finished ad as "
+  + "own_ad_image_name; 'you pick' with none of these. Wanting ideas to pick from is propose_ad_ideas.";

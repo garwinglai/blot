@@ -27,6 +27,7 @@ import { regenerateAdMedia, resolveAdMediaType } from "../generation/regenerateA
 import { regenerateV2, regeneratesOnV2 } from "../generation/regenerateV2";
 import { COPY_FIELDS, buildCopyChange, buildMediaChange } from "../generation/buildRegenerationChanges";
 import { collectReferenceImageUrls } from "@/lib/ai/shared/referenceImages";
+import { resolveImageByName } from "@/lib/ai/shared/imageManifest";
 import { isRepeatRedraw, redrawFingerprint } from "../generation/repeatRedraw";
 import { shotWasOnTheRecord } from "../generation/shotWasOnTheRecord";
 import { getPhaseState, setPhaseState } from "../phaseState";
@@ -46,11 +47,12 @@ export function createProposeAdRegenerationTool(ctx) {
       "scene'); the newer card replaces the older one for that ad. " +
       "Set regenerate_media to redraw the ad's picture; its format is preserved (a carousel " +
       "stays a carousel, a video stays a video). " +
-      "ASK WHAT TO CHANGE, OR LET THEM HAND IT TO YOU. When the ask to redraw a picture is bare " +
-      "(the Regenerate-ad button, 'regenerate the image', 'try another'), call ask_redraw_options " +
-      "FIRST, put its options to the user in chat, and STOP. Do NOT call this tool in the same turn. " +
-      "Their answer is either what to change (quote it in owner_said; anything about the shot also " +
-      "goes in image_direction in their words) or 'you decide', which is a full answer: quote it " +
+      "ASK FIRST, ONE QUICK QUESTION. When the ask to redraw a picture is bare (the Regenerate-ad " +
+      "button, the redraw button on a card, 'regenerate the image', 'try another'), call " +
+      "ask_redraw_options FIRST, ask its question in chat, and STOP. Do NOT call this tool in the same turn. " +
+      "Their answer is what to change (quote it in owner_said; anything about the shot also goes in " +
+      "image_direction in their words), an image they dropped in to build from (reference_image_name), " +
+      "their own finished ad (own_ad_image_name), or 'you decide', which is a full answer: quote it " +
       "in owner_said and Blot's ad writer decides what makes the ad stronger. " +
       "SKIP the ask when they already told you ('make it outdoors', 'same image but no text', " +
       "'shorter headline') — asking someone to repeat themselves is worse than not asking. " +
@@ -125,12 +127,22 @@ export function createProposeAdRegenerationTool(ctx) {
           + "attached — never retype it. Leave empty otherwise: an ad shared earlier for some other "
           + "purpose must not quietly steer an unrelated redraw.",
         ),
+      reference_image_name: z.string().optional().describe(
+        "The image to build from, by its name in the list of images they shared (any image they dropped in and said to build from, "
+        + "even one not flagged as a reference). With use_reference for how closely: 'exact' or 'inspired' (the default).",
+      ),
+      own_ad_image_name: z.string().optional().describe(
+        "Their own finished ad, by its name in the list of images they shared, when they want it to be this ad's picture as it is. "
+        + "Nothing is drawn; the copy parts asked for are still rewritten.",
+      ),
     }),
-    execute: async ({ ad_index, fields, regenerate_media, overlay_mode, overlay_text, owner_said, image_direction, use_reference, new_angle }) => {
+    execute: async ({ ad_index, fields, regenerate_media: askedRedraw, overlay_mode, overlay_text, owner_said, image_direction, use_reference, new_angle, reference_image_name, own_ad_image_name }) => {
       const resolved = resolvePlanId(ctx);
       if (resolved.error) return resolved.error;
       const planId = resolved.planId;
 
+      // Their own finished ad replaces the picture, so it is a picture change even when not asked as a redraw.
+      const regenerate_media = askedRedraw || Boolean(own_ad_image_name);
       const copyFields = Array.isArray(fields) ? [...new Set(fields)] : [];
       if (copyFields.length === 0 && !regenerate_media) {
         return JSON.stringify({
@@ -212,12 +224,22 @@ export function createProposeAdRegenerationTool(ctx) {
         // Asked for but absent is a REFUSAL, not a silent downgrade: redrawing
         // without it produces a shot that ignores the whole request, and the only
         // honest move is to say the ad never arrived.
-        const referenceUrl = use_reference
+        // An image named in [IMAGES SHARED] wins: the owner can drop in any picture and say "build from this".
+        const named = (name) => (name ? resolveImageByName(ctx?.imageManifest || [], name)?.url || null : null);
+        const referenceUrl = named(reference_image_name) || (use_reference
           ? collectReferenceImageUrls({
               history: ctx?.history || [],
               referenceImageUrls: ctx?.referenceImageUrls || [],
             })[0] || null
-          : null;
+          : null);
+        const ownAdUrl = named(own_ad_image_name);
+        if ((reference_image_name && !referenceUrl) || (own_ad_image_name && !ownAdUrl)) {
+          return JSON.stringify({
+            error: "image_not_found",
+            images_available: (ctx?.imageManifest || []).map((e) => e.name),
+            hint: "That name is not in the list of images they shared. Use one of images_available, or ask them to drop the image in again.",
+          });
+        }
         if (use_reference && !referenceUrl) {
           return JSON.stringify({
             error: "no_reference_attached",
@@ -235,6 +257,9 @@ export function createProposeAdRegenerationTool(ctx) {
          * the owner's own finished image keep both until they move (item 4).
          */
         const onV2 = regeneratesOnV2({ mediaType: await resolveAdMediaType(supabase, userId, box), box });
+        if (ownAdUrl && !onV2) {
+          return JSON.stringify({ error: "own_ad_needs_a_single_image", hint: "Their own ad can replace a single-image ad here. For a carousel or a video, tell them to swap it in on the Ads page." });
+        }
         const refused = onV2 ? null : noShotAgreed();
         if (refused) return refused;
 
@@ -278,7 +303,7 @@ export function createProposeAdRegenerationTool(ctx) {
         // 60-120s of one opaque tool step; without it the user watches a frozen
         // phrase and can't tell a slow model from a hung turn.
         const steps = [];
-        if (regenerate_media) steps.push("Redrawing the ad");
+        if (regenerate_media) steps.push(ownAdUrl ? "Putting your ad in" : "Redrawing the ad");
         if (copyFields.length > 0) steps.push("Rewriting the copy");
         const progress = startImageProgress(ctx, [...steps, "Putting the changes up for review"]);
 
@@ -289,7 +314,7 @@ export function createProposeAdRegenerationTool(ctx) {
             supabase, userId, plan: auth.plan, box, creatives, ctx, fields: copyFields, redrawPicture: regenerate_media,
             ownerAsked: [owner_said, image_direction].filter((t) => t && t.trim()).join(" ") || null,
             overlayMode: overlay_mode || "keep", overlayText: overlay_text || null, newAngle: Boolean(new_angle),
-            referenceUrl, replicateExactly: use_reference === "exact",
+            referenceUrl, replicateExactly: use_reference === "exact", ownAdUrl,
           }).then((r) => [r.copyResult, r.mediaResult]).catch((err) => [copyFields.length ? { error: err?.message || "copy_regen_failed" } : null, regenerate_media ? { error: "media_regen_threw", message: err?.message || "Couldn't redraw that ad." } : null])
           : await Promise.all([
           // Copy is the same on every format, so it is always the one writer's (regenerateV2).
@@ -362,7 +387,8 @@ export function createProposeAdRegenerationTool(ctx) {
           && !mediaFailed
           && (overlay_mode || "keep") === "keep"
           && !mediaResult?.words_carried
-          && mediaResult?.mediaType === "image";
+          && mediaResult?.mediaType === "image"
+          && !mediaResult?.own_ad;
 
         progress.finish();
         return JSON.stringify({

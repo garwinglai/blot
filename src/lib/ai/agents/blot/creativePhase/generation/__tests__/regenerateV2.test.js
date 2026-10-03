@@ -135,6 +135,19 @@ describe("regenerateV2", () => {
     expect(r.mediaResult.still_off).toEqual(['"Done by 9" runs outside its box']);
   });
 
+  it("runs their own finished ad as the picture: nothing drawn, the writer only for what was asked", async () => {
+    writeAdIdeas.mockClear(); renderV2Creative.mockClear();
+    const r = await regenerateV2({ ...args, redrawPicture: true, ownAdUrl: "https://cdn/theirs.png" });
+    expect(renderV2Creative).not.toHaveBeenCalled();
+    expect(writeAdIdeas).not.toHaveBeenCalled();
+    expect(saveImageToAssets.mock.calls.at(-1)[0].imageUrl).toBe("https://cdn/theirs.png");
+    expect(r.mediaResult).toMatchObject({ own_ad: true, overlay: null, words_carried: null, assetId: "asset-9" });
+    const withCopy = await regenerateV2({ ...args, redrawPicture: true, fields: ["headline"], newAngle: true, ownAdUrl: "https://cdn/theirs.png" });
+    expect(writeAdIdeas.mock.calls[0][0].prompt).toMatch(/their own finished ad/);
+    expect(withCopy.copyResult.values.headline).toBe("New headline");
+    expect(withCopy.mediaResult.angle.label).toBe("Time saved");
+  });
+
   it("an empty redraw says nothing changed", async () => {
     renderV2Creative.mockResolvedValue({ imageResult: { ok: false, error: "timed out" } });
     const r = await regenerateV2({ ...args, redrawPicture: true });

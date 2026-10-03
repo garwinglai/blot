@@ -136,8 +136,8 @@ export function createAddAdTool(ctx) {
           ad_count: result.adCount,
           per_ad_daily_dollars: perAdDaily,
           next_step: canGenerateHere
-            ? "The box is empty. Now run the build conversation for it: ask the user's angle, ask whether they have an image or a reference ad, check it doesn't repeat an angle or hook the other ads already use, then call generate_creative with ad_index set to this ad."
-            : "The box is empty and shows on the Ads page. Ask the user's angle and whether they have an image for it, then open that ad on the Ads page to build it.",
+            ? "The box is empty. Unless they already said what it should be, call ask_redraw_options with this ad_index and ask its one quick question, then stop. Their answer goes to build_ad_from_idea."
+            : "The box is empty and shows on the Ads page. Ask in one short question what it should argue and show (they can drop in an ad they like or their own, or leave it to you), then open that ad on the Ads page to build it.",
           ledger_note:
             "The plan's ad count moved, so this is recorded as a plan edit. Don't re-announce it as a separate change.",
         });

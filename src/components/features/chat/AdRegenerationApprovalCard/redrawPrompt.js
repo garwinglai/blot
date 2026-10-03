@@ -16,7 +16,8 @@ function mediaLabel(change) {
 }
 
 export function buildRedrawPrompt(change, adIndex) {
-  return `${buildRedrawLabel(change, adIndex)} `
+  // Blot asks its one quick question first (owner call 2026-10-03): what to change, or leave it to Blot.
+  return `${buildRedrawLabel(change, adIndex)} Ask me what I'd like changed first. `
     + "Show me the new version for approval before changing anything.";
 }
 

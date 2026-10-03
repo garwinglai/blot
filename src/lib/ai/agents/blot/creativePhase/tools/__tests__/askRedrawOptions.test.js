@@ -1,0 +1,49 @@
+/**
+ * The one quick question before Blot makes or remakes a draft ad's picture (owner call 2026-10-03).
+ */
+import { describe, it, expect, vi } from "vitest";
+
+let creatives = [];
+vi.mock("../sharedHelpers", () => ({
+  resolvePlanId: () => ({ planId: "plan1" }),
+  verifyPlan: async () => ({ ok: true, plan: { id: "plan1" } }),
+}));
+vi.mock("../../generation/regenerateAdMedia", () => ({ resolveAdMediaType: async (_s, _u, box) => box.media || "image" }));
+
+const { createAskRedrawOptionsTool } = await import("../askRedrawOptions");
+const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: { creatives } }) };
+const run = (input) => createAskRedrawOptionsTool({ supabase: { from: () => query }, userId: "u1" }).execute(input).then(JSON.parse);
+const built = (i, label, over = {}) => ({ ad_index: i, asset_id: `a${i}`, angle: { label }, cta: "SHOP_NOW", copy: { primary_texts: [{ text: "p" }], headlines: [{ text: "h" }] }, ...over });
+
+describe("ask_redraw_options", () => {
+  it("asks one short question about the picture, with an image or 'you pick' as answers, and nothing about the angle", async () => {
+    creatives = [built(0, "Saves time"), built(1, "No retainer")];
+    const out = await run({ ad_index: 0 });
+    expect(out.suggestion).toMatch(/ONE short message/);
+    expect(out.suggestion).toMatch(/drop in an ad they like/);
+    expect(out.suggestion).toMatch(/their own finished ad/);
+    expect(out.suggestion).toMatch(/ask nothing about its angle/);
+    expect(out.suggestion).not.toMatch(/bullets as|keep the words/);
+  });
+
+  it("asks about the angle and the picture in one breath for the entire ad", async () => {
+    creatives = [built(0, "Saves time"), built(1, "No retainer")];
+    const out = await run({ ad_index: 0, whole_ad: true });
+    expect(out.suggestion).toMatch(/keep arguing "Saves time"/);
+    expect(out.suggestion).toMatch(/new_angle true/);
+    expect(out.sibling_angles).toEqual(["No retainer"]);
+  });
+
+  it("treats an ad not built yet as a new ad, answered through build_ad_from_idea", async () => {
+    creatives = [built(0, "Saves time"), { ad_index: 1, status: "empty" }];
+    const out = await run({ ad_index: 1 });
+    expect(out.new_ad).toBe(true);
+    expect(out.suggestion).toMatch(/What should Ad 2 be about/);
+    expect(out.suggestion).toMatch(/build_ad_from_idea/);
+  });
+
+  it("tells a carousel that only the pictures change", async () => {
+    creatives = [built(0, "Saves time", { media: "carousel" })];
+    expect((await run({ ad_index: 0 })).suggestion).toMatch(/each card keeps its own headline/);
+  });
+});

@@ -18,6 +18,9 @@ vi.mock("../sharedHelpers", () => ({
 vi.mock("@/lib/ai/agents/blot/imageTools/makeChatAds", () => ({ writeChatIdeas: (...a) => writeChatIdeas(...a) }));
 vi.mock("@/lib/ai/agents/blot/imageTools/imageProgress", () => ({ startImageProgress: () => ({ finish: () => {}, clear: () => {} }) }));
 vi.mock("@/lib/ads/creative/v2/chatAdIdeas", async (orig) => ({ ...(await orig()), readChatAdIdeas: () => offered }));
+const readReference = vi.fn(async () => ({ kind: "review card", words: [] }));
+vi.mock("@/lib/ads/creative/v2/reference/readReference", () => ({ readReference: (...a) => readReference(...a) }));
+vi.mock("@/lib/billing/credits", () => ({ meterFor: () => null }));
 
 const { createBuildAdFromIdeaTool } = await import("../buildAdFromIdea");
 const { targetAdIndex } = await import("../draftAdScope");
@@ -92,5 +95,28 @@ describe("which ad", () => {
     const box = withIdea({ ad_index: 1, status: "empty" }, idea("Straight answers"));
     expect(box.angle).toMatchObject({ label: "Straight answers", buyer_reason: "They want a call." });
     expect(box.agreed_copy).toMatchObject({ headline: "Straight answers, today", cta: "SIGN_UP" });
+  });
+});
+
+describe("an image in their answer (owner call 2026-10-03)", () => {
+  const manifest = [{ name: "their-ad.png", url: "https://cdn/their-ad.png" }, { name: "liked.jpg", url: "https://cdn/liked.jpg" }];
+
+  it("runs their own finished ad as it is, with the ad written around it", async () => {
+    const out = await run({ own_ad_image_name: "their-ad.png" }, { imageManifest: manifest });
+    expect(out.ok).toBe(true);
+    expect(draft.creatives[2].provided_image).toEqual({ url: "https://cdn/their-ad.png", use: "drop_in", ad_ready: true });
+    expect(writeChatIdeas.mock.calls[0][1].ownerSaid).toMatch(/their own finished ad/);
+  });
+
+  it("builds from an image they like, read for the writer and kept for the drawing", async () => {
+    await run({ reference_image_name: "liked.jpg", reference_mode: "exact" }, { imageManifest: manifest });
+    expect(draft.creatives[2].provided_image).toEqual({ url: "https://cdn/liked.jpg", use: "replicate" });
+    expect(writeChatIdeas.mock.calls[0][1].reference).toMatchObject({ url: "https://cdn/liked.jpg", mode: "exact", read: { kind: "review card" } });
+  });
+
+  it("names the images it has when the name is not one of them, and builds nothing", async () => {
+    const out = await run({ own_ad_image_name: "nope.png" }, { imageManifest: manifest });
+    expect(out).toMatchObject({ error: "image_not_found", images_available: ["their-ad.png", "liked.jpg"] });
+    expect(patches).toHaveLength(0);
   });
 });
