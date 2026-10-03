@@ -12,7 +12,7 @@ vi.mock("@/lib/ads/campaignFlow/strategy/strategyRecord", async (orig) => ({
   markStrategyBuilt: vi.fn(async () => ({ persisted: true })),
 }));
 
-import { createBuildCampaignTool, structureNoteFor } from "../buildCampaign";
+import { createBuildCampaignTool, structureNoteFor, buildResultForModel } from "../buildCampaign";
 import { runCampaignPlanEmit } from "../proposeCampaignPlan";
 import { loadDraft, writeDraft, patchPhaseState } from "@/lib/ai/agents/blot/creativePhase/tools/sharedHelpers";
 import { markStrategyBuilt } from "@/lib/ads/campaignFlow/strategy/strategyRecord";
@@ -262,5 +262,19 @@ describe("structureNoteFor", () => {
   it("says nothing when the retention ad set was built, or never asked for", () => {
     expect(structureNoteFor({ strategy: wants, planData: plan(2) })).toBeNull();
     expect(structureNoteFor({ strategy: { structure: { ...wants.structure, retention_ad_set: false } }, planData: plan(1) })).toBeNull();
+  });
+});
+
+describe("what the model reads of the build", () => {
+  it("drops plan_data and keeps the ids, counts and notes the handoff works from", () => {
+    const raw = JSON.stringify({ plan_id: "p1", plan_data: { huge: "x".repeat(5000) }, ad_count: 3, viability_note: "v", say_to_user: "s" });
+    const seen = JSON.parse(buildResultForModel(raw));
+    expect(seen).toEqual({ plan_id: "p1", ad_count: 3, viability_note: "v", say_to_user: "s" });
+    expect(buildResultForModel("not json")).toBe("not json");
+  });
+
+  it("is what the tool hands the model", () => {
+    const t = createBuildCampaignTool({});
+    expect(t.toModelOutput({ output: JSON.stringify({ plan_id: "p1", plan_data: {} }) })).toEqual({ type: "text", value: JSON.stringify({ plan_id: "p1" }) });
   });
 });

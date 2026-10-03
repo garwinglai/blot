@@ -109,4 +109,16 @@ describe("chatStreamUnified tool-result classification", () => {
     expect(toolError).toBeTruthy();
     expect(toolError.error).toBe("Meta API 500");
   });
+
+  it("names the rewrite after a call whose input failed its schema, so the status line never goes blank", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const chunks = await collect([
+      { type: "tool-call", toolName: "propose_strategy", toolCallId: "call-1", args: {} },
+      { type: "tool-error", toolName: "propose_strategy", toolCallId: "call-1", error: new Error("Invalid input for tool propose_strategy") },
+      narration,
+    ]);
+    const at = chunks.findIndex((c) => c.tool_error);
+    expect(at).toBeGreaterThan(-1);
+    expect(chunks[at + 1]).toEqual({ thinking: "Fixing what the numbers check caught..." });
+  });
 });

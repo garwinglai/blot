@@ -5,7 +5,7 @@ vi.mock("@/lib/ai/core/router", () => ({
   generateObjectWithFallback: vi.fn(async (_tier, opts) => { calls.push(opts.messages); return { object: { ads: [{ n: calls.length }] } }; }),
 }));
 
-const { writeAdIdeas, adWriterPrompt } = await import("../writeAdIdeas");
+const { writeAdIdeas, adWriterPrompt, withoutFaultedAds } = await import("../writeAdIdeas");
 
 describe("the one ad writer", () => {
   beforeEach(() => { calls.length = 0; });
@@ -21,6 +21,34 @@ describe("the one ad writer", () => {
     expect(calls).toHaveLength(2);
     expect(calls[1].at(-1).content).toContain("Too long.");
     expect(out).toMatchObject({ firstFaults: ["Too long."], faults: [] });
+  });
+
+  it("rewrites only the ads at fault and keeps the rest as checked", async () => {
+    const { z } = await import("zod");
+    const schema = z.object({ ads: z.array(z.object({ argument: z.string(), n: z.number() })) });
+    const { generateObjectWithFallback } = await import("@/lib/ai/core/router");
+    generateObjectWithFallback.mockImplementationOnce(async (_t, opts) => { calls.push(opts.messages); return { object: { ads: [{ argument: "a", n: 1 }, { argument: "b", n: 99 }, { argument: "c", n: 3 }] } }; })
+      .mockImplementationOnce(async (_t, opts) => { calls.push(opts.messages); expect(opts.schema).not.toBe(schema); return { object: { ads: [{ argument: "b", n: 2 }] } }; });
+    const check = (o) => o.ads.filter((ad) => ad.n === 99).map(() => "Invented number.");
+    const out = await writeAdIdeas({ prompt: "P", schema, check });
+    expect(calls).toHaveLength(2);
+    expect(calls[1].at(-1).content).toContain('ad 2 ("b")');
+    expect(out.object.ads.map((a) => a.n)).toEqual([1, 2, 3]);
+    expect(out.faults).toEqual([]);
+  });
+
+  it("sends the whole set back when a fault belongs to the set, and stops after two repairs", async () => {
+    const check = () => ["Two ads share a picture."];
+    const out = await writeAdIdeas({ prompt: "P", schema: {}, check });
+    expect(calls).toHaveLength(3);
+    expect(calls[1].at(-1).content).toContain("Send the whole set again");
+    expect(out.faults).toEqual(["Two ads share a picture."]);
+  });
+
+  it("takes out only the ads still at fault, and keeps a set whose fault is the set's own", () => {
+    const check = (o) => [...o.ads.filter((a) => a.n === 99).map(() => "Invented rate."), ...(o.ads.length > 3 ? ["Too many."] : [])];
+    expect(withoutFaultedAds({ ads: [{ n: 1 }, { n: 99 }, { n: 3 }] }, check).ads.map((a) => a.n)).toEqual([1, 3]);
+    expect(withoutFaultedAds({ ads: [{ n: 1 }, { n: 2 }, { n: 3 }, { n: 4 }, { n: 99 }] }, check)).toBe(null);
   });
 
   it("sends the client, the offer, the owner's ask and the brief, and nothing from the chat", () => {

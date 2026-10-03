@@ -85,7 +85,14 @@ describe("BLOT_VOICE separates Blot's calls from the owner's", () => {
 describe("the canonical example models the consultant close", () => {
   it("no longer ends by asking whether the plan is acceptable", () => {
     expect(BLOT_BEHAVIOR).not.toMatch(/Does that split feel right/);
-    expect(BLOT_BEHAVIOR).toMatch(/Anything you'd swap before I draw them\?/);
+    expect(BLOT_BEHAVIOR).toMatch(/or should I make them\?/);
+  });
+
+  // The ads are written by their own tool now. An example that pitched angles in prose after the
+  // budget was copied turn for turn at the gaps step (harness 2026-10-02).
+  it("moves on to the owner's own ads, never pitches angles itself", () => {
+    const examples = (BLOT_BEHAVIOR.match(/<example>[\s\S]*?<\/example>/g) || []).join("\n");
+    expect(examples).not.toMatch(/Next, the angles/);
   });
 
   /**

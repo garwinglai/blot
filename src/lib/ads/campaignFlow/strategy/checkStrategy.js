@@ -80,6 +80,23 @@ function structureErrors(structure, customers) {
 }
 
 /**
+ * The strategy without findings cited to a part of the research that holds nothing, when at least
+ * one finding is left. Pure.
+ *
+ * ⚠️ REMOVED, NOT SENT BACK. "Remove it" was already an accepted fix, and in most builds the one
+ * flagged was true and about the absence itself ("no past campaigns, so this is priced on
+ * benchmarks", cited to history). Each one sent the whole strategy back for a 40-60s Opus rewrite
+ * of everything else that had passed. The handoff still says what Blot had to assume.
+ */
+export function withSourcedFindings(strategy, sections) {
+  const s = sections || {};
+  const kept = (strategy.findings || []).filter((f) => HAS_SOURCE[f.source]?.(s));
+  if (!kept.length || kept.length === strategy.findings.length) return strategy;
+  console.warn("[checkStrategy] dropped unsourced findings:", strategy.findings.filter((f) => !kept.includes(f)).map((f) => `${f.source}: ${f.claim}`));
+  return { ...strategy, findings: kept };
+}
+
+/**
  * @param {string|null} offer            the offer the owner agreed, as its text
  * @param {string} typed                  everything the owner typed, for the figures check
  * @param {string|null} pageUrl           the product's page link as it stands now

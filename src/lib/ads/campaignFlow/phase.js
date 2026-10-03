@@ -39,6 +39,7 @@ import { findPageDiscount } from "./offer/pageDiscount";
 import { ownAdsAnswered, ownAdsAsked } from "./ownAds/ownAdsRecord";
 import { creativePlan } from "./ownAds/creativePlan";
 import { MORE_IDEAS_TEXT } from "./angles/menuPicks";
+import { creativeV2On } from "@/lib/ads/creative/v2/flag";
 
 export const PHASES = Object.freeze({
   CREATIVE: "creative",
@@ -211,7 +212,7 @@ const BUILDING_RESUMED = "Building your campaign draft...";
  * forcing a tool there would answer "what's a hook?" by rewriting the ads.
  */
 export function phaseSettings(phase, { strategy = null, anglePick = null, concepts = null, images = null, ownAds = null, research = null, said = "" } = {}) {
-  const base = { writesStrategy: false, buildsCampaign: false, mustCall: null, composes: false, assembles: false, appendsMatchup: false, appendsAdCount: false };
+  const base = { writesStrategy: false, buildsCampaign: false, mustCall: null, thenCall: null, composes: false, assembles: false, appendsMatchup: false, appendsAdCount: false };
   /**
    * The angles run on the strongest model, and at HIGH effort while the menu is being
    * written: coming up with the ideas is the whole job, the reply is a few lines, and the
@@ -220,6 +221,10 @@ export function phaseSettings(phase, { strategy = null, anglePick = null, concep
    *
    * ⚠️ `composes` ONLY RENDERS A MENU THAT THIS TURN PUT UP (see runBlot's composedDocument).
    * A turn that answers a question records nothing new and falls back to what Blot said.
+   *
+   * ⚠️ ON v2 THE CHAT DOES NOT WRITE THE MENU (2026-10-02). writeAdIdeas thinks the ideas up in
+   * its own Opus call at high effort; the chat only passes what it heard and what the owner
+   * asked for, so HIGH here bought thinking about two sentences before the writer could start.
    */
   if (phase === PHASES.ANGLE_PICK) {
     const up = Boolean(currentAngleOptions(anglePick));
@@ -227,7 +232,7 @@ export function phaseSettings(phase, { strategy = null, anglePick = null, concep
     const more = up && String(said || "").trim().toLowerCase() === MORE_IDEAS_TEXT.toLowerCase();
     return {
       ...base,
-      effortTier: up ? EFFORT_TIERS.MID : EFFORT_TIERS.HIGH,
+      effortTier: up || creativeV2On() ? EFFORT_TIERS.MID : EFFORT_TIERS.HIGH,
       forcedModel: "claude-opus",
       restingStatus: more ? "Coming up with more angles..." : STATUS[PHASES.ANGLE_PICK],
       mustCall: more ? "add_angle_options" : up ? null : "propose_angle_options",
@@ -283,6 +288,9 @@ export function phaseSettings(phase, { strategy = null, anglePick = null, concep
       writesStrategy: !resumed,
       buildsCampaign: true,
       mustCall: resumed ? "build_campaign" : "propose_strategy",
+      // The build takes no arguments and always follows a recorded strategy, so that step is
+      // made to call it rather than spending Opus thinking on deciding to (chatStreamUnified).
+      thenCall: resumed ? null : { after: "propose_strategy", call: "build_campaign" },
     };
   }
   const effortTier = phase === PHASES.INTAKE || phase === PHASES.PRODUCT

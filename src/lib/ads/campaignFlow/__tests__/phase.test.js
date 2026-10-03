@@ -184,8 +184,12 @@ describe("phaseSettings", () => {
 
   // Coming up with the angles is the whole job, so it thinks hardest while the menu is
   // being written. A pick or a question once it is up is ordinary work.
-  it("thinks hardest while the angles are being come up with", () => {
+  it("thinks hardest while the angles are being come up with, unless the v2 writer comes up with them", () => {
+    const was = process.env.CREATIVE_V2;
+    process.env.CREATIVE_V2 = "off";
     expect(phaseSettings(PHASES.ANGLE_PICK, {})).toMatchObject({ forcedModel: "claude-opus", effortTier: EFFORT_TIERS.HIGH, composes: true });
+    process.env.CREATIVE_V2 = was ?? "";
+    expect(phaseSettings(PHASES.ANGLE_PICK, {})).toMatchObject({ forcedModel: "claude-opus", effortTier: EFFORT_TIERS.MID, mustCall: "propose_angle_options" });
     expect(phaseSettings(PHASES.ANGLE_PICK, { anglePick: settledAnglePick }).effortTier).toBe(EFFORT_TIERS.MID);
     expect(phaseSettings(PHASES.CONCEPTS, {})).toMatchObject({ forcedModel: "claude-opus", effortTier: EFFORT_TIERS.MID, composes: true });
   });
@@ -245,6 +249,19 @@ describe("the tool a step cannot end without", () => {
     for (const [phase, records] of [[PHASES.ANGLE_PICK, {}], [PHASES.CONCEPTS, {}], [PHASES.BUILD, {}], [PHASES.BUILD, { strategy }]]) {
       const { mustCall } = phaseSettings(phase, records);
       expect(Object.keys(buildSimpleTools({ campaignPhase: phase })), `${phase} → ${mustCall}`).toContain(mustCall);
+    }
+  });
+
+  // Research already priced the campaign and read the pixel: a second answer mid-build costs
+  // model steps and can disagree with the one the plan stands on. Back once the draft exists.
+  it("holds back what research already answered while a campaign is being built", () => {
+    const answered = ["get_industry_benchmarks", "map_pixel_events", "compute_min_daily_budget", "project_outcome_at_budget", "recommend_test_size", "get_top_products"];
+    for (const phase of [PHASES.GAPS, PHASES.OWN_ADS, PHASES.ANGLE_PICK, PHASES.BUILD]) {
+      const names = Object.keys(buildSimpleTools({ campaignPhase: phase }));
+      for (const name of answered) expect(names, `${phase} offers ${name}`).not.toContain(name);
+    }
+    for (const phase of [PHASES.REVIEW, null]) {
+      expect(Object.keys(buildSimpleTools({ campaignPhase: phase }))).toEqual(expect.arrayContaining(answered));
     }
   });
 });

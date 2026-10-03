@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { strategySchema } from "../strategySchema";
 import { computeStrategyMath } from "../strategyMath";
-import { checkStrategy } from "../checkStrategy";
+import { checkStrategy, withSourcedFindings } from "../checkStrategy";
 import { checkTestPlan } from "../checkTestPlan";
 import { readStrategyRecord, currentStrategy } from "../strategyRecord";
 
@@ -149,6 +149,13 @@ describe("checkStrategy", () => {
     const s = strategy();
     const { errors } = checkStrategy({ strategy: s, sections, math: computeStrategyMath({ strategy: s, priced, product: BLOT, nowIso: NOW }), priced });
     expect(errors[0]).toMatch(/cited to page/);
+  });
+
+  it("drops an unsourced finding instead of sending the strategy back, while another is left", () => {
+    const s = { findings: [{ claim: "No past campaigns, so benchmarks.", source: "history" }, { claim: "They said it.", source: "owner" }] };
+    expect(withSourcedFindings(s, {}).findings).toEqual([{ claim: "They said it.", source: "owner" }]);
+    const alone = { findings: [{ claim: "Made up.", source: "history" }] };
+    expect(withSourcedFindings(alone, {})).toBe(alone);
   });
 
   /**

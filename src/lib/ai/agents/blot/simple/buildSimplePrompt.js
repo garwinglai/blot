@@ -295,6 +295,8 @@ export function buildSimplePromptParts({
   // Null when there is no active product or the read failed — the block is then
   // omitted rather than claiming nothing was tested.
   formatCoverage = null,
+  // A campaign step is open (inCampaignFlow). See the blocks it holds back below.
+  inCampaignFlow = false,
   // The shots THIS business can take, with what each is for (resolveShotMenu).
   // Null omits the block. See shotMenu.js: the chooser was picking from 28 bare
   // labels pooled across every business type, with no descriptions at all.
@@ -417,7 +419,15 @@ export function buildSimplePromptParts({
   // and the brief card use, so the conversational voice stops saying "no past winners"
   // and instead references the real history (reference, not rules — the block frames
   // that itself). Only when planning a new campaign, never on analyze turns.
-  if (priorKnowledge && mode !== "analyze") {
+  /**
+   * ⚠️ NOT WHILE A CAMPAIGN STEP IS OPEN: the step's tail carries its own research, scoped to the
+   * step (renderCampaignTail), and the ads are written by their own writer (writeAdIdeas). These
+   * four blocks predate both. Harness 2026-10-02: with them in, the gaps step answered three runs
+   * in a row with "none of the 33 drafted ads ever ran, here are three angles" (the FORMAT HISTORY
+   * line) instead of its one question, past two brief lines telling it not to. Withholding holds
+   * where instructing did not, as it did for the angles step.
+   */
+  if (priorKnowledge && mode !== "analyze" && !inCampaignFlow) {
     const priorBlock = formatPriorKnowledge(priorKnowledge, {
       mode: "planning",
       productName: activeProduct?.title || activeProduct?.name || "this product",
@@ -441,7 +451,7 @@ export function buildSimplePromptParts({
   // turns (a live campaign's formats are already set; analysis proposes new ones
   // through its own tool). Placed after shared images so the buildable read
   // reflects whether the user actually shared a clip.
-  if (mode !== "analyze") {
+  if (mode !== "analyze" && !inCampaignFlow) {
     convParts.push(buildFormatBlock(sharedImages));
     // What this product has ALREADY been tested in, right after the menu of what
     // can be built. The menu without the history is how every campaign ended up

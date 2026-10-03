@@ -46,11 +46,36 @@ describe("createStrategyWriteProgress", () => {
     expect(rows).toHaveLength(10);
   });
 
-  it("leaves a rewrite after the numbers check to its own status", () => {
+  it("keeps the thinking row working until the first section starts, so the list never reads as finished mid-write", () => {
+    const progress = createStrategyWriteProgress();
+    progress.feed({ type: "reasoning-delta", text: "hmm" });
+    expect(progress.feed({ type: "tool-input-start", id: "t1", toolName: "propose_strategy" })).toBeNull();
+    const rows = progress.feed({ type: "tool-input-delta", id: "t1", delta: '{"findings":' });
+    expect(rows.map((r) => r.status)).toEqual(["done", "active"]);
+  });
+
+  it("gives a rewrite its own run, opening on the fix and naming each section as rewritten", () => {
+    const progress = createStrategyWriteProgress();
+    const first = stream(progress, STRATEGY);
+    progress.feed({ type: "tool-call", toolName: "propose_strategy" });
+    // Thinking before the rewrite is the step's own status, not a new thinking row.
+    expect(progress.feed({ type: "reasoning-delta", text: "fix it" })).toBeNull();
+    const opened = progress.feed({ type: "tool-input-start", id: "t2", toolName: "propose_strategy" });
+    expect(opened).toEqual([expect.objectContaining({ label: "Fixing what the check caught", status: "active" })]);
+    expect(opened[0].runId).not.toBe(first[0].runId);
+    const mid = progress.feed({ type: "tool-input-delta", id: "t2", delta: '{"findings":[],"objective":"LEADS"' });
+    expect(mid.map((r) => `${r.status} ${r.label}`)).toEqual([
+      "done Fixing what the check caught",
+      "done Rewriting the findings",
+      "active Rewriting the campaign type and budget",
+    ]);
+    const end = progress.feed({ type: "tool-input-end", id: "t2" });
+    expect(end.every((r) => r.status === "done")).toBe(true);
+  });
+
+  it("does not finish a write twice when the tool call follows the input's end", () => {
     const progress = createStrategyWriteProgress();
     stream(progress, STRATEGY);
-    progress.feed({ type: "tool-call", toolName: "propose_strategy" });
-    expect(progress.feed({ type: "tool-input-start", id: "t2", toolName: "propose_strategy" })).toBeNull();
-    expect(progress.feed({ type: "tool-input-delta", id: "t2", delta: STRATEGY })).toBeNull();
+    expect(progress.feed({ type: "tool-call", toolName: "propose_strategy" })).toBeNull();
   });
 });

@@ -74,6 +74,7 @@ import { resolveProductImages } from "@/lib/ai/shared/productImages";
 import { resolveCreativeSeedImages } from "./creativePhase/generation/resolveCreativeSeedImages";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { buildImageManifest, renderImageManifest } from "@/lib/ai/shared/imageManifest";
+import { refreshProductBands } from "@/services/benchmarks/refreshProductBands";
 import {
   annotateMessageWithImages,
   enrichHistoryWithImages,
@@ -607,6 +608,9 @@ async function runBlotImpl(args) {
    * campaign — see openingBrief.
    */
   const firstFlowTurn = noCampaignRecordsYet(records);
+  // Same moment, same reason: whether research existed before this turn's work. When it did not,
+  // a gaps step this turn opens has questions the owner has never seen (see gapsBrief).
+  const researchBefore = Boolean(records.research);
   const campaignIntent = hasCampaignIntent({
     conversation, activePlanId, hasCampaignContext, ...records, scenes: adScenes,
   });
@@ -659,6 +663,7 @@ async function runBlotImpl(args) {
     phaseRun.assembles = false;
     phaseRun.appendsAdCount = true;
   }
+  const gapsFirstAsk = phase === PHASES.GAPS && !researchBefore;
   const campaignTail = renderCampaignTail({
     phase, ...records,
     intake: flowStep.intake, closedGaps: flowStep.closedGaps, intakeUnread: flowStep.intakeUnread,
@@ -666,6 +671,7 @@ async function runBlotImpl(args) {
     productTitle: activeProduct?.title || null, productType: activeProduct?.product_type || null,
     sharedImages, currency: adCurrency, firstFlowTurn,
     creativeV2: creativeV2On(userId),
+    gapsFirstAsk,
   });
   // The awareness stage the set is written for, so the shot menu sorts toward what this
   // buyer already knows.
@@ -744,6 +750,8 @@ async function runBlotImpl(args) {
         formatCoverage,
         // The shots available for this business, with what each one proves.
         shotMenu,
+        // A campaign step owns its own context; the planning blocks above stay out of it.
+        inCampaignFlow: inCampaignFlow(phase),
         // Pending chat image prompts, so a "go" renders the picture they read.
         chatDrafts,
         // Clips still rendering, so Blot says "it's coming" instead of buying a second one.
@@ -1056,6 +1064,17 @@ async function runBlotImpl(args) {
    * behind, made at the moment the work starts.
    */
   if (phaseRun.buildsCampaign) emitSSE({ type: "plan_pending", product: activeProduct?.title || null });
+  /**
+   * The product's cost bands, started now rather than inside the plan emit. On a product's first
+   * plan they are a 10-30s web-search read the emit used to wait on after the whole strategy was
+   * written; they read only the product row, so they run while Opus writes, and the emit's own
+   * call joins this one (refreshProductBands shares a run per product). Awaited by that call in
+   * this same request, so nothing is left running after the response. No cache bust from here:
+   * see refreshProductBands for why it waits for the emit.
+   */
+  if (phaseRun.writesStrategy && activeProductId) {
+    refreshProductBands({ supabase, productId: activeProductId, bust: false }).catch((err) => console.warn("[runBlot] early band refresh failed:", err?.message || err));
+  }
 
   /**
    * ⚠️ WHAT THIS TURN IS DOING, HELD FOR THE WHOLE TURN. The indicator's header used to be
@@ -1110,6 +1129,8 @@ async function runBlotImpl(args) {
       // The one tool this step exists to call, forced on the first model step. Null on
       // every turn but the one that opens the ads or the build. See phaseSettings.
       mustCall: phaseRun.mustCall || null,
+      // And the build, made the step after the strategy records. See phaseSettings.
+      thenCall: phaseRun.thenCall || null,
     });
 
     for await (const chunk of stream) {
@@ -1117,8 +1138,12 @@ async function runBlotImpl(args) {
       // thinking marker, tell the client to retire the indicator. Only the STEP
       // label marks thinking now — the raw reasoning stays on the server (see
       // chatStreamUnified's reasoning-delta branch).
-      // Checklist rows sit under the status line, so they leave it up.
-      if (hadThinking && !chunk.thinking && !chunk.progress) {
+      // ⚠️ ONLY REPLY TEXT RETIRES IT. Any other chunk used to (a tool error, an image
+      // result), and a label followed by one of those in the same network read never
+      // rendered at all: the client batched the label and the clear into one update.
+      // That is how "Checking the strategy's numbers..." vanished on 2026-10-02 and left
+      // a fully ticked checklist over 31s of work. The plan card clears it on its own.
+      if (hadThinking && chunk.content) {
         safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking_done" })}\n\n`));
         hadThinking = false;
       }
@@ -1252,6 +1277,8 @@ async function runBlotImpl(args) {
         mode: effectiveMode,
         phase,
         effort_tier: effortTier,
+        // The gaps questions appeared on this turn (gapsBrief's first-ask line was in the prompt).
+        ...(gapsFirstAsk && { gaps_first_ask: true }),
         // Kept beside effort_tier so queries written against the earlier two-tier
         // version still split the same way.
         deep_think: effortTier === EFFORT_TIERS.DEEP,

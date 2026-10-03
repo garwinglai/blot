@@ -6,24 +6,47 @@
  * tool's own checks still run on what comes back: the `check` here only decides whether the
  * writer gets its one rewrite.
  */
-import { adWriterPrompt, writeAdIdeas } from "@/lib/ads/creative/v2/writeAdIdeas";
+import { adWriterPrompt, writeAdIdeas, withoutFaultedAds } from "@/lib/ads/creative/v2/writeAdIdeas";
 import { ideasInputSchema, moreIdeasInputSchema, typedIdeasInputSchema } from "@/lib/ads/creative/v2/ideaSchema";
 import { readOfferRecord } from "@/lib/ads/campaignFlow/offer/offerRecord";
 import { meterFor } from "@/lib/billing/credits";
+import { recordCheckRejection } from "@/lib/ads/campaignFlow/checkRejections";
 
 const SCHEMAS = { menu: ideasInputSchema, more: moreIdeasInputSchema, typed: typedIdeasInputSchema };
 
 /**
  * @param {object} ctx the tool's ctx
- * @param {{ kind: "menu"|"more"|"typed", request: { heard?, owner_asked? }, research, productId, check: (object) => string[] }} args
- *   plus what the brief reads (ownAds, anglePick, concepts)
+ * @param {{ kind: "menu"|"more"|"typed", request: { heard?, owner_asked? }, research, productId, check: (object) => string[], minAds?: number }} args
+ *   plus what the brief reads (ownAds, anglePick, concepts). minAds: how few ads the set may be
+ *   cut to (see below); absent, nothing is cut.
  */
-export async function writeAdsForTool(ctx, { kind, request = {}, research, productId, check, ...briefCtx }) {
+export async function writeAdsForTool(ctx, { kind, request = {}, research, productId, check, minAds = null, ...briefCtx }) {
   const prompt = adWriterPrompt({
     kind, research, productTitle: research?.sections?.product?.title || null,
     offer: readOfferRecord(ctx.conversation, { productId }), ownerAsked: request.owner_asked, ...briefCtx,
   });
-  const { object } = await writeAdIdeas({ prompt, schema: SCHEMAS[kind], check, meter: meterFor(ctx, "creative") });
+  const written = await writeAdIdeas({ prompt, schema: SCHEMAS[kind], check, meter: meterFor(ctx, "creative") });
+  const { firstFaults, faults } = written;
+  let { object } = written;
+  /**
+   * ⚠️ AN AD STILL AT FAULT AFTER ITS REPAIRS LEAVES THE MENU; IT DOES NOT SEND THE SET ROUND AGAIN.
+   * Harness 2026-10-02: one ad kept saying "6 a week" (the business delivers 6 videos in a week, a
+   * turnaround, not a rate), the tool refused, the chat asked for a fresh set, and the same line
+   * came back: five full write-and-repair cycles, 156s on one menu. The others had passed. When
+   * enough are left for what the budget runs, they are the menu, and nothing at fault is shown.
+   */
+  if (faults.length && minAds) {
+    const kept = withoutFaultedAds(object, check);
+    if (kept && kept.ads.length >= minAds) {
+      console.warn(`[ad writer] dropped ${object.ads.length - kept.ads.length} ad(s) still at fault after repairs:`, faults);
+      object = kept;
+    }
+  }
+  // Each refusal costs a repair (12-30s of Opus), and the writer's never reached a tool result,
+  // so which checks drive the wait was invisible. Kept with the tools' own (checkRejections).
+  if (firstFaults.length) {
+    await recordCheckRejection({ supabase: ctx.supabase, userId: ctx.userId, conversationId: ctx.conversationId, conversation: ctx.conversation, tool: `ad_writer:${kind}`, errors: firstFaults });
+  }
   // The chat heard the owner; the writer only read what was passed on.
   return { ...object, heard: request.heard ?? object.heard ?? null };
 }

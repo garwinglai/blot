@@ -4,9 +4,9 @@
  * ⚠️ ONE WRITER, SO A TEST ROUND PREDICTS A CAMPAIGN (owner call 2026-10-02). The test graded A−
  * and the dogfood B on the same brief, because the chat wrote its ads inside a 150k-token turn
  * that also held the old shot menu and the brand colors. Here the prompt is only the client, the
- * offer, what the owner asked for and the brief, and one refused set is sent back once, as the
- * chat used to.
+ * offer, what the owner asked for and the brief, and a refused set is sent back, as the chat used to.
  */
+import { z } from "zod";
 import { generateObjectWithFallback } from "@/lib/ai/core/router";
 import { renderResearchBlock, RESEARCH_SCOPES } from "@/lib/ads/campaignFlow/prompt/renderResearchBlock";
 import { renderOfferBlock } from "@/lib/ads/campaignFlow/prompt/renderOfferBlock";
@@ -23,24 +23,63 @@ export function adWriterPrompt({ kind = "menu", research, productTitle = null, o
   ].filter(Boolean).join("\n\n");
 }
 
+const REPAIRS = 2;
+
 /**
- * Writes, checks, and sends a refused set back once.
+ * The ads a refused set can be fixed by rewriting alone, as positions, or null when the whole set
+ * has to go back: a fault that is still there without the bad ads belongs to the set.
+ */
+export function adsAtFault(object, check) {
+  const ads = object?.ads || [];
+  const bad = ads.flatMap((ad, i) => (check({ ...object, ads: [ad] }).length ? [i] : []));
+  if (!bad.length || bad.length === ads.length) return null;
+  return check({ ...object, ads: ads.filter((_, i) => !bad.includes(i)) }).length ? null : bad;
+}
+
+/** The set without the ads still at fault, or null when a fault belongs to the set. Pure. */
+export function withoutFaultedAds(object, check) {
+  const ads = (object?.ads || []).filter((ad) => !check({ ...object, ads: [ad] }).length);
+  const kept = { ...object, ads };
+  return check(kept).length ? null : kept;
+}
+
+/**
+ * Writes, checks, and sends a refused set back, twice at most.
+ *
+ * ⚠️ ONLY THE ADS AT FAULT ARE REWRITTEN. A menu refused for one invented number used to be
+ * written again whole (~20-30s of Opus), and a set still refused went back to the chat, which
+ * asked for a fresh one. Now the writer sees its whole set and sends back only the ads named,
+ * so the rest stay exactly as checked, under the same checks.
  * @param {{ prompt: string, schema: import("zod").ZodTypeAny, check: (object) => string[], meter?: object }} args
- * @returns {Promise<{ object, firstFaults: string[], faults: string[] }>} faults are what is still wrong after the rewrite
+ * @returns {Promise<{ object, firstFaults: string[], faults: string[] }>} faults are what is still wrong after the repairs
  */
 export async function writeAdIdeas({ prompt, schema, check, meter = null }) {
-  const call = (messages) => generateObjectWithFallback("analysis", {
-    schema, messages, maxOutputTokens: 16000,
+  const call = (messages, shape = schema) => generateObjectWithFallback("analysis", {
+    schema: shape, messages, maxOutputTokens: 16000,
     providerOptions: { anthropic: { thinking: { type: "adaptive" }, effort: "high" } },
     ...(meter ? { meter } : { unmetered: "ad idea writer" }),
   }, "claude-opus");
   let { object } = await call([{ role: "user", content: prompt }]);
   const firstFaults = check(object);
-  if (!firstFaults.length) return { object, firstFaults, faults: [] };
-  ({ object } = await call([
-    { role: "user", content: prompt },
-    { role: "assistant", content: JSON.stringify(object) },
-    { role: "user", content: `That set was sent back: ${JSON.stringify({ recorded: false, fix_these: firstFaults })}\nSend the whole set again with every one fixed.` },
-  ]));
-  return { object, firstFaults, faults: check(object) };
+  let faults = firstFaults;
+  for (let round = 0; faults.length && round < REPAIRS; round += 1) {
+    const sentBack = JSON.stringify({ recorded: false, fix_these: faults });
+    const before = [{ role: "user", content: prompt }, { role: "assistant", content: JSON.stringify(object) }];
+    const bad = adsAtFault(object, check);
+    const element = schema?.shape?.ads?.element;
+    if (bad && element) {
+      const named = bad.map((i) => `ad ${i + 1} ("${object.ads[i].argument}")`).join(", ");
+      const { object: fixed } = await call([...before, {
+        role: "user",
+        content: `That set was sent back: ${sentBack}\nThe faults are in ${named} of your list. Send only those ${bad.length} again, in that order, each fixed and still a different bet from every other ad in the set.`,
+      }], z.object({ ads: z.array(element).length(bad.length) }));
+      const ads = [...object.ads];
+      bad.forEach((at, k) => { ads[at] = fixed.ads[k]; });
+      object = { ...object, ads };
+    } else {
+      ({ object } = await call([...before, { role: "user", content: `That set was sent back: ${sentBack}\nSend the whole set again with every one fixed.` }]));
+    }
+    faults = check(object);
+  }
+  return { object, firstFaults, faults };
 }

@@ -66,20 +66,43 @@ import { createCritiqueCreativeTool } from "./critiqueCreative";
 // trade a real grounding layer for a round trip.
 const DUPLICATED_BY_BUDGET_ASSESSMENT = ["compute_break_even", "check_learning_viability"];
 
+/**
+ * ...AND NONE OF THE PRICING MATH OR THE DRILLDOWNS WHILE A CAMPAIGN IS BEING BUILT, for the
+ * reason the consult tools below are held back. Research has already priced this campaign
+ * (priceCampaign weighs the account's own history against the category), read the pixel and the
+ * past campaigns, and the goal and expected cost are made once from that. These tools price from
+ * whatever cost the model hands them.
+ *
+ * ⚠️ MEASURED 2026-10-02, TWICE OVER. The slow research turns (40-83s against 10-14s) were Blot
+ * calling these mid-reply, 3-6 model steps of ~34k tokens each. And with only the benchmark
+ * tool held back, it chained the rest from its own guess: "at a target of roughly $30 per trial
+ * start, $200/day aims for 45-50 a week", on a product research had priced at $49, in front of
+ * an owner who decides from that line. After the build (review), every one of them is back.
+ */
+const ANSWERED_BY_RESEARCH = [
+  "get_industry_benchmarks", "map_pixel_events",
+  "compute_min_daily_budget", "recommend_test_size", "project_profitability", "pick_optimization_event",
+  "calibrate_metrics", "get_seasonality_multiplier", "project_outcome_at_budget",
+  "get_top_products", "get_past_winning_angles", "get_product_cohort_metrics",
+];
+
 export function buildSimpleTools(ctx = {}) {
   // 1. Ground a number — math is always available, every phase, no gate.
+  const building = inCampaignFlow(ctx.campaignPhase);
   const math = Object.fromEntries(
     Object.entries(createMathTools(ctx)).filter(
-      ([name]) => !DUPLICATED_BY_BUDGET_ASSESSMENT.includes(name),
+      ([name]) => !DUPLICATED_BY_BUDGET_ASSESSMENT.includes(name) && !(building && ANSWERED_BY_RESEARCH.includes(name)),
     ),
   );
-  const drilldowns = createDrilldownTools(ctx);
+  const drilldowns = Object.fromEntries(
+    Object.entries(createDrilldownTools(ctx)).filter(([name]) => !(building && ANSWERED_BY_RESEARCH.includes(name))),
+  );
 
   // 2. Personalize — read the user's products, economics, brand, live campaign.
   const consult = {
     // While a campaign is being built, research has already read and priced what these
     // answer, and a second answer could disagree with the one the strategy stands on.
-    ...(!inCampaignFlow(ctx.campaignPhase) && {
+    ...(!building && {
       consult_product_catalog: createConsultProductCatalogTool(ctx),
       consult_budget_assessment: createConsultBudgetAssessmentTool(ctx),
     }),
@@ -108,7 +131,7 @@ export function buildSimpleTools(ctx = {}) {
     // to run even with no Meta connection, because "you have no pixel because
     // you have no Meta account, here's the link" is the useful answer in that
     // case. What used to be ungated was the CARD. See mapPixelEvents.js.
-    map_pixel_events: createMapPixelEventsTool(ctx),
+    ...(!building && { map_pixel_events: createMapPixelEventsTool(ctx) }),
   };
 
   // 3. Real work — research, web, image gen/edit, Meta reads + mutations.

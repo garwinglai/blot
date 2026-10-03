@@ -96,6 +96,15 @@ function readSources(research) {
  * ⚠️ AND A CONTINUITY RULE INVITES A TEMPLATE (the old beat ladder got "Got it. Next up:" six
  * turns running), so the stock openers are named as the thing not to write.
  */
+/**
+ * ⚠️ AND ON THE TURN A STEP'S QUESTIONS FIRST APPEAR, THE SKIP WAS THE STEP BEFORE'S. HEARD_THEM's
+ * "if they skipped a question, say what you will use instead" sits above the step's brief, and
+ * harness 2026-10-02 obeyed it over gapsBrief's own first-ask line: "Continue without these" on
+ * the product details opened "Building on category benchmarks for the lead economics", and the
+ * lead-value question was never put.
+ */
+const HEARD_THE_STEP_BEFORE = "[THEIR LAST ANSWER] Their last message answered the step BEFORE this one, not the questions below, which they have not seen yet. If it went ahead without what that step asked for, say in one short sentence what you will use instead, naming what it was. Then a blank line, then the step's message, which still asks every question below.";
+
 const HEARD_THEM = "[THEIR LAST ANSWER] If their last message answered what you asked, open with ONE short sentence showing it landed: their answer in your own words, and what you will do with it. If they skipped a question, say plainly what you will use instead. Then a blank line, then the step's message. Write it fresh each time: no stock opener like \"Got it\" or \"Great\", and never the same opening two turns running. If their last message was a question, answer it instead.";
 
 /**
@@ -281,12 +290,22 @@ function productBrief({ productCheck, closedGaps }) {
  * subscriber is worth, how many leads close). Everything else research found is carried
  * to the handoff instead, where it reads as what Blot assumed rather than one more form.
  */
-function gapsBrief({ research, closedGaps }) {
+/**
+ * ⚠️ ON THE TURN THESE QUESTIONS FIRST APPEAR, NOTHING THE OWNER SAID ANSWERS THEM. Research runs
+ * on the reply to the step before, so that reply is what Blot reads last. Harness 2026-10-02: the
+ * product step's "Continue without these" tap opened this step, whose own way out is the same
+ * words, and Blot read it as skipping these too. It asked nothing, wrote "an assumed close rate
+ * from industry norms" (a close rate is only ever the owner's) and three angles as prose.
+ */
+const FIRST_ASK = "⚠️ THEY HAVE NOT SEEN THESE QUESTIONS YET. Research found them on this turn, so nothing in their last message answers them: if they just tapped or typed \"Continue without these\", that skipped the step before this one, not these. Ask every one below. Do not say you are building on benchmarks for them, and do not put an assumed number in place of an answer.";
+
+function gapsBrief({ research, closedGaps, gapsFirstAsk = false }) {
   const { asked } = splitAskedGaps(research?.gaps);
   // "Roughly is fine" only makes sense for the ones they type. It reads as nonsense
   // against a step whose whole answer is opening a picker.
   const typed = asked.some((g) => g.fix?.kind === "ask");
   return [
+    gapsFirstAsk ? FIRST_ASK : null,
     closedGaps?.length ? `Just fixed: ${closedGaps.join(", ")}. Say so briefly.` : null,
     "Research is done. These are the only things still missing that would change what you build:",
     ...asked.map(gapLine),
@@ -313,7 +332,14 @@ function gapsBrief({ research, closedGaps }) {
      * the step did not register as an answer left it open, and Blot followed this line and
      * wrote three angles as prose, with no picker and nothing recorded.
      */
-    "The moment they answer or go ahead, the next step is put up for you on your next turn: whether they have ads of their own, then the angles. Never write angles, hooks or ads in this step. If they say they do not know the number, say you will use the category benchmark, and end with the button so they can go on.",
+    /**
+     * ⚠️ AND NOT BY NAMING THE STEPS AFTER IT EITHER (harness 2026-10-02). The line that replaced
+     * the one above read "the next step is put up for you: whether they have ads of their own,
+     * then the angles. Never write angles, hooks or ads in this step", and Blot did exactly those
+     * two, in that order, four runs out of four: three angles as prose and a question about the
+     * owner's own images. A named prohibition summons the thing. This step says what it is.
+     */
+    "These questions are the whole of this message, and the button ends it. If they say they do not know a number, say you will use the category benchmark, and end with the button so they can go on.",
   ].filter(Boolean).join("\n");
 }
 
@@ -789,7 +815,7 @@ export function renderPhaseBrief(phase, ctx = {}) {
   if (!body) return "";
   // The opening first, so the step's own job is still the last thing read.
   const opens = opensTheCampaign(phase, ctx);
-  const heard = !opens && HEARS_AN_ANSWER.has(phase) ? HEARD_THEM : "";
+  const heard = !opens && HEARS_AN_ANSWER.has(phase) ? (ctx.gapsFirstAsk && phase === PHASES.GAPS ? HEARD_THE_STEP_BEFORE : HEARD_THEM) : "";
   // Said last because the step's own question is the loudest thing above it. Owner call
   // 2026-09-30: a price check and the close-rate question in one message made them answer two
   // unrelated things at once.

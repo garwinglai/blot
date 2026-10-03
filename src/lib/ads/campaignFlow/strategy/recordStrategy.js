@@ -14,7 +14,7 @@ import { readResearch } from "../research/researchRecord";
 import { defaultReaders } from "../research/researchReaders";
 import { withMoney } from "../prompt/factLines";
 import { computeStrategyMath } from "./strategyMath";
-import { checkStrategy } from "./checkStrategy";
+import { checkStrategy, withSourcedFindings } from "./checkStrategy";
 import { readOfferRecord, offerText } from "../offer/offerRecord";
 import { ownerTyped } from "@/lib/ai/agents/blot/simple/ownerQuote";
 import { persistStrategyVersion, readStrategyRecord, currentStrategy } from "./strategyRecord";
@@ -69,7 +69,7 @@ export async function recordStrategy({
   // An owner's own goal (revise_goal) outlives Blot revising the strategy, for as long as the
   // campaign buys the same result: a goal per lead means nothing on a sales campaign.
   const prior = currentStrategy(readStrategyRecord(conversation, { productId }))?.strategy;
-  const strategy = {
+  const strategy = withSourcedFindings({
     ...proposed,
     ads,
     close_rate_pct: research.intake?.close_rate_pct ?? null,
@@ -78,7 +78,7 @@ export async function recordStrategy({
     // re-price clearing the owner's goal, and must stay null.
     owner_goal_cents: "owner_goal_cents" in proposed ? proposed.owner_goal_cents
       : (prior?.owner_goal_cents && prior.objective === proposed.objective ? prior.owner_goal_cents : null),
-  };
+  }, research.sections);
   if (!strategy.ads.length) return { recorded: false, fix_these: ["No concepts are chosen for this campaign yet, so there is nothing to build a strategy around."] };
   const chosen = research.intake?.lead_destination;
   if (chosen && strategy.objective === "LEADS" && strategy.lead_destination !== chosen) {

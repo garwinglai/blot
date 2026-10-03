@@ -59,7 +59,34 @@ function objectiveForFunnel(funnelTaxonomyId) {
  * @param {boolean} [args.force=false] — bypass TTL + dimension-drift skip
  * @returns {Promise<{ refreshed: boolean, reason: string, bandsCount?: number, dimensions?: Object }>}
  */
-export async function refreshProductBands({ supabase, productId, force = false } = {}) {
+const inFlight = new Map();
+
+/**
+ * One refresh per product at a time in this process: a caller that arrives while one is running
+ * gets that one's result. A forced refresh always runs its own.
+ *
+ * ⚠️ THIS IS WHAT LETS THE BUILD TURN START IT EARLY. A cold refresh is 10-30s inside the plan
+ * emit, after Opus has already spent a minute writing the strategy. runBlot starts it when the
+ * build turn opens (it reads only the product row, never the strategy), and the emit's own call
+ * joins it here instead of starting again.
+ *
+ * ⚠️ THE EARLY START PASSES `bust: false`, AND MUST. The cache bust rewrites every conversation's
+ * whole metadata from a read taken moments before, so firing it while propose_strategy saves its
+ * record could wipe the strategy the build is about to read. The caller that wants the bust (the
+ * emit) gets it at the moment it always did: after a run it joined, the fresh check runs again
+ * (two reads, no model) and busts on its skip path.
+ */
+export function refreshProductBands(args = {}) {
+  if (args.force || !args.productId) return refreshProductBandsNow(args);
+  const wantsBust = args.bust !== false;
+  const running = inFlight.get(args.productId);
+  if (running) return running.busts || !wantsBust ? running.run : running.run.then(() => refreshProductBandsNow(args));
+  const run = refreshProductBandsNow(args).finally(() => inFlight.delete(args.productId));
+  inFlight.set(args.productId, { run, busts: wantsBust });
+  return run;
+}
+
+async function refreshProductBandsNow({ supabase, productId, force = false, bust = true } = {}) {
   if (!supabase || !productId) {
     return { refreshed: false, reason: "missing_args" };
   }
@@ -107,7 +134,7 @@ export async function refreshProductBands({ supabase, productId, force = false }
     // cache was populated BEFORE bands were ever written for this product
     // (or before the loader fetched the new columns). Eliminates the
     // perpetual re-sync fallback in sharedHelpers.
-    if (bandsCount > 0) {
+    if (bust && bandsCount > 0) {
       bustStrategistProductCache(supabase, product.user_id, product.id)
         .catch((err) => console.warn("[refreshProductBands] cache bust (skip path) failed:", err.message));
     }
@@ -184,8 +211,10 @@ export async function refreshProductBands({ supabase, productId, force = false }
   // /api/shopify/products and /api/strategist/recommendations/refresh.
   // Fire-and-forget — failure here just leaves cache to expire at natural TTL,
   // and the lazy refetch in fusedEmitPlanDocument handles the gap.
-  bustStrategistProductCache(supabase, product.user_id, product.id)
-    .catch((err) => console.warn("[refreshProductBands] cache bust failed:", err.message));
+  if (bust) {
+    bustStrategistProductCache(supabase, product.user_id, product.id)
+      .catch((err) => console.warn("[refreshProductBands] cache bust failed:", err.message));
+  }
 
   return {
     refreshed: true,
