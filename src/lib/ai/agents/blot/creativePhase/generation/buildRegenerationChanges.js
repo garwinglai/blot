@@ -84,5 +84,6 @@ export async function buildMediaChange(supabase, userId, box, mediaResult) {
     // keeps the box's record of its own words honest. `undefined` means the
     // words didn't change, so no patch is emitted for it.
     ...(mediaResult.overlay !== undefined && { overlay: mediaResult.overlay }),
+    ...(mediaResult.angle && { angle: mediaResult.angle }),
   };
 }

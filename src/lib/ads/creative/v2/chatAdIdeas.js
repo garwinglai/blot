@@ -47,12 +47,12 @@ export function saveChatAdIdeas(ctx, { productId = null, planId = null, adIndex 
 export function renderAdIdeasDocument(ideas, { adNumber = null } = {}) {
   if (!ideas?.length) return "";
   const lines = ideas.map((idea, i) => {
-    const words = String(idea.on_image_words || "").trim();
-    return [
-      `${i + 1}. **${String(idea.argument || "").trim()}**`,
-      words ? `   On the image: "${words}"` : "   No words on the image",
-      `   ${String(idea.format || "").trim()}`,
-    ].join("\n");
+    // ⚠️ ONE LINE PER IDEA (live test 2026-10-02): the chat's Markdown folds a list item's line
+    // breaks into one run, so "No words on the image Clean phone chat" read as one sentence. The
+    // writer's words can carry their own quote marks, which printed as ""Too small"".
+    const words = String(idea.on_image_words || "").trim().replace(/^["“”']+|["“”']+$/g, "");
+    const parts = [words ? `On the image: "${words}"` : "No words on the image", String(idea.format || "").trim()].filter(Boolean);
+    return `${i + 1}. **${String(idea.argument || "").trim()}** · ${parts.join(" · ")}`;
   });
   const taps = adNumber
     ? [...ideas.map((_, i) => say(`Build idea ${i + 1}`, buildIdeaText(i + 1, adNumber))), say("You pick", youPickBuildText(adNumber))]

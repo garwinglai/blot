@@ -92,6 +92,9 @@ export async function regenerateV2({ supabase, userId, plan, box, creatives = []
     mediaResult: {
       mediaType: "image", assetId: saved.data.id, previewUrl: saved.data.url || null,
       overlay: hook ? { text: hook, callouts: [], reassurance: null } : null,
+      // The picture the new image was drawn from, written with it on approval, so the next
+      // regenerate starts from this picture and not the one it replaced (live test 2026-10-02).
+      angle: { ...(box?.angle || {}), hook: hook || null, design: ad.design },
       words_carried: hook || null, reference_used: false, direction_used: ownerAsked || null,
     },
     faults,

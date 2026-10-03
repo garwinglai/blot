@@ -1192,7 +1192,11 @@ export async function POST(request) {
           // thread into a campaign thread for good.
           const viewedPlanCampaignId =
             !buildingNewCampaign
-            && pageContext?.panel === "plan"
+            // ⚠️ A DRAFT OPENS IN THE "campaigns" PANEL (draft view), not "plan" (live test 2026-10-02):
+            // checking "plan" alone left every ad opened on a draft unscoped, so "Regenerate ad" on Ad 7
+            // got "Which ad would you like me to regenerate?". A pushed plan loads nothing, so a live
+            // campaign's panel still goes to the analyst.
+            && (pageContext?.panel === "plan" || pageContext?.panel === "campaigns")
             && typeof pageContext?.campaignId === "string"
             && /^[\w-]+$/.test(pageContext.campaignId)
               ? pageContext.campaignId

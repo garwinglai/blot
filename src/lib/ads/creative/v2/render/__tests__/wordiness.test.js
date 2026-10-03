@@ -45,3 +45,13 @@ describe("a count the ad was never given", () => {
     expect(inventedOnCanvas("7:03 AM Tuesday, 7 May. Pause ad set 2, cost per lead too high", ["Your ad fixes"])).toEqual([]);
   });
 });
+
+describe("the ad's own words on the canvas", () => {
+  it("sends back an ad drawn without the words the owner picked (live test 2026-10-02)", async () => {
+    const { missingWordsOnCanvas } = await import("../inventedOnCanvas");
+    const quoteCard = "We actually got rejected from all the agencies because our ad spend was too little... after 2 months, we hit 2.5x ROAS.\nBlot";
+    expect(missingWordsOnCanvas(quoteCard, '"Too small for every agency."')[0]).toMatch(/not on it/);
+    expect(missingWordsOnCanvas("Too small\nfor every\nagency.\nBlot", '"Too small for every agency."')).toEqual([]);
+    expect(missingWordsOnCanvas("anything", "")).toEqual([]);
+  });
+});

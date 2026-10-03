@@ -45,6 +45,11 @@ export function buildPatches(changes, { force = false } = {}) {
       if ("overlay" in change) {
         patches.push({ row_key: "overlay", value: change.overlay });
       }
+      // The picture the image was drawn from (creative v2), for the same reason and in the same
+      // order: without it a second regenerate redrew from the picture this one replaced.
+      if (change.angle) {
+        patches.push({ row_key: "angle", value: change.angle });
+      }
       continue;
     }
     const text = change.proposed;

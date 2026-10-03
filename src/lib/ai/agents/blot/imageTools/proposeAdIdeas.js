@@ -61,7 +61,9 @@ export function createProposeAdIdeasTool(context) {
           offered: ideas.map((idea, i) => `${i + 1}. ${idea.argument}`),
           ...(adNumber && { for_ad: `Ad ${adNumber}` }),
           ...(checkThese.length && { check_these: checkThese, check_note: "These were still flagged after a rewrite. Tell the owner plainly which line to look at before it runs." }),
-          do_this_next: "Write ONE short line saying what range you went for. The ideas and their buttons print under it; do not list them. "
+          // Live test 2026-10-02: Blot wrote two intro lines, one calling free ideas "angles worth testing".
+          do_this_next: "Write ONE short sentence before the ideas and nothing else, plain, like \"Here are three different ads to pick from.\" The ideas and their buttons print under it; do not list them. "
+            + (draft ? "" : "They are ads to make, not angles to test, so never call them tests or angles. ")
             + (draft
               ? `When they pick, call build_ad_from_idea with idea_number (it builds Ad ${adNumber} in the editor). 'You pick' means build_ad_from_idea without idea_number.`
               : "When they pick, call generate_ad with idea_numbers. 'You pick' means generate_ad without idea_numbers."),

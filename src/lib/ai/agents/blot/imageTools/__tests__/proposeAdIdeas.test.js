@@ -78,3 +78,11 @@ describe("propose_ad_ideas on a campaign draft", () => {
     spy.mockRestore();
   });
 });
+
+describe("the ideas list as the chat shows it", () => {
+  it("puts each idea on one line and never doubles the writer's quote marks (live test 2026-10-02)", () => {
+    const doc = renderAdIdeasDocument([{ argument: "Too small for agencies", on_image_words: '"Too small for every agency."', format: "Quote card" }, { argument: "Morning fixes", on_image_words: "", format: "Phone mockup" }]);
+    expect(doc).toContain('1. **Too small for agencies** · On the image: "Too small for every agency." · Quote card');
+    expect(doc).toContain("2. **Morning fixes** · No words on the image · Phone mockup");
+  });
+});

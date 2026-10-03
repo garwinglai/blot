@@ -102,6 +102,9 @@ describe("regenerateV2", () => {
     expect(renderV2Creative.mock.calls[0][0].ad.hook).toBe("Done by 9");
     expect(saveImageToAssets.mock.calls[0][0].category).toBe("general");
     expect(r.mediaResult).toMatchObject({ mediaType: "image", assetId: "asset-9", overlay: { text: "Done by 9" }, words_carried: "Done by 9" });
+    // The new picture rides with it, so the next regenerate starts from it (live test 2026-10-02).
+    expect(r.mediaResult.angle.hook).toBe("Done by 9");
+    expect(r.mediaResult.angle.design?.picture).toBeTruthy();
   });
 
   it("an empty redraw says nothing changed", async () => {

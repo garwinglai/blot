@@ -61,6 +61,12 @@ describe("buildPatches", () => {
     ]);
   });
 
+  it("writes the new picture's angle after its image, so a second regenerate starts from it", () => {
+    const angle = { label: "Sockless", hook: "Soft enough.", design: { picture: "Socks kicked off by the shoes" } };
+    expect(buildPatches([{ kind: "media", asset_id: "a2", current: "a1", overlay: null, angle }]).map((p) => p.row_key)).toEqual(["asset", "overlay", "angle"]);
+    expect(buildPatches([{ kind: "media", asset_id: "a2", current: "a1", angle }])[1]).toEqual({ row_key: "angle", value: angle });
+  });
+
   it("drops the guard on force, for a conflict the user has seen and chosen", () => {
     const patches = buildPatches(
       [{ kind: "copy", field: "headline", current: "Old", proposed: "New" }],

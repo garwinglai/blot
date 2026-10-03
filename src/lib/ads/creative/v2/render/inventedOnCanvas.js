@@ -147,3 +147,17 @@ export function addedWordsOnCanvas(shownText, idea) {
   const worst = [...added].sort((a, b) => b.extra.length - a.extra.length).slice(0, 3).map((x) => `"${x.l.slice(0, 40)}"`);
   return [`${n} words on the ad are the layout's own, not the idea's (${worst.join(", ")}); every word gets read, so keep the idea's words, the logo and at most one short line`];
 }
+
+/**
+ * The ad's own words missing from the canvas. Live test 2026-10-02: an idea offered with "Too small
+ * for every agency." on the image was drawn as a quote card with no line at all, because its picture
+ * described another quote and the layout drew the picture. A pick is drawn as offered, so words the
+ * owner was shown go back to the layout when they are not on it. Order and line breaks are free. Pure.
+ */
+export function missingWordsOnCanvas(shownText, words) {
+  const want = flat(String(words || "").replace(/^["“”']+|["“”']+$/g, "")).replace(/\./g, " ").split(" ").filter(Boolean);
+  if (!want.length) return [];
+  const shown = new Set(flat(shownText).replace(/\./g, " ").split(" ").filter(Boolean));
+  const missing = want.filter((w) => !shown.has(w));
+  return missing.length ? [`The ad's own words, "${String(words).trim()}", are not on it (missing: ${missing.slice(0, 6).join(", ")}). Set them exactly as written; they are the line the owner picked`] : [];
+}
