@@ -7,6 +7,10 @@
  * a template: the writer names each card's job here, in its own words.
  *
  * Campaign drafts only (owner call 2026-10-03): plain chat never makes a carousel. Square cards.
+ *
+ * ⚠️ "THE LAST MAKES ACTING EASY" DREW BUTTONS (carousel round 2, 2026-10-03): two of four last cards
+ * came back as a booking screen with a "Book" button, which Meta refuses, and the redraw ran out of
+ * time. The brief says the last card gives the reason to act and that Meta adds the button.
  */
 import { z } from "zod";
 import { adIdeaSchema } from "../ideaSchema";
@@ -43,7 +47,8 @@ export const carouselIdeasSchema = (count) => z.object({
 export const CAROUSEL_BRIEF = "[A CAROUSEL] This ad is a carousel: one ad people swipe through, square cards read in order. "
   + "It makes one argument, with one primary text and one button for the whole swipe. Card 1 has to stop the scroll on its "
   + "own, because most people only ever see it. Every next card gives a new reason to keep going (a step, a proof, a detail, "
-  + "what changes), never the same point in new words, and the last makes acting easy. Use as many cards as the argument "
+  + "what changes), never the same point in new words, and the last gives the reason to act now. Meta puts the real button "
+  + "under every card, so no card shows a button, a booking screen or a sign-up form. Use as many cards as the argument "
   + "needs, usually 3 to 5. Each card is a finished picture of its own, with its own words on the image (short, or none), "
   + "headline and description. The cards share one look, set when they are drawn, so describe what each shows, not its style.";
 

@@ -61,7 +61,7 @@ export function photoPrompt(ad, withProduct, person = false) {
   return `${lead}${photo} A real photograph, with real textures, real light and the small imperfections of the moment.${screens} No text, words or logos anywhere.`;
 }
 
-async function photoFor({ ad, brand, productUrls, ctx, aspectRatio, meter, person = false }) {
+export async function photoFor({ ad, brand, productUrls, ctx, aspectRatio, meter, person = false }) {
   const prompt = photoPrompt(ad, productUrls.length > 0, person);
   const result = await renderCreativeChecked({
     // The words and the mark are set over this photograph afterwards, in code.
@@ -76,7 +76,9 @@ async function photoFor({ ad, brand, productUrls, ctx, aspectRatio, meter, perso
 // the reply share its 300s.
 // reference: an ad the owner gave to build from ({ url, mode: "exact" | "like" }); screenUrl: their
 // screenshot, placed inside a drawn phone or screen as the real image (migration item 4).
-export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls = [], facts = [], quotes = null, ctx = null, aspectRatio = "4:5", meter = null, budgetMs = RENDER_BUDGET_MS, reference = null, screenUrl = null, person = false }) {
+// photoIn: a photograph already made for this ad (a carousel makes every card's at once); card and
+// setLook: which card of a carousel this is, and card 1's drawing for the cards after it.
+export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls = [], facts = [], quotes = null, ctx = null, aspectRatio = "4:5", meter = null, budgetMs = RENDER_BUDGET_MS, reference = null, screenUrl = null, person = false, photoIn = null, card = null, setLook = null }) {
   const { width, height } = sizeFor(aspectRatio);
   let photo = null;
   // Any ad that shows something real gets a photograph, whether it fills the frame or sits in a
@@ -84,7 +86,7 @@ export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls 
   let photoMs = 0;
   if (ad.design.render === "photo" || ad.design.photo) {
     const t = Date.now();
-    photo = await onceMoreOnReset(() => photoFor({ ad, brand, productUrls, ctx, aspectRatio, meter, person }));
+    photo = photoIn ? await photoIn : await onceMoreOnReset(() => photoFor({ ad, brand, productUrls, ctx, aspectRatio, meter, person }));
     photoMs = Date.now() - t;
     if (!photo.result?.ok || !photo.result.url) return { imageResult: photo.result, instruction: photo.prompt, overflow: [] };
   }
@@ -101,7 +103,7 @@ export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls 
   const ideaQuotes = Array.isArray(quotes) && usesCustomerWords(`${ad.hook || ""} ${ad.design.picture || ""}`, quotes);
   const quotesForLayout = !Array.isArray(quotes) ? null : ideaQuotes ? quotes : [];
   const draw = async (faults) => {
-    const html = await writeAdHtml({ ad, brand, width, height, hasLogo: Boolean(logoUrl), logoTone: tone, hasPhoto: Boolean(photo), hasProduct: productUrls.length > 0, quotes: quotesForLayout, overflow: faults, reference, hasScreen: Boolean(screenUrl), screenShape });
+    const html = await writeAdHtml({ ad, brand, width, height, hasLogo: Boolean(logoUrl), logoTone: tone, hasPhoto: Boolean(photo), hasProduct: productUrls.length > 0, quotes: quotesForLayout, overflow: faults, reference, hasScreen: Boolean(screenUrl), screenShape, card, setLook });
     const filled = html.replaceAll("PHOTO_URL", photo?.result.url || "").replaceAll("PRODUCT_URL", productUrls[0] || "").replaceAll("LOGO_URL", logoUrl || "").replaceAll("SCREEN_URL", screenUrl || "");
     // The idea's own words, so words the layout adds can be counted (addedWordsOnCanvas).
     const idea = [ad.hook, ad.design.picture, brand?.name].filter(Boolean).join(" ");
@@ -148,5 +150,5 @@ export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls 
   // What made this picture, so the owner can read why it looks the way it does.
   const instruction = [`[creative v2 · ${ad.design.render} · ${ad.design.format}] ${ad.design.picture}`, photo ? `Photo: ${photo.prompt}` : null, html]
     .filter(Boolean).join("\n\n");
-  return { imageResult: { ok: true, url, width, height }, instruction, overflow };
+  return { imageResult: { ok: true, url, width, height }, instruction, overflow, html };
 }

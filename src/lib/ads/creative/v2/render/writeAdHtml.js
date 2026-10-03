@@ -46,7 +46,7 @@ const SCREEN_FIT = {
   square: "It is square, so show it in a tablet or a square card, filling it.",
 };
 
-export function adHtmlBrief({ ad, brand, width, height, hasLogo, logoTone = null, hasPhoto, hasProduct = false, quotes = null, overflow = [], reference = null, hasScreen = false, screenShape = null }) {
+export function adHtmlBrief({ ad, brand, width, height, hasLogo, logoTone = null, hasPhoto, hasProduct = false, quotes = null, overflow = [], reference = null, hasScreen = false, screenShape = null, card = null, setLook = null }) {
   const copy = [ad.headline && `headline "${ad.headline}"`, ad.primary_text && `primary text "${ad.primary_text}"`, ad.description && `description "${ad.description}"`].filter(Boolean);
   return [
     `Build this Meta feed ad as one self-contained HTML file, exactly ${width}x${height} px (body margin 0, overflow hidden).`,
@@ -62,6 +62,7 @@ export function adHtmlBrief({ ad, brand, width, height, hasLogo, logoTone = null
     // ⚠️ ONLY WHAT IT NAMES (regenerate trial 2026-10-02): a chart of a dying ad, for a photo studio
     // with no product, came back with a drawn serum bottle labeled with the studio's own name.
     `What the image shows, and all it shows: ${ad.design.picture}`,
+    card ? cardLine(card, setLook) : null,
     reference?.url ? `${FOLLOW[reference.mode] || FOLLOW.like} None of the attached ad's words, numbers, logo or product appear.` : null,
     hasScreen ? `The owner's screenshot is at SCREEN_URL. Show it whole inside the device in the picture, as the real image, never redrawn or covered. Draw the device's real body (its bezel, edges and shadow) and let the screenshot be its whole screen, with no notch or anything else over it. ${SCREEN_FIT[screenShape] || "Fit the device to its shape so it fills the screen, with no empty bands."}` : null,
     ad.hook ? `Words on the image, exactly: "${ad.hook}"` : "No large words on the image beyond what lives inside a depicted screen or conversation.",
@@ -96,12 +97,29 @@ export function adHtmlBrief({ ad, brand, width, height, hasLogo, logoTone = null
   ].filter(Boolean).join("\n");
 }
 
+/**
+ * ⚠️ A CAROUSEL'S CARDS ARE ONE AD (migration item 4, 2026-10-03). Card 1 is drawn first and sets the
+ * look; every later card is given card 1's image and HTML to follow, so the set reads as one ad
+ * while each card shows its own content. Pure.
+ */
+export function cardLine({ index, count }, setLook = null) {
+  if (!setLook?.html) {
+    return `This is card ${index + 1} of ${count} in a carousel people swipe, square. Its look sets the look of every card, `
+      + "so build a clear system the others can follow: one type pairing, one palette, one margin, the logo in one place.";
+  }
+  return `This is card ${index + 1} of ${count} in a carousel people swipe. Card 1 (the attached image, built by the HTML below) `
+    + "set the look: use its fonts, type sizes, colors, margins, logo placement and layout system, so the set reads as one ad, "
+    + "and show only this card's own content. Card 1's HTML:\n```html\n" + setLook.html + "\n```";
+}
+
 /** @returns {Promise<string>} the HTML, with PHOTO_URL / LOGO_URL placeholders still in it */
 export async function writeAdHtml(args) {
   const brief = adHtmlBrief(args);
   // The reference ad goes in as an image the layout can see; the brief says how to follow it.
-  const input = args.reference?.url
-    ? { messages: [{ role: "user", content: [{ type: "text", text: brief }, { type: "image", image: new URL(args.reference.url) }] }] }
+  // So does card 1 of a carousel, for the cards after it.
+  const images = [args.reference?.url, args.setLook?.url].filter(Boolean);
+  const input = images.length
+    ? { messages: [{ role: "user", content: [{ type: "text", text: brief }, ...images.map((u) => ({ type: "image", image: new URL(u) }))] }] }
     : { prompt: brief };
   const result = await generateTextWithFallback("analysis", {
     ...input,

@@ -30,6 +30,7 @@ describe("the carousel the writer writes", () => {
     const research = { sections: {} };
     expect(adWriterPrompt({ kind: "chat", research, carousel: true })).toContain(CAROUSEL_BRIEF);
     expect(adWriterPrompt({ kind: "chat", research })).not.toContain("[A CAROUSEL]");
+    expect(CAROUSEL_BRIEF).toMatch(/no card shows a button/);
   });
 });
 
