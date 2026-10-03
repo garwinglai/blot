@@ -18,6 +18,7 @@ import { isV2 } from "./flag";
 import { menuConcepts } from "@/lib/ads/campaignFlow/angles/menuPicks";
 import { checkV2Concepts } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
 import { currentAdLines } from "./reviseBrief";
+import { copiesReference } from "./reference/referenceBrief";
 
 /** The longer words of a picture, for comparing two. Pure. */
 const pictureWords = (t) => new Set(String(t || "").toLowerCase().match(/[a-z]{4,}/g) || []);
@@ -46,17 +47,19 @@ export function otherAdLines(creatives, adIndex) {
  * @param {{ research, box, copy: { headline, primary_text, description }, words: string|null, parts: string[], ownerAsked?: string|null, otherAds?: string[], meter?: object }} args
  * @returns {Promise<{ idea: object, faults: string[] }>}
  */
-export async function reviseAd({ research, box, copy = {}, words = null, parts, ownerAsked = null, otherAds = [], meter = null }) {
+// reference: an ad the owner gave to redo this one from ({ url, mode, read }), migration item 4.
+export async function reviseAd({ research, box, copy = {}, words = null, parts, ownerAsked = null, otherAds = [], meter = null, reference = null }) {
   const old = !isV2(box?.angle);
   const current = currentAdLines({
     argument: box?.angle?.label, words, picture: box?.angle?.design?.picture,
     headline: copy.headline, primaryText: copy.primary_text, description: copy.description,
   });
-  const prompt = adWriterPrompt({ kind: "revise", research, ownerAsked, current, parts, otherAds, old, ownerSaid: Boolean(String(ownerAsked || "").trim()) });
+  const prompt = adWriterPrompt({ kind: "revise", research, ownerAsked, current, parts, otherAds, old, ownerSaid: Boolean(String(ownerAsked || "").trim()), reference });
   const before = box?.angle?.design?.picture || "";
   const check = (o) => [
     ...checkV2Concepts(menuConcepts(ideasToOptions(o.ads)), research, { typed: ownerAsked || "" }),
     ...(parts.includes("picture") ? samePicture(before, o.ads?.[0]?.picture) : []),
+    ...copiesReference(o.ads, reference?.read),
   ];
   // The entire ad's new argument must be a new bet; a reworded repeat takes judgment (sameBet.js).
   const judge = parts.includes("angle") && otherAds.length ? (o) => judgeRepeats(o.ads, otherAds, { meter }) : null;

@@ -15,6 +15,8 @@ vi.mock("@/lib/ads/creative/resolveBrandLogo", () => ({ resolveBrandLogoUrl: asy
 vi.mock("@/services/brand/businessFacts", () => ({ loadCustomerQuotes: async () => [] }));
 vi.mock("@/services/assets/resolveAssetUrls", () => ({ resolveAssetUrls: async () => ({}) }));
 vi.mock("@/lib/brand/buildBrandKit", () => ({ buildBrandKit: async () => ({ business_name: "Acme" }) }));
+const readReference = vi.fn();
+vi.mock("@/lib/ads/creative/v2/reference/readReference", () => ({ readReference: (...a) => readReference(...a) }));
 
 const { regenerateV2, regeneratesOnV2, wordsFor } = await import("../regenerateV2");
 const { reviseBrief, currentAdLines } = await import("@/lib/ads/creative/v2/reviseBrief");
@@ -43,12 +45,13 @@ describe("which ads take the v2 road", () => {
     expect(regeneratesOnV2({ mediaType: "image", box: v2Box })).toBe(true);
     expect(regeneratesOnV2({ mediaType: "image", box: { provided_image: { asset_id: "a", use: "seed" } } })).toBe(true);
   });
-  it("not yet a carousel, a video, a reference ad or the owner's own finished image", () => {
+  it("not yet a carousel, a video or the owner's own finished image", () => {
     expect(regeneratesOnV2({ mediaType: "carousel", box: v2Box })).toBe(false);
     expect(regeneratesOnV2({ mediaType: "video", box: v2Box })).toBe(false);
-    expect(regeneratesOnV2({ mediaType: "image", referenceUrl: "https://ref", box: v2Box })).toBe(false);
     expect(regeneratesOnV2({ mediaType: "image", box: { provided_image: { asset_id: "a", ad_ready: true } } })).toBe(false);
-    expect(regeneratesOnV2({ mediaType: "image", box: { provided_image: { asset_id: "a", use: "like_this" } } })).toBe(false);
+    // A reference ad, dragged in now or the one the box was built from, is redone on v2 (item 4).
+    expect(regeneratesOnV2({ mediaType: "image", box: { provided_image: { asset_id: "a", use: "like_this" } } })).toBe(true);
+    expect(regeneratesOnV2({ mediaType: "image", box: { provided_image: { asset_id: "a", use: "replicate" } } })).toBe(true);
   });
 });
 
@@ -105,6 +108,25 @@ describe("regenerateV2", () => {
     // The new picture rides with it, so the next regenerate starts from it (live test 2026-10-02).
     expect(r.mediaResult.angle.hook).toBe("Done by 9");
     expect(r.mediaResult.angle.design?.picture).toBeTruthy();
+  });
+
+  it("a reference dragged in now is read for the writer and seen by the drawing step (item 4)", async () => {
+    readReference.mockReset().mockResolvedValue({ kind: "review card", layout: "l", look: "k", photo: null, shows: "s", words: ["Their line"] });
+    const r = await regenerateV2({ ...args, redrawPicture: true, referenceUrl: "https://ref/ad.png", replicateExactly: true });
+    expect(readReference.mock.calls[0][0]).toBe("https://ref/ad.png");
+    expect(writeAdIdeas.mock.calls[0][0].prompt).toMatch(/Build it exactly like this ad/);
+    expect(renderV2Creative.mock.calls[0][0].reference).toEqual({ url: "https://ref/ad.png", mode: "exact" });
+    expect(r.mediaResult.reference_used).toBe(true);
+  });
+
+  it("an ad built from a reference keeps following it on a redraw, and a copy-only redo reads nothing", async () => {
+    readReference.mockReset().mockResolvedValue(null);
+    const box = { ...v2Box, provided_image: { url: "https://ref/kept.png", use: "like_this" } };
+    await regenerateV2({ ...args, box, redrawPicture: true });
+    expect(renderV2Creative.mock.calls[0][0].reference).toEqual({ url: "https://ref/kept.png", mode: "like" });
+    readReference.mockClear();
+    await regenerateV2({ ...args, box, fields: ["headline"] });
+    expect(readReference).not.toHaveBeenCalled();
   });
 
   it("an empty redraw says nothing changed", async () => {

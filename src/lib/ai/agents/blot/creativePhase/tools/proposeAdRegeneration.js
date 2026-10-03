@@ -119,9 +119,9 @@ export function createProposeAdRegenerationTool(ctx) {
         .optional()
         .describe(
           "Set ONLY when the user pointed at an ad they shared and asked you to build from it "
-          + "('make it look like this', 'same layout as the one I dragged in'). 'exact' copies its "
-          + "layout with this advertiser's own product and brand; 'inspired' takes only its style "
-          + "and builds a new scene. The url is resolved server-side from what they actually "
+          + "('make it look like this', 'same layout as the one I dragged in'). 'exact' is the same "
+          + "layout and look with this advertiser's own words and product; 'inspired' keeps its "
+          + "structure, look and feel and changes what is in it. It redraws the picture. The url is resolved server-side from what they actually "
           + "attached — never retype it. Leave empty otherwise: an ad shared earlier for some other "
           + "purpose must not quietly steer an unrelated redraw.",
         ),
@@ -232,9 +232,9 @@ export function createProposeAdRegenerationTool(ctx) {
          * ⚠️ THE V2 ROAD HAS NO SHOT GATE AND NO REPEAT GATE (owner call 2026-10-02). The ad writer
          * decides what to change when the owner hands it over, and each redo is written fresh, so
          * "you decide" twice is two takes, not the same brief billed twice. A carousel, a video and
-         * an ad built from a reference or the owner's own image keep both until they move (item 4).
+         * the owner's own finished image keep both until they move (item 4).
          */
-        const onV2 = regeneratesOnV2({ mediaType: await resolveAdMediaType(supabase, userId, box), referenceUrl, box });
+        const onV2 = regeneratesOnV2({ mediaType: await resolveAdMediaType(supabase, userId, box), box });
         const refused = onV2 ? null : noShotAgreed();
         if (refused) return refused;
 
@@ -289,6 +289,7 @@ export function createProposeAdRegenerationTool(ctx) {
             supabase, userId, plan: auth.plan, box, creatives, ctx, fields: copyFields, redrawPicture: regenerate_media,
             ownerAsked: [owner_said, image_direction].filter((t) => t && t.trim()).join(" ") || null,
             overlayMode: overlay_mode || "keep", overlayText: overlay_text || null, newAngle: Boolean(new_angle),
+            referenceUrl, replicateExactly: use_reference === "exact",
           }).then((r) => [r.copyResult, r.mediaResult]).catch((err) => [copyFields.length ? { error: err?.message || "copy_regen_failed" } : null, regenerate_media ? { error: "media_regen_threw", message: err?.message || "Couldn't redraw that ad." } : null])
           : await Promise.all([
           // Copy is the same on every format, so it is always the one writer's (regenerateV2).

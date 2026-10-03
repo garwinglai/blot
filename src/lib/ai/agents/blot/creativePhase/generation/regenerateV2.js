@@ -6,8 +6,9 @@
  * It used to knock the redraw off v2 onto the old art director, and nothing was drawn until a shot
  * was agreed. Now what they asked for goes to the writer, and "you decide" is a full answer.
  *
- * ⚠️ NOT YET FOR A CAROUSEL, A VIDEO OR A REFERENCE AD: those stay on regenerateAdMedia until
- * migration item 4.
+ * ⚠️ AN AD THE OWNER GAVE TO COPY IS REDONE HERE TOO (migration item 4, 2026-10-03): one dragged in
+ * now, or the one the box was built from. It is read once for the writer and the drawing step sees
+ * it, the same as chat. A carousel and a video stay on regenerateAdMedia.
  */
 import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
 import { buildAdProfile } from "@/lib/ads/creative/v2/adProfile";
@@ -24,15 +25,13 @@ import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
 import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
 import { meterFor } from "@/lib/billing/credits";
 import { resolveBoxMode } from "./buildCohortCreatives";
+import { boxReference, readBoxReference } from "./boxReference";
 
-/**
- * Whether this redo takes the v2 road: a single image Blot draws, not one built from a reference
- * ad or one of the owner's own finished images. Pure.
- */
-export function regeneratesOnV2({ mediaType, referenceUrl = null, box = null }) {
+/** Whether this redo takes the v2 road: a single image Blot draws, not the owner's own finished image. Pure. */
+export function regeneratesOnV2({ mediaType, box = null }) {
   const p = box?.provided_image;
   const use = p ? p.use || (p.ad_ready === true ? "drop_in" : "seed") : null;
-  return mediaType === "image" && !referenceUrl && !["drop_in", "replicate", "like_this"].includes(use);
+  return mediaType === "image" && use !== "drop_in";
 }
 
 /** The words the new picture carries, by what the owner chose. Pure. */
@@ -48,7 +47,7 @@ export function wordsFor({ overlayMode = "keep", overlayText = null, current = n
  * `save` is where the drawn picture goes (the assets library); a trial run passes its own.
  * @returns {Promise<{ copyResult: { values: object }|null, mediaResult: object|null, faults: string[] }>}
  */
-export async function regenerateV2({ supabase, userId, plan, box, creatives = [], ctx = null, fields = [], redrawPicture = false, ownerAsked = null, overlayMode: askedOverlay = "keep", overlayText = null, newAngle = false, save = saveImageToAssets }) {
+export async function regenerateV2({ supabase, userId, plan, box, creatives = [], ctx = null, fields = [], redrawPicture = false, ownerAsked = null, overlayMode: askedOverlay = "keep", overlayText = null, newAngle = false, referenceUrl = null, replicateExactly = false, save = saveImageToAssets }) {
   // A new argument brings its own words: the old ones argued the old thing (owner call 2026-10-02).
   const overlayMode = newAngle && askedOverlay === "keep" ? "new" : askedOverlay;
   const brandKit = ctx?.brandKit || await buildBrandKit(supabase, userId);
@@ -58,10 +57,13 @@ export async function regenerateV2({ supabase, userId, plan, box, creatives = []
   const copy = { headline: currentCopyValue(box, "headline"), primary_text: currentCopyValue(box, "primary_text"), description: currentCopyValue(box, "description") };
   const current = box?.overlay?.text ?? box?.angle?.hook ?? null;
   const meter = (kind) => meterFor({ userId, supabase, emitSSE: ctx?.emitSSE }, kind);
+  // The ad dragged in now wins over the one the box was built from.
+  const given = referenceUrl ? { url: referenceUrl, mode: replicateExactly ? "exact" : "like" } : await boxReference(supabase, userId, box);
+  const reference = redrawPicture ? await readBoxReference(given, { meter: meter("creative") }) : null;
 
   const { idea, faults } = await reviseAd({
     research, box, copy, words: current, parts: [...(newAngle ? ["angle"] : []), ...(redrawPicture ? ["picture"] : []), ...fields],
-    ownerAsked, otherAds: otherAdLines(creatives, box?.ad_index), meter: meter("creative"),
+    ownerAsked, otherAds: otherAdLines(creatives, box?.ad_index), meter: meter("creative"), reference,
   });
   const ad = await ideaToAd(idea);
   const values = Object.fromEntries(fields.map((f) => [f, f === "cta" ? ad.cta : idea[f]]).filter(([, v]) => v != null));
@@ -76,7 +78,7 @@ export async function regenerateV2({ supabase, userId, plan, box, creatives = []
   const out = await renderV2Creative({
     ad: { ...ad, hook }, brand: { name: brandKit?.business_name || null, color: primaryHex(brandKit?.colors), fonts: fontFamilies(brandKit?.typography) },
     logoUrl, productUrls, facts: [price].filter(Boolean), quotes, ctx: { ...(ctx || {}), userId, supabase }, aspectRatio: "4:5",
-    meter: meter("image"), budgetMs: CHAT_RENDER_BUDGET_MS,
+    meter: meter("image"), budgetMs: CHAT_RENDER_BUDGET_MS, reference: reference && { url: reference.url, mode: reference.mode },
   });
   if (!out.imageResult?.ok || !out.imageResult.url) {
     return { copyResult: fields.length ? { values } : null, mediaResult: { error: out.imageResult?.error || "image_generation_failed", message: "The image didn't come back this time, so nothing changed. Try again." }, faults };
@@ -97,7 +99,7 @@ export async function regenerateV2({ supabase, userId, plan, box, creatives = []
       // The picture the new image was drawn from, written with it on approval, so the next
       // regenerate starts from this picture and not the one it replaced (live test 2026-10-02).
       angle: { ...(box?.angle || {}), ...(newAngle && { label: idea.argument, buyer_reason: idea.why || null }), hook: hook || null, design: ad.design },
-      words_carried: hook || null, reference_used: false, direction_used: ownerAsked || null,
+      words_carried: hook || null, reference_used: Boolean(reference), direction_used: ownerAsked || null,
     },
     faults,
   };

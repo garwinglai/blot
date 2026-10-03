@@ -271,7 +271,11 @@ async function generateOneCreativeImpl({
   // is empty on this path, so the catalog fallback ran), NOT the shared ad. The
   // reference ad stays whole (its scene IS the style); only the product element
   // is cut out for a clean placement. Order matters: [reference, product].
-  if (Array.isArray(referenceAdUrls) && referenceAdUrls.filter(Boolean).length > 0) {
+  //
+  // ⚠️ AN AD WRITTEN ON V2 FROM A REFERENCE IS DRAWN ON V2 WITH IT (migration item 4, 2026-10-03):
+  // writeOpenBoxes wrote it from the reference's read, and the drawing step sees the image below.
+  const v2Route = isV2(angle) && !suppressOverlayText && !cardScene && !hasOwnerScene(scenePrompt) && !approvedScene?.scene && !angle.picture_direction;
+  if (!v2Route && Array.isArray(referenceAdUrls) && referenceAdUrls.filter(Boolean).length > 0) {
     const referenceAdUrl = referenceAdUrls.filter(Boolean)[0];
     const resolvedCtx = await ctxPromise;
     const copyPromise = skipCopy
@@ -517,7 +521,6 @@ async function generateOneCreativeImpl({
    * so this call's only surviving field was the CTA — one Sonnet copy pass per ad paid for a
    * button, now set by the objective in code (objectiveCta). Owner call 2026-09-30.
    */
-  const v2Route = isV2(angle) && !suppressOverlayText && !cardScene && !hasOwnerScene(scenePrompt) && !approvedScene?.scene && !angle.picture_direction;
   const copyPromise = skipCopy || v2Route
     ? Promise.resolve(null)
     : generateSingleAd({
@@ -552,6 +555,7 @@ async function generateOneCreativeImpl({
       facts: [resolvedCtx?.product?.price_display, (resolvedCtx?.product?.price_cents > 0 ? formatMoney(resolvedCtx.product.price_cents, resolvedCtx?.market?.currency || "USD", { precision: "auto" }) : null), resolvedCtx?.offer?.description],
       quotes: await loadCustomerQuotes(supabase, { userId }),
       ctx, aspectRatio, meter: meterFor(ctx, "image"),
+      reference: referenceForCompare ? { url: referenceForCompare, mode: replicateExactly ? "exact" : "like" } : null,
     });
     if (v2.overflow?.length) {
       logEvent({ level: "warn", source: "creative_v2", eventType: "layout_overflow", message: "A designed ad still had text outside its box after one rewrite.", context: { adIndex, overflow: v2.overflow }, userId }).catch(() => {});

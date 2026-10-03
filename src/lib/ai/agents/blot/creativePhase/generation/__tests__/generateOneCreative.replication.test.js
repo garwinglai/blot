@@ -451,3 +451,27 @@ describe("generateOneCreative — the advertiser's logo reaches the model", () =
     expect(removeBackground.mock.calls[0][0]).toBe("https://cdn/product.png");
   });
 });
+
+// Migration item 4 (2026-10-03): a box the one writer wrote from a reference is drawn on v2.
+const renderV2Creative = vi.fn(async () => ({ imageResult: { ok: true, url: "https://cdn/v2.png" }, instruction: "[creative v2]" }));
+vi.mock("@/lib/ads/creative/v2/render/renderV2Creative", () => ({ renderV2Creative: (...a) => renderV2Creative(...a) }));
+vi.mock("@/services/brand/businessFacts", () => ({ loadCustomerQuotes: vi.fn(async () => []) }));
+
+describe("a v2 ad built from a reference", () => {
+  const v2Angle = { label: "Cost", hook: "Half the cost", design: { picture: "p", render: "designed", format: "f" } };
+
+  it("is drawn on v2 with the reference, not by the old replication branch", async () => {
+    renderV2Creative.mockClear(); editImage.mockClear(); generateImage.mockClear();
+    const out = await run({ angle: v2Angle, replicateExactly: true });
+    expect(renderV2Creative).toHaveBeenCalledTimes(1);
+    expect(renderV2Creative.mock.calls[0][0].reference).toEqual({ url: REF, mode: "exact" });
+    expect(editImage).not.toHaveBeenCalled();
+    expect(out.imageResult.url).toBe("https://cdn/v2.png");
+  });
+
+  it("follows it loosely on 'like this'", async () => {
+    renderV2Creative.mockClear();
+    await run({ angle: v2Angle, replicateExactly: false });
+    expect(renderV2Creative.mock.calls[0][0].reference).toEqual({ url: REF, mode: "like" });
+  });
+});
