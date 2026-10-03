@@ -87,6 +87,7 @@ export async function runGeneration({ supabase, userId, planId, ownerId = null }
       plan,
       product: getPlanProductForCreative(plan?.plan_data),
       styleNote: phase.generation_style_note || null,
+      onlyAdIndexes: phase.generation_only_ad_indexes,
       shouldContinue: () => heartbeat({ supabase, userId, planId, ownerId: owner }),
       canBind: () => holdsLease({ supabase, userId, planId, ownerId: owner }),
     });

@@ -34,9 +34,9 @@ export function createAddAdTool(ctx) {
     description:
       "Add one more ad to an ad set on the current plan. Creates an EMPTY ad box — it generates " +
       "nothing. Call this ONLY after you've given the user your read on whether the extra ad is " +
-      "worth it (it splits the same budget further) and they've said yes. After it returns, run " +
-      "the normal build conversation for the new ad: ask their angle, ask whether they have an " +
-      "image or reference ad, keep it distinct from the ads already in the campaign, then build it.",
+      "worth it (it splits the same budget further) and they've said yes. After it returns, call " +
+      "propose_ad_ideas for the new ad: it offers a few ideas, each a different bet from the ads " +
+      "already in the campaign, and their pick builds it (build_ad_from_idea).",
     inputSchema: z.object({
       ad_set_index: z
         .number()

@@ -20,6 +20,7 @@ import { adsAlreadyMade, chatAdSummary } from "@/lib/ads/creative/v2/adsAlreadyM
 import { renderV2Creative } from "@/lib/ads/creative/v2/render/renderV2Creative";
 import { menuConcepts } from "@/lib/ads/campaignFlow/angles/menuPicks";
 import { checkV2Concepts } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
+import { repeatsAnAd } from "@/lib/ads/creative/v2/repeatsAnAd";
 import { readOfferRecord } from "@/lib/ads/campaignFlow/offer/offerRecord";
 import { recordCheckRejection } from "@/lib/ads/campaignFlow/checkRejections";
 import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
@@ -48,8 +49,10 @@ export async function ideaToAd(idea, { picture = null, meter = null } = {}) {
  * Writes ideas with the one writer: "ideas" (a range to pick from) or "chat" (ads to draw now).
  * @returns {Promise<{ ideas: object[], checkThese: string[], research: object }>}
  */
-export async function writeChatIdeas(context, { product, kind = "chat", ownerSaid = null, picture = null, resultsSay = null, count = 1 }) {
-  const [research, alreadyMade] = await Promise.all([researchForAd(context, product.productId), context.activeCampaignId ? adsAlreadyMade(context) : []]);
+export async function writeChatIdeas(context, { product, kind = "chat", ownerSaid = null, picture = null, resultsSay = null, count = 1, alreadyMade: given = null }) {
+  // `given`: the draft's own ads, when the ideas are for a campaign being built (a different bet
+  // from each). Otherwise only a live campaign's history counts; plain chat reads none.
+  const [research, alreadyMade] = await Promise.all([researchForAd(context, product.productId), given || (context.activeCampaignId ? adsAlreadyMade(context) : [])]);
   const offer = readOfferRecord(context.conversation, { productId: product.productId });
   const typed = [ownerSaid, picture].filter(Boolean).join(" ");
   const prompt = adWriterPrompt({
@@ -60,7 +63,10 @@ export async function writeChatIdeas(context, { product, kind = "chat", ownerSai
   // picture judges nothing that runs. Trial 2026-10-02: the owner's own line, set as they asked and
   // also in their picture, was flagged "said twice" and the owner was told to check a line that was fine.
   const asDrawn = (c) => (picture ? { ...c, design: { ...c.design, picture: null } } : c);
-  const check = (o) => checkV2Concepts(menuConcepts(ideasToOptions(o.ads)).map(asDrawn), research, { offer: offer?.offer?.text || null, typed });
+  const check = (o) => [
+    ...checkV2Concepts(menuConcepts(ideasToOptions(o.ads)).map(asDrawn), research, { offer: offer?.offer?.text || null, typed }),
+    ...repeatsAnAd(o.ads, alreadyMade),
+  ];
   const { object, firstFaults, faults } = await writeAdIdeas({ prompt, schema: chatIdeasSchema(count), check, meter: meterOf(context)("creative"), repairs: 1 });
   if (firstFaults.length) {
     await recordCheckRejection({ supabase: context.supabase, userId: context.userId, conversationId: context.conversationId, conversation: context.conversation, tool: `ad_writer:${kind}`, errors: firstFaults }).catch(() => {});

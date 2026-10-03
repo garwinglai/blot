@@ -40,6 +40,7 @@ export const TOOL_THINKING_STEPS = {
   edit_image: "Editing your image...",
   remove_background: "Removing the background...",
   propose_ad_ideas: "Thinking up ad ideas...",
+  build_ad_from_idea: "Starting the ad...",
   generate_ad: "Designing your ad...",
   compose_images: "Combining your images...",
   upscale_image: "Upscaling your image...",

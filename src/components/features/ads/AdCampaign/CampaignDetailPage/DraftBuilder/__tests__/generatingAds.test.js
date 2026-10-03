@@ -23,6 +23,10 @@ const built = (ad_index) => ({
 const seeded = (ad_index) => ({ ad_index, angle: { label: "You approve every ad" }, asset_id: null, cta: null });
 
 describe("generatingAdIndexes", () => {
+  it("is only the ads a build is for, when it is for some ads only", () => {
+    expect([...generatingAdIndexes([built(0), seeded(1), seeded(2)], true, [2])]).toEqual([2]);
+  });
+
   it("is every ad without a finished creative while the batch runs", () => {
     const set = generatingAdIndexes([built(0), seeded(1), seeded(2)], true);
     expect([...set].sort()).toEqual([1, 2]);

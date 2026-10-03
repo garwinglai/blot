@@ -428,13 +428,15 @@ function chatAdBrief({ count = 1, alreadyMade = [], resultsSay = null }) {
  * Ideas offered in a chat that is not building a campaign: a range to pick from, Blot's own
  * creativity, nothing about what was tested (owner call 2026-10-02).
  */
-function chatIdeasBrief({ count = 3 }) {
+function chatIdeasBrief({ count = 3, alreadyMade = [] }) {
   return [
     CREATIVE_DIRECTOR,
+    // A campaign's own ads, when the ideas are for an ad added to it: each idea is a new bet.
+    alreadyMade.length ? `THE CAMPAIGN'S ADS SO FAR (every idea is a different bet from each of them):\n${alreadyMade.join("\n")}` : null,
     `The owner wants ads for this business and will pick from what you offer. Offer ${count}, each a different angle: a different person, a different pain or desire, or a different moment, and each a different kind of picture.`
     + " When the owner said what they want, every one serves it, in its own way. Each is a finished ad, the one you would make if they picked it.",
     CONCEPT_CRAFT_V2,
-  ].join("\n\n");
+  ].filter(Boolean).join("\n\n");
 }
 
 /**

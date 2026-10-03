@@ -77,8 +77,12 @@ function redirect(toolName) {
 export function holdStudioToolsDuringBuild(tools, ctx) {
   if (!isCampaignBuildTurn(ctx)) return tools;
   const next = { ...tools };
+  // ⚠️ IDEAS FOR A DRAFT'S OWN AD ARE NOT A LOOSE CHAT IMAGE: with a draft in scope, a pick builds
+  // into that ad (migration item 3, 2026-10-02), so propose_ad_ideas stays open for it.
+  const draftInScope = Boolean(ctx.creativePhasePlanId || (ctx.plan && ctx.planId));
   for (const name of STUDIO_AD_TOOLS) {
     if (!next[name]) continue;
+    if (name === "propose_ad_ideas" && draftInScope) continue;
     next[name] = { ...next[name], execute: async () => redirect(name) };
   }
   return next;

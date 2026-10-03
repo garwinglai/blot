@@ -393,6 +393,8 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
   // on Campaign / Ad sets / Ads / Review instead of each page carrying its own.
   const generatingCreatives =
     getPhaseState(readinessCohort?.locked_state).status === PHASE_STATUSES.GENERATING;
+  // The ads this build is for, when it is only some (an idea picked for one added ad).
+  const generatingOnly = getPhaseState(readinessCohort?.locked_state).generation_only_ad_indexes;
   // Stop button on that card. The build runs detached from any request, so this
   // writes a flag the orchestrator reads between ads rather than killing it: the
   // ad mid-render still lands, everything unstarted is skipped. Also the way out
@@ -1142,6 +1144,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
             setViewedStep={chooseStep}
             filling={blotFilling}
             generating={generatingCreatives}
+            generatingOnly={generatingOnly}
             onLaunch={handlePush}
             onViewCampaign={handleViewCampaign}
             isLaunched={plan?.status === "pushed" || !!pushSuccess}

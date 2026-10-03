@@ -15,11 +15,13 @@ import { deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
  *
  * `ad_index ?? 0` mirrors buildCompleteness, which is what the tree rows key on.
  */
-export function generatingAdIndexes(creatives, generating) {
+export function generatingAdIndexes(creatives, generating, only = null) {
   if (!generating || !Array.isArray(creatives)) return new Set();
+  // A build for some ads only (an idea picked for one added ad): the other open boxes are not building.
+  const inBuild = (c) => !Array.isArray(only) || only.includes(c.ad_index ?? 0);
   return new Set(
     creatives
-      .filter((c) => c && deriveStatus(c) !== "complete")
+      .filter((c) => c && deriveStatus(c) !== "complete" && inBuild(c))
       .map((c) => c.ad_index ?? 0),
   );
 }

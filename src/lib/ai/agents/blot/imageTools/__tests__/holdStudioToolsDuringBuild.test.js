@@ -85,4 +85,11 @@ describe("holdStudioToolsDuringBuild", () => {
     const tools = holdStudioToolsDuringBuild(studioTools(), { mode: "plan", hasCampaignContext: true });
     expect(await tools.generate_ad.execute({})).toBe("generate_ad ran");
   });
+
+  it("leaves ad ideas open when a draft is in scope: a pick builds into the draft's own ad", async () => {
+    const before = studioTools();
+    const after = holdStudioToolsDuringBuild(before, { mode: "build", plan: {}, planId: "plan1" });
+    expect(await after.propose_ad_ideas.execute({})).toBe("propose_ad_ideas ran");
+    expect(JSON.parse(await after.generate_ad.execute({})).error).toContain("build_campaign");
+  });
 });

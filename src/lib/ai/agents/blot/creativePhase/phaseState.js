@@ -97,6 +97,9 @@ export function getPhaseState(lockedState) {
     generation_style_note: typeof ps.generation_style_note === "string"
       ? ps.generation_style_note
       : null,
+    // The ads this build is for, when it is not the whole cohort: an idea picked for one added ad
+    // builds that ad only, not every other open box. Null builds them all. Same erasure rule.
+    generation_only_ad_indexes: Array.isArray(ps.generation_only_ad_indexes) ? ps.generation_only_ad_indexes.filter(Number.isInteger) : null,
     approved_plan_hash: ps.approved_plan_hash || null,
     last_active_ad_index: typeof ps.last_active_ad_index === "number" ? ps.last_active_ad_index : 0,
     // Vision catalog of the user's shared images, keyed by asset_id. Cached
@@ -156,6 +159,7 @@ export function defaultPhaseState() {
     generation_lease: null,
     barren_attempts: 0,
     generation_style_note: null,
+    generation_only_ad_indexes: null,
     approved_plan_hash: null,
     last_active_ad_index: 0,
     last_redraw: null,

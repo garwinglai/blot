@@ -1,0 +1,90 @@
+/**
+ * Item 3 of the v2 migration: an ad added to a draft is built from an idea the owner picks. The
+ * idea goes into the box, and the background build is started for that ad only.
+ */
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const draft = { creatives: [], locked: {} };
+const patches = [];
+const writeChatIdeas = vi.fn();
+let offered = { planId: null, adIndex: null, ideas: [] };
+
+vi.mock("../sharedHelpers", () => ({
+  verifyPlan: async (_s, _u, planId) => (planId === "plan1" ? { ok: true, plan: { id: "plan1", plan_data: {} } } : { ok: false, error: "plan_not_found" }),
+  loadDraft: async () => ({ creatives: draft.creatives, locked_state: draft.locked }),
+  updateDraft: async (_s, _u, _p, mutate) => { draft.creatives = (await mutate(draft.creatives)).creatives; return draft.creatives; },
+  patchPhaseState: async (_s, _u, _p, patch) => { patches.push(patch); },
+}));
+vi.mock("@/lib/ai/agents/blot/imageTools/makeChatAds", () => ({ writeChatIdeas: (...a) => writeChatIdeas(...a) }));
+vi.mock("@/lib/ai/agents/blot/imageTools/imageProgress", () => ({ startImageProgress: () => ({ finish: () => {}, clear: () => {} }) }));
+vi.mock("@/lib/ads/creative/v2/chatAdIdeas", async (orig) => ({ ...(await orig()), readChatAdIdeas: () => offered }));
+
+const { createBuildAdFromIdeaTool } = await import("../buildAdFromIdea");
+const { targetAdIndex } = await import("../draftAdScope");
+const { withIdea } = await import("@/lib/ads/creative/v2/ideaToBox");
+const { isV2 } = await import("@/lib/ads/creative/v2/flag");
+
+const idea = (argument, over = {}) => ({
+  who: "solo founder", feel: "stretched", awareness: "problem_aware", argument, why: "They want a call.", format: "chat demo",
+  why_it_stops: "It answers their question.", picture: `A founder reads: ${argument}.`, on_image_words: "", render: "designed", photo: null,
+  headline: `${argument}, today`, primary_text: "Ask and get a plain answer.", description: "Free for 7 days", cta: "SIGN_UP",
+  kind: "chat_demo", hook_type: "question", offer: "none", ...over,
+});
+const built = (i) => ({ ad_index: i, ad_set_index: 0, angle: { label: "Done" }, asset_id: "a1", cta: "SHOP_NOW", copy: { primary_texts: [{ text: "p" }], headlines: [{ text: "h" }] } });
+const run = (input, ctx = {}) => createBuildAdFromIdeaTool({ supabase: {}, userId: "u1", creativePhasePlanId: "plan1", ...ctx }).execute(input).then(JSON.parse);
+
+beforeEach(() => {
+  draft.creatives = [built(0), built(1), { ad_index: 2, ad_set_index: 0, status: "empty" }];
+  patches.length = 0;
+  offered = { planId: "plan1", adIndex: 2, ideas: [idea("Straight answers"), idea("No retainer")] };
+  writeChatIdeas.mockReset().mockResolvedValue({ ideas: [idea("Blot's own")] });
+});
+
+describe("build_ad_from_idea", () => {
+  it("writes the picked idea into the ad and starts a build for that ad only", async () => {
+    const out = await run({ idea_number: 2 });
+    expect(out).toMatchObject({ ok: true, building: "Ad 3", argues: "No retainer" });
+    expect(isV2(draft.creatives[2].angle)).toBe(true);
+    expect(draft.creatives[2].agreed_copy.headline).toBe("No retainer, today");
+    expect(patches[0]).toMatchObject({ status: "generating", generation_only_ad_indexes: [2], canceled_at: null, generation_progress: { total: 1, completed: 0 } });
+    expect(writeChatIdeas).not.toHaveBeenCalled();
+  });
+
+  it("on 'you pick' writes its own idea, a different bet from the campaign's other ads", async () => {
+    const out = await run({ owner_said: "something about time" });
+    expect(out.argues).toBe("Blot's own");
+    expect(writeChatIdeas.mock.calls[0][1]).toMatchObject({ kind: "chat", count: 1, ownerSaid: "something about time" });
+    expect(Array.isArray(writeChatIdeas.mock.calls[0][1].alreadyMade)).toBe(true);
+  });
+
+  it("refuses ideas offered for another campaign, or a number not on record", async () => {
+    offered = { ...offered, planId: "planX" };
+    expect((await run({ idea_number: 1 })).error).toBe("ideas_not_for_this_campaign");
+    offered = { ...offered, planId: "plan1" };
+    expect((await run({ idea_number: 7 })).error).toBe("idea_not_on_record");
+    expect(patches).toHaveLength(0);
+  });
+
+  it("says when every ad is built, and when there is no draft", async () => {
+    draft.creatives = [built(0)];
+    expect((await run({ ad_index: 0 })).error).toBe("no_open_ad");
+    expect((await run({})).error).toBe("no_open_ad");
+    expect((await run({}, { creativePhasePlanId: null })).error).toBe("no_draft_in_scope");
+  });
+});
+
+describe("which ad", () => {
+  const boxes = [built(0), { ad_index: 1, status: "empty" }, { ad_index: 2, status: "empty" }];
+  it("takes the one named, else the open one, else the first unbuilt; never a finished one", () => {
+    expect(targetAdIndex(boxes, { adIndex: 2 })).toBe(2);
+    expect(targetAdIndex(boxes, { adIndex: 0 })).toBe(null);
+    expect(targetAdIndex(boxes, { activeAdIndex: 2 })).toBe(2);
+    expect(targetAdIndex(boxes, { activeAdIndex: 0 })).toBe(1);
+  });
+
+  it("an idea in a box is the angle the v2 build draws and the copy it binds", () => {
+    const box = withIdea({ ad_index: 1, status: "empty" }, idea("Straight answers"));
+    expect(box.angle).toMatchObject({ label: "Straight answers", buyer_reason: "They want a call." });
+    expect(box.agreed_copy).toMatchObject({ headline: "Straight answers, today", cta: "SIGN_UP" });
+  });
+});

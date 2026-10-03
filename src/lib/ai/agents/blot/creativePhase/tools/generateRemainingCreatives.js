@@ -21,9 +21,10 @@
 import { tool } from "ai";
 import { z } from "zod";
 import {
-  verifyPlan, resolvePlanId, loadDraft, patchPhaseState,
+  verifyPlan, resolvePlanId, loadDraft,
 } from "./sharedHelpers";
-import { PHASE_STATUSES } from "../phaseState";
+import { startGeneration } from "./startGeneration";
+import { writeOpenBoxes } from "../generation/writeOpenBoxes";
 import { deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { getPlanProductForCreative } from "@/lib/ads/plan/planAccessors";
 
@@ -84,22 +85,11 @@ export function createGenerateRemainingCreativesTool(ctx) {
         // buildCohortCreatives builds the first ads too, honoring each box's
         // provided-image mode. This tool owns the lifecycle framing — flip to
         // generating, run in the background, settle to ready_for_edit + announce.
-        await patchPhaseState(supabase, userId, planId, {
-          status: PHASE_STATUSES.GENERATING,
-          // Clear a Stop from a previous run, else this build cancels itself.
-          canceled_at: null,
-          // Fresh build: forget an earlier build's failed attempts, and hand the
-          // user's look note to whichever run ends up doing the work.
-          barren_attempts: 0,
-          generation_lease: null,
-          generation_style_note: style_note || null,
-          generation_progress: {
-            total: (creatives || []).length,
-            completed: (creatives || []).length - openBoxes.length,
-            current_angle: null,
-            started_at: new Date().toISOString(),
-          },
-        });
+        // ⚠️ AN OPEN BOX WITH NO V2 IDEA IS WRITTEN FIRST (migration item 3, 2026-10-02): seeded from an
+        // older angle lock, or added from the Ads page and never discussed, it would otherwise draw on
+        // the old art director. Each gets its own ad from the one writer, a different bet from the rest.
+        const written = await writeOpenBoxes(ctx, { plan, creatives, boxes: openBoxes });
+        await startGeneration(supabase, userId, planId, { creatives: written, styleNote: style_note });
 
         // No background promise here any more. Flipping the status IS the
         // handoff — the work is a durable fact and runGeneration owns executing

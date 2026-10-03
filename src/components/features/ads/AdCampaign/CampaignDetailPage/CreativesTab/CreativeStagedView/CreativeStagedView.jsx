@@ -12,6 +12,7 @@ import { isCreativeStarted, deriveStatus } from "@/lib/ads/cohortDraft/cohortDra
 const isComplete = (c) => Boolean(c) && deriveStatus(c) === "complete";
 import { buildAdName, adSetNavLabel } from "@/lib/ads/plan/naming";
 import { getAdSets, getCreativeAdSetIndex } from "@/lib/ads/plan/adSetAccessors";
+import { getPhaseState } from "@/lib/ai/agents/blot/creativePhase/phaseState";
 
 // Resizable nav bounds (px) for the wide side-by-side layout. Drag the divider
 // to widen when ad-set names run long.
@@ -281,6 +282,9 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
    * Editing waits for the whole batch, because the build is still writing into the same draft.
    */
   const previewReadOnly = readOnly || isGenerating;
+  // A build for some ads only (an idea picked for one added ad): another open ad isn't loading.
+  const buildOnly = getPhaseState(draft?.locked_state).generation_only_ad_indexes;
+  const inBuild = (c) => !Array.isArray(buildOnly) || buildOnly.includes(c?.ad_index);
 
   // Layout adapts to PANEL width (not viewport) via container queries —
   // the panel is user-resizable, so viewport breakpoints would lie. Below
@@ -330,7 +334,7 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
         </div>
       )}
       <div className="flex-1 min-h-0 min-w-0">
-        {isGenerating && !isComplete(focused) ? (
+        {isGenerating && !isComplete(focused) && inBuild(focused) ? (
           // Still being made. A finished ad falls through to its preview below, read-only
           // until the rest land (see previewReadOnly), so the owner can look at what is done.
           <AdLoadingPane />

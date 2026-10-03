@@ -265,6 +265,7 @@ async function buildCohortCreativesImpl({
   plan,
   product = null,
   styleNote = null,
+  onlyAdIndexes = null,
   concurrency = DEFAULT_CONCURRENCY,
   // Called between ads, before the expensive part. Returns { ok: false, reason }
   // to abandon everything not yet started. runGeneration passes the lease
@@ -285,7 +286,8 @@ async function buildCohortCreativesImpl({
   // A resumed run (the cron, a takeover) keeps the original start, since the owner has been
   // waiting since then.
   const buildStartedAt = getPhaseState(startState).generation_progress?.started_at || new Date().toISOString();
-  const openBoxes = (creatives || []).filter((c) => deriveStatus(c) !== "complete");
+  // `onlyAdIndexes`: a build for some ads, not the whole cohort (an idea picked for one added ad).
+  const openBoxes = (creatives || []).filter((c) => deriveStatus(c) !== "complete" && (!Array.isArray(onlyAdIndexes) || onlyAdIndexes.includes(c?.ad_index)));
   if (openBoxes.length === 0) {
     return { filled: 0, requested: 0, failures: 0, nothing_to_do: true };
   }

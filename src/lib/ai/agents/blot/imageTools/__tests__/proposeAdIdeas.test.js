@@ -30,7 +30,7 @@ describe("propose_ad_ideas", () => {
     const ctx = {};
     const out = JSON.parse(await createProposeAdIdeasTool(ctx).execute({ product_ids: ["p1"], owner_asked: "something for travelers" }));
     expect(writeChatIdeas.mock.calls[0][1]).toMatchObject({ kind: "ideas", ownerSaid: "something for travelers", count: AD_IDEAS_TO_OFFER });
-    expect(saveChatAdIdeas.mock.calls[0][1]).toEqual({ productId: "p1", ideas });
+    expect(saveChatAdIdeas.mock.calls[0][1]).toEqual({ productId: "p1", planId: null, adIndex: null, ideas });
     expect(ctx.adIdeasDocument).toMatch(/1\. \*\*Wool, not plastic\*\*/);
     expect(out.do_this_next).toMatch(/do not list them/);
   });
@@ -58,5 +58,23 @@ describe("the ideas list", () => {
 
   it("picks by number, once each, skipping numbers not on record", () => {
     expect(pickIdeas(ideas, [3, 1, 3, 9]).map((i) => i.argument)).toEqual(["Into the wash", "Wool, not plastic"]);
+  });
+});
+
+describe("propose_ad_ideas on a campaign draft", () => {
+  it("offers ideas for the draft's open ad, a new bet from its other ads, and saves where they're for", async () => {
+    const scope = await import("../../creativePhase/tools/draftAdScope");
+    const spy = vi.spyOn(scope, "loadDraftAdScope").mockResolvedValue({
+      planId: "plan1", plan: { id: "plan1", plan_data: {} }, adIndex: 2,
+      creatives: [{ ad_index: 0, angle: { label: "Straight answers", hook: "Ask it." } }, { ad_index: 2 }],
+    });
+    const ctx = {};
+    const out = JSON.parse(await createProposeAdIdeasTool(ctx).execute({ owner_asked: null }));
+    expect(writeChatIdeas.mock.calls[0][1].alreadyMade.join(" ")).toMatch(/Straight answers/);
+    expect(saveChatAdIdeas.mock.calls[0][1]).toMatchObject({ planId: "plan1", adIndex: 2 });
+    expect(out.for_ad).toBe("Ad 3");
+    expect(out.do_this_next).toMatch(/build_ad_from_idea/);
+    expect(ctx.adIdeasDocument).toContain(encodeURIComponent("Build idea 1 for Ad 3"));
+    spy.mockRestore();
   });
 });

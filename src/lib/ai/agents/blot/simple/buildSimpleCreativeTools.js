@@ -28,6 +28,7 @@ import { createLockCreativeAnglesTool } from "./generateCreativeSet";
 import { createGenerateCreativeTool } from "@/lib/ai/agents/blot/creativePhase/tools/generateCreative";
 import { createGenerateRemainingCreativesTool } from "@/lib/ai/agents/blot/creativePhase/tools/generateRemainingCreatives";
 import { createAddAdTool } from "@/lib/ai/agents/blot/creativePhase/tools/addAd";
+import { createBuildAdFromIdeaTool } from "@/lib/ai/agents/blot/creativePhase/tools/buildAdFromIdea";
 
 export function buildSimpleCreativeTools(ctx = {}) {
   // Real work — research competitor ads for direction, web search, image gen/edit.
@@ -72,5 +73,8 @@ export function buildSimpleCreativeTools(ctx = {}) {
     // first: the count was sized off the budget, so Blot gives its read before
     // calling it. See the ADDING AN AD beat in the creative prompt.
     add_ad: createAddAdTool(ctx),
+    // An ad with no idea yet (added after the lock) is built from the idea the owner picks
+    // from propose_ad_ideas.
+    build_ad_from_idea: createBuildAdFromIdeaTool(ctx),
   };
 }

@@ -208,11 +208,9 @@ export function createGenerateCreativeTool(ctx) {
             error: "angle_not_agreed_for_this_ad",
             ad_index: targetBox.ad_index,
             suggestion:
-              "STOP — nothing was generated. This box was added after the angles were locked, so no direction has been agreed for it. "
-              + "Work it out with the user first, exactly as you did for the other ads: ask what angle or direction THEY have in mind before "
-              + "proposing your own, and ask — explicitly, every time — whether they have an image or creative for it: one to run as-is, "
-              + "a reference ad whose layout to copy exactly, one whose look to match in a new scene, or nothing (you generate from the "
-              + "product photo). Once they've agreed the direction, call lock_creative_angles with that ONE angle to record it, then build.",
+              "STOP, nothing was generated. This ad was added after the angles were locked, so it has no idea yet. "
+              + "Call propose_ad_ideas with this ad_index: it offers a few ideas for it, each a different bet from the campaign's "
+              + "other ads, and their pick builds it (build_ad_from_idea). If they already said what they want for it, pass that as owner_asked.",
           });
         }
 

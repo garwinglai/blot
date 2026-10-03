@@ -6,6 +6,10 @@
  * was tested. The ideas are written whole by the one writer (kind "ideas") and saved, so a tap
  * draws exactly the ad that was shown (generate_ad idea_numbers).
  *
+ * ⚠️ ON A CAMPAIGN DRAFT THE IDEAS ARE FOR ONE OF ITS ADS (migration item 3, 2026-10-02): an ad added
+ * from the Ads page or in chat. The writer sees the campaign's other ads, so each idea is a new bet,
+ * and a pick builds into that ad (build_ad_from_idea), with the page's loading state.
+ *
  * ⚠️ THE LIST IS PRINTED IN CODE, UNDER BLOT'S LINE (runBlot appends context.adIdeasDocument). A
  * model retelling its own list renumbers one or drops another, and the buttons answer by number.
  */
@@ -15,6 +19,9 @@ import { saveChatAdIdeas, renderAdIdeasDocument } from "@/lib/ads/creative/v2/ch
 import { resolveAdProduct } from "./resolveAdProduct";
 import { writeChatIdeas } from "./makeChatAds";
 import { startImageProgress } from "./imageProgress";
+import { loadDraftAdScope, NO_OPEN_AD } from "../creativePhase/tools/draftAdScope";
+import { planProduct } from "../creativePhase/generation/writeOpenBoxes";
+import { otherAdLines } from "@/lib/ads/creative/v2/reviseAd";
 
 export const AD_IDEAS_TO_OFFER = 3;
 
@@ -23,27 +30,41 @@ export function createProposeAdIdeasTool(context) {
     description:
       "Offer a few different ad ideas (angles) for the owner to pick from, written from what you know about the business. "
       + "Use it when they ask for an ad or ad images outside a campaign, unless they already said exactly what they want "
-      + "or said 'you pick' (then call generate_ad). Also call it again when they want different ideas, passing what they said. "
+      + "or said 'you pick' (then call generate_ad). On a campaign draft, use it to build an ad that has no idea yet (an ad "
+      + "added from the Ads page or with add_ad): the ideas are for that ad and a pick builds into it. Also call it again "
+      + "when they want different ideas, passing what they said. "
       + "The ideas print under your message with buttons: write one short line before them and never list them yourself.",
     inputSchema: z.object({
       product_ids: z.array(z.string()).optional().describe("Catalog product UUIDs, when the ads are for a catalog product."),
       product_name: z.string().max(120).optional().describe("The product's name, when they named it in prose and you have no id."),
       product_image_urls: z.array(z.string().url()).optional().describe("ONLY a photo of the product the owner attached this conversation."),
       owner_asked: z.string().max(600).nullable().describe("What the owner said about the ads they want, in their words. Null when they said nothing about it."),
+      ad_index: z.number().int().min(0).optional().describe("On a campaign draft: the ad the ideas are for (0-based). Defaults to the open ad, else the first not yet built."),
     }),
-    execute: async ({ product_ids, product_name, product_image_urls, owner_asked }) => {
+    execute: async ({ product_ids, product_name, product_image_urls, owner_asked, ad_index }) => {
+      const draft = await loadDraftAdScope(context, { adIndex: ad_index });
+      if (draft?.error) return JSON.stringify({ error: draft.error });
+      if (draft && draft.adIndex == null) return NO_OPEN_AD;
       const progress = startImageProgress(context, ["Thinking up ideas"]);
       try {
-        const product = await resolveAdProduct(context, { productImageUrls: product_image_urls, productIds: product_ids, productName: product_name });
+        const product = draft ? { ok: true, ...planProduct(draft.plan) } : await resolveAdProduct(context, { productImageUrls: product_image_urls, productIds: product_ids, productName: product_name });
         if (!product.ok) { progress.clear(); return JSON.stringify({ error: product.error, suggestion: product.suggestion }); }
-        const { ideas } = await writeChatIdeas(context, { product, kind: "ideas", ownerSaid: owner_asked, count: AD_IDEAS_TO_OFFER });
-        await saveChatAdIdeas(context, { productId: product.productId, ideas });
-        context.adIdeasDocument = renderAdIdeasDocument(ideas);
+        const { ideas, checkThese = [] } = await writeChatIdeas(context, {
+          product, kind: "ideas", ownerSaid: owner_asked, count: AD_IDEAS_TO_OFFER,
+          ...(draft && { alreadyMade: otherAdLines(draft.creatives, draft.adIndex) }),
+        });
+        await saveChatAdIdeas(context, { productId: product.productId, planId: draft?.planId || null, adIndex: draft?.adIndex ?? null, ideas });
+        const adNumber = draft ? draft.adIndex + 1 : null;
+        context.adIdeasDocument = renderAdIdeasDocument(ideas, { adNumber });
         progress.finish();
         return JSON.stringify({
           offered: ideas.map((idea, i) => `${i + 1}. ${idea.argument}`),
+          ...(adNumber && { for_ad: `Ad ${adNumber}` }),
+          ...(checkThese.length && { check_these: checkThese, check_note: "These were still flagged after a rewrite. Tell the owner plainly which line to look at before it runs." }),
           do_this_next: "Write ONE short line saying what range you went for. The ideas and their buttons print under it; do not list them. "
-            + "When they pick, call generate_ad with idea_numbers. 'You pick' means generate_ad without idea_numbers.",
+            + (draft
+              ? `When they pick, call build_ad_from_idea with idea_number (it builds Ad ${adNumber} in the editor). 'You pick' means build_ad_from_idea without idea_number.`
+              : "When they pick, call generate_ad with idea_numbers. 'You pick' means generate_ad without idea_numbers."),
         });
       } catch (err) {
         progress.clear();

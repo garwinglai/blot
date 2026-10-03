@@ -77,6 +77,7 @@ export default function DraftBuilder({
   filling = false,
   // The creative batch is building. Each ad it still owes spins in the tree.
   generating = false,
+  generatingOnly = null,
   // Docked as a column on the right of the pane, so the "generating creatives"
   // status reads the same on every node instead of each pane carrying its own
   // copy. A function gets the ads being built ({ adIndex, name, done }) and a way
@@ -87,7 +88,7 @@ export default function DraftBuilder({
   autoAgent = null,
 }) {
   const { node, select } = useBuilderNode({ viewedStep, setViewedStep });
-  const generatingAds = generatingAdIndexes(creatives, generating);
+  const generatingAds = generatingAdIndexes(creatives, generating, generatingOnly);
   const { railWidth, railRef, startRailDrag } = useRailWidth(planData?.campaign_name);
   const [addOpen, setAddOpen] = useState(false);
   const nodeEdit = useNodeEdit({
