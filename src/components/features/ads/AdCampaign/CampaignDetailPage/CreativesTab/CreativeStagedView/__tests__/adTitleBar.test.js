@@ -26,10 +26,10 @@ describe("AdTitleBar", () => {
 
   // ⚠️ buildAdName FALLS BACK TO THE ORDINAL until the ad has an angle, so the
   // two lines would otherwise read "Ad 3" twice.
-  it("says what is true instead of repeating itself on an unbuilt ad", () => {
+  it("titles an unbuilt ad by its ordinal once, with no stand-in text", () => {
     const html = render({ ad_index: 2 });
-    expect(html).toContain(">Ad 3</p>");
-    expect(html).toContain("Not built yet");
+    expect(html).toMatch(/<h2[^>]*>[\s\S]*Ad 3[\s\S]*<\/h2>/);
+    expect(html).not.toContain("Not built yet");
     expect(html.match(/Ad 3/g)).toHaveLength(1);
   });
 

@@ -26,11 +26,13 @@ export default function PaneHeader({ title, name, context = null, actions = null
     <div className={className}>
       <div className={`flex min-w-0 justify-between gap-4 ${centerActions ? "items-center" : "items-start"}`}>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[11.5px] font-medium text-slate">
-            {title}
-            {context && <span className="font-normal text-slate/70"> · {context}</span>}
-          </p>
-          <h2 className="mt-1 text-[17px] font-semibold leading-snug text-ink">
+          {title && (
+            <p className="mb-1 truncate text-[11.5px] font-medium text-slate">
+              {title}
+              {context && <span className="font-normal text-slate/70"> · {context}</span>}
+            </p>
+          )}
+          <h2 className="text-[17px] font-semibold leading-snug text-ink">
             <EditableName {...name} />
           </h2>
         </div>

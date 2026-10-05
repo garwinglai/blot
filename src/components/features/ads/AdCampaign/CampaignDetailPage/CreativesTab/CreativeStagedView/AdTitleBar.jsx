@@ -17,8 +17,8 @@ import { renameAd } from "@/components/features/ads/AdCampaign/CampaignDetailPag
  * ads you were looking at.
  *
  * ⚠️ AN UNBUILT AD IS NAMED AFTER ITS ORDINAL, so the two lines would read "Ad 3"
- * twice. buildAdName falls back to "Ad N" until the ad has an angle; when it
- * does, the second line says what is true instead of repeating the first.
+ * twice. buildAdName falls back to "Ad N" until the ad has an angle, so until then
+ * the ordinal is the heading alone (still click-to-rename) and the label drops.
  *
  * ⚠️ THE NAME IS EDITED BY CLICKING IT, THROUGH THE SAME WRITE THE TREE'S PENCIL
  * USES (renameAd + overrideFor). Two affordances, one path: the pencil still
@@ -34,6 +34,7 @@ export default function AdTitleBar({ creative, planId = null, planData = null, r
   const autoName = buildAdName({ ...creative, name_override: null }, { planData });
   const adIndex = creative?.ad_index;
   const canRename = !readOnly && planId && Number.isInteger(adIndex);
+  const unnamed = name === ordinal;
 
   // The draft ad pane has no pane inset of its own (its form scrolls under the
   // title), so the header brings its own, kept tight because it never scrolls away.
@@ -42,10 +43,10 @@ export default function AdTitleBar({ creative, planId = null, planData = null, r
   return (
     <PaneHeader
       className={`shrink-0 border-b px-4 pb-2.5 pt-3 transition-colors ${scrolled ? "border-hairline" : "border-transparent"}`}
-      title={ordinal}
+      title={unnamed ? null : ordinal}
       name={{
-        value: name === ordinal ? "" : name,
-        display: name === ordinal ? "Not built yet" : name,
+        value: unnamed ? "" : name,
+        display: name,
         placeholder: autoName,
         disabled: !canRename,
         title: "Click to rename this ad",

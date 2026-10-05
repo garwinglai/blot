@@ -70,13 +70,17 @@ export default function CreativeEmptyPane({
   };
 
   return (
-    <div className="h-full flex flex-col overflow-hidden">
+    <div className="relative h-full overflow-hidden">
+      {/* Laid over the pane, not above it, so Blottie and the buttons centre on the
+          whole pane instead of on what is left under the title. */}
       {creative && !pending && (
-        <AdTitleBar creative={creative} planId={planId} readOnly={readOnly} />
+        <div className="absolute inset-x-0 top-0 z-10">
+          <AdTitleBar creative={creative} planId={planId} readOnly={readOnly} />
+        </div>
       )}
-      <div className="flex-1 flex flex-col items-center justify-center px-8 py-12">
+      <div className="h-full flex flex-col items-center justify-center px-8 py-12">
         <div className="max-w-xs text-center">
-          <BlobbyHeader />
+          <BlobbyHeader trailSteps={3} />
           {pending ? (
             <p className="text-[13px] text-slate leading-relaxed">Adding your ad…</p>
           ) : (
