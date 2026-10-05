@@ -23,7 +23,7 @@ export function saysTheSame(a, b) {
 
 /** Splits an already-made line (`- argument: "words"`) into its argument and its words. Pure. */
 export function madeParts(line) {
-  const m = String(line || "").replace(/^-\s*/, "").match(/^(.*?)(?::\s*"(.*)")?$/);
+  const m = String(line || "").replace(/^-\s*/, "").match(/^(.*?)(?::\s*"(.*?)")?(?:\s*\|\s*picture:.*)?$/);
   return { argument: (m?.[1] || "").trim(), words: (m?.[2] || "").trim() };
 }
 

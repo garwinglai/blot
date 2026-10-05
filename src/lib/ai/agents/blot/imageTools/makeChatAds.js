@@ -22,6 +22,8 @@ import { menuConcepts } from "@/lib/ads/campaignFlow/angles/menuPicks";
 import { checkV2Concepts } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
 import { repeatsAnAd } from "@/lib/ads/creative/v2/repeatsAnAd";
 import { judgeRepeats } from "@/lib/ads/creative/v2/sameBet";
+import { saysTheSame } from "@/lib/ads/creative/v2/repeatsAnAd";
+import { samePicture } from "@/lib/ads/creative/v2/reviseAd";
 import { copiesReference, deviceInPhoto } from "@/lib/ads/creative/v2/reference/referenceBrief";
 import { carouselIdeasSchema, asCarouselAd } from "@/lib/ads/creative/v2/carousel/carouselIdea";
 import { checkCarousels } from "@/lib/ads/creative/v2/carousel/checkCarousel";
@@ -56,6 +58,18 @@ export const primaryHex = (c) => c?.primary?.[0]?.hex || (Array.isArray(c) ? (c.
 // A test run (the chat trial script) sets comped: its cost is recorded and charged to nobody.
 const meterOf = (context) => (kind) => meterFor(context, kind, { comped: Boolean(context.comped) });
 
+/**
+ * ⚠️ A NEW TAKE ON AN AD THE CAMPAIGN HAS (2026-10-05): the owner chose its argument, so only its
+ * words and its picture have to be new. Pure.
+ */
+export function sameTake(ideas = [], ad = null) {
+  if (!ad) return [];
+  return ideas.flatMap((idea, i) => [
+    ...(ad.words && idea?.on_image_words && saysTheSame(idea.on_image_words, ad.words) ? [`Idea ${i + 1} says what the ad it is a new take on says ("${ad.words}"): same argument, new words.`] : []),
+    ...(ad.picture && samePicture(ad.picture, idea?.picture).length ? [`Idea ${i + 1} shows the picture the ad it is a new take on shows: same argument, a new picture.`] : []),
+  ]);
+}
+
 /** One written idea as the ad renderV2Creative draws, with the owner's picture on it when they described one. */
 export async function ideaToAd(idea, { picture = null, meter = null } = {}) {
   let concept = ideaToConcept(idea);
@@ -67,7 +81,7 @@ export async function ideaToAd(idea, { picture = null, meter = null } = {}) {
  * Writes ideas with the one writer: "ideas" (a range to pick from) or "chat" (ads to draw now).
  * @returns {Promise<{ ideas: object[], checkThese: string[], research: object }>}
  */
-export async function writeChatIdeas(context, { product, kind = "chat", ownerSaid = null, picture = null, resultsSay = null, count = 1, alreadyMade: given = null, copy = true, reference = null, screen = false, carousel = false }) {
+export async function writeChatIdeas(context, { product, kind = "chat", ownerSaid = null, picture = null, resultsSay = null, count = 1, alreadyMade: given = null, copy = true, reference = null, screen = false, carousel = false, newTakeOf = null }) {
   // `given`: the draft's own ads, when the ideas are for a campaign being built (a different bet
   // from each). Otherwise only a live campaign's history counts; plain chat reads none.
   const [research, alreadyMade] = await Promise.all([researchForAd(context, product.productId), given || (context.activeCampaignId ? adsAlreadyMade(context) : [])]);
@@ -87,6 +101,7 @@ export async function writeChatIdeas(context, { product, kind = "chat", ownerSai
     ...repeatsAnAd(o.ads, alreadyMade),
     ...copiesReference(o.ads, reference?.read),
     ...deviceInPhoto(o.ads, screen),
+    ...sameTake(o.ads, newTakeOf),
   ];
   const meter = meterOf(context)("creative");
   // Ideas for a campaign's ad must be new bets; a reworded repeat takes judgment (sameBet.js).

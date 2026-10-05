@@ -45,3 +45,29 @@ describe("generate_creative — angle-lock gate", () => {
   // The refuse case above is the load-bearing guarantee — generation can't run
   // before angles are locked.
 });
+
+// ⚠️ ONE WAY TO BUILD AN AD THE AD WRITER WROTE (2026-10-05): it builds in the editor, never as a
+// chat card waiting on "Use this creative".
+describe("generate_creative — ads the ad writer wrote", () => {
+  const v2 = { label: "Saves money", hook: "Half the cost", design: { picture: "A receipt", render: "designed", format: "f" } };
+  const run = async (creatives, ad_index) => {
+    const supabase = buildSupabaseMock({ plan, creatives });
+    const tool = createGenerateCreativeTool({ supabase, userId: USER_ID, creativePhasePlanId: PLAN_ID });
+    return JSON.parse(await tool.execute({ angle, ad_index }));
+  };
+
+  it("sends an open one to the editor build, and a built one to Regenerate", async () => {
+    const open = await run([{ ad_index: 0, angle: v2 }], 0);
+    expect(open.error).toBe("build_in_the_editor");
+    expect(open.suggestion).toMatch(/generate_remaining_creatives/);
+    const built = await run([{ ad_index: 0, angle: v2, asset_id: "a1", cta: "SHOP_NOW", landing_url: "https://x.co", copy: { primary_texts: [{ text: "p" }], headlines: [{ text: "h" }] } }], 0);
+    expect(built.error).toBe("build_in_the_editor");
+    expect(built.suggestion).toMatch(/propose_ad_regeneration/);
+  });
+
+  it("sends an ad with no idea yet to the quick question", async () => {
+    const res = await run([{ ad_index: 0, angle: null }], 0);
+    expect(res.error).toBe("angle_not_agreed_for_this_ad");
+    expect(res.suggestion).toMatch(/ask_redraw_options/);
+  });
+});

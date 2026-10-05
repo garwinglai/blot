@@ -43,10 +43,11 @@ export function createBuildAdFromIdeaTool(ctx) {
       reference_image_name: z.string().optional().describe("An image they dropped in to build this ad from, by its name in the list of images they shared."),
       reference_mode: z.enum(["exact", "inspired"]).optional().describe("'exact' when they want that ad copied with their words and product; 'inspired' (the default) keeps its structure and feel."),
       own_ad_image_name: z.string().optional().describe("Their own finished ad, by its name in the list of images they shared, to run as this ad's picture as it is."),
+      new_take_on_ad: z.number().int().min(1).optional().describe("When they want another take on one of the campaign's ads ('like Ad 2 but different', a second hook for an angle it has): that ad's number. The new ad keeps its argument with new words and a new picture."),
       // Campaign drafts only, while the switch is on (owner call 2026-10-03).
       ...(CAROUSEL_ADS_ENABLED && { carousel: z.boolean().optional().describe("True when they want this ad as a carousel of square cards, or it argues in steps a swipe shows best. It is written and drawn card by card.") }),
     }),
-    execute: async ({ idea_number, ad_index, owner_said, reference_image_name, reference_mode, own_ad_image_name, carousel = false }) => {
+    execute: async ({ idea_number, ad_index, owner_said, reference_image_name, reference_mode, own_ad_image_name, new_take_on_ad, carousel = false }) => {
       // "Ask Blot to build it" is never their answer: what the ad should be is asked first.
       if (isButtonBuild(ctx?.userMessage) && !Number.isInteger(idea_number) && !reference_image_name && !own_ad_image_name) return ASK_FIRST(false);
       const offered = readChatAdIdeas(ctx?.conversation);
@@ -71,7 +72,11 @@ export function createBuildAdFromIdeaTool(ctx) {
       const exact = reference_mode === "exact";
       const provided = ownAdUrl ? { url: ownAdUrl, use: "drop_in", ad_ready: true } : referenceUrl ? { url: referenceUrl, use: exact ? "replicate" : "like_this" } : null;
       // A pick with a change ("the second one but warmer"), or with an image, is that idea rewritten.
-      const said = [owner_said, ownAdUrl && "The picture is their own finished ad, used as it is."].filter(Boolean).join(" ");
+      // Another take on one of the campaign's ads: its argument, new words and a new picture.
+      const takeOn = Number.isInteger(new_take_on_ad) ? draft.creatives.find((c) => c?.ad_index === new_take_on_ad - 1 && c.angle?.label) || null : null;
+      if (Number.isInteger(new_take_on_ad) && !takeOn) return JSON.stringify({ error: "no_such_ad", hint: `Ad ${new_take_on_ad} has no angle yet. Ask which ad they mean.` });
+      const take = takeOn && `A new take on Ad ${new_take_on_ad}, which argues "${takeOn.angle.label}": keep that argument, with new words on the image and a new picture.`;
+      const said = [owner_said, take, ownAdUrl && "The picture is their own finished ad, used as it is."].filter(Boolean).join(" ");
       // A carousel is always written whole, from a picked idea when there is one.
       const asCarousel = CAROUSEL_ADS_ENABLED && carousel && !ownAdUrl;
       const changed = idea && (said || referenceUrl || asCarousel);
@@ -83,7 +88,10 @@ export function createBuildAdFromIdeaTool(ctx) {
           const reference = referenceUrl ? await readBoxReference({ url: referenceUrl, mode: exact ? "exact" : "like" }, { meter: meterFor(ctx, "creative") }) : null;
           const written = await writeChatIdeas(ctx, {
             product: planProduct(draft.plan), kind: "chat", count: 1, ownerSaid,
-            alreadyMade: otherAdLines(draft.creatives, draft.adIndex), reference, carousel: asCarousel,
+            // The ad it is a new take on is left out of the "already made" list, so its argument is not
+            // sent back as a repeat; its own words and picture are held apart instead (sameTake).
+            alreadyMade: otherAdLines(takeOn ? draft.creatives.filter((c) => c !== takeOn) : draft.creatives, draft.adIndex), reference, carousel: asCarousel,
+            newTakeOf: takeOn && { words: takeOn.angle.hook || "", picture: takeOn.angle.design?.picture || "" },
           });
           idea = written.ideas?.[0];
           checkThese = written.checkThese || [];

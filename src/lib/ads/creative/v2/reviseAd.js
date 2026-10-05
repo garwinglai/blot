@@ -37,10 +37,20 @@ export function samePicture(before, after) {
     : [];
 }
 
-/** The ad lines of a draft's other boxes. Pure. */
+// ⚠️ THE PICTURE TOO (2026-10-05). The writer saw only each ad's argument and words, so a new ad
+// could argue something new and still look like one the campaign has. A carousel says so.
+const PICTURE_CHARS = 110;
+const pictureOf = (angle) => {
+  const p = String(angle?.design?.picture || "").replace(/\s+/g, " ").trim();
+  if (!p) return "";
+  const cut = p.length > PICTURE_CHARS ? `${p.slice(0, PICTURE_CHARS).replace(/\s+\S*$/, "")}…` : p;
+  return ` | picture: ${angle.cards?.length ? `a carousel of ${angle.cards.length} cards, card 1 ` : ""}${cut}`;
+};
+
+/** The ad lines of a draft's other boxes: `- argument: "words" | picture: …`. Pure. */
 export function otherAdLines(creatives, adIndex) {
   return (creatives || []).filter((c) => c && c.ad_index !== adIndex && c.angle?.label)
-    .map((c) => `- ${c.angle.label}${c.angle.hook ? `: "${c.angle.hook}"` : ""}`);
+    .map((c) => `- ${c.angle.label}${c.angle.hook ? `: "${c.angle.hook}"` : ""}${pictureOf(c.angle)}`);
 }
 
 /**

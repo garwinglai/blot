@@ -16,7 +16,7 @@ import { getPlanProductForCreative } from "@/lib/ads/plan/planAccessors";
 import { deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { writeChatIdeas } from "@/lib/ai/agents/blot/imageTools/makeChatAds";
 import { updateDraft } from "../tools/sharedHelpers";
-import { boxReference, readBoxReference } from "./boxReference";
+import { boxReference, readBoxReference, isReferenceBox } from "./boxReference";
 import { meterFor } from "@/lib/billing/credits";
 
 /** The draft's product, in the shape the writer takes. Pure. */
@@ -36,7 +36,20 @@ export async function writeOpenBoxes(ctx, { plan, creatives = [], boxes = null }
   const toWrite = (boxes || creatives).filter(needsWriting);
   if (!toWrite.length) return creatives;
   const product = planProduct(plan);
-  const written = await Promise.all(toWrite.map(async (box) => writeChatIdeas(ctx, {
+  // ⚠️ ADS WITH NOTHING TO GO ON ARE WRITTEN TOGETHER (2026-10-05). Written one call each, side by
+  // side, each saw only the ads already there, so two added ads could make the same bet as each
+  // other. One call writes them as a set: each a different bet from the rest and from the campaign.
+  const blank = toWrite.filter((b) => !b.angle?.label && !isReferenceBox(b));
+  const own = toWrite.filter((b) => !blank.includes(b));
+  const together = blank.length
+    ? writeChatIdeas(ctx, { product, kind: "chat", count: blank.length, alreadyMade: otherAdLines(creatives, null) })
+      .then((r) => blank.map((b, i) => [b.ad_index, r.ideas?.[i] || null]))
+      .catch((err) => {
+        console.warn("[writeOpenBoxes] write failed, the boxes build as they are", { count: blank.length, err: err?.message });
+        return [];
+      })
+    : Promise.resolve([]);
+  const each = Promise.all(own.map(async (box) => writeChatIdeas(ctx, {
     product, kind: "chat", count: 1,
     ownerSaid: box.angle?.label ? `This ad argues: ${box.angle.label}${box.angle.hook ? `. Its line: "${box.angle.hook}"` : ""}` : null,
     alreadyMade: otherAdLines(creatives, box.ad_index),
@@ -45,6 +58,7 @@ export async function writeOpenBoxes(ctx, { plan, creatives = [], boxes = null }
     console.warn("[writeOpenBoxes] write failed, the box builds as it is", { ad_index: box.ad_index, err: err?.message });
     return [box.ad_index, null];
   })));
+  const written = [...await together, ...await each];
   const ideas = new Map(written.filter(([, idea]) => idea));
   if (!ideas.size) return creatives;
   const planId = plan?.id || ctx?.creativePhasePlanId || ctx?.planId;

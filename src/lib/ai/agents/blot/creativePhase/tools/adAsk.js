@@ -47,4 +47,5 @@ export const REGEN_ANSWERS = "Their answer goes to propose_ad_regeneration with 
 /** How each kind of answer reaches build_ad_from_idea. */
 export const BUILD_ANSWERS = "Their answer goes to build_ad_from_idea: what they said (an angle, a picture) quoted in "
   + "owner_said; an image to build from as reference_image_name with reference_mode; their own finished ad as "
-  + "own_ad_image_name; 'you pick' with none of these. Wanting ideas to pick from is propose_ad_ideas.";
+  + "own_ad_image_name; another take on one of the campaign's ads ('like Ad 2 but different') as new_take_on_ad; "
+  + "'you pick' with none of these. Wanting ideas to pick from is propose_ad_ideas.";

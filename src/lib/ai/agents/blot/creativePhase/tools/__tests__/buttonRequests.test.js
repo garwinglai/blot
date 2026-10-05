@@ -31,10 +31,11 @@ describe("the buttons' sentences", () => {
   });
 });
 
-describe("a button turn cannot draw or build (the gate)", () => {
+// The tools' first import is heavy (seconds under a full run), so these get room past the 5s default.
+describe("a button turn cannot draw or build (the gate)", { timeout: 30000 }, () => {
   it("propose_ad_regeneration sends Blot to ask first, and lets an answer through", async () => {
     const { createProposeAdRegenerationTool } = await import("../proposeAdRegeneration");
-    const tool = (userMessage) => createProposeAdRegenerationTool({ supabase: {}, userId: "u", creativePhasePlanId: "11111111-1111-4111-8111-111111111111", activeAdIndex: 0, userMessage });
+    const tool = (userMessage) => createProposeAdRegenerationTool({ supabase: { from: () => { throw new Error("no database in this test"); } }, userId: "u", creativePhasePlanId: "11111111-1111-4111-8111-111111111111", activeAdIndex: 0, userMessage });
     const whole = JSON.parse(await tool("Regenerate the entire ad, including what it argues. Show me the new version for approval before changing anything.").execute({ regenerate_media: true, fields: ["headline"] }));
     expect(whole).toMatchObject({ error: "ask_first" });
     expect(whole.hint).toMatch(/whole_ad true/);

@@ -15,12 +15,13 @@
  * endpoint auto-picks the next open box for the angle.
  */
 
+import { isV2 } from "@/lib/ads/creative/v2/flag";
 import { tool } from "ai";
 import { z } from "zod";
 import { emitGeneratedImage } from "../../imageTools/emitGeneratedImage";
 import { narrowSeedsToNames } from "@/lib/ai/shared/imageManifest";
 import { startImageProgress, clearImageProgress } from "../../imageTools/imageProgress";
-import { isCreativeStarted } from "@/lib/ads/cohortDraft/cohortDraftShape";
+import { isCreativeStarted, deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { verifyPlan, resolvePlanId, loadDraft } from "./sharedHelpers";
 import { generateOneCreative } from "../generation/generateOneCreative";
 import { buildCreativeContext } from "../generation/buildCreativeContext";
@@ -208,9 +209,23 @@ export function createGenerateCreativeTool(ctx) {
             error: "angle_not_agreed_for_this_ad",
             ad_index: targetBox.ad_index,
             suggestion:
-              "STOP, nothing was generated. This ad was added after the angles were locked, so it has no idea yet. "
-              + "Call propose_ad_ideas with this ad_index: it offers a few ideas for it, each a different bet from the campaign's "
-              + "other ads, and their pick builds it (build_ad_from_idea). If they already said what they want for it, pass that as owner_asked.",
+              "STOP, nothing was generated. This ad was added after the campaign was planned, so it has no idea yet. "
+              + "Unless they already said what they want for it, call ask_redraw_options with this ad_index and ask its one quick question. "
+              + "Their answer builds it with build_ad_from_idea, in the editor, a different bet from the campaign's other ads.",
+          });
+        }
+        // ⚠️ ONE WAY TO BUILD AN AD THE AD WRITER WROTE (2026-10-05). Such an ad builds in the editor
+        // (build_ad_from_idea, or generate_remaining_creatives for every open ad); this tool would draw it
+        // again as a chat card waiting on a "Use this creative" click, a second road to the same ad.
+        if (targetBox && isV2(targetBox.angle)) {
+          const built = deriveStatus(targetBox) === "complete";
+          return JSON.stringify({
+            error: "build_in_the_editor",
+            ad_index: targetBox.ad_index,
+            suggestion: built
+              ? "Nothing was generated. This ad is built; a new version of it is propose_ad_regeneration, after its quick question (ask_redraw_options)."
+              : "Nothing was generated. This ad is written already and builds in the editor: call generate_remaining_creatives, "
+                + "which draws every open ad. To change what it says first, ask its quick question (ask_redraw_options) and build it with build_ad_from_idea.",
           });
         }
 

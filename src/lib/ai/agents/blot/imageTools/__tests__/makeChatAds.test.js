@@ -135,3 +135,14 @@ describe("a screenshot's photo note stays with the drawing (trial 2026-10-03)", 
     expect(checkThese).toEqual(["1 says a number nothing gives"]);
   });
 });
+
+describe("a new take on an ad the campaign has (2026-10-05)", () => {
+  it("sends back the same words or picture, and lets the same argument through", async () => {
+    const { sameTake } = await import("../makeChatAds");
+    const ad = { words: "Done by 9am", picture: "A founder's phone shows a chat with Blot at nine in the morning, coffee beside it" };
+    expect(sameTake([{ on_image_words: "Done by 9am today", picture: "x" }], ad)[0]).toMatch(/same argument, new words/);
+    expect(sameTake([{ on_image_words: "Your weekly report, written", picture: "A founder's phone shows a chat with Blot at nine in the morning, coffee beside it on a desk" }], ad)[0]).toMatch(/a new picture/);
+    expect(sameTake([{ on_image_words: "Your weekly report, written", picture: "A printed report on a kitchen table" }], ad)).toEqual([]);
+    expect(sameTake([{ on_image_words: "x" }], null)).toEqual([]);
+  });
+});
