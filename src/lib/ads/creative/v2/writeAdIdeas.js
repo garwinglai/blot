@@ -68,43 +68,43 @@ export async function writeAdIdeas({ prompt, schema, check, judge = null, meter 
     providerOptions: { anthropic: { thinking: { type: "adaptive" }, effort: "high" } },
     ...(meter ? { meter } : { unmetered: "ad idea writer" }),
   }, "claude-opus");
+  // Sends the set back once with what was wrong: only the ads at fault when they alone hold it.
+  const element = schema?.shape?.ads?.element;
+  const resend = async (object, fixThese, bad) => {
+    const before = [{ role: "user", content: prompt }, { role: "assistant", content: JSON.stringify(object) }];
+    const sentBack = JSON.stringify({ recorded: false, fix_these: fixThese });
+    if (!bad || !element) {
+      return (await call([...before, { role: "user", content: `That set was sent back: ${sentBack}\nSend the whole set again with every one fixed.` }])).object;
+    }
+    const named = bad.map((i) => `ad ${i + 1} ("${object.ads[i].argument}")`).join(", ");
+    const { object: fixed } = await call([...before, {
+      role: "user",
+      content: `That set was sent back: ${sentBack}\nThe faults are in ${named} of your list. Send only those ${bad.length} again, in that order, each fixed and still a different bet from every other ad in the set and every ad the brief says is already made.`,
+    }], z.object({ ads: z.array(element).length(bad.length) }));
+    const ads = [...object.ads];
+    bad.forEach((at, k) => { ads[at] = fixed.ads[k]; });
+    return { ...object, ads };
+  };
   let { object } = await call([{ role: "user", content: prompt }]);
   const firstFaults = check(object);
   let faults = firstFaults;
   for (let round = 0; faults.length && round < repairs; round += 1) {
-    const sentBack = JSON.stringify({ recorded: false, fix_these: faults });
-    const before = [{ role: "user", content: prompt }, { role: "assistant", content: JSON.stringify(object) }];
-    const bad = adsAtFault(object, check);
-    const element = schema?.shape?.ads?.element;
-    if (bad && element) {
-      const named = bad.map((i) => `ad ${i + 1} ("${object.ads[i].argument}")`).join(", ");
-      const { object: fixed } = await call([...before, {
-        role: "user",
-        content: `That set was sent back: ${sentBack}\nThe faults are in ${named} of your list. Send only those ${bad.length} again, in that order, each fixed and still a different bet from every other ad in the set.`,
-      }], z.object({ ads: z.array(element).length(bad.length) }));
-      const ads = [...object.ads];
-      bad.forEach((at, k) => { ads[at] = fixed.ads[k]; });
-      object = { ...object, ads };
-    } else {
-      ({ object } = await call([...before, { role: "user", content: `That set was sent back: ${sentBack}\nSend the whole set again with every one fixed.` }]));
-    }
+    object = await resend(object, faults, adsAtFault(object, check));
     faults = check(object);
   }
   // A judgment code cannot make (an idea re-arguing an ad the campaign has: sameBet.js), asked once
   // after the checks. Only the ads it names go back, the rest stay as written.
-  const element = schema?.shape?.ads?.element;
   const judged = judge && element ? await judge(object) : [];
   if (judged.length) {
-    const bad = judged.map((j) => j.index);
-    const named = bad.map((i) => `ad ${i + 1} ("${object.ads[i].argument}")`).join(", ");
-    const { object: fixed } = await call([
-      { role: "user", content: prompt }, { role: "assistant", content: JSON.stringify(object) },
-      { role: "user", content: `That set was sent back: ${JSON.stringify({ recorded: false, fix_these: judged.map((j) => j.fault) })}\nThe faults are in ${named} of your list. Send only those ${bad.length} again, in that order, each fixed and still a different bet from every other ad in the set.` },
-    ], z.object({ ads: z.array(element).length(bad.length) }));
-    const ads = [...object.ads];
-    bad.forEach((at, k) => { ads[at] = fixed.ads[k]; });
-    object = { ...object, ads };
+    object = await resend(object, judged.map((j) => j.fault), judged.map((j) => j.index));
     faults = check(object);
+    // ⚠️ THE JUDGE'S REWRITE IS CHECKED AND SENT BACK ONCE MORE (dogfood 2026-10-05): told its third
+    // idea re-argued Ad 1, the writer swapped in Ad 2's argument, the check caught it, and with no
+    // round left the owner was offered Ad 2 again.
+    if (faults.length) {
+      object = await resend(object, faults, adsAtFault(object, check));
+      faults = check(object);
+    }
   }
   return { object, firstFaults, faults };
 }

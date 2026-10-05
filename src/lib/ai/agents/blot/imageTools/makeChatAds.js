@@ -76,6 +76,12 @@ export function sameTake(ideas = [], ads = null) {
   });
 }
 
+/** The set without ideas that repeat an ad already made, when any are left. Pure. */
+export function withoutRepeats(object, alreadyMade = []) {
+  const ads = (object?.ads || []).filter((idea) => !repeatsAnAd([idea], alreadyMade).length);
+  return ads.length && ads.length < (object?.ads || []).length ? { ...object, ads } : object;
+}
+
 /** One written idea as the ad renderV2Creative draws, with the owner's picture on it when they described one. */
 export async function ideaToAd(idea, { picture = null, meter = null } = {}) {
   let concept = ideaToConcept(idea);
@@ -112,7 +118,13 @@ export async function writeChatIdeas(context, { product, kind = "chat", ownerSai
   const meter = meterOf(context)("creative");
   // Ideas for a campaign's ad must be new bets; a reworded repeat takes judgment (sameBet.js).
   const judge = alreadyMade.length ? (o) => judgeRepeats(o.ads, alreadyMade, { meter }) : null;
-  const { object, firstFaults, faults } = await writeAdIdeas({ prompt, schema: carousel ? carouselIdeasSchema(count) : chatIdeasSchema(count, { copy }), check, judge, meter, repairs: 1 });
+  const written = await writeAdIdeas({ prompt, schema: carousel ? carouselIdeasSchema(count) : chatIdeasSchema(count, { copy }), check, judge, meter, repairs: 1 });
+  const { firstFaults } = written;
+  // ⚠️ AN IDEA STILL RE-ARGUING ONE OF THE CAMPAIGN'S ADS IS NEVER OFFERED (dogfood 2026-10-05: Ad 2
+  // came back as idea 3 for Ad 3). The rest are offered. Ads written to build (kind "chat") each fill
+  // a box by position, so they all stay, a fault reported.
+  const object = kind === "ideas" ? withoutRepeats(written.object, alreadyMade) : written.object;
+  const faults = object === written.object ? written.faults : check(object);
   if (firstFaults.length) {
     await recordCheckRejection({ supabase: context.supabase, userId: context.userId, conversationId: context.conversationId, conversation: context.conversation, tool: `ad_writer:${kind}`, errors: firstFaults }).catch(() => {});
   }

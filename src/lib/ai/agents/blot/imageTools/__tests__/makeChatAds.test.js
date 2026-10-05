@@ -146,3 +146,14 @@ describe("a new take on an ad the campaign has (2026-10-05)", () => {
     expect(sameTake([{ on_image_words: "x" }], null)).toEqual([]);
   });
 });
+
+describe("ideas for a campaign's ad never offer one of its ads again (dogfood 2026-10-05)", () => {
+  it("drops an idea still re-arguing an ad, and keeps a set with nothing left", async () => {
+    const { withoutRepeats } = await import("../makeChatAds");
+    const made = ['- One product photo becomes 20 ad creatives in 10 minutes: "1 photo in. 20 ads out." | picture: a grid'];
+    const set = { ads: [{ argument: "Agency-level work without the retainer", on_image_words: "Agency vs. Blot" }, { argument: "One product photo becomes 20 different ad creatives in ten minutes", on_image_words: "1 photo. 20 ads. 10 minutes." }] };
+    expect(withoutRepeats(set, made).ads.map((a) => a.on_image_words)).toEqual(["Agency vs. Blot"]);
+    const lone = { ads: [set.ads[1]] };
+    expect(withoutRepeats(lone, made)).toBe(lone);
+  });
+});

@@ -45,6 +45,23 @@ describe("the one ad writer", () => {
     expect(out.faults).toEqual(["Two ads share a picture."]);
   });
 
+  it("checks the judge's rewrite and sends it back once more when it repeats another ad (dogfood 2026-10-05)", async () => {
+    const { z } = await import("zod");
+    const schema = z.object({ ads: z.array(z.object({ argument: z.string() })) });
+    const { generateObjectWithFallback } = await import("@/lib/ai/core/router");
+    const reply = (object) => async (_t, opts) => { calls.push(opts.messages); return { object }; };
+    generateObjectWithFallback.mockImplementationOnce(reply({ ads: [{ argument: "agency" }, { argument: "morning" }, { argument: "chat" }] }))
+      .mockImplementationOnce(reply({ ads: [{ argument: "photo" }] }))
+      .mockImplementationOnce(reply({ ads: [{ argument: "fear" }] }));
+    const check = (o) => o.ads.filter((a) => a.argument === "photo").map(() => "Repeats Ad 2.");
+    const judge = async (o) => o.ads.flatMap((a, index) => (a.argument === "chat" ? [{ index, fault: "Re-argues Ad 1." }] : []));
+    const out = await writeAdIdeas({ prompt: "P", schema, check, judge, repairs: 1 });
+    expect(calls).toHaveLength(3);
+    expect(calls[2].at(-1).content).toContain("Repeats Ad 2.");
+    expect(out.object.ads.map((a) => a.argument)).toEqual(["agency", "morning", "fear"]);
+    expect(out.faults).toEqual([]);
+  });
+
   it("takes out only the ads still at fault, and keeps a set whose fault is the set's own", () => {
     const check = (o) => [...o.ads.filter((a) => a.n === 99).map(() => "Invented rate."), ...(o.ads.length > 3 ? ["Too many."] : [])];
     expect(withoutFaultedAds({ ads: [{ n: 1 }, { n: 99 }, { n: 3 }] }, check).ads.map((a) => a.n)).toEqual([1, 3]);
