@@ -11,6 +11,9 @@ import { ideasInputSchema, moreIdeasInputSchema, typedIdeasInputSchema } from "@
 import { readOfferRecord } from "@/lib/ads/campaignFlow/offer/offerRecord";
 import { meterFor } from "@/lib/billing/credits";
 import { recordCheckRejection } from "@/lib/ads/campaignFlow/checkRejections";
+import { offeredBefore } from "@/lib/ads/creative/v2/offeredBefore";
+import { promptOnPickedBets } from "@/lib/ads/creative/v2/pickBets";
+import { adsToWrite } from "@/lib/ads/campaignFlow/prompt/phaseBrief";
 
 const SCHEMAS = { menu: ideasInputSchema, more: moreIdeasInputSchema, typed: typedIdeasInputSchema };
 
@@ -21,11 +24,19 @@ const SCHEMAS = { menu: ideasInputSchema, more: moreIdeasInputSchema, typed: typ
  *   cut to (see below); absent, nothing is cut.
  */
 export async function writeAdsForTool(ctx, { kind, request = {}, research, productId, check, minAds = null, ...briefCtx }) {
-  const prompt = adWriterPrompt({
-    kind, research, productTitle: research?.sections?.product?.title || null,
-    offer: readOfferRecord(ctx.conversation, { productId }), ownerAsked: request.owner_asked, ...briefCtx,
-  });
-  const written = await writeAdIdeas({ prompt, schema: SCHEMAS[kind], check, meter: meterFor(ctx, "creative") });
+  const meter = meterFor(ctx, "creative");
+  const base = {
+    research, productTitle: research?.sections?.product?.title || null,
+    offer: readOfferRecord(ctx.conversation, { productId }), ownerAsked: request.owner_asked,
+  };
+  // ⚠️ A FIRST MENU'S BETS ARE PICKED BEFORE ANY AD IS WRITTEN (pickBets.js), knowing what the
+  // owner has already seen from Blot. If the picking fails, the menu is written as before.
+  const offered = kind === "menu" ? await offeredBefore(ctx, { productId }) : [];
+  const picked = kind === "menu"
+    ? await promptOnPickedBets({ ...base, count: adsToWrite({ ownAds: briefCtx.ownAds, research }).write, offered, forMenu: true }, { meter })
+    : null;
+  const prompt = picked || adWriterPrompt({ kind, ...base, offered, ...briefCtx });
+  const written = await writeAdIdeas({ prompt, schema: SCHEMAS[kind], check, meter });
   const { firstFaults, faults } = written;
   let { object } = written;
   /**

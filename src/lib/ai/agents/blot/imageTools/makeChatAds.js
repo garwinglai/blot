@@ -22,6 +22,8 @@ import { menuConcepts } from "@/lib/ads/campaignFlow/angles/menuPicks";
 import { checkV2Concepts } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
 import { repeatsAnAd } from "@/lib/ads/creative/v2/repeatsAnAd";
 import { judgeRepeats } from "@/lib/ads/creative/v2/sameBet";
+import { offeredBefore } from "@/lib/ads/creative/v2/offeredBefore";
+import { promptOnPickedBets } from "@/lib/ads/creative/v2/pickBets";
 import { saysTheSame } from "@/lib/ads/creative/v2/repeatsAnAd";
 import { samePicture } from "@/lib/ads/creative/v2/reviseAd";
 import { copiesReference, deviceInPhoto } from "@/lib/ads/creative/v2/reference/referenceBrief";
@@ -96,12 +98,28 @@ export async function ideaToAd(idea, { picture = null, meter = null } = {}) {
 export async function writeChatIdeas(context, { product, kind = "chat", ownerSaid = null, picture = null, resultsSay = null, count = 1, alreadyMade: given = null, copy = true, reference = null, screen = false, carousel = false, newTakeOf = null }) {
   // `given`: the draft's own ads, when the ideas are for a campaign being built (a different bet
   // from each). Otherwise only a live campaign's history counts; plain chat reads none.
-  const [research, alreadyMade] = await Promise.all([researchForAd(context, product.productId), given || (context.activeCampaignId ? adsAlreadyMade(context) : [])]);
+  // A new take and a picked ad made a carousel keep their argument, and a reference sets the ad,
+  // so only fresh bets read what the owner has seen.
+  const fresh = !newTakeOf && !reference && !carousel;
+  const [research, alreadyMade, offered] = await Promise.all([
+    researchForAd(context, product.productId),
+    given || (context.activeCampaignId ? adsAlreadyMade(context) : []),
+    fresh ? offeredBefore(context, { productId: product.productId }) : [],
+  ]);
   const offer = readOfferRecord(context.conversation, { productId: product.productId });
   const typed = [ownerSaid, picture].filter(Boolean).join(" ");
-  const prompt = adWriterPrompt({
-    kind, research, productTitle: research?.sections?.product?.title || product.title,
-    offer, ownerAsked: typed, count, alreadyMade, resultsSay, imageOnly: !copy, reference, screen, carousel,
+  const productTitle = research?.sections?.product?.title || product.title;
+  const meter = meterOf(context)("creative");
+  // ⚠️ WHEN BLOT CHOOSES WHAT AN AD ARGUES, THE BETS ARE PICKED FIRST (pickBets.js): ideas to pick
+  // from, and an ad the owner said nothing about ("you pick", an added ad, a blank box). If the
+  // picking fails, it is written as before.
+  const choose = fresh && (kind === "ideas" || (kind === "chat" && !typed));
+  const picked = choose
+    ? await promptOnPickedBets({ research, productTitle, offer, ownerAsked: typed, count, alreadyMade, offered, resultsSay, imageOnly: !copy }, { meter })
+    : null;
+  const prompt = picked || adWriterPrompt({
+    kind, research, productTitle,
+    offer, ownerAsked: typed, count, alreadyMade, resultsSay, imageOnly: !copy, reference, screen, carousel, offered,
   });
   // ⚠️ A DESCRIBED PICTURE REPLACES THE WRITER'S (withOwnerPicture), so a check on the writer's
   // picture judges nothing that runs. Trial 2026-10-02: the owner's own line, set as they asked and
@@ -115,7 +133,6 @@ export async function writeChatIdeas(context, { product, kind = "chat", ownerSai
     ...deviceInPhoto(o.ads, screen),
     ...sameTake(o.ads, newTakeOf),
   ];
-  const meter = meterOf(context)("creative");
   // Ideas for a campaign's ad must be new bets; a reworded repeat takes judgment (sameBet.js).
   const judge = alreadyMade.length ? (o) => judgeRepeats(o.ads, alreadyMade, { meter }) : null;
   const written = await writeAdIdeas({ prompt, schema: carousel ? carouselIdeasSchema(count) : chatIdeasSchema(count, { copy }), check, judge, meter, repairs: 1 });

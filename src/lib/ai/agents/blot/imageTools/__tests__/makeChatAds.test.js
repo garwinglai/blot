@@ -8,6 +8,8 @@ const writeAdIdeas = vi.fn();
 const renderV2Creative = vi.fn();
 const emitGeneratedImage = vi.fn();
 const drawOwnerPicture = vi.fn();
+const promptOnPickedBets = vi.fn();
+vi.mock("@/lib/ads/creative/v2/pickBets", () => ({ promptOnPickedBets: (...a) => promptOnPickedBets(...a) }));
 vi.mock("@/lib/ads/creative/v2/writeAdIdeas", async (orig) => ({ ...(await orig()), writeAdIdeas: (...a) => writeAdIdeas(...a) }));
 vi.mock("@/lib/ads/creative/v2/render/renderV2Creative", () => ({ renderV2Creative: (...a) => renderV2Creative(...a) }));
 vi.mock("@/lib/ads/creative/v2/drawOwnerPicture", () => ({ drawOwnerPicture: (...a) => drawOwnerPicture(...a) }));
@@ -33,6 +35,7 @@ beforeEach(() => {
   renderV2Creative.mockReset().mockResolvedValue({ imageResult: { ok: true, url: "https://fal/x.png", width: 1080, height: 1350 }, instruction: "[creative v2 · designed · chat] …" });
   emitGeneratedImage.mockReset().mockResolvedValue({ id: "img_1" });
   drawOwnerPicture.mockReset().mockResolvedValue({ hook: "Their words", photo: "a shoe", picks: null, render: "designed" });
+  promptOnPickedBets.mockReset().mockResolvedValue("PICKED PROMPT");
 });
 
 describe("makeChatAds", () => {
@@ -155,5 +158,23 @@ describe("ideas for a campaign's ad never offer one of its ads again (dogfood 20
     expect(withoutRepeats(set, made).ads.map((a) => a.on_image_words)).toEqual(["Agency vs. Blot"]);
     const lone = { ads: [set.ads[1]] };
     expect(withoutRepeats(lone, made)).toBe(lone);
+  });
+});
+
+describe("when Blot chooses what an ad argues, the bets are picked first (owner call 2026-10-05)", async () => {
+  const { writeChatIdeas } = await import("../makeChatAds");
+  it("picks for ideas and for an ad the owner said nothing about, and not when they said what it argues", async () => {
+    await writeChatIdeas(ctx, { product, kind: "ideas", count: 3 });
+    expect(promptOnPickedBets.mock.calls[0][0]).toMatchObject({ count: 3 });
+    expect(writeAdIdeas.mock.calls[0][0].prompt).toBe("PICKED PROMPT");
+    await writeChatIdeas(ctx, { product, kind: "chat", ownerSaid: "This ad argues: speed" });
+    expect(promptOnPickedBets).toHaveBeenCalledTimes(1);
+    await writeChatIdeas(ctx, { product, kind: "chat", newTakeOf: [{ words: "x" }] });
+    expect(promptOnPickedBets).toHaveBeenCalledTimes(1);
+  });
+  it("writes as before when the picking failed", async () => {
+    promptOnPickedBets.mockResolvedValueOnce(null);
+    await writeChatIdeas(ctx, { product, kind: "ideas", count: 3 });
+    expect(writeAdIdeas.mock.calls[0][0].prompt).toContain("Offer 3, each a different angle");
   });
 });

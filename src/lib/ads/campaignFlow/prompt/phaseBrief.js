@@ -378,7 +378,7 @@ const CONCEPTS_HEARD = "Fill `heard` with one short sentence saying back the ang
  * How many ads the v2 menu holds: what the budget runs (or the slots their own ads leave), plus
  * two alternates the owner can swap in. Owner call 2026-09-30.
  */
-function adsToWrite({ ownAds, research }) {
+export function adsToWrite({ ownAds, research }) {
   const runs = creativePlan({ ownAds, research })?.slots || deriveAdCapacity(research)?.max_ads || 2;
   return { runs, write: runs + 2 };
 }
@@ -407,6 +407,17 @@ function anglePickV2ChatBrief() {
 const CREATIVE_DIRECTOR = "You are the creative director at the best performance ad shop in the world. This client is paying you to make Meta feed ads you would genuinely bet their money on.";
 
 /**
+ * What the owner has already seen from Blot for this business (offeredBefore.js). Without it the
+ * same profile wrote the same four bets on every menu (dogfood 2026-10-05). Not banned: a bet comes
+ * back when it is still the first one Blot would make.
+ */
+export function offeredBlock(offered = []) {
+  if (!offered?.length) return null;
+  return `WHAT THIS OWNER HAS ALREADY SEEN FROM YOU, in earlier sets for this business:\n${offered.join("\n")}\n`
+    + "They have read these. At most one comes back, and only when you would still bet on it first. Every other ad is a bet they have not seen.";
+}
+
+/**
  * ⚠️ ON A LIVE CAMPAIGN, WHAT IT TESTED COMES FIRST, SO THE NEW AD IS A NEW BET (owner call
  * 2026-10-02). A refresh used to be designed blind, from an `avoid` list the chat wrote, and could
  * hand back a variation of the ad it replaced. Plain chat passes no list: it is free creation.
@@ -414,12 +425,13 @@ const CREATIVE_DIRECTOR = "You are the creative director at the best performance
 // Outside a campaign the owner asked for pictures (owner call 2026-10-02): the schema has no copy fields.
 const IMAGE_ONLY = "THE OWNER ASKED FOR IMAGES. There is no campaign, so write no ad copy: no headline, primary text, description or button. The words on the image are the only words, and the picture carries the ad.";
 
-function chatAdBrief({ count = 1, alreadyMade = [], resultsSay = null, imageOnly = false }) {
+function chatAdBrief({ count = 1, alreadyMade = [], resultsSay = null, imageOnly = false, offered = [] }) {
   const made = alreadyMade.length ? `WHAT THIS CAMPAIGN HAS ALREADY TESTED:\n${alreadyMade.join("\n")}` : null;
   const ads = count === 1 ? "one ad" : `${count} ads`;
   return [
     CREATIVE_DIRECTOR,
     made,
+    offeredBlock(offered),
     resultsSay ? `WHAT THE RESULTS SAY: ${resultsSay}` : null,
     `Make ${ads}${made ? `${count === 1 ? ", a" : ", each a"} different bet from everything this campaign has tested, never one of its lines again` : ""}.`
     + " When the owner said what it should argue or show, it argues and shows that, the way they meant it. The rest is yours to make as strong as your best ad.",
@@ -432,17 +444,34 @@ function chatAdBrief({ count = 1, alreadyMade = [], resultsSay = null, imageOnly
  * Ideas offered in a chat that is not building a campaign: a range to pick from, Blot's own
  * creativity, nothing about what was tested (owner call 2026-10-02).
  */
-function chatIdeasBrief({ count = 3, alreadyMade = [], imageOnly = false }) {
+function chatIdeasBrief({ count = 3, alreadyMade = [], imageOnly = false, offered = [] }) {
   return [
     CREATIVE_DIRECTOR,
     // A campaign's own ads, when the ideas are for an ad added to it: each idea is a new bet.
     alreadyMade.length
       ? `THE CAMPAIGN'S ADS SO FAR:\n${alreadyMade.join("\n")}\nEvery idea argues a reason to buy that none of these argue. The same reason told through a new picture, a new moment or new words is the same bet, and the campaign would pay to test it twice.`
       : null,
+    offeredBlock(offered),
     `The owner wants ads for this business and will pick from what you offer. Offer ${count}, each a different angle: a different person, a different pain or desire, or a different moment, and each a different kind of picture.`
     + " When the owner said what they want, every one serves it, in its own way. Each is a finished ad, the one you would make if they picked it.",
     imageOnly ? IMAGE_ONLY : null,
     CONCEPT_CRAFT_V2,
+  ].filter(Boolean).join("\n\n");
+}
+
+/**
+ * Ads for bets the strategist already picked (pickBets.js): which reason each ad argues is decided,
+ * how to show it is the writer's. One ad per bet, in the order picked.
+ */
+function betsBrief({ picks = [], alreadyMade = [], imageOnly = false, forMenu = false }) {
+  return [
+    CREATIVE_DIRECTOR,
+    alreadyMade.length ? `THE CAMPAIGN'S ADS SO FAR:\n${alreadyMade.join("\n")}\nNo new ad repeats their words or their picture.` : null,
+    `THE BETS, picked for this buyer, strongest first:\n${picks.map((p, i) => `${i + 1}. ${p.bet}${p.why ? ` (${p.why})` : ""}`).join("\n")}`,
+    `Make one finished ad for each bet, in this order. Each ad's argument is its bet, in a few plain words the owner would recognise. How to show it is yours: make each as strong as your best ad.`,
+    imageOnly ? IMAGE_ONLY : null,
+    CONCEPT_CRAFT_V2,
+    forMenu ? "Fill `heard` with one short sentence saying back what they just told you and what you will do with it. It is printed first, and it is the only place an acknowledgement can go." : null,
   ].filter(Boolean).join("\n\n");
 }
 
@@ -454,6 +483,7 @@ function chatIdeasBrief({ count = 3, alreadyMade = [], imageOnly = false }) {
 export function renderAdWriterBrief(kind, ctx = {}) {
   if (kind === "chat") return chatAdBrief(ctx);
   if (kind === "ideas") return chatIdeasBrief(ctx);
+  if (kind === "bets") return betsBrief(ctx);
   if (kind === "revise") return [reviseBrief(ctx), CONCEPT_CRAFT_V2].join("\n\n");
   if (kind === "more") {
     return [
@@ -473,13 +503,14 @@ function anglePickV2Brief(ctx) {
   const { runs, write } = adsToWrite(ctx);
   return [
     CREATIVE_DIRECTOR,
+    offeredBlock(ctx.offered),
     `Make ${write} ads and put them up with propose_angle_options, in the order you would bet on them. The budget runs ${runs}, so the top ${runs}`
     + " are what runs if the owner hands the choice back. The rest are alternates they can swap in.",
     CONCEPT_CRAFT_V2,
     "Fill `heard` with one short sentence saying back what they just told you and what you will do with it."
     + " It is printed first, and it is the only place an acknowledgement can go.",
     "Say nothing else in your reply. The message the owner reads is assembled from what you record.",
-  ].join("\n\n");
+  ].filter(Boolean).join("\n\n");
 }
 
 /**
