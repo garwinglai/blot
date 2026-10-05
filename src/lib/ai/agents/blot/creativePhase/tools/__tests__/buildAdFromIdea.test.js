@@ -140,11 +140,12 @@ describe("another take on an ad the campaign has (2026-10-05)", () => {
   it("keeps that ad's argument, out of the already-made list, with its words and picture held apart", async () => {
     vi.unstubAllEnvs(); vi.resetModules();
     const { createBuildAdFromIdeaTool: fresh } = await import("../buildAdFromIdea");
-    draft.creatives = [{ ...built(0), angle: { label: "Done", hook: "Done by 9", design: { picture: "A chat at 9am" } } }, built(1), { ad_index: 2, ad_set_index: 0, status: "empty" }];
+    draft.creatives = [{ ...built(0), angle: { label: "Done", hook: "Done by 9", design: { picture: "A chat at 9am" } } }, { ...built(1), angle: { label: "Done", hook: "Finished overnight", design: { picture: "A laptop at dawn" } } }, { ad_index: 2, ad_set_index: 0, status: "empty" }];
     await fresh({ supabase: {}, userId: "u1", creativePhasePlanId: "plan1" }).execute({ new_take_on_ad: 1 });
     const args = writeChatIdeas.mock.calls.at(-1)[1];
     expect(args.ownerSaid).toMatch(/A new take on Ad 1, which argues "Done"/);
-    expect(args.alreadyMade.some((l) => l.includes("Done by 9"))).toBe(false);
-    expect(args.newTakeOf).toEqual({ words: "Done by 9", picture: "A chat at 9am" });
+    // Both ads arguing it are set aside from the repeat check, and both are held apart.
+    expect(args.alreadyMade.some((l) => l.includes("Done"))).toBe(false);
+    expect(args.newTakeOf).toEqual([{ words: "Done by 9", picture: "A chat at 9am" }, { words: "Finished overnight", picture: "A laptop at dawn" }]);
   });
 });

@@ -62,12 +62,18 @@ const meterOf = (context) => (kind) => meterFor(context, kind, { comped: Boolean
  * ⚠️ A NEW TAKE ON AN AD THE CAMPAIGN HAS (2026-10-05): the owner chose its argument, so only its
  * words and its picture have to be new. Pure.
  */
-export function sameTake(ideas = [], ad = null) {
-  if (!ad) return [];
-  return ideas.flatMap((idea, i) => [
-    ...(ad.words && idea?.on_image_words && saysTheSame(idea.on_image_words, ad.words) ? [`Idea ${i + 1} says what the ad it is a new take on says ("${ad.words}"): same argument, new words.`] : []),
-    ...(ad.picture && samePicture(ad.picture, idea?.picture).length ? [`Idea ${i + 1} shows the picture the ad it is a new take on shows: same argument, a new picture.`] : []),
-  ]);
+// Every ad already arguing that angle counts (live check 2026-10-05: Ads 3 and 4 both argued it,
+// and leaving out only Ad 3 still sent the argument back, so the writer switched to another one).
+export function sameTake(ideas = [], ads = null) {
+  const list = (Array.isArray(ads) ? ads : ads ? [ads] : []).filter(Boolean);
+  return ideas.flatMap((idea, i) => {
+    const words = list.find((ad) => ad.words && idea?.on_image_words && saysTheSame(idea.on_image_words, ad.words));
+    const picture = list.find((ad) => ad.picture && samePicture(ad.picture, idea?.picture).length);
+    return [
+      ...(words ? [`Idea ${i + 1} says what an ad on this argument already says ("${words.words}"): same argument, new words.`] : []),
+      ...(picture ? [`Idea ${i + 1} shows the picture an ad on this argument already shows: same argument, a new picture.`] : []),
+    ];
+  });
 }
 
 /** One written idea as the ad renderV2Creative draws, with the owner's picture on it when they described one. */

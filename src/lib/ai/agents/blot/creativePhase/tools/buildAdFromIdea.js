@@ -75,6 +75,8 @@ export function createBuildAdFromIdeaTool(ctx) {
       // Another take on one of the campaign's ads: its argument, new words and a new picture.
       const takeOn = Number.isInteger(new_take_on_ad) ? draft.creatives.find((c) => c?.ad_index === new_take_on_ad - 1 && c.angle?.label) || null : null;
       if (Number.isInteger(new_take_on_ad) && !takeOn) return JSON.stringify({ error: "no_such_ad", hint: `Ad ${new_take_on_ad} has no angle yet. Ask which ad they mean.` });
+      // Every ad already arguing that angle: set aside from the repeat check, its words and picture held apart.
+      const sameAngle = takeOn ? draft.creatives.filter((c) => c?.angle?.label && c.angle.label.trim().toLowerCase() === takeOn.angle.label.trim().toLowerCase()) : [];
       const take = takeOn && `A new take on Ad ${new_take_on_ad}, which argues "${takeOn.angle.label}": keep that argument, with new words on the image and a new picture.`;
       const said = [owner_said, take, ownAdUrl && "The picture is their own finished ad, used as it is."].filter(Boolean).join(" ");
       // A carousel is always written whole, from a picked idea when there is one.
@@ -90,8 +92,8 @@ export function createBuildAdFromIdeaTool(ctx) {
             product: planProduct(draft.plan), kind: "chat", count: 1, ownerSaid,
             // The ad it is a new take on is left out of the "already made" list, so its argument is not
             // sent back as a repeat; its own words and picture are held apart instead (sameTake).
-            alreadyMade: otherAdLines(takeOn ? draft.creatives.filter((c) => c !== takeOn) : draft.creatives, draft.adIndex), reference, carousel: asCarousel,
-            newTakeOf: takeOn && { words: takeOn.angle.hook || "", picture: takeOn.angle.design?.picture || "" },
+            alreadyMade: otherAdLines(draft.creatives.filter((c) => !sameAngle.includes(c)), draft.adIndex), reference, carousel: asCarousel,
+            newTakeOf: sameAngle.length ? sameAngle.map((c) => ({ words: c.angle.hook || "", picture: c.angle.design?.picture || "" })) : null,
           });
           idea = written.ideas?.[0];
           checkThese = written.checkThese || [];
