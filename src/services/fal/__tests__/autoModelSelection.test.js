@@ -1,8 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  IMAGE_GEN_MODELS, REEL_MODELS, DEFAULT_REEL_MODEL,
-  resolveImageModel, resolveReelModel,
-} from "../models";
+import { IMAGE_GEN_MODELS, resolveImageModel } from "../models";
 
 const AUTO = ["auto", undefined, null, ""];
 
@@ -60,32 +57,5 @@ describe("image model manual picks", () => {
 
   it("leaves a served manual pick unannotated", () => {
     expect(resolveImageModel({ refCount: 1, model: "nanobanana" }).note).toBeUndefined();
-  });
-});
-
-describe("video model Auto", () => {
-  // Before resolveReelModel existed, "auto" simply missed the REEL_MODELS lookup
-  // and fell through to the default — the composer's video Auto toggle did
-  // nothing, silently. This is the test that would have caught that.
-  it("actually resolves Auto instead of falling through to the default", () => {
-    expect(resolveReelModel({ model: "auto" }).entry.id).not.toBe(DEFAULT_REEL_MODEL);
-  });
-
-  // Kling, not Veo: Veo refuses benign product scenes the others accept, and at
-  // ~$2 a clip it burns a Light plan in five videos. See REEL_QUALITY.
-  it("picks the model Auto is tuned for, consistently across empty values", () => {
-    for (const model of AUTO) {
-      expect(resolveReelModel({ model }).entry.id).toBe("kling3");
-    }
-  });
-
-  it("honors a manual pick", () => {
-    for (const id of Object.keys(REEL_MODELS)) {
-      expect(resolveReelModel({ model: id }).entry.id).toBe(id);
-    }
-  });
-
-  it("falls back to a real catalog entry for an unknown id", () => {
-    expect(resolveReelModel({ model: "nope" }).entry).toBe(REEL_MODELS[DEFAULT_REEL_MODEL]);
   });
 });

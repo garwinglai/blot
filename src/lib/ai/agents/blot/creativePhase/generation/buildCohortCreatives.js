@@ -41,13 +41,11 @@ import { generateCarouselCards } from "./generateCarouselCards";
 import { isV2Carousel, needsCards, writeBoxCards, drawV2CarouselBox, carouselInputs } from "./buildV2Carousel";
 import { CAROUSEL_ADS_ENABLED } from "@/lib/ads/creative/videoAdsEnabled";
 import { MIN_CAROUSEL_CARDS } from "@/lib/ads/cohortDraft/cohortDraftShape";
-import { generateProductMotionVideo } from "./generateProductMotionVideo";
 import { planCohortBriefs } from "./planCohortBriefs";
 import { copyForBox } from "./buildCreativeContext";
 import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
 import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
 import { getPlanProduct, getPlanProductForCreative } from "@/lib/ads/plan/planAccessors";
-import { resolveBuildableFormat } from "@/lib/ads/creative/videoAdsEnabled";
 import { loadDraft, updateDraft, patchPhaseState, readPhaseStateOnly } from "../tools/sharedHelpers";
 import { getPhaseState } from "../phaseState";
 import { logEvent } from "@/lib/utils/eventLog";
@@ -249,7 +247,7 @@ export const ctaFor = (box, generated) => box?.agreed_copy?.cta || generated || 
 export async function buildCohortCreatives(args) {
   // Establish the usage meter for the WHOLE build, not just the per-creative
   // work. generateOneCreative opens its own scope, but the cohort-level LLM calls
-  // (visual-direction planning) and the video generation happen OUT here — and
+  // (visual-direction planning) happen OUT here — and
   // this function is reachable from `/api/plans/[id]/build-ad-set-creatives`,
   // which is not inside any chat-turn scope. Without this, those calls ran free.
   const userId = args?.userId ?? args?.ctx?.userId;
@@ -594,56 +592,8 @@ async function buildCohortCreativesImpl({
       // model to invent the other half of the frame.
       const directedReplaces = cohortBriefs?.[box.ad_index]?.replaces || null;
 
-      // AI PRODUCT-MOTION VIDEO. When this box's angle recommends video, generate
-      // the ad image and animate it into a clip, binding it as a video. Only for
-      // 'generate' boxes — a user's drop-in clip already binds as video by its
-      // asset mime. Honest degrade: video step fails but the image landed → bind
-      // the image; nothing → the failure path. The asset's mime drives media_type
-      // at the bridge, so binding the asset_id is enough (no media_type set here),
-      // same as a drop-in clip.
-      // ⚠️ THE LAST GATE, and the one that actually protects spend. The two enums
-      // above stop a NEW plan asking for a clip; this stops an OLD one. A plan
-      // drafted before the switch still carries recommended_format "video" in the
-      // DB, and rebuilding it would render a clip nobody can support and bill
-      // ~$1.50-$2.00 for it. resolveBuildableFormat degrades those to image.
-      if (mode === "generate" && resolveBuildableFormat(box?.angle?.recommended_format) === "video") {
-        // The meter is REQUIRED here, not optional: a reel is the single most
-        // expensive thing Blot generates (~$1.50-$2.00 a clip), and runFalOp only
-        // reserves credits when it is given one. Omitting it does not fail — it
-        // silently generates the video for free.
-        const res = await generateProductMotionVideo({
-          baseArgs, planId, userId, supabase,
-          meter: meterFor({ userId, supabase }, "video"),
-        });
-        const boundAssetId = res.videoAssetId || res.fallbackImageAssetId || null;
-        if (boundAssetId) {
-          const bound = await bindBox(box, {
-            angle: box.angle,
-            asset_id: boundAssetId,
-            copy: copyForBox(res.generatedCopy, box, { agreedHook: agreedHookFor(box, cohortBriefs) }),
-            cta: ctaFor(box, res.generatedCopy?.cta),
-          });
-          if (!bound) return { ok: false };
-          return landed(bound, box, mode);
-        }
-        failures++;
-        failedAds.push({ ad_index: box.ad_index, angle: box.angle?.label || null, reason: res.error || "video_generation_failed" });
-        await logEvent({
-          level: "warn",
-          source: "creative-build",
-          eventType: "cohort.box_generation_failed",
-          message: `Ad ${box.ad_index} product-motion video failed to generate`,
-          context: {
-            plan_id: planId,
-            ad_index: box.ad_index,
-            mode,
-            reason: res.error || "video_generation_failed",
-            instruction: res.instruction || null,
-          },
-          userId,
-        });
-        return { ok: false };
-      }
+      // A plan that recommends video builds as one image: Blot makes no video (coming soon). An
+      // owner's own clip binds as video by its asset mime, through the drop-in path.
 
       // ⚠️ A WRITTEN V2 CAROUSEL IS DRAWN ON THE V2 ROAD (migration item 4, 2026-10-03): card 1 sets
       // the look, the rest follow it, each card saved as it lands so a run that ends mid-carousel

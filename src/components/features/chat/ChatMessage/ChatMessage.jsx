@@ -40,7 +40,6 @@ import { liftReplyTabs } from "./liftReplyTabs";
 import { OpenResearchPanelCard } from "../OpenResearchPanelCard";
 import OpenPageAnalysisCard from "../OpenPageAnalysisCard";
 import { GeneratedImageList } from "../GeneratedImageCard";
-import { GeneratedVideoList } from "../GeneratedVideoCard";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { choiceIdOf } from "@/lib/tutorial/choiceMessage";
 import TutorialChoiceMessage from "@/components/features/tutorial/TutorialChoiceMessage";
@@ -496,13 +495,6 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
         {Array.isArray(message.metadata?.generated_images) && message.metadata.generated_images.length > 0 && (
           <GeneratedImageList
             entries={message.metadata.generated_images}
-            messageId={message.id}
-            onSaved={onRefetchMessages || undefined}
-          />
-        )}
-        {Array.isArray(message.metadata?.generated_videos) && message.metadata.generated_videos.length > 0 && (
-          <GeneratedVideoList
-            entries={message.metadata.generated_videos}
             messageId={message.id}
             onSaved={onRefetchMessages || undefined}
           />

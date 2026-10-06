@@ -41,10 +41,6 @@ const ALLOWLIST = new Map([
   // DIRECT MANIPULATION: the owner is the author, live, on their own canvas.
   ["app/api/canvas/edit/route.js", "canvas is direct manipulation"],
   ["lib/ai/agents/blot/imageTools/directCanvasEdit.js", "canvas is direct manipulation"],
-  // VIDEO: video generation has its own door (renderVideo, guarded by
-  // oneDoorToTheVideoModel), so it is out of scope for this test.
-  ["lib/ai/agents/blot/imageTools/generateReel.js", "video deferred to v2"],
-  ["lib/ai/agents/blot/creativePhase/generation/generateProductMotionVideo.js", "video deferred to v2"],
   // This file's only image-model reach is a cutout that prepares a seed before
   // the gated render.
   ["lib/ai/agents/blot/creativePhase/generation/generateOneCreative.js", "removeBackground only; renders go through the spine"],
@@ -68,9 +64,6 @@ function importsImageModel(source) {
   let m;
   while ((m = importRe.exec(source)) !== null) {
     const names = m[1];
-    // ⚠️ Video has its own door (renderVideo), guarded by oneDoorToTheVideoModel —
-    // a video model call is that test's business, not this one's. Checking for
-    // generateReel here would make renderVideo itself read as an offender.
     if (/\beditImage\b/.test(names) || /\bgenerateImage\b/.test(names)) {
       return true;
     }

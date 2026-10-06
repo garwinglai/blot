@@ -27,7 +27,7 @@ export const FORMAT_MENU = {
   },
   video: {
     label: "Single video",
-    requires: "nothing — the build animates the product into a clip; a user's own clip is an upgrade",
+    requires: "the user's own clip — Blot cannot make a video yet (coming soon)",
   },
   carousel: {
     label: "Carousel",
@@ -53,9 +53,10 @@ export function formatEligibility({ surface = "build", assetCount = 0 } = {}) {
 
   const image = true;
 
-  // Video: AI product-motion animates the generated ad image, so a clip from the
-  // user is an upgrade, not a prerequisite. Buildable on every surface.
-  const video = true;
+  // Video: Blot makes none (coming soon). The owner's own clip still runs as the ad,
+  // bound by its file type, so it is never something the build makes.
+  const video = false;
+  reasons.video = "Blot can't make a video yet; only the owner's own clip runs as one";
 
   // ⚠️ The kill switch outranks the asset math. propose_ad_scenes has no carousel
   // path, so an "eligible" carousel is one Blot offers and cannot draft.
@@ -111,21 +112,20 @@ export function renderFormatMenu(eligibility = null) {
     return "[CREATIVE FORMAT] Every ad is a single image right now. There is no format decision to make and nothing to ask the user about it — do not offer, recommend or discuss video or carousel as options for this campaign. Set each angle's recommended_format to \"image\" when you build.";
   }
   const lines = [
-    "[CREATIVE FORMAT] You choose the ad format for each angle — single image, video, or carousel. Use your own judgment from the product, the angle, and what the user has; recommend a format and let the USER pick (they decide per ad). Don't default to a static out of habit.",
-    "ASK FIRST for the user's OWN asset before you generate — their footage/photos beat generated ones. But ONLY offer a generate/animate fallback that's actually possible right now (per each format below). NEVER promise a format or asset path you can't fulfill.",
+    "[CREATIVE FORMAT] You choose the ad format for each angle — single image or carousel. Use your own judgment from the product, the angle, and what the user has; recommend a format and let the USER pick (they decide per ad). Don't default to a static out of habit.",
+    "ASK FIRST for the user's OWN asset before you generate — their footage/photos beat generated ones. But ONLY offer a generated fallback that's actually possible right now (per each format below). NEVER promise a format or asset path you can't fulfill.",
     // ⚠️ Points at [FORMAT HISTORY], which otherwise goes unread. The history is a
     // fact to reason from, not an order to rotate formats.
     "READ [FORMAT HISTORY] BELOW BEFORE YOU CHOOSE. It says what this product has already been tested in, and in which angle. Testing a format you have already run several times is a real choice when it is working, but it must be a choice — say why. A format never tried is the cheapest new information you can buy.",
-    "IF THE USER HASN'T SAID WHICH FORMAT THEY WANT, don't assume: recommend one, give the one-line reason from the product and the history, and let them pick. Mixing formats across a test (say a static and a video on the same angle, or different formats on different angles) is often the sharper spread — propose the mix, don't ration yourself to one.",
+    "IF THE USER HASN'T SAID WHICH FORMAT THEY WANT, don't assume: recommend one, give the one-line reason from the product and the history, and let them pick. Mixing formats across a test (say a static and a carousel on the same angle, or different formats on different angles) is often the sharper spread — propose the mix, don't ration yourself to one.",
   ];
   if (!eligibility) {
     lines.push(`Formats: ${CREATIVE_FORMATS.map((f) => FORMAT_MENU[f].label).join(", ")}.`);
     return lines.join("\n");
   }
   lines.push("- Single image: ask if they have an image to use; otherwise you generate from the product photo.");
-  // Video — AI product-motion means the animate fallback always exists, so this
-  // is unconditional. The ask-first rule still puts the user's own clip first.
-  lines.push("- Video: ask if they have a short clip to run as the ad. If they don't, the CAMPAIGN BUILD animates the product into a clip for you — so when they okay it (\"animate it\", \"generate\"), set this angle's recommended_format to \"video\" and call build_campaign; it generates the clip straight into the plan, exactly like an image ad. Do NOT use generate_reel to make a separate preview in chat — that tool is for a STANDALONE reel saved to the library, not a campaign ad's creative.");
+  // Video — Blot makes none yet. A clip the owner already has still runs as the ad.
+  lines.push("- Video: Blot cannot make a video yet (coming soon), so never offer one. If they share their own clip, it runs as the ad as it is.");
   // Carousel — when buildable, you GENERATE the cards (you do NOT assemble the
   // user's uploaded images into a carousel at build; that's the editor). When not
   // buildable, it's an editor task, not a build-time promise.

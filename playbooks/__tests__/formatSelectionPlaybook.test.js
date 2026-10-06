@@ -87,11 +87,12 @@ describe("formatSelectionPlaybook — no prescriptive guidance (LLM decides)", (
     expect(text).toMatch(/never promise a format or asset path you can't fulfill/i);
   });
 
-  it("routes a video through build_campaign, NOT the standalone reel tool", async () => {
+  it("never offers a video Blot would make, only the owner's own clip (2026-10-05)", async () => {
     const { renderFormatMenu, formatEligibility } = await on();
     const text = renderFormatMenu(formatEligibility({ surface: "build" }));
-    expect(text).toMatch(/call build_campaign/i);
-    expect(text).toMatch(/do NOT use generate_reel/i);
+    expect(text).toMatch(/cannot make a video yet \(coming soon\)/i);
+    expect(text).toMatch(/their own clip/i);
+    expect(text).not.toMatch(/generate_reel|animate/i);
   });
 
   it("never promises to assemble the user's own images into a carousel at build", async () => {
@@ -151,14 +152,10 @@ describe("formatSelectionPlaybook — formatEligibility (the honesty gate)", () 
     expect(formatEligibility({ surface: "analysis", assetCount: 0 }).image).toBe(true);
   });
 
-  it("video is buildable on every surface — AI motion animates the ad image", async () => {
-    // A user clip is an upgrade, not a prerequisite: the build generates the ad
-    // image and animates it, so there is no surface where video is impossible.
+  it("video is never something Blot builds: it makes none yet (2026-10-05)", async () => {
     const { formatEligibility } = await on();
-    expect(formatEligibility({ surface: "build" }).video).toBe(true);
-    expect(formatEligibility({ surface: "analysis" }).video).toBe(true);
-    expect(formatEligibility({ surface: "editor" }).video).toBe(true);
-    expect(formatEligibility({ surface: "build" }).reasons.video).toBeUndefined();
+    for (const surface of ["build", "analysis", "editor"]) expect(formatEligibility({ surface }).video).toBe(false);
+    expect(formatEligibility({ surface: "build" }).reasons.video).toMatch(/can't make a video yet/);
   });
 
   it("carousel at BUILD ignores asset count — the cards are generated", async () => {
@@ -187,12 +184,13 @@ describe("formatSelectionPlaybook — clampFormatToEligible (guardrail)", () => 
       .toMatchObject({ format: "image", buildable: true, recommended: "image", surface_note: null });
   });
 
-  it("every format survives the clamp at build — the build can make all three", async () => {
+  it("image and carousel survive the clamp at build; a video comes back an image with the reason", async () => {
     const { clampFormatToEligible, formatEligibility } = await on();
     const e = formatEligibility({ surface: "build", assetCount: 4 });
-    for (const f of ["image", "video", "carousel"]) {
+    for (const f of ["image", "carousel"]) {
       expect(clampFormatToEligible(f, e)).toMatchObject({ format: f, buildable: true });
     }
+    expect(clampFormatToEligible("video", e)).toMatchObject({ buildable: false, recommended: "video" });
   });
 
   it("falls back but PRESERVES the choice + a surface note when not buildable", async () => {

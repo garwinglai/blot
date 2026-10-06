@@ -32,6 +32,7 @@ import { isButtonRedraw, isButtonWholeAd, ASK_FIRST } from "./buttonRequests";
 import { isRepeatRedraw, redrawFingerprint } from "../generation/repeatRedraw";
 import { shotWasOnTheRecord } from "../generation/shotWasOnTheRecord";
 import { getPhaseState, setPhaseState } from "../phaseState";
+import { VIDEO_COMING_SOON_REPLY } from "@/lib/ads/creative/videoAdsEnabled";
 
 export function createProposeAdRegenerationTool(ctx) {
   const { supabase, userId, activeAdIndex } = ctx;
@@ -47,7 +48,7 @@ export function createProposeAdRegenerationTool(ctx) {
       "editor. Call it again whenever the user reacts to a card ('shorter headline', 'different " +
       "scene'); the newer card replaces the older one for that ad. " +
       "Set regenerate_media to redraw the ad's picture; its format is preserved (a carousel " +
-      "stays a carousel, a video stays a video). " +
+      "stays a carousel; a video is their own clip and cannot be redrawn, since Blot makes no video yet). " +
       "ASK FIRST, ONE QUICK QUESTION. When the ask to redraw a picture is bare (the Regenerate-ad " +
       "button, the redraw button on a card, 'regenerate the image', 'try another'), call " +
       "ask_redraw_options FIRST, ask its question in chat, and STOP. Do NOT call this tool in the same turn. " +
@@ -78,7 +79,7 @@ export function createProposeAdRegenerationTool(ctx) {
       regenerate_media: z
         .boolean()
         .default(false)
-        .describe("Redraw the ad's image (or carousel images, or video) in its existing format."),
+        .describe("Redraw the ad's image (or carousel images) in its existing format. A video ad cannot be redrawn: Blot makes no video yet."),
       overlay_mode: z
         .enum(["keep", "new", "none"])
         .default("keep")
@@ -268,6 +269,10 @@ export function createProposeAdRegenerationTool(ctx) {
         const mediaType = await resolveAdMediaType(supabase, userId, box);
         const onV2 = regeneratesOnV2({ mediaType, box });
         const carousel = mediaType === "carousel";
+        // Blot makes no video yet: an uploaded clip is never redrawn, and nothing is spent finding that out.
+        if (regenerate_media && mediaType === "video") {
+          return JSON.stringify({ error: "video_coming_soon", hint: `Nothing was generated. ${VIDEO_COMING_SOON_REPLY} They can swap in another clip of their own on the Ads page, and the copy can still be rewritten.` });
+        }
         if (ownAdUrl && (!onV2 || carousel)) {
           return JSON.stringify({ error: "own_ad_needs_a_single_image", hint: "Their own ad can replace a single-image ad here. For a carousel or a video, tell them to swap it in on the Ads page." });
         }

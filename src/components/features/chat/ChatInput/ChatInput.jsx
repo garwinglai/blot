@@ -276,7 +276,6 @@ export default function ChatInput({
             modelSelections={{
               chat: ui.modelPrefs.selectionFor("chat"),
               image: ui.modelPrefs.selectionFor("image"),
-              video: ui.modelPrefs.selectionFor("video"),
             }}
             // Pinning a model is also what turns Auto off for that category.
             onSelectModel={ui.modelPrefs.setModel}

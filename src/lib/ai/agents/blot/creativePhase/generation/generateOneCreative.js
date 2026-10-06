@@ -218,7 +218,7 @@ async function generateOneCreativeImpl({
       if (!a || !b) return false;
       if (a === b) return true;
       // Signed urls rotate their token on every resolve, so compare the PATH —
-      // the same lesson chatPromptDrafts learned keying a draft on a signed url.
+      // the same lesson the old chat prompt drafts learned keying a draft on a signed url.
       try {
         const ua = new URL(a); const ub = new URL(b);
         return ua.origin === ub.origin && ua.pathname === ub.pathname;

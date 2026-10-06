@@ -27,9 +27,9 @@ import { trialState, neverSubscribed } from "./trial";
  *                                gating would strand a half-built campaign whose
  *                                credits were debited when it started.
  *                                (cron/collect-video-jobs was the same case and was
- *                                removed in the 2026-09 cleanup — video generation is
- *                                off behind VIDEO_ADS_ENABLED, so no job can exist.
- *                                It comes back with the feature, ungated, same reason.)
+ *                                removed in the 2026-09 cleanup; the video generation
+ *                                code itself was removed 2026-10-05. A rebuilt video
+ *                                path that queues jobs comes back ungated, same reason.)
  *
  *   onboarding/analyze           PRE-SIGNUP. These run at /start for a visitor with
  *   onboarding/identify          no account, so there is no trial to be over and

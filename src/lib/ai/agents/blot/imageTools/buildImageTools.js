@@ -10,9 +10,6 @@
  *   compose_images     place a subject from one image into a background image
  *   replicate_ad       recreate a reference ad's style with the user's own elements
  *   upscale_image      resolution boost (clarity-upscaler)
- *   generate_reel      animate a product image into a short vertical clip
- *                      (image-to-video) — gated behind REEL_GENERATION_ENABLED
- *                      while output quality is being validated.
  *
  * ONE ad tool, not one per situation. An earlier pass split productless
  * generation into separate tools (a deterministic template renderer, a
@@ -32,7 +29,6 @@ import { createProposeAdIdeasTool } from "./proposeAdIdeas";
 import { createComposeImagesTool } from "./composeImages";
 import { createReplicateAdTool } from "./replicateAd";
 import { createUpscaleImageTool } from "./upscaleImage";
-import { createGenerateReelTool } from "./generateReel";
 
 export function buildImageTools(context = {}) {
   return {
@@ -43,10 +39,5 @@ export function buildImageTools(context = {}) {
     compose_images: createComposeImagesTool(context),
     replicate_ad: createReplicateAdTool(context),
     upscale_image: createUpscaleImageTool(context),
-    // Reel generation is expensive + slow; keep it off until we've validated
-    // the output. Flip REEL_GENERATION_ENABLED=true to test it.
-    ...(process.env.REEL_GENERATION_ENABLED === "true"
-      ? { generate_reel: createGenerateReelTool(context) }
-      : {}),
   };
 }

@@ -10,14 +10,11 @@ const nextConfig = {
   devIndicators: {
     position: "top-right",
   },
-  // ⚠️ Keep ffmpeg-static external. It exports a binary path computed from
-  // __dirname, and bundling it points that path at a file that does not exist.
-  // Vitest does not bundle, so only the running app breaks: ad clips ship with no text overlay.
   // Chromium ships its own binary and must not be bundled (creative v2 renders designed ads in it).
   // firecrawl-js does an optional `import("undici")` (for a crawl watcher we never use, inside a
   // try/catch). Bundled, webpack tries to resolve it and floods the dev log with "Can't resolve
   // 'undici'" on every route that reaches Firecrawl. Loaded by Node instead, the import just fails quietly.
-  serverExternalPackages: ["ffmpeg-static", "@sparticuz/chromium", "puppeteer-core", "@mendable/firecrawl-js"],
+  serverExternalPackages: ["@sparticuz/chromium", "puppeteer-core", "@mendable/firecrawl-js"],
   // Force-include files the tracer can't discover by following JS requires.
   //
   // sharp: the platform binding dlopens libvips-cpp.so from a separate package
@@ -30,10 +27,6 @@ const nextConfig = {
       "./node_modules/@img/sharp-libvips-*/**",
       "./node_modules/@img/sharp-linux-*/**",
       "./node_modules/@img/sharp-darwin-*/**",
-      // The ffmpeg binary is fetched by ffmpeg-static's postinstall and referenced only as a
-      // runtime path string, so nothing in JS points at it for the tracer to follow. Without
-      // this it is absent in production and text overlay is silently off.
-      "./node_modules/ffmpeg-static/**",
     ],
   },
   images: {

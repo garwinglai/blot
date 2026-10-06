@@ -1,22 +1,15 @@
 /**
- * The video kill switch.
+ * Video is coming soon, and the code that made it is gone (owner call 2026-10-05).
  *
- * Video ads are gated behind VIDEO_ADS_ENABLED and must not be offered or built
- * while it is off, even though the video code itself ships on this branch. There
- * are FOUR independent ways a clip can enter a campaign, which is why this is one
- * switch and not a rule repeated in four prompts:
- *
+ * Every way a video could enter a campaign is checked here, so none quietly comes back:
  *   1. the angle's `recommended_format`      (proposeCreativePlan schema)
- *   2. the scene tool's `media_format`       (proposeAdScenes schema)
+ *   2. the format list every picture is built from
  *   3. the analysis refresh recommendation   (actions/registry)
- *   4. the chat reel tool                    (buildImageTools)
- *
- * A prompt line in three of them still ships a video from the fourth.
+ *   4. the chat tools                        (buildImageTools)
  */
 
 import { describe, it, expect } from "vitest";
 import {
-  VIDEO_ADS_ENABLED,
   CAROUSEL_ADS_ENABLED,
   AVAILABLE_AD_FORMATS,
   FORMAT_IS_A_CHOICE,
@@ -25,16 +18,12 @@ import {
 } from "../videoAdsEnabled";
 
 describe("the format menu", () => {
-  it("is off unless the env var explicitly turns it on", () => {
-    expect(VIDEO_ADS_ENABLED).toBe(process.env.VIDEO_ADS_ENABLED === "true");
-  });
-
   it("always keeps image — there is always an ad to make", () => {
     expect(AVAILABLE_AD_FORMATS).toContain("image");
   });
 
-  it("only lists video when the switch is on", () => {
-    expect(AVAILABLE_AD_FORMATS.includes("video")).toBe(VIDEO_ADS_ENABLED);
+  it("never lists video: Blot makes none yet", () => {
+    expect(AVAILABLE_AD_FORMATS).not.toContain("video");
   });
 
   /**
@@ -54,15 +43,13 @@ describe("the format menu", () => {
 });
 
 describe("resolveBuildableFormat", () => {
-  // ⚠️ Protects spend. The schemas stop a new plan asking for a clip, but a plan
-  // drafted before the switch flipped still carries "video" in the database, and
-  // rebuilding it would render a clip nobody supports and bill ~$1.50-$2.00 for it.
-  it("degrades a stored video format to image while the switch is off", () => {
-    expect(resolveBuildableFormat("video")).toBe(VIDEO_ADS_ENABLED ? "video" : "image");
+  // A plan drafted earlier can still carry "video" in the database.
+  it("degrades a stored video format to image", () => {
+    expect(resolveBuildableFormat("video")).toBe("image");
   });
 
   it("is case- and whitespace-insensitive, because stored data is messy", () => {
-    expect(resolveBuildableFormat("  VIDEO ")).toBe(VIDEO_ADS_ENABLED ? "video" : "image");
+    expect(resolveBuildableFormat("  VIDEO ")).toBe("image");
   });
 
   it("leaves the formats that do build alone", () => {
@@ -125,33 +112,33 @@ describe("every path that could choose a video", () => {
     const out = angleProposalSchema.safeParse({
       label: "Cost", buyer_reason: "agency is expensive", recommended_format: "video",
     });
-    expect(out.success).toBe(VIDEO_ADS_ENABLED);
+    expect(out.success).toBe(false);
   });
 
   // The scene tool this used to read through is gone — nothing in chat drafts a
   // picture now — so the format list is asserted directly.
   it("2. the format list every picture is built from", async () => {
     const { AVAILABLE_AD_FORMATS: formats } = await import("../videoAdsEnabled");
-    expect(formats.includes("video")).toBe(VIDEO_ADS_ENABLED);
+    expect(formats.includes("video")).toBe(false);
   });
 
   it("3. the analysis refresh recommendation", async () => {
     const { ACTION_REGISTRY } = await import("@/lib/ads/actions/registry");
     const how = ACTION_REGISTRY.refresh_creative.chat.how;
-    expect(/generate_reel/.test(how)).toBe(VIDEO_ADS_ENABLED);
+    expect(how).not.toMatch(/generate_reel|IMAGE OR VIDEO/);
   });
 
-  it("4. the chat reel tool is not even registered", async () => {
+  it("4. no chat tool makes a video, whatever the env says", async () => {
+    process.env.REEL_GENERATION_ENABLED = "true";
     const { buildImageTools } = await import("@/lib/ai/agents/blot/imageTools/buildImageTools");
-    const tools = buildImageTools({});
-    // Reel generation has its own long-standing env gate; it must not be on by
-    // default either, or "generate a video ad" is answerable in chat.
-    expect("generate_reel" in tools).toBe(process.env.REEL_GENERATION_ENABLED === "true");
+    const names = Object.keys(buildImageTools({}));
+    delete process.env.REEL_GENERATION_ENABLED;
+    expect(names.some((n) => /reel|video/.test(n))).toBe(false);
   });
 
   it("the coming-soon answer ships on every path, not just the planning one", async () => {
     const { BLOT_BEHAVIOR } = await import("@/lib/ai/shared/voice");
-    expect(/VIDEO AND UGC ADS ARE COMING SOON/.test(BLOT_BEHAVIOR)).toBe(!VIDEO_ADS_ENABLED);
+    expect(BLOT_BEHAVIOR).toMatch(/VIDEO AND UGC ADS ARE COMING SOON/);
   });
 
   // Said once: BLOT_BEHAVIOR and the campaign block ship in the same prompt.

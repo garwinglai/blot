@@ -33,7 +33,6 @@ vi.mock("../readAdImageText", () => ({ readAdImageText: vi.fn(async () => null) 
 vi.mock("@/lib/ads/plan/planAccessors", () => ({ getPlanProductForCreative: () => ({ name: "Ellie Pad" }) }));
 vi.mock("@/lib/billing/credits", () => ({ meterFor: () => null }));
 vi.mock("../generateCarouselCards", () => ({ generateCarouselCards: vi.fn() }));
-vi.mock("../generateProductMotionVideo", () => ({ generateProductMotionVideo: vi.fn() }));
 
 const { regenerateAdMedia } = await import("../regenerateAdMedia");
 

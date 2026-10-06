@@ -8,7 +8,7 @@
  *
  * ⚠️ AN AD THE OWNER GAVE TO COPY IS REDONE HERE TOO (migration item 4, 2026-10-03): one dragged in
  * now, or the one the box was built from. It is read once for the writer and the drawing step sees
- * it, the same as chat. A carousel is redone in regenerateV2Carousel; only a video stays on regenerateAdMedia.
+ * it, the same as chat. A carousel is redone in regenerateV2Carousel; a video is never redrawn (Blot makes no video yet).
  */
 import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
 import { buildAdProfile } from "@/lib/ads/creative/v2/adProfile";
@@ -30,7 +30,7 @@ import { regenerateV2Carousel } from "./regenerateV2Carousel";
 
 /**
  * Whether this redo takes the v2 road: a single image Blot draws (not the owner's own finished
- * image), or a carousel (regenerateV2Carousel, migration item 4). Only a video stays off it. Pure.
+ * image), or a carousel (regenerateV2Carousel, migration item 4). A video is never redrawn. Pure.
  */
 export function regeneratesOnV2({ mediaType, box = null }) {
   if (mediaType === "carousel") return true;

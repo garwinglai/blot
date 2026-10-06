@@ -40,7 +40,7 @@ Tests use **vitest**. Test files live in `__tests__/` directories alongside sour
 - **Framework**: Next.js 15 (App Router), React 19, Tailwind CSS 4
 - **Database/Auth**: Supabase (Postgres + Google OAuth / Email)
 - **AI**: Vercel AI SDK 6.x. Models and fallback chains live in [modelRegistry.js](src/lib/ai/core/modelRegistry.js): Claude Opus 4.8 and Sonnet 4.6 for analysis, Sonnet 4.6 for chat, Haiku 4.5 / o4-mini / Gemini for fast calls, GPT-5.2 and o4-mini via OpenRouter.
-- **Image and video generation**: Fal.ai (nano-banana, Flux, Veo, Kling)
+- **Image generation**: Fal.ai (nano-banana, Flux, Seedream). Video ads are coming soon; Blot makes none today
 - **Web**: Firecrawl (scrape), Exa.ai (search)
 - **Ads Platform**: Meta Marketing API
 - **Payments**: Stripe
@@ -78,7 +78,7 @@ src/
 ├── content/                # Copy and static content (landing, onboarding script, ad templates)
 ├── data/, constants/       # Static option lists and constants
 └── middleware.js           # Auth + route protection
-playbooks/*.js              # Domain reference data (benchmarks, compliance, placement, video)
+playbooks/*.js              # Domain reference data (benchmarks, compliance, placement, formats)
 ```
 
 ### Key Data Flows

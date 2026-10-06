@@ -10,7 +10,7 @@ vi.mock("../client", () => ({ getFalClient: () => ({ subscribe: mockSubscribe })
 const { mockLogEvent } = vi.hoisted(() => ({ mockLogEvent: vi.fn() }));
 vi.mock("@/lib/utils/eventLog", () => ({ logEvent: mockLogEvent }));
 
-import { runFalOp, extractImageUrl, extractImageMeta, extractVideoUrl } from "../run";
+import { runFalOp, extractImageUrl, extractImageMeta } from "../run";
 
 beforeEach(() => {
   mockSubscribe.mockReset();
@@ -100,20 +100,6 @@ describe("runFalOp", () => {
   });
 });
 
-describe("extractVideoUrl", () => {
-  it("pulls the url from the standard { video: { url } } shape", () => {
-    expect(extractVideoUrl({ video: { url: "https://x/clip.mp4" } })).toBe("https://x/clip.mp4");
-  });
-  it("handles loose fallbacks (string video, videos[], video_url)", () => {
-    expect(extractVideoUrl({ video: "https://x/a.mp4" })).toBe("https://x/a.mp4");
-    expect(extractVideoUrl({ videos: [{ url: "https://x/b.mp4" }] })).toBe("https://x/b.mp4");
-    expect(extractVideoUrl({ video_url: "https://x/c.mp4" })).toBe("https://x/c.mp4");
-  });
-  it("returns null when no video is present", () => {
-    expect(extractVideoUrl(null)).toBeNull();
-    expect(extractVideoUrl({ image: { url: "https://x/i.png" } })).toBeNull();
-  });
-});
 
 describe("extractImageUrl", () => {
   it("reads { image: { url } }", () => {

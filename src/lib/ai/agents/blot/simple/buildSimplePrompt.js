@@ -22,8 +22,6 @@ import { getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/plan
 import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
 import { renderPriorResearchBlock } from "@/lib/ads/research/priorResearch";
 import { renderShotMenuBlock } from "@/lib/ads/creative/shotMenu";
-import { renderChatDraftsBlock } from "@/lib/ads/creative/chatPromptDrafts";
-import { renderVideoJobsBlock } from "@/lib/ads/creative/videoJobs";
 import { GATHER_CREATIVES_GUIDANCE } from "@/lib/ai/agents/blot/sharedPrompts/gatherCreativesGuidance";
 import { formatEligibility, renderFormatMenu } from "@/playbooks/formatSelectionPlaybook";
 import { renderFormatCoverageBlock } from "@/lib/ads/creative/formatCoverage";
@@ -208,9 +206,8 @@ function buildSharedImagesBlock(sharedImages) {
 
 // [CREATIVE FORMAT] — the grounded format decider. Tells Blot to pick the format
 // that fits each angle's message rather than defaulting to a static. The build
-// generates all three formats now (single image, animated video, generated
-// carousel), so the menu offers all three and the ask-first rule still puts the
-// user's own clip ahead of a generated one.
+// makes single images and (behind its switch) carousels; video is coming soon, so
+// a clip only ever comes from the user.
 function buildFormatBlock(sharedImages) {
   const eligibility = formatEligibility({
     surface: "build",
@@ -288,9 +285,6 @@ export function buildSimplePromptParts({
   priorKnowledge = null,
   // Competitor searches already run in this conversation (collectPriorResearch).
   priorResearch = [],
-  // Chat image prompts awaiting the user's go (readChatDrafts). Same reason.
-  chatDrafts = [],
-  videoJobs = [],
   // Which formats the active product has already been tested in (readFormatCoverage).
   // Null when there is no active product or the read failed — the block is then
   // omitted rather than claiming nothing was tested.
@@ -479,15 +473,6 @@ export function buildSimplePromptParts({
   const mentionsBlock = buildMentionsBlock(mentions);
   if (mentionsBlock) turnParts.push(mentionsBlock);
 
-  // Chat image prompts the user has been shown and not yet approved. Same family
-  // again, same reason: the tool result carrying the draft_id dies at the end of its
-  // turn, so without this Blot cannot answer "go" with the id it was handed.
-  const chatDraftsBlock = renderChatDraftsBlock(chatDrafts);
-  if (chatDraftsBlock) turnParts.push(chatDraftsBlock);
-  // ⚠️ A clip already rendering. Without this the handle dies with its turn and "where is my
-  // video" is answered by paying for a second copy of the one already on its way.
-  const videoJobsBlock = renderVideoJobsBlock(videoJobs);
-  if (videoJobsBlock) turnParts.push(videoJobsBlock);
 
   // ⚠️ PER-TURN, NOT CONVERSATION-STABLE. It reads the plan, and the plan is exactly
   // what the build and review beats rewrite — caching it would invalidate the whole

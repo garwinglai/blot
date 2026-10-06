@@ -35,12 +35,6 @@ vi.mock("@/lib/ai/shared/productImages", () => ({
   resolveProductIdByName: async () => null,
 }));
 vi.mock("../emitGeneratedImage", () => ({ emitGeneratedImage: async (a) => ({ id: "img_1", prompt: a.prompt }) }));
-// Only the DB write is stubbed. draftId / readChatDrafts / pendingChatDrafts stay real,
-// so the pending-vs-first-draft branch under test is the genuine one.
-vi.mock("@/lib/ads/creative/chatPromptDrafts", async (importOriginal) => ({
-  ...(await importOriginal()),
-  persistChatDrafts: async () => ({ persisted: true }),
-}));
 vi.mock("../imageProgress", () => ({
   startImageProgress: () => ({ advance() {}, next() {}, append: () => 0, finish() {}, clear() {} }),
   CHECK_STEP: "Checking it over",

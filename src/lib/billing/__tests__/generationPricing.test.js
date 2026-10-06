@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   GEN_COSTS_USD, GEN_COST_SCALING, costUsdForGeneration, creditsForGeneration,
 } from "../creditConfig";
-import { REEL_MODELS, IMAGE_GEN_MODELS } from "@/services/fal/models";
+import { IMAGE_GEN_MODELS } from "@/services/fal/models";
 
 const SEEDANCE = "bytedance/seedance-2.0/image-to-video";
 const VEO = "fal-ai/veo3.1/image-to-video";
@@ -62,22 +62,10 @@ describe("unpriced slugs fail safe", () => {
 describe("every shipped model slug carries a price", () => {
   // A model reachable from the composer with no GEN_COSTS_USD entry is revenue
   // leaking through the default. This catches adding a model and forgetting.
-  it("prices every reel model in the catalog", () => {
-    for (const m of Object.values(REEL_MODELS)) {
-      expect(GEN_COSTS_USD[m.slug], `${m.label} (${m.slug})`).toBeGreaterThan(0);
-    }
-  });
-
   it("prices every image model in the catalog", () => {
     for (const m of Object.values(IMAGE_GEN_MODELS)) {
       expect(GEN_COSTS_USD[m.slug], `${m.label} (${m.slug})`).toBeGreaterThan(0);
     }
   });
 
-  it("gives every priced video slug a duration baseline", () => {
-    for (const m of Object.values(REEL_MODELS)) {
-      expect(GEN_COST_SCALING[m.slug]?.baselineSec, `${m.label} has no baselineSec`)
-        .toBeGreaterThan(0);
-    }
-  });
 });

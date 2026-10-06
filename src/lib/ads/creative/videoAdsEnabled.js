@@ -1,26 +1,14 @@
 /**
- * The video kill switch for production.
+ * Which ad formats Blot may build, and what it says about video.
  *
- * Video ads are being built out on a separate branch and are NOT ready to run
- * money through. None of the video code is deleted — the pipeline, the reel
- * tools, the video scene lock and the burned-on text plates all stay exactly
- * where they are. This flag decides one thing: whether Blot may OFFER a video
- * to the user, or build one when nobody asked for a still.
- *
- * It has to be a single switch rather than a rule in each prompt, because there
- * are four independent places a video can enter a campaign — the angle's
- * `recommended_format`, the scene beat's `media_format`, the analysis path's
- * refresh recommendation, and the chat reel tool. A prompt line in three of them
- * is a format that still ships from the fourth.
- *
- * Flip VIDEO_ADS_ENABLED=true (the video branch, or local testing) to get the
- * whole set back at once.
+ * ⚠️ VIDEO IS COMING SOON, AND THE CODE THAT MADE IT IS GONE (owner call 2026-10-05). The reel
+ * tool, the product-motion build, the text plates and the video model picker were deleted: a
+ * video comes back built fresh on the v2 road, the way carousels did. Running a clip the owner
+ * already has is unchanged: it binds by its file type, goes to Meta as a video and is analysed.
  */
-export const VIDEO_ADS_ENABLED = process.env.VIDEO_ADS_ENABLED === "true";
 
 /**
- * The carousel kill switch. Same shape and same reasoning as the video one above,
- * which is why it lives in this file rather than its own: a format needs ONE switch,
+ * The carousel kill switch. A format needs ONE switch,
  * because a prompt line in three of the four entry points is a format that still
  * ships from the fourth.
  *
@@ -42,12 +30,11 @@ export const CAROUSEL_ADS_ENABLED = process.env.CAROUSEL_ADS_ENABLED === "true";
  */
 export const AVAILABLE_AD_FORMATS = [
   "image",
-  ...(VIDEO_ADS_ENABLED ? ["video"] : []),
   ...(CAROUSEL_ADS_ENABLED ? ["carousel"] : []),
 ];
 
 /**
- * Is there any format DECISION to make right now? With video and carousel both off
+ * Is there any format DECISION to make right now? With carousel off
  * every ad is a single image, so asking the user to pick is asking a question with
  * one answer — the exact "wall of text with a fake choice in it" this product is
  * trying to stop doing.
@@ -93,9 +80,10 @@ export const VIDEO_COMING_SOON_REPLY =
 export function resolveBuildableFormat(format) {
   const f = typeof format === "string" ? format.trim().toLowerCase() : "";
   if (!f) return "image";
-  if (f === "video" && !VIDEO_ADS_ENABLED) return "image";
-  // Same reason as video: a plan drafted before the switch still carries the old
-  // format, and honouring it is how a format nothing can draft reaches the build.
+  // Blot makes no video, and a plan can still carry "video" from before.
+  if (f === "video") return "image";
+  // A plan drafted before the switch still carries the old format, and honouring it
+  // is how a format nothing can draft reaches the build.
   if (f === "carousel" && !CAROUSEL_ADS_ENABLED) return "image";
   return f;
 }

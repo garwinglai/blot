@@ -24,7 +24,7 @@ const STORAGE_KEY = "blot.modelPrefs.v1";
 export const DEFAULT_AUTO_ON = process.env.NEXT_PUBLIC_AUTO_MODELS_DEFAULT_ON !== "false";
 
 /** The model each category falls back to when Auto is OFF and nothing is pinned. */
-const FALLBACK_MODEL = { chat: "claude-sonnet", image: "nanobanana", video: "seedance" };
+const FALLBACK_MODEL = { chat: "claude-sonnet", image: "nanobanana" };
 
 const read = () => {
   try {

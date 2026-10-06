@@ -8,26 +8,25 @@ import {
   ChevronLeftIcon,
   CheckIcon,
   PhotoIcon,
-  FilmIcon,
   CpuChipIcon,
   SparklesIcon,
 } from "@heroicons/react/24/outline";
 import PriceTier from "./PriceTier";
 
 /**
- * One combined "AI Models" selector for all three generation surfaces. Two levels:
- *   Level 1 — three category rows: [Auto toggle] [icon · category/state] [›]
+ * One combined "AI Models" selector for both generation surfaces. Two levels:
+ *   Level 1 — one category row each: [Auto toggle] [icon · category/state] [›]
  *             The row names the SURFACE ("Chat"), and the line under it names the
  *             STATE — "Auto", or the model they pinned. That ordering is the point:
  *             a user scanning the menu is looking for which surface to change, and
  *             then for what it is set to right now.
  *   Level 2 — click a row to drill into that category's model list and pick one.
  *
- * Chat leads because it is the surface users touch on every turn; image and video
- * only matter once they are generating.
+ * Chat leads because it is the surface users touch on every turn; image only
+ * matters once they are generating. Video is coming soon, so it has no row.
  *
- * Model ids match the server catalogs (IMAGE_GEN_MODELS, REEL_MODELS, and the
- * chat model registry) — the ids are the contract, the rest is display metadata.
+ * Model ids match the server catalogs (IMAGE_GEN_MODELS and the chat model
+ * registry) — the ids are the contract, the rest is display metadata.
  * The LLM never picks a model; the user does, or Auto resolves one server-side.
  */
 const CATEGORIES = [
@@ -49,16 +48,6 @@ const CATEGORIES = [
       { id: "nanobanana",  name: "Nano Banana",      desc: "Gemini · product + text",     tier: 2 },
       { id: "seedream4",   name: "Seedream 4",       desc: "ByteDance · value",           tier: 1 },
       { id: "fluxkontext", name: "Flux Kontext Max", desc: "Black Forest · top fidelity", tier: 3 },
-    ],
-  },
-  {
-    key: "video",
-    label: "Video",
-    icon: FilmIcon,
-    models: [
-      { id: "seedance", name: "Seedance 2.0", desc: "ByteDance · short-form", tier: 1 },
-      { id: "kling3",   name: "Kling 3.0",    desc: "Cinematic motion",       tier: 2 },
-      { id: "veo3",     name: "Veo 3.1",      desc: "Google · top realism",   tier: 3 },
     ],
   },
 ];

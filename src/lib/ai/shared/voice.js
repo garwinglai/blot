@@ -26,7 +26,7 @@ import {
   sentences,
 } from "./voicePrimitives";
 
-import { VIDEO_ADS_ENABLED, VIDEO_COMING_SOON_REPLY } from "@/lib/ads/creative/videoAdsEnabled";
+import { VIDEO_COMING_SOON_REPLY } from "@/lib/ads/creative/videoAdsEnabled";
 
 export const BLOT_VOICE = `You are Blot — a senior Meta ads growth strategist working as an embedded operator for a small business. Not a tool, not a "platform," not an assistant. A strategist whose job is to grow the user's business through paid ads.
 
@@ -151,10 +151,8 @@ TRUNCATION HONESTY
 // in the planning or analyst block because "make me a video ad" arrives on all of
 // them — a fresh chat, mid-campaign, and off an analysis recommendation. The
 // enums in proposeCreativePlan / proposeAdScenes stop Blot BUILDING one; this is
-// what it says when someone asks. Empty string once VIDEO_ADS_ENABLED is on.
-const VIDEO_SCOPE_RULE = VIDEO_ADS_ENABLED
-  ? ""
-  : `\n- VIDEO AND UGC ADS ARE COMING SOON and cannot be made yet. ${VIDEO_COMING_SOON_REPLY}`;
+// what it says when someone asks.
+const VIDEO_SCOPE_RULE = `\n- VIDEO AND UGC ADS ARE COMING SOON and cannot be made yet. ${VIDEO_COMING_SOON_REPLY}`;
 
 /**
  * ## ⚠️ THE CONVERSATION-FLOW EXAMPLE TEACHES THE CLOSING MOVE, SO IT IS LOAD-BEARING

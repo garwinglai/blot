@@ -30,9 +30,7 @@ import { readFormatCoverage } from "@/lib/ads/creative/formatCoverage";
 import { resolveShotMenu } from "@/lib/ads/creative/shotMenu";
 import { resolvePeopleSource, canDepictPerson } from "@/lib/ads/creative/resolvePeopleSource";
 import { resolveProofInventory, hasUsableProof } from "@/lib/ads/creative/proofInventory";
-import { readChatDrafts } from "@/lib/ads/creative/chatPromptDrafts";
 import { primeSpeed } from "@/services/analysis/pageSpeedCache";
-import { readVideoJobs } from "@/lib/ads/creative/videoJobs";
 import { fetchPriorKnowledgeForProduct } from "@/services/analysis/fetchPriorKnowledge";
 import { resolveGatherImageVision } from "./simple/resolveGatherImageVision";
 import { buildSimpleTools } from "./simple/buildSimpleTools";
@@ -384,10 +382,6 @@ async function runBlotImpl(args) {
     // remove_background) and vision. Without this the model can't see uploads.
     imageUrls = [],
     productImages = [],
-    // User-selected reel video model id ("seedance" | "kling3" | "veo3"), chosen
-    // in the composer. Flows into the generate_reel tool via ctx; the LLM never
-    // picks the model. Null → service default (seedance).
-    videoModel = null,
     // User-selected image-gen model id ("nanobanana" | "seedream4" | "fluxkontext").
     // Flows into the image tools via ctx; LLM never picks. Null → default (nanobanana).
     imageModel = null,
@@ -681,12 +675,6 @@ async function runBlotImpl(args) {
   // buyer already knows.
   const agreedAwareness = currentStrategy(records.strategy)?.strategy?.awareness || null;
 
-  // Chat image prompts shown to the user and not yet approved. Same reason as above:
-  // the draft_id lived in a tool result, which the next turn never sees.
-  const chatDrafts = readChatDrafts(conversation);
-  // Clips submitted to Fal that have not been collected yet. Same reason as the drafts: the
-  // tool result carrying the handle never survives into the next turn.
-  const videoJobs = readVideoJobs(conversation);
 
   // (formatCoverage is resolved above, in the concurrent read batch.)
 
@@ -756,10 +744,6 @@ async function runBlotImpl(args) {
         shotMenu,
         // A campaign step owns its own context; the planning blocks above stay out of it.
         inCampaignFlow: inCampaignFlow(phase),
-        // Pending chat image prompts, so a "go" renders the picture they read.
-        chatDrafts,
-        // Clips still rendering, so Blot says "it's coming" instead of buying a second one.
-        videoJobs,
         // Per-turn directives + web-search + product context the route assembled (notification /
         // action / focused-recommendation handoffs, picker selections, multi-action). Previously
         // dropped here — buildSimplePrompt never received it — so those handoffs were silent.
@@ -845,8 +829,6 @@ async function runBlotImpl(args) {
     // model forgot to map (a video can't be generated, so if shared it must run
     // as-is — never left to LLM adherence).
     sharedImages,
-    // User-selected reel model id; read by the generate_reel tool.
-    videoModel,
     // User-selected image-gen model id; read by the image tools.
     imageModel,
     // Raw material for replicate_ad's server-side role resolution, so the model
@@ -989,7 +971,6 @@ async function runBlotImpl(args) {
   let planIntentDetected = null;
   let researchResults = null;
   let generatedImages = null;
-  let generatedVideos = null;
   let hadThinking = false;
 
   // Auto chat model: when the composer sends "auto", route deterministically off
@@ -1213,10 +1194,6 @@ async function runBlotImpl(args) {
         // Image-tool results — concat across tools so multiple image calls in
         // one turn all render. Stamped onto messageMetadata.generated_images below.
         generatedImages = (generatedImages || []).concat(chunk.generatedImages);
-      } else if (chunk.generatedVideos) {
-        // generate_reel results — same accumulation as images, stamped onto
-        // messageMetadata.generated_videos below.
-        generatedVideos = (generatedVideos || []).concat(chunk.generatedVideos);
       } else if (chunk.content) {
         // Accumulate the streamed text so an aborted turn (no `done` chunk) can
         // still persist what the user saw. fullContent stays untouched here —
@@ -1549,7 +1526,6 @@ async function runBlotImpl(args) {
     ...(planIntentDetected && { plan_intent_detected: planIntentDetected }),
     ...(researchResults && { research_results: researchResults }),
     ...(generatedImages && generatedImages.length && { generated_images: generatedImages }),
-    ...(generatedVideos && generatedVideos.length && { generated_videos: generatedVideos }),
     // Client left mid-stream and the model was cut short. Renders the subtle
     // "Response stopped early / Continue" affordance so a partial never reads as
     // a finished reply.

@@ -8,8 +8,8 @@
  * steps on purpose (CLAUDE.md human-in-the-loop).
  *
  * Format is preserved, not re-decided — a carousel comes back a carousel with
- * the same number of cards, a video comes back a video, a single image comes
- * back a single image. The user asked for a redraw, not a different kind of ad.
+ * the same number of cards, a single image comes back a single image, and a
+ * video is not redrawn at all (Blot makes no video yet). The user asked for a redraw, not a different kind of ad.
  *
  * Returns { assetId } | { cards } on success, { error, message } on failure,
  * where `message` is the plain-English line to show the user.
@@ -23,7 +23,6 @@ import { getPlanProductForCreative } from "@/lib/ads/plan/planAccessors";
 import { meterFor } from "@/lib/billing/credits";
 import { generateOneCreative } from "./generateOneCreative";
 import { generateCarouselCards } from "./generateCarouselCards";
-import { generateProductMotionVideo } from "./generateProductMotionVideo";
 import { resolveBoxMode } from "./buildCohortCreatives";
 import { resolveBusinessType } from "./businessTypeRegisters";
 import { stripIdentityLock } from "./artDirectAd";
@@ -307,24 +306,10 @@ export async function regenerateAdMedia({
     return { ...report, cards: existing.map((c, i) => ({ ...c, asset_id: cards[i].asset_id })) };
   }
 
+  // Blot makes no video (coming soon): an uploaded clip is never redrawn, and never quietly
+  // turned into an image either.
   if (mediaType === "video") {
-    const res = await generateProductMotionVideo({
-      baseArgs, planId, userId, supabase,
-      // The words this ad already has, so the clip's text plates say what the ad says.
-      // Without this the regenerated clip comes back wordless (skipCopy is true here).
-      existingCopy: box || null,
-      // Required, not optional: runFalOp only reserves credits when given a
-      // meter, and a reel is the most expensive thing Blot generates.
-      meter: meterFor({ userId, supabase }, "video"),
-    });
-    if (res.videoAssetId) return { ...report, assetId: res.videoAssetId };
-    // The clip failed but the seed frame may have landed. Don't silently
-    // downgrade the ad's format to an image — the user asked for a video back.
-    return {
-      error: res.error || "video_generation_failed",
-      message: "The video didn't come back this time, so nothing changed. Try again.",
-      instruction: res.instruction || null,
-    };
+    return { error: "video_coming_soon", message: "Blot can't make or redraw a video yet. That's coming soon." };
   }
 
   const gen = await generateOneCreative(baseArgs);

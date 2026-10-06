@@ -9,7 +9,7 @@
  */
 
 import { z } from "zod";
-import { AVAILABLE_AD_FORMATS, VIDEO_ADS_ENABLED } from "@/lib/ads/creative/videoAdsEnabled";
+import { AVAILABLE_AD_FORMATS } from "@/lib/ads/creative/videoAdsEnabled";
 import { FRAMEWORK_IDS, HEADLINE_STRATEGIES, ANGLE_STRATEGIES, AWARENESS_STAGES } from "../generation/frameworks";
 import { ALL_BEAT_NAMES } from "../generation/carouselBeats";
 import { MAX_CAROUSEL_CARDS } from "@/lib/ads/cohortDraft/cohortDraftShape";
@@ -141,21 +141,18 @@ export const angleProposalSchema = z.object({
   // from the format playbook (message fit + what's buildable). Surfaced to the
   // user with the angle. Optional: defaults to image when omitted. NOTE: at
   // plan/build time the generator only auto-produces single images (+ a user's
-  // drop-in clip as video); a carousel or AI-video recommendation is surfaced as
+  // drop-in clip as video); a carousel recommendation is surfaced as
   // a next step, not silently auto-built (see formatSelectionPlaybook).
-  // ⚠️ THE ENUM ITSELF IS THE GATE. Video is off in production (see
-  // videoAdsEnabled.js) and a prompt line asking Blot not to pick it is a
-  // suggestion — an enum that has no "video" in it is not. Nothing is deleted:
-  // flip VIDEO_ADS_ENABLED and the option comes back here and everywhere else.
+  // ⚠️ THE ENUM ITSELF IS THE GATE. Blot makes no video (coming soon, see
+  // videoAdsEnabled.js), and a prompt line asking Blot not to pick it is a
+  // suggestion — an enum that has no "video" in it is not.
   recommended_format: z.enum(AVAILABLE_AD_FORMATS).optional()
     .describe(
       `The format you AGREED with the user for this angle (${AVAILABLE_AD_FORMATS.join(" | ")}). `
       + "REQUIRED whenever the ad should be a carousel — if you omit it, the ad is built as a "
       + "single IMAGE no matter what you discussed in chat. Set it to match what you and the "
       + "user landed on. Defaults to image when omitted."
-      + (VIDEO_ADS_ENABLED
-        ? " REQUIRED for video too."
-        : " Video is NOT available: it is coming soon and cannot be built or offered right now."),
+      + " Video is NOT available: it is coming soon and cannot be built or offered right now.",
     ),
   // WHAT EACH CAROUSEL CARD ARGUES. Only read when recommended_format is
   // "carousel", and the difference between a carousel and three copies of one ad.

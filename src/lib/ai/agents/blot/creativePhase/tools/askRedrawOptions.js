@@ -18,6 +18,7 @@ import { verifyPlan, resolvePlanId } from "./sharedHelpers";
 import { deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { pictureAsk, wholeAdAsk, REGEN_ANSWERS, BUILD_ANSWERS } from "./adAsk";
 import { MIN_CAROUSEL_CARDS } from "@/lib/ads/cohortDraft/cohortDraftShape";
+import { VIDEO_COMING_SOON_REPLY } from "@/lib/ads/creative/videoAdsEnabled";
 import { isButtonWholeAd } from "./buttonRequests";
 
 export function createAskRedrawOptionsTool(ctx) {
@@ -64,6 +65,9 @@ export function createAskRedrawOptionsTool(ctx) {
           });
         }
         const mediaType = await resolveAdMediaType(supabase, userId, box);
+        if (mediaType === "video") {
+          return JSON.stringify({ ad_index: adIndex, media_type: "video", suggestion: `This ad is their own video. ${VIDEO_COMING_SOON_REPLY} Ask nothing about the picture; they can swap in another clip on the Ads page, or have the copy rewritten.` });
+        }
         const short = mediaType === "carousel" && (box.cards || []).filter((c) => c?.asset_id).length < MIN_CAROUSEL_CARDS;
         return JSON.stringify({ ad_index: adIndex, media_type: mediaType, current_angle: currentAngle, suggestion: `${pictureAsk({ mediaType, short })} ${REGEN_ANSWERS}` });
       } catch (err) {

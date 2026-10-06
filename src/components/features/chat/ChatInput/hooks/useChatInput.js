@@ -698,14 +698,14 @@ export default function useChatInput({
     setIsSubmitting(true);
     Promise.resolve()
       // Auto on for a category → send "auto" so the server resolves the best
-      // model for this turn. Trailing { videoModel, imageModel } rides the
+      // model for this turn. Trailing { imageModel } rides the
       // orchestration's additionalExtraBody arg (position 11) straight into the
       // request body. No orchestration signature change.
       .then(() =>
         onSubmit(
           messageContent, resolvedMentions, modelPrefs.wireValue("chat"),
           null, null, productImages, null, null, null, null,
-          { videoModel: modelPrefs.wireValue("video"), imageModel: modelPrefs.wireValue("image") },
+          { imageModel: modelPrefs.wireValue("image") },
         ),
       )
       .catch((err) => console.error("[ChatInput] submit failed:", err));

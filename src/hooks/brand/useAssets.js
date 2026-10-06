@@ -262,28 +262,6 @@ export function useAssets() {
   }, [mutate]);
 
   /**
-   * Promote an AI-generated reel clip (generated_videos envelope entry) into the
-   * asset library. Mirrors saveGeneratedImage; hits /api/assets/save-generated-video,
-   * which copies the clip into the videos bucket, inserts a video assets row, and
-   * marks the chat envelope's saved_to_asset_id.
-   */
-  const saveGeneratedVideo = useCallback(async ({ message_id, entry_id, url, source_asset_id = null, file_name = null }) => {
-    const res = await fetch("/api/assets/save-generated-video", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message_id, entry_id, url, source_asset_id, file_name }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(data?.error || `Save failed (${res.status})`);
-    }
-    if (data.asset) {
-      mutate((prev) => [data.asset, ...(prev || [])], false);
-    }
-    return data.asset;
-  }, [mutate]);
-
-  /**
    * Replace the image of a chat generated-image envelope entry with an edited
    * version from the Canvas (a data URL). Swaps entry.url in place — same entry,
    * same creative_context, new pixels. Used by the canvas "Update creative"
@@ -330,7 +308,7 @@ export function useAssets() {
     rawAssets: assets,
     isLoading, isUploading, error,
     handleFileChange, uploadFile, uploadVideo, handleRename, handleDelete, handleOpen, handleCategoryChange,
-    saveGeneratedImage, saveGeneratedVideo, updateGeneratedImageUrl,
+    saveGeneratedImage, updateGeneratedImageUrl,
     refetch: mutate,
     fileInputRef,
   };

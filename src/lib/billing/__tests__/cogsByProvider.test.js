@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { billingProviderFor, rollUpCogs } from "../cogsByProvider";
 import { SCRAPE_MODEL_SLUG, WEB_SEARCH_MODEL_SLUG } from "../creditConfig";
 import { MODELS } from "@/lib/ai/core/modelRegistry";
-import { IMAGE_GEN_MODELS, REEL_MODELS } from "@/services/fal/models";
+import { IMAGE_GEN_MODELS } from "@/services/fal/models";
 
 describe("attributing a ledger row to whoever invoices us", () => {
   // The reconciliation only works if our columns match the bills we can actually
@@ -19,8 +19,8 @@ describe("attributing a ledger row to whoever invoices us", () => {
     }
   });
 
-  it("attributes every image and video slug to Fal", () => {
-    for (const m of [...Object.values(IMAGE_GEN_MODELS), ...Object.values(REEL_MODELS)]) {
+  it("attributes every image slug to Fal", () => {
+    for (const m of Object.values(IMAGE_GEN_MODELS)) {
       expect(billingProviderFor(m.slug), m.label).toBe("Fal");
     }
   });

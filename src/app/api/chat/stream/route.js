@@ -97,8 +97,6 @@ export async function POST(request) {
       layoutId,
       imageUrls = [],
       productImages: productImagesFromRequest = [],
-      // User-selected reel video model id ("seedance" | "kling3" | "veo3").
-      videoModel = null,
       // User-selected image-gen model id ("nanobanana" | "seedream4" | "fluxkontext").
       imageModel = null,
       extraMetadata,
@@ -1372,7 +1370,6 @@ export async function POST(request) {
               pageContextSnapshot,
               needsExtendedThinking,
               model: model || null,
-              videoModel: videoModel || null,
               imageModel: imageModel || null,
               creativePhase: creativePhaseContext,
               imageUrls: imageUrlsForMessage || [],

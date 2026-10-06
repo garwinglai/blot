@@ -6,7 +6,6 @@ import {
   Bullets,
   Callout,
   Shot,
-  Clip,
   GuideLink,
   PanelLink,
 } from "../components";
@@ -81,14 +80,7 @@ export default function AdsGuide() {
         />
         <Bullets
           label="Video"
-          items={[
-            "Blot adds motion to a still image. It cannot film new footage or edit a clip you already have.",
-            "So pick the image first, then say how it should move.",
-          ]}
-        />
-        <Clip
-          sources={["/docs/video-motion.mp4", "/docs/video-reel.mp4"]}
-          caption="Two stills turned into motion, both generated for campaigns."
+          items={["Coming soon. A clip you already have can still run as an ad."]}
         />
         <Bullets label="UGC" items={["Coming soon."]} />
       </GuideSection>
