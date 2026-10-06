@@ -86,14 +86,29 @@ const CRAFT =
  * Appended by the route whenever a reference image is attached. Deterministic for
  * the same reason PRESERVE is: told only "here are two images", the model
  * collages, and the edit comes back carrying the reference's background, framing,
- * and any text printed on it.
+ * and any text printed on it. `position` is "second" or "third": a brush mark
+ * takes the second slot when there is one.
  */
-export const REFERENCE_NOTE =
-  "The second image is a REFERENCE the user attached. It is not part of the picture being edited "
-  + "and none of it appears in the result on its own. Take from it only what the instruction asks "
-  + "for — its style, its product, its colours, or its layout — and nothing else: never its "
-  + "background, its framing, its watermark, or any text printed on it. The first image stays the "
-  + "picture you are editing.";
+export function referenceNote(position = "second") {
+  return `The ${position} image is a REFERENCE the user attached. It is not part of the picture being edited `
+    + "and none of it appears in the result on its own. Take from it only what the instruction asks "
+    + "for — its style, its product, its colours, or its layout — and nothing else: never its "
+    + "background, its framing, its watermark, or any text printed on it. The first image stays the "
+    + "picture you are editing.";
+}
+
+/**
+ * Appended by the route whenever the user brushed an area. The pink is a pointer,
+ * not paint: without this the model treats the marked copy as the picture and
+ * hands back an ad with a pink smear on it, or edits the whole frame anyway.
+ */
+export function markNote(where) {
+  return "The second image is the same picture with the area to change painted over in a "
+    + "translucent pink highlight. Make the change inside that area only"
+    + (where ? `, which is ${where}` : "")
+    + ". Everything outside it stays exactly as it is in the first image. The pink highlight is "
+    + "only a marker: it never appears in the result. Edit the first image.";
+}
 
 function mentions(haystack, needle) {
   const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -128,7 +143,8 @@ export function numbersRespected(userPrompt, rendered) {
   return i === want.length;
 }
 
-function buildPrompt({ prompt, brand, hasReference }) {
+function buildPrompt({ prompt, brand, hasReference, markedWhere }) {
+  const refSlot = markedWhere ? "THIRD" : "SECOND";
   const colors = brandColors(brand?.colors);
   const fonts = brandFonts(brand?.typography);
   return [
@@ -139,8 +155,16 @@ function buildPrompt({ prompt, brand, hasReference }) {
     "[WHAT THEY TYPED]",
     `"${prompt}"`,
     "",
+    markedWhere
+      ? "[THEY MARKED AN AREA]\nThe SECOND image is the same picture with the area they painted "
+        + `over shown in a translucent pink highlight. It sits in ${markedWhere}. The change happens `
+        + "there and nowhere else. Look at what is under the pink and name it in the instruction "
+        + "(\"the candle on the left\", \"the empty space under the headline\"), and say where it is, so "
+        + "the model cannot pick the wrong thing. When they ask to add something, it goes inside the "
+        + "marked area. Never mention pink or a highlight in the instruction: describe the place.\n"
+      : null,
     hasReference
-      ? "[THEY ALSO ATTACHED A REFERENCE]\nThe SECOND image is a reference they picked, not part "
+      ? `[THEY ALSO ATTACHED A REFERENCE]\nThe ${refSlot} image is a reference they picked, not part `
         + "of the ad. Look at it and name, in the instruction, the one thing they want carried "
         + "over — that exact product, that colour treatment, that layout, that photographic "
         + "style. Be specific about what it is, because the model needs to know which parts of "
@@ -179,12 +203,16 @@ function buildPrompt({ prompt, brand, hasReference }) {
  * @param {Object} args
  * @param {string} args.prompt — what the user typed
  * @param {string} args.imageUrl — the image being edited, for vision
+ * @param {string|null} [args.markedImageUrl] — the same picture with the
+ *   user's brush mark painted on, shown second so it can name what is under it
+ * @param {string|null} [args.markedWhere] — that mark's place in words
+ *   (describeMarkedArea), the anchor that can't be misread
  * @param {string|null} [args.referenceImageUrl] — a reference the user attached,
- *   shown to the model second so it can name what to carry over
+ *   shown after the image(s) of the picture so it can name what to carry over
  * @param {Object|null} [args.brand] — brand kit ({ colors, typography })
  * @returns {Promise<{instruction: string, scope: string}|null>}
  */
-export async function directCanvasEdit({ prompt, imageUrl, referenceImageUrl = null, brand = null }) {
+export async function directCanvasEdit({ prompt, imageUrl, markedImageUrl = null, markedWhere = null, referenceImageUrl = null, brand = null }) {
   const ask = (prompt || "").trim();
   if (!ask || !imageUrl) return null;
   try {
@@ -193,8 +221,9 @@ export async function directCanvasEdit({ prompt, imageUrl, referenceImageUrl = n
       messages: [{
         role: "user",
         content: [
-          { type: "text", text: buildPrompt({ prompt: ask, brand, hasReference: !!referenceImageUrl }) },
+          { type: "text", text: buildPrompt({ prompt: ask, brand, hasReference: !!referenceImageUrl, markedWhere: markedImageUrl ? (markedWhere || "the marked area") : null }) },
           { type: "image", image: imageUrl },
+          ...(markedImageUrl ? [{ type: "image", image: markedImageUrl }] : []),
           ...(referenceImageUrl ? [{ type: "image", image: referenceImageUrl }] : []),
         ],
       }],

@@ -18,7 +18,7 @@ vi.mock("@/lib/ai", () => ({
   generateObjectWithFallback: (...args) => generateObjectWithFallback(...args),
 }));
 
-const { directCanvasEdit, canvasEditSchema, numbersRespected } = await import("../directCanvasEdit");
+const { directCanvasEdit, canvasEditSchema, numbersRespected, markNote, referenceNote } = await import("../directCanvasEdit");
 
 const ok = (object) => generateObjectWithFallback.mockResolvedValue({ object });
 const run = (prompt = "add text, by 3 get 1 free") =>
@@ -175,5 +175,48 @@ describe("what the model is asked", () => {
     const text = generateObjectWithFallback.mock.calls[0][1].messages[0].content[0].text;
     expect(text).toMatch(/Never restage the scene/);
     expect(text).toMatch(/never touch the numbers in an offer/);
+  });
+});
+
+describe("a brushed area", () => {
+  const marked = (extra = {}) => directCanvasEdit({
+    prompt: "remove this", imageUrl: "https://img", markedImageUrl: "https://marked",
+    markedWhere: "the upper left of the picture", ...extra,
+  });
+
+  it("shows the model the marked copy second, right after the picture", async () => {
+    ok({ scope: "surgical", instruction: "Remove the candle on the left." });
+    await marked({ referenceImageUrl: "https://ref" });
+    const images = generateObjectWithFallback.mock.calls[0][1].messages[0].content.filter((c) => c.type === "image").map((c) => c.image);
+    expect(images).toEqual(["https://img", "https://marked", "https://ref"]);
+  });
+
+  it("asks it to name what is under the mark and where, and moves the reference to third", async () => {
+    ok({ scope: "surgical", instruction: "x" });
+    await marked({ referenceImageUrl: "https://ref" });
+    const text = generateObjectWithFallback.mock.calls[0][1].messages[0].content[0].text;
+    expect(text).toContain("[THEY MARKED AN AREA]");
+    expect(text).toContain("the upper left of the picture");
+    expect(text).toContain("The THIRD image is a reference");
+  });
+
+  it("leaves the prompt as it was when nothing is marked", async () => {
+    ok({ scope: "surgical", instruction: "x" });
+    await run();
+    const text = generateObjectWithFallback.mock.calls[0][1].messages[0].content[0].text;
+    expect(text).not.toContain("[THEY MARKED AN AREA]");
+  });
+});
+
+describe("the notes the route appends", () => {
+  it("tell the image model the pink is a pointer, never paint", () => {
+    const note = markNote("the center of the picture");
+    expect(note).toContain("never appears in the result");
+    expect(note).toContain("which is the center of the picture");
+  });
+
+  it("name the reference by the slot it actually sits in", () => {
+    expect(referenceNote("third")).toMatch(/^The third image is a REFERENCE/);
+    expect(referenceNote()).toMatch(/^The second image is a REFERENCE/);
   });
 });
