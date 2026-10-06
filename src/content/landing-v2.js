@@ -5,19 +5,17 @@ export const HERO_V2 = {
   // `br` marks where a line ENDS after that piece:
   //   "sm" → break on phones only   (rendered as <br className="md:hidden">)
   //   "md" → break from md up       (rendered as <br className="hidden md:block">)
+  //   "all" → break at every width  (rendered as <br>)
   // Pieces are joined with a space, so a hidden break just closes back up.
   //
-  //   phone   The AI agent for / founders running / Meta Ads
-  //   desktop The AI agent for founders / running Meta Ads
+  //   phone   The AI Agent for / running Meta ads
+  //   desktop The AI Agent for / running Meta ads
   //
-  // ⚠️ 360px is the binding width: the phone lines measure 256 / 276 / 153px
-  // against 312px usable. The h1 size clamps on viewport width, so re-measure on
-  // any copy change.
+  // ⚠️ 360px is the binding width against 312px usable. The h1 size clamps on
+  // viewport width, so re-measure on any copy change.
   headline: [
-    { t: "The AI agent for", br: "sm" },
-    { t: "founders", br: "md" },
-    { t: "running", br: "sm" },
-    { t: "Meta Ads" },
+    { t: "The AI Agent for", br: "all" },
+    { t: "running Meta ads" },
   ],
   // Same treatment. The breaks land on the sentence's own joints.
   //
@@ -56,7 +54,7 @@ export const HERO_V2 = {
   // FAQ. Card-required is the likely next move, so do not add it back.
   trialNote: "7 day free trial",
   marquee: [
-    { kind: "ad", src: "/landing/hero/ad-shoes.webp", alt: "Ad Blot generated for a running shoe" },
+    { kind: "ad", src: "/landing/hero/ad-shoes.webp", alt: "Ad Blot generated for a trail running shoe, a plain product shot" },
     {
       kind: "plan",
       id: "plan-shoes",
@@ -69,7 +67,7 @@ export const HERO_V2 = {
         { label: "Ads", value: "3 to test" },
       ],
     },
-    { kind: "ad", src: "/landing/hero/ad-soda.webp", alt: "Ad Blot generated for a prebiotic soda" },
+    { kind: "ad", src: "/landing/hero/ad-soda.webp", alt: "Ad Blot generated for a prebiotic soda, a can held outdoors" },
     {
       kind: "analysis",
       id: "analysis-soda",
@@ -85,7 +83,7 @@ export const HERO_V2 = {
       ],
       note: "Add new ads. These ones are worn out.",
     },
-    { kind: "ad", src: "/landing/hero/ad-gym.webp", alt: "Ad Blot generated for a fitness program" },
+    { kind: "ad", src: "/landing/hero/ad-gym.webp", alt: "Ad Blot generated for a coached gym, a one line text post" },
     {
       kind: "plan",
       id: "plan-gym",
@@ -98,7 +96,7 @@ export const HERO_V2 = {
         { label: "Ads", value: "4 to test" },
       ],
     },
-    { kind: "ad", src: "/landing/hero/ad-skincare.webp", alt: "Ad Blot generated for a face serum" },
+    { kind: "ad", src: "/landing/hero/ad-skincare.webp", alt: "Ad Blot generated for a face serum, a customer review over the bottle" },
     {
       kind: "analysis",
       id: "analysis-skincare",
@@ -114,7 +112,7 @@ export const HERO_V2 = {
       ],
       note: "Put more money here. This ad wins.",
     },
-    { kind: "ad", src: "/landing/hero/ad-pet.webp", alt: "Ad Blot generated for a washable pet pad" },
+    { kind: "ad", src: "/landing/hero/ad-pet.webp", alt: "Ad Blot generated for a washable pet pad, a puppy asleep on it" },
     {
       kind: "plan",
       id: "plan-pet",
@@ -127,7 +125,7 @@ export const HERO_V2 = {
         { label: "Ads", value: "3 to test" },
       ],
     },
-    { kind: "ad", src: "/landing/hero/ad-fashion.webp", alt: "Ad Blot generated for a linen blazer" },
+    { kind: "ad", src: "/landing/hero/ad-fashion.webp", alt: "Ad Blot generated for a linen blazer, worn on a city street" },
     {
       kind: "analysis",
       id: "analysis-fashion",
@@ -147,7 +145,7 @@ export const HERO_V2 = {
  * their own situation in one of three lines.
  */
 export const FOR_OWNERS = {
-  // "founders" matches the headline's "for founders running Meta Ads".
+  // "founders" names who the page is for, now that the headline does not.
   //
   // "product and service" is there because a service owner assumes an ads page
   // means ecommerce until told otherwise.

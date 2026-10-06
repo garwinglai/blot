@@ -34,6 +34,7 @@ function AuthoredLines({ pieces }) {
       {i < pieces.length - 1 && " "}
       {piece.br === "sm" && <br className="md:hidden" />}
       {piece.br === "md" && <br className="hidden md:block" />}
+      {piece.br === "all" && <br />}
     </Fragment>
   ));
 }

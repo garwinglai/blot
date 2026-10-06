@@ -1,11 +1,8 @@
 // One-off: every generated asset the landing showcase needs.
 //
-// The point of the ads chain below is that it is a REAL chain. The competitor ad
-// is generated first, the seller's own product photo second, and the finished ad
-// is an image-to-image edit that takes BOTH as references — which is exactly the
-// path the product runs when someone drags a competitor ad into chat and tags
-// their product. Faking that with three unrelated pictures would have shown a
-// "before" and an "after" that had nothing to do with each other.
+// The competitor ad and the seller's own product photo made here are the two
+// inputs scripts/landing-ads builds the canvas ads from, so the canvas shows a
+// real chain rather than unrelated pictures.
 // Run: npx vite-node --config vitest.config.js scripts/gen-showcase-assets.mjs [--faces]
 import "dotenv/config";
 import dotenv from "dotenv";
@@ -13,7 +10,6 @@ import fs from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
 import { generateImage } from "@/services/fal/generateImage";
-import { editImage } from "@/services/fal/editImage";
 
 dotenv.config({ path: ".env.local", override: true });
 
@@ -99,23 +95,5 @@ if (!product.ok) throw new Error(product.error);
 console.log("ok");
 await save(product.url, "public/landing/showcase/ads/product.webp");
 
-// Reference order matters: the ad to copy first, the product to feature second.
-const REBUILD =
-  "Rebuild the advertisement in the first image using the shoe from the second image. Keep the same layout exactly: a solid colour band across the top holding a two-line bold headline, the shoe photographed on wet asphalt at dawn in the middle, two small floating pill badges over the photo, and a wide rounded button at the bottom. Replace the coral shoe with the sage-green and cream trail shoe from the second image, keeping its shape, colours and details faithful. Change the colour scheme from navy and coral to deep forest green and warm cream. The headline reads \"BUILT FOR MILE 20.\" on two lines. The badges read \"TRAIL GRIP\" and \"8.1 OZ\". The button reads \"SHOP THE TRAIL\".";
-
-for (const [file, extra] of [
-  ["build-1.webp", " Use a wider crop with more asphalt visible under the shoe."],
-  ["build-2.webp", " Fill the frame with the shoe so it reads clearly at small sizes."],
-]) {
-  process.stdout.write(`rebuild ${file} ... `);
-  const r = await editImage({
-    imageUrls: [comp.url, product.url],
-    instruction: REBUILD + extra,
-    needsText: true,
-    aspectRatio: "4:5",
-  });
-  if (!r.ok) { console.log("FAILED", r.error); continue; }
-  console.log("ok");
-  await save(r.url, `public/landing/showcase/ads/${file}`);
-}
+// The builds made from these two (build-1..6) come from scripts/landing-ads on the v2 path.
 console.log("done");
