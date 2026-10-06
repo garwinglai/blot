@@ -26,7 +26,7 @@ const noop = () => {};
  * render, inert, so a saved edit looks and exports the way it was left.
  */
 export default function EditStageKonva({
-  image, mode, cropRect, crop, onCropChange, layers = [], strokes = [], onStroke, busy, stageRef, exportRef,
+  image, mode, cropRect, crop, onCropChange, layers = [], strokes = [], onStroke, busy, stageRef, exportRef, zoom = 1,
 }) {
   const wrapRef = useRef(null);
   const markRef = useRef(null);
@@ -56,7 +56,8 @@ export default function EditStageKonva({
   // Applied crop, only while NOT editing the frame (crop mode shows the full image).
   const appliedCrop = !cropping && crop ? crop : null;
   const view = appliedCrop || { x: 0, y: 0, width: image?.width || 1, height: image?.height || 1 };
-  const scale = image ? Math.min((box.width - 24) / view.width, (box.height - 24) / view.height, 1) : 1;
+  // Fit the visible area to the panel, then apply the zoom on top.
+  const scale = (image ? Math.min((box.width - 24) / view.width, (box.height - 24) / view.height, 1) : 1) * zoom;
   const size = brushSize(view);
 
   useEffect(() => {
@@ -111,37 +112,40 @@ export default function EditStageKonva({
   return (
     <div
       ref={wrapRef}
-      className="w-full h-full flex items-center justify-center overflow-hidden touch-none"
+      className={`w-full h-full flex overflow-auto ${brushing ? "touch-none" : ""}`}
       style={{ cursor: brushing ? "none" : "default" }}
     >
-      <Stage
-        ref={stageRef}
-        width={view.width * scale}
-        height={view.height * scale}
-        scaleX={scale}
-        scaleY={scale}
-        onPointerDown={onDown}
-        onPointerMove={onMove}
-        onPointerLeave={() => setCursor(null)}
-        style={{ background: CHECKER }}
-      >
-        <Layer>
-          <Group x={-view.x} y={-view.y}>
-            {baseImg && <KonvaImage image={baseImg} width={image.width} height={image.height} listening={false} />}
-            <Group listening={false}>
-              {layers.map((layer) =>
-                layer.type === "shape"
-                  ? <CanvasShapeLayer key={layer.id} layer={layer} isSelected={false} onSelect={noop} onTransformEnd={noop} onDragEnd={noop} />
-                  : <CanvasTextLayer key={layer.id} layer={layer} isSelected={false} onSelect={noop} onTransformEnd={noop} onDragEnd={noop} onTextChange={noop} stageRef={stageRef} />,
+      {/* m-auto, not justify-center: a zoomed stage stays scrollable to its top-left edge. */}
+      <div className="m-auto shrink-0 p-3">
+        <Stage
+          ref={stageRef}
+          width={view.width * scale}
+          height={view.height * scale}
+          scaleX={scale}
+          scaleY={scale}
+          onPointerDown={onDown}
+          onPointerMove={onMove}
+          onPointerLeave={() => setCursor(null)}
+          style={{ background: CHECKER }}
+        >
+          <Layer>
+            <Group x={-view.x} y={-view.y}>
+              {baseImg && <KonvaImage image={baseImg} width={image.width} height={image.height} listening={false} />}
+              <Group listening={false}>
+                {layers.map((layer) =>
+                  layer.type === "shape"
+                    ? <CanvasShapeLayer key={layer.id} layer={layer} isSelected={false} onSelect={noop} onTransformEnd={noop} onDragEnd={noop} />
+                    : <CanvasTextLayer key={layer.id} layer={layer} isSelected={false} onSelect={noop} onTransformEnd={noop} onDragEnd={noop} onTextChange={noop} stageRef={stageRef} />,
+                )}
+              </Group>
+              {!cropping && (
+                <BrushLayer strokes={strokes} live={live} size={size} cursor={brushing ? cursor : null} scale={scale} markRef={markRef} cursorRef={cursorRef} />
               )}
             </Group>
-            {!cropping && (
-              <BrushLayer strokes={strokes} live={live} size={size} cursor={brushing ? cursor : null} scale={scale} markRef={markRef} cursorRef={cursorRef} />
-            )}
-          </Group>
-          {cropping && <CropFrame image={image} cropRect={cropRect} scale={scale} onChange={onCropChange} />}
-        </Layer>
-      </Stage>
+            {cropping && <CropFrame image={image} cropRect={cropRect} scale={scale} onChange={onCropChange} />}
+          </Layer>
+        </Stage>
+      </div>
     </div>
   );
 }

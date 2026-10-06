@@ -1,9 +1,11 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { PhotoIcon } from "@heroicons/react/24/outline";
 import EditStage from "./EditStage";
 import CropControls from "./CropControls";
 import GeneratingOverlay from "./GeneratingOverlay";
+import ZoomControls, { DEFAULT_ZOOM } from "./ZoomControls";
 
 function Center({ children }) {
   return <div className="w-full h-full flex flex-col items-center justify-center gap-3 text-slate">{children}</div>;
@@ -26,6 +28,10 @@ function BrushHint({ hasMark, onClear }) {
 
 /** The picture and everything that floats over it. */
 export default function StageArea({ s, restoring, onPickImage, stageRef, exportRef }) {
+  // Zoom multiplies the fit-scale. A new picture or a new crop starts at the default.
+  const [zoom, setZoom] = useState(DEFAULT_ZOOM);
+  useEffect(() => setZoom(DEFAULT_ZOOM), [s.image?.id, s.crop]);
+
   return (
     <div className="flex-1 min-w-0 min-h-0 relative bg-slate/8">
       {s.mode === "crop" && (
@@ -44,6 +50,7 @@ export default function StageArea({ s, restoring, onPickImage, stageRef, exportR
           strokes={s.strokes}
           onStroke={s.addStroke}
           busy={!!s.busy}
+          zoom={zoom}
           stageRef={stageRef}
           exportRef={exportRef}
         />
@@ -60,6 +67,7 @@ export default function StageArea({ s, restoring, onPickImage, stageRef, exportR
           </button>
         </Center>
       )}
+      {s.image && <ZoomControls zoom={zoom} onChange={setZoom} disabled={!!s.busy} />}
       {s.busy === "editing" && <GeneratingOverlay />}
     </div>
   );
