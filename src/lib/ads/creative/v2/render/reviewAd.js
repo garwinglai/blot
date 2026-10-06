@@ -4,6 +4,11 @@
  * ⚠️ BROKEN THINGS ONLY (owner call 2026-10-01). It used to judge composition and empty space too,
  * and every taste fix it sent pulled the redraw toward the same safe layout.
  *
+ * ⚠️ BROKEN IS WHAT THE BUYER WOULD MISREAD, NOT A LIST (owner call 2026-10-06). It looked for a
+ * fixed list of faults and passed anything off it: an agency's terms struck through, which says the
+ * agency has none of them, a "vs" ad with one side never drawn, a line set in a pill that looks
+ * tappable. It now reads the ad as the person scrolling; the list stays as examples only.
+ *
  * ⚠️ THE ONLY READ OF THE FINAL PICTURE (owner call 2026-09-30). The DOM and pixel checks
  * (htmlToPng, inspectRender) measure what can be measured: text off the frame, a broken image,
  * an empty band. Whether the ad reads on a phone and looks like a designer made it is a
@@ -32,13 +37,10 @@ export function reviewBrief({ ad, brand, quotes = null }) {
     ad.label ? `The ad argues: ${ad.label}.` : null,
     `It was meant to show: ${ad.design.picture}`,
     ad.hook ? `The words on it should be exactly: "${ad.hook}"` : "It should carry no words of its own beyond what lives inside a depicted screen or conversation.",
-    "Look only for what is broken: a word too small or too faint to read on a phone, text cut off or set on top of other text, a misspelling, a logo you cannot make out, a depicted screen too small to read, or something that looks unfinished.",
-    // ⚠️ SAID TWICE IS BROKEN, NOT TASTE (live test 2026-10-02): a badge, a pill or a small line
-    // restating the main words ("Pack lighter" over "One pair. Whole trip."), and "Blot" five times.
-    "Also broken: the same point said twice, where a badge, a pill or a small line restates the main words in other words, or the brand's name set again and again.",
+    "Read it as the person scrolling past would, in that glance, and look only for what is broken. Broken means they would misread it, could not read it, or would stop trusting it. Read every part, marks included, the way they would: a line struck through says 'not this', a cross says 'no'. Ask: does every part of it say what the ad argues, or does any of it say something else, even the opposite? Is anything the idea needs missing from the picture? Would anything look like a button they could tap? Then the plainer faults: a word too small or too faint to read on a phone, text cut off or set on top of other text or a mark, a misspelling, a logo you cannot make out, a depicted screen too small to read, something that looks unfinished, the same point said twice, or the brand's name set again and again.",
     // A reworded quote is a false statement, so it is broken, not a matter of taste (round 10).
     !Array.isArray(quotes) ? null : quotes.length ? `A customer's real words, the only ones that may appear as a quote: ${quotes.slice(0, 6).map((q) => `"${q}"`).join(" ")} Words set as a customer quote that are not one of these, or a quote credited to a person, are broken.` : "Any words set as a customer quote, or credited to a customer, are broken.",
-    "Space, palette, layout and style are the designer's call, not a fix. When nothing is broken, it ships.",
+    "Space, palette, layout and style are the designer's call, and the words were chosen with the owner, so none of those is a fix. When nothing is broken, it ships.",
   ].filter(Boolean).join("\n");
 }
 
