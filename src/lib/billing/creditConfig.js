@@ -121,23 +121,37 @@ export const PLANS = {
   // so the two must move together. monthlyGrant stays 0: the signup gift is
   // one-time and lands in the rollover pool, it is not a recurring allotment.
   free: { id: "free", label: "Free", credits: 1500, monthlyGrant: 0, priceUsd: 0 },
+  // ⚠️ REPRICED 2026-10-05: Light $59 ($49/mo on six months) / 2,200 credits, Pro $149
+  // ($119/mo on six months) / 6,000. Sized from a modeled month at measured unit costs
+  // (see planCapacity), not from what anyone happened to use: almost all ledger spend
+  // to date is our own test accounts.
+  //
+  // ⚠️ THESE GRANTS ASSUME THE LIGHTER AGENT SCHEDULE (a quick daily check, a full Opus
+  // read weekly on Light and twice a week on Pro). On the schedule live today, a full
+  // read every morning, one campaign's agent alone is ~1,900 credits a month and a
+  // Light user runs dry around day 25. The schedule change is the next piece of work.
+  //
+  // ⚠️ `liveCampaigns` is what the card states and planCapacity reserves credits for.
+  // Nothing enforces it yet; the cap ships with the agent schedule work.
   light: {
     id: "light",
     label: "Light",
-    credits: 3500,
-    monthlyGrant: 3500, // re-granted each CREDIT CYCLE (always monthly, see below)
-    priceUsd: 79,
+    credits: 2200,
+    monthlyGrant: 2200, // re-granted each CREDIT CYCLE (always monthly, see below)
+    priceUsd: 59,
+    liveCampaigns: 1,
     stripePriceId: process.env.STRIPE_PRICE_LIGHT,
-    semiAnnual: { totalUsd: 399, stripePriceId: process.env.STRIPE_PRICE_LIGHT_6MO },
+    semiAnnual: { totalUsd: 294, stripePriceId: process.env.STRIPE_PRICE_LIGHT_6MO },
   },
   pro: {
     id: "pro",
     label: "Pro",
-    credits: 8500,
-    monthlyGrant: 8500,
+    credits: 6000,
+    monthlyGrant: 6000,
     priceUsd: 149,
+    liveCampaigns: 3,
     stripePriceId: process.env.STRIPE_PRICE_PRO,
-    semiAnnual: { totalUsd: 749, stripePriceId: process.env.STRIPE_PRICE_PRO_6MO },
+    semiAnnual: { totalUsd: 714, stripePriceId: process.env.STRIPE_PRICE_PRO_6MO },
   },
 };
 
@@ -170,10 +184,12 @@ export const SEMIANNUAL_MONTHS = 6;
  * checkout, and the plan-change flow get their numbers, so a price only ever
  * changes in PLANS above.
  *
- * `savingsPct` is FLOORED, never rounded: the semi-annual totals are round dollar
- * amounts rather than exactly 15% off, so the real discount is 15.5% (Light) and
- * 16.1% (Pro). Flooring means the badge always understates the deal — the one
- * safe direction to be wrong on a public price claim.
+ * `savingsPct` is ROUNDED TO THE NEAREST WHOLE PERCENT (owner's call, 2026-10-05).
+ * The semi-annual totals are round dollar amounts, so the real discount is 16.9%
+ * (Light) and 20.1% (Pro). It used to be floored so the badge could never overstate,
+ * but a floor printed Light's 16.9% as "16%", which reads as a smaller deal than the
+ * one on offer. Rounding overstates by at most half a point, and the full dollar
+ * saving is printed beside it, so the reader can check it.
  *
  * Returns null for a plan/interval we don't sell (e.g. free, or a paid plan whose
  * semi-annual Stripe price env isn't set yet).
@@ -194,7 +210,7 @@ export function priceOptionFor(planId, interval = "monthly") {
       listUsd, // the same 6 months bought monthly — the crossed-out number
       perMonthUsd: totalUsd / SEMIANNUAL_MONTHS,
       savingsUsd: listUsd - totalUsd,
-      savingsPct: Math.floor(((listUsd - totalUsd) / listUsd) * 100),
+      savingsPct: Math.round(((listUsd - totalUsd) / listUsd) * 100),
     };
   }
 
@@ -212,7 +228,7 @@ export function priceOptionFor(planId, interval = "monthly") {
 
 /**
  * How many times the cheapest paid plan's monthly credits `planId` grants —
- * 36,000 against 13,000 puts Pro at 2.7x Light.
+ * 6,000 against 2,200 puts Pro at 2.7x Light.
  *
  * This is a VOLUME claim, not a value-per-dollar one: Pro is 2.7x the credits at
  * 2x the price, so a dollar goes 1.3x as far, not 2.7x. Both figures are honest;
@@ -239,8 +255,8 @@ export const BASE_PLAN_LABEL = PLANS[PAID_PLAN_IDS[0]].label;
  *
  * "Value" here means what the credits are worth at the à-la-carte top-up rate,
  * which is how this site has always used the word (the retired Pro ribbon read
- * "+15,000 credits · $75 value"). Pro's 36,000 credits are $180 at that rate
- * against Light's $65 — so "more than double" is the literal ratio, not a
+ * "+15,000 credits · $75 value"). Pro's 6,000 credits are $300 at that rate
+ * against Light's $110 — so "more than double" is the literal ratio, not a
  * flourish.
  *
  * Every threshold is STRICT (`>`, never `>=`): at exactly 2x the honest word is

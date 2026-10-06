@@ -330,34 +330,37 @@ export const PRICING_V2 = {
       { kind: "Image models", names: ["Nano Banana", "Flux", "Seedream"] },
     ],
   },
-  // Volume claims only. {n} is a range ("3 to 4") filled from
-  // planCapacity(planId), derived from the plan's monthly credits. Never
-  // hand-write the counts. The low end is a balanced month, the high end is the
-  // same mix using the whole grant.
+  // What each plan does, in agency terms: strategy, ads, analysis, watching. The
+  // numbers are {ads} and {campaigns}, filled from planCapacity(planId) so they can
+  // never drift from billing. Exactly one line per plan carries {ads} (a test pins it).
   //
-  // Landing page reviews are listed because they draw on the same credit pool
-  // (Firecrawl bills two pages per read, phone and desktop). "reviews", not
-  // "analyses", so the card does not name two kinds of analysis.
-  volume: [
-    "{n} campaigns a month",
-    "{n} performance analyses",
-    "{n} AI ad images",
-  ],
-  // planId maps to creditConfig PLANS[planId] for price + credits.
+  // ⚠️ NO "1 CAMPAIGN" LINE ON LIGHT, ON PURPOSE (owner's call 2026-10-05). Stated
+  // bare it reads like Blot does very little. The campaign allowance is still real
+  // (PLANS.light.liveCampaigns) and Pro names its count because there it is the
+  // reason to upgrade.
   plans: [
     {
       planId: "light",
-      // Bands are by monthly ad spend, the number every advertiser knows.
-      // budgetStrategyPlaybook's testing budget ($30-100/day) fits Light's band.
-      // The target avatar ($150-1,500/day) starts where Pro starts.
-      badge: "Best for $1k to $5k ad spend per month",
-      support: "Basic support",
+      features: [
+        "Good for $25 to $100 a day in ad spend",
+        "Campaign strategy, targeting and budgets",
+        "About {ads} new ads a month, images and copy",
+        "Performance analysis with clear next steps",
+        "Watches your campaign every day",
+        "Basic support",
+      ],
     },
     {
       planId: "pro",
-      badge: "Best for $5k+ ad spend per month",
       featured: true,
-      support: "Priority support",
+      features: [
+        "Good for $150+ a day in ad spend",
+        "Up to {campaigns} campaigns, each with its own strategy",
+        "About {ads} new ads a month, images, copy and video",
+        "Performance analysis with clear next steps",
+        "Watches every campaign every day",
+        "Priority support",
+      ],
     },
   ],
   // One label for both plan cards, the same string the hero and closing CTA render.

@@ -159,7 +159,7 @@ export default function ChangePlanSection({ status, busy, onRefresh, onStartChec
         <div className="min-w-0">
           <div className="font-medium text-ink">Plans</div>
           <div className="mt-1 text-sm text-slate">
-            Every plan gets the full team and the same models. The difference is monthly credits.
+            Every plan gets the full team and the same models. The difference is monthly credits and how many campaigns run at once.
           </div>
         </div>
       </div>
@@ -170,8 +170,9 @@ export default function ChangePlanSection({ status, busy, onRefresh, onStartChec
           const isPendingTarget = pendingPlan === plan.id;
           const isUpgrade = isPaid && rank(plan.id) > rank(currentPlan);
           // Credits multiple vs the cheapest plan (plans is sorted cheapest first).
+          // Floored: 6,000 against 2,200 is 2.7x, and rounding printed "3x usage".
           const baseCredits = status.plans[0]?.credits || 0;
-          const multiple = baseCredits ? Math.round(plan.credits / baseCredits) : 1;
+          const multiple = baseCredits ? Math.floor(plan.credits / baseCredits) : 1;
           // Fall back to the monthly option, then to the bare price, so a plan
           // whose semi-annual price isn't configured still renders a number.
           const option = plan.options?.[shownInterval] || plan.options?.monthly;

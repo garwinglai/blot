@@ -4,7 +4,8 @@ import { useId } from "react";
 import { ChevronDownIcon } from "@heroicons/react/24/outline";
 
 /**
- * A select that matches the Input primitive, for the revenue band.
+ * A labelled select that matches the Input primitive. Used by the giveaway form
+ * (revenue band) and the done-for-you form (the onboarding survey questions).
  *
  * ⚠️ Not ui/SelectDropdown: that component is built for filter bars (a chip
  * trigger, no label, no error state, no empty option) and would read as a
@@ -15,7 +16,7 @@ import { ChevronDownIcon } from "@heroicons/react/24/outline";
  * which is faster to use than anything we would build, works with the
  * keyboard for free, and cannot desync from the form state.
  */
-export default function ApplySelect({ label, value, onChange, options, placeholder, error, id, ...props }) {
+export default function FormSelect({ label, value, onChange, options, placeholder, error, id, ...props }) {
   // Bound by id, exactly as ui/Input does it. Copying the classes from that
   // primitive without copying its label wiring would have made this the one
   // field on the form a screen reader could not name.

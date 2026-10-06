@@ -18,15 +18,16 @@ import { planCapacity, capacityCreditCost } from "../planCapacity";
 import { PRICING_V2 } from "@/content/landing-v2";
 
 describe("semi-annual pricing", () => {
-  it("never advertises a bigger discount than it gives", () => {
+  // Rounded to the nearest percent (owner's call 2026-10-05: Light's 16.9% reads
+  // "17%", not "16%"). So the badge may overstate, but never by more than half a
+  // point, and the exact dollar saving is printed next to it.
+  it("advertises the discount it gives, to the nearest percent", () => {
     for (const id of PAID_PLAN_IDS) {
       const opt = priceOptionFor(id, "semiannual");
       const realPct = ((opt.listUsd - opt.chargeUsd) / opt.listUsd) * 100;
-      // Floored, so the badge always understates — the only safe direction to be
-      // wrong on a public price claim.
-      expect(opt.savingsPct, id).toBeLessThanOrEqual(realPct);
-      expect(opt.savingsPct, id).toBeGreaterThan(realPct - 1);
+      expect(Math.abs(opt.savingsPct - realPct), id).toBeLessThanOrEqual(0.5);
     }
+    expect(priceOptionFor("light", "semiannual").savingsPct).toBe(17);
   });
 
   // The toggle promises "more than N% off" using the SMALLEST saving, so the
@@ -82,9 +83,9 @@ describe("semi-annual pricing", () => {
   // ⚠️ THE MULTIPLE HERE WAS 2x AND CAME DOWN WITH THE 3x MONTHLY FLOOR — same cause,
   // see creditPeg.test.js. Semi-annual is the THINNEST point in the whole system,
   // because the term discount compounds on top of a grant that now has to cover an
-  // always-on agent: Light 1.9x and Pro 1.5x at full consumption.
+  // always-on agent. Repriced 2026-10-05: Light 2.2x and Pro 2.0x at full consumption.
   //
-  // ⚠️ SO THIS IS THE FIRST LEVER TO PULL IF MARGIN NEEDS ROOM. Trimming the 15-16%
+  // ⚠️ SO THIS IS THE FIRST LEVER TO PULL IF MARGIN NEEDS ROOM. Trimming the 17-20%
   // term discount costs less than raising a headline price, and it only touches the
   // buyers already committing for six months.
   it("stays clear of cost at the discounted rate", () => {
@@ -105,13 +106,18 @@ describe("semi-annual pricing", () => {
 // break is that all of them fit inside ONE month's credits TOGETHER — the bug
 // the old hardcoded copy had, where 240 ad images alone outran the grant.
 describe("what a month of credits buys", () => {
-  // The card fills {n} POSITIONALLY from planCapacity, so a line added to the
-  // copy without a matching count prints a confident "About 0 …". Cheap to get
-  // wrong, invisible in review, and it ships to the pricing page.
-  it("has exactly one derived count for every volume line on the card", () => {
-    const units = Object.keys(planCapacity(PAID_PLAN_IDS[0]));
-    expect(PRICING_V2.volume).toHaveLength(units.length);
-    for (const line of PRICING_V2.volume) expect(line).toContain("{n}");
+  // The card fills {ads} from planCapacity. A plan with no {ads} line hides the
+  // one number a buyer compares on; two would print it twice.
+  it("states each plan's ad estimate exactly once, derived not typed", () => {
+    for (const plan of PRICING_V2.plans) {
+      const lines = plan.features.filter((l) => l.includes("{ads}"));
+      expect(lines, plan.planId).toHaveLength(1);
+      expect(plan.features.join(" "), plan.planId).not.toMatch(/\b\d+ (new )?ads\b/);
+    }
+  });
+
+  it("lists exactly the paid plans, in tier order", () => {
+    expect(PRICING_V2.plans.map((p) => p.planId)).toEqual(PAID_PLAN_IDS);
   });
 
   it("fits every claim on the card inside one month's credits, together", () => {
@@ -120,19 +126,9 @@ describe("what a month of credits buys", () => {
     }
   });
 
-  // Headroom, not a coincidence: a card quoting 100% of the grant would leave a
-  // user dry mid-month. The bound here is deliberately loose because the real
-  // safety margin isn't in this total — it's in the unit costs, which are
-  // budgeted well above measured usage (an analysis is billed at 200 against 33
-  // measured, a campaign at the p75 rather than the p50).
-  it("leaves the month some slack", () => {
-    for (const id of PAID_PLAN_IDS) {
-      const used = capacityCreditCost(id) / PLANS[id].monthlyGrant;
-      expect(used, id).toBeLessThan(0.97);
-      // Not so conservative the card undersells what the plan really does.
-      expect(used, id).toBeGreaterThan(0.7);
-    }
-  });
+  // Slack is pinned in planCapacity.test.js, against the MEASURED ad cost: the
+  // budgeted cost is where the headroom lives, so the total at that cost can
+  // legitimately reach the whole grant (Pro does, exactly).
 
   it("scales with the plan, so the dearer plan never claims less", () => {
     const light = planCapacity(PAID_PLAN_IDS[0]);

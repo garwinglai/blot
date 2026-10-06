@@ -2,17 +2,17 @@
 
 import { PriceBlock } from "@/components/ui/PriceBlock";
 import { PLANS } from "@/lib/billing/creditConfig";
-import { planCapacityRange } from "@/lib/billing/planCapacity";
+import { planCapacity } from "@/lib/billing/planCapacity";
 
 /**
  * One plan inside the trial-over modal.
  *
- * It leads with campaigns, not credits. planCapacity derives what a month buys,
- * so the card says that instead of a credit count.
+ * It leads with what Blot does, not credits. planCapacity derives the ad count
+ * from the plan's credits, so the line can never promise more than the plan buys.
  */
 export default function TrialPlanCard({ planId, interval, busy, onSubscribe }) {
   const config = PLANS[planId];
-  const capacity = planCapacityRange(planId);
+  const capacity = planCapacity(planId);
 
   return (
     <div className="flex flex-col rounded-2xl border border-ink/10 bg-card p-5">
@@ -28,8 +28,8 @@ export default function TrialPlanCard({ planId, interval, busy, onSubscribe }) {
       {/* flex-1 absorbs the height difference between cards so both buttons sit
           at the bottom. It relies on items-stretch on the parent grid. */}
       <p className="mt-4 flex-1 text-sm text-ink">
-        About <span className="font-semibold">{capacity.campaigns[0]} campaigns</span> a month,
-        with the ads and the analysis that go with them.
+        {capacity.campaigns > 1 ? `Up to ${capacity.campaigns} campaigns` : "Your campaign"}, run and watched
+        every day, with about <span className="font-semibold">{capacity.adImages} new ads</span> a month.
       </p>
 
       <button

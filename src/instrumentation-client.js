@@ -48,5 +48,8 @@ initBotId({
      * much bigger spam target.
      */
     { path: "/api/giveaway/apply", method: "POST" },
+    // The done-for-you request form on the pricing page. Writes a row and mails
+    // team@blot.dev from a public page, same as /api/contact.
+    { path: "/api/done-for-you", method: "POST" },
   ],
 });

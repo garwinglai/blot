@@ -207,7 +207,8 @@ describe("plan economics survive the rescale", () => {
   // the product rather than large enough to cover what people happened to use. Six
   // managed campaigns cost ~$77/month of real COGS. Three times that is $231, so there
   // is no arrangement that sells six managed campaigns at $179 and clears a 3x
-  // full-consumption markup. Light lands at 2.3x, Pro at 1.8x.
+  // full-consumption markup. Light landed at 2.3x, Pro at 1.8x (2.7x and 2.5x since
+  // the 2026-10-05 repricing).
   //
   // What the floor still guards is the thing it was really for: never selling near cost.
   // The margin question moved to cases that actually happen — see planCapacity, where
@@ -220,10 +221,11 @@ describe("plan economics survive the rescale", () => {
   });
 
   // Pinned, so a grant or price change has to come HERE and say so rather than drifting.
+  // 2026-10-05 repricing: Light $59 / 2,200, Pro $149 / 6,000 (was 2.26x / 1.75x).
   it("prices each plan at the markup the repricing chose", () => {
     const markup = (id) => PLANS[id].priceUsd / (PLANS[id].credits / CREDITS_PER_USD);
-    expect(markup("light")).toBeCloseTo(2.257, 2);
-    expect(markup("pro")).toBeCloseTo(1.753, 2);
+    expect(markup("light")).toBeCloseTo(2.682, 2);
+    expect(markup("pro")).toBeCloseTo(2.483, 2);
   });
 
   it("prices top-ups above the best subscription rate, so subscribing still wins", () => {

@@ -1,11 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Input } from "@/components/ui";
+import { Input, FormSelect } from "@/components/ui";
 import { isWebUrl, normalizeWebUrl } from "@/lib/utils/webUrl";
 import { validName, validEmail, validPhone, readAttribution } from "@/lib/giveaway/applicationFields";
 import { APPLY, ARR_BRACKETS } from "@/content/apply";
-import ApplySelect from "./ApplySelect";
 import ApplyConfirmations from "./ApplyConfirmations";
 import ApplySuccess from "./ApplySuccess";
 
@@ -101,7 +100,7 @@ export default function ApplyForm() {
                 "acme.com" before normalizeWebUrl gets to it. */}
             <Input label={APPLY.form.fields.website} value={values.websiteUrl} onChange={set("websiteUrl")} disabled={sending} placeholder="acme.com" autoComplete="url" />
 
-            <ApplySelect
+            <FormSelect
               label={APPLY.form.fields.arr}
               value={values.currentArr}
               onChange={set("currentArr")}

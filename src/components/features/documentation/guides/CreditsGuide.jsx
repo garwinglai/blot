@@ -39,12 +39,13 @@ export default function CreditsGuide() {
       <GuideSection id="spends" title="What spends credits">
         <Bullets
           items={[
-            "Chat. A few credits a message. A long conversation carrying a lot of context costs more than a short one.",
-            "Ad images. Between 30 and 150 credits an image, depending on which image model made it.",
-            "Video. Between 800 and 2,000 credits for a five second clip, depending on the model. A ten second clip is about double.",
-            "Web search. 16 credits a search.",
-            "Reading a page. 1 credit a page. A landing page review reads the phone and the desktop version, so it is 2.",
-            "Campaign analysis. Usually under 200 credits for a full read of how a campaign is doing.",
+            // Measured from the ledger at 1 credit = 1 cent of our cost (2026-10-03).
+            "Chat. Usually under 20 credits a message. Planning a campaign takes heavier messages, up to about 100.",
+            "Ad images. Between 4 and 15 credits an image, depending on which image model made it, plus a few more for writing the ad.",
+            "Video. Between 56 and 200 credits for a five second clip, depending on the model. A ten second clip is about double.",
+            "Web search. 2 credits a search.",
+            "Landing page review. About 10 credits.",
+            "Campaign analysis. About 50 to 75 credits for a full read of how a campaign is doing.",
             "Brand import. Blot reads about seven pages of your site and writes up what it found. The reading and the writing both count.",
           ]}
         />
@@ -60,8 +61,9 @@ export default function CreditsGuide() {
 
       <GuideSection id="plans" title="What each plan gets you">
         <p>
-          Every plan does everything. Same models, same features. The only
-          difference is how many credits land each month.
+          Every plan does everything. Same models, same features. The
+          difference is how many credits land each month and how many
+          campaigns can run at once.
         </p>
         <Steps
           items={[
@@ -79,12 +81,11 @@ export default function CreditsGuide() {
           price. Credits still land monthly either way, not six months at once.
         </p>
         <p>
-          In practice a month of {light.label} covers roughly{" "}
-          {lightMonth.campaigns} campaigns, {lightMonth.analyses} analyses and{" "}
-          {lightMonth.adImages} ad images. {pro.label} covers roughly{" "}
-          {proMonth.campaigns} campaigns, {proMonth.analyses} analyses and{" "}
-          {proMonth.adImages} ad images. Those come out of one shared balance, so
-          spending less on images leaves more for everything else.
+          In practice a month of {light.label} runs {lightMonth.campaigns} campaign,
+          watched every day, with about {lightMonth.adImages} new ads. {pro.label} runs
+          up to {proMonth.campaigns} campaigns with about {proMonth.adImages} new ads.
+          It all comes out of one shared balance, so spending less on ads leaves more
+          for everything else.
         </p>
       </GuideSection>
 

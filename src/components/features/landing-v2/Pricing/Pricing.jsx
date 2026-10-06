@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { PRICING_V2 } from "@/content/landing-v2";
 import PricingCard from "./PricingCard";
+import DoneForYouCard from "./DoneForYouCard";
 import IntervalToggle from "@/components/ui/IntervalToggle";
 
 /**
@@ -47,8 +48,9 @@ export default function PricingV2({ onOpenSignup }) {
 
       {/* gap-10 stacked: the Pro card's value pill hangs above its own top edge,
           and at gap-6 it crowds the card above it. Side by side there's no card
-          above, so md drops back to gap-6. */}
-      <div className="mx-auto mt-12 grid max-w-4xl items-start gap-10 md:grid-cols-2 md:gap-6">
+          above, so lg drops back to gap-6. Three across only from lg: at md
+          width three cards squeeze the $ headline and wrap every bullet. */}
+      <div className="mx-auto mt-12 grid max-w-6xl items-start gap-10 lg:grid-cols-3 lg:gap-6">
         {PRICING_V2.plans.map((plan) => (
           <PricingCard
             key={plan.planId}
@@ -57,6 +59,7 @@ export default function PricingV2({ onOpenSignup }) {
             onOpenSignup={onOpenSignup}
           />
         ))}
+        <DoneForYouCard />
       </div>
     </section>
   );

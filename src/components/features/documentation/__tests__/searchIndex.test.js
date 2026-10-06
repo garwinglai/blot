@@ -18,8 +18,8 @@ describe("searchGuides", () => {
   });
 
   it("reaches text inside Steps and Bullets, not just paragraphs", () => {
-    // "16 credits a search" lives in a Bullets item in the credits guide.
-    const results = searchGuides("16 credits");
+    // "2 credits a search" lives in a Bullets item in the credits guide.
+    const results = searchGuides("credits a search");
     expect(results.some((r) => r.section === "spends")).toBe(true);
   });
 

@@ -10,6 +10,7 @@ import CancelSubscriptionModal from "@/components/features/billing/CancelSubscri
 import ReferAFriendCard from "@/components/features/billing/ReferAFriendCard";
 import PaymentHistoryModal from "@/components/features/billing/PaymentHistoryModal";
 import ChangePlanSection from "./ChangePlanSection";
+import DoneForYouSection from "./DoneForYouSection";
 import { summarizeUsage, fmtUsd, fmtPct } from "@/lib/billing/usageSummary";
 import TrialBanner from "@/components/features/billing/TrialBanner";
 
@@ -291,6 +292,8 @@ export default function BillingSection() {
           startCheckout({ type: "subscription", plan, interval }, "subscription")
         }
       />
+
+      <DoneForYouSection />
 
       {/* Manage subscription — cancel / refund for active subscribers. Refund stays
           reachable while the plan is still active even after canceling. */}

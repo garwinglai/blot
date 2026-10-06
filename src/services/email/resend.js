@@ -40,7 +40,7 @@ export const getAppUrl = () => {
 
 /** Escape text that gets interpolated into an email's HTML body. Business names
  *  are user-supplied, so an unescaped one is markup injection into the email. */
-const escapeHtml = (s) =>
+export const escapeHtml = (s) =>
   String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /**

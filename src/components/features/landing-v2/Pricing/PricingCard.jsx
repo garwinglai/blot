@@ -3,52 +3,40 @@
 import { CheckIcon } from "@heroicons/react/24/solid";
 import { PRICING_V2 } from "@/content/landing-v2";
 import { PLANS, PAID_PLAN_IDS } from "@/lib/billing/creditConfig";
-import { planCapacityRange, capacityMultipleLabel } from "@/lib/billing/planCapacity";
+import { planCapacity, capacityMultipleLabel } from "@/lib/billing/planCapacity";
 import { PriceBlock } from "@/components/ui/PriceBlock";
 import { PRESS } from "../press";
 
 const fmt = (n) => n.toLocaleString("en-US");
 
 /**
- * The five bullets. Four volume claims with their counts derived from the
- * plan's credits, then the support tier — the one line that differs by tier for
- * a reason other than volume.
- *
- * Order must match PRICING_V2.volume exactly — the counts are positional, so a
- * line added there without its number here silently prints "0".
+ * The plan's bullets from PRICING_V2, with {ads} and {campaigns} filled from
+ * planCapacity so the numbers can never drift from the credits behind them.
  */
-// "3 to 4", or just "3" when the two ends round to the same number — a range
-// whose halves are identical is a number wearing a costume.
-const spanLabel = ([lo, hi]) => (lo === hi ? fmt(lo) : `${fmt(lo)} to ${fmt(hi)}`);
-
 function featuresFor(plan) {
-  const range = planCapacityRange(plan.planId);
-  const spans = range
-    ? [range.campaigns, range.analyses, range.adImages]
-    : [];
-  return [
-    ...PRICING_V2.volume.map((line, i) =>
-      line.replace("{n}", spans[i] ? spanLabel(spans[i]) : "0"),
-    ),
-    plan.support,
-  ].filter(Boolean);
+  const cap = planCapacity(plan.planId);
+  return plan.features.map((line) =>
+    line
+      .replace("{ads}", fmt(cap?.adImages ?? 0))
+      .replace("{campaigns}", fmt(cap?.campaigns ?? 0)),
+  );
 }
 
 export default function PricingCard({ plan, interval, onOpenSignup }) {
   const config = PLANS[plan.planId];
   const featured = !!plan.featured;
-  // Why this plan is the one to pick, derived from the campaign counts printed
-  // right below it, so the badge can never drift from the bullets it sits over.
+  // Why this plan is the one to pick, derived from the ad counts printed right
+  // below it, so the badge can never drift from the bullets it sits over.
   const valueLabel = featured ? capacityMultipleLabel(plan.planId, PAID_PLAN_IDS[0]) : null;
 
   return (
     <div
       // ⚠️ order-first on mobile only. Stacked, whichever card is on top is the
       // one most readers judge the price by, and Pro is the plan most of Blot's
-      // avatar belongs on. Side by side, cheapest-on-the-left is how a two-card
-      // price table is read, so md:order-none puts the DOM order back.
+      // avatar belongs on. Side by side, cheapest-on-the-left is how a price table
+      // is read, so lg:order-none puts the DOM order back.
       className={`relative flex w-full flex-col rounded-3xl border p-8 shadow-sm backdrop-blur-sm ${
-        featured ? "order-first border-plum/40 bg-card/80 md:order-none" : "border-ink/10 bg-card/60"
+        featured ? "order-first border-plum/40 bg-card/80 lg:order-none" : "border-ink/10 bg-card/60"
       }`}
     >
       {valueLabel ? (
@@ -60,7 +48,6 @@ export default function PricingCard({ plan, interval, onOpenSignup }) {
       ) : null}
 
       <p className="text-sm font-semibold uppercase tracking-[0.18em] text-slate">{config.label}</p>
-      <p className="mt-1 text-sm text-slate">{plan.badge}</p>
 
       {/* No onIntervalChange: the term is chosen once above the cards
           (IntervalToggle), so PriceBlock draws no switch here — it states the
@@ -71,8 +58,8 @@ export default function PricingCard({ plan, interval, onOpenSignup }) {
 
       {/* ⚠️ No credit count here, on purpose. "13,000 credits every month" is a
           unit only we use: a buyer cannot price a campaign in it or compare it
-          to an agency retainer. The campaigns, analyses, page reviews and
-          images below are the same fact in units a buyer already thinks in.
+          to an agency retainer. The bullets below say what the plan does in
+          the terms an agency would, with the ad count derived from the credits.
           Credits are still what the account is metered in, and the docs
           (CreditsGuide) still teach them. */}
       {/* px-3 below sm, not px-8: the button is w-full with a centred label, so
