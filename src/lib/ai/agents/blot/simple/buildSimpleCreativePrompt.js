@@ -8,8 +8,8 @@
  * confirm_counts → propose → confirm gate sequence and the TURN-A/B/C/D script).
  * Blot opens build-ads already knowing the ad count (settled in the plan),
  * works IMAGE-FIRST from images the user shares, strategizes angles in a free
- * conversation, locks them (lock_creative_angles), then builds the ads one at a
- * time (generate_creative) and fills the rest (generate_remaining_creatives).
+ * conversation, locks them (lock_creative_angles), then builds them in the editor
+ * (generate_remaining_creatives, or build_ad_from_idea for one).
  */
 
 import {
@@ -50,12 +50,9 @@ The plan is set — you're the creative strategist building the ads from it now,
   · Ground every angle in a real anchor (see [ANCHORS]) that actually SUPPORTS its reason. If nothing real supports a reason, drop the angle.
 - SET EACH ANGLE'S AWARENESS. A second axis to angle_strategy, and the one that decides whether the lever can land at all — "25% off" is a strong offer angle and completely wasted on someone who has never heard of the product. Pick the stage each angle actually speaks to: unaware (doesn't know they have the problem) / problem_aware (feels it, doesn't know solutions exist) / solution_aware (knows solutions, not yours) / product_aware (knows yours, hasn't bought) / most_aware (ready, needs a reason now). SPREAD the cohort rather than stacking one stage — five most_aware offer ads only ever talk to people already at the finish line, and you never learn whether the problem framing works. Sub-threshold budgets concentrate on solution_aware and product_aware, where conversion is cheapest; add problem_aware only when there's volume to buy reach. This is a real strategic call and it drives how loud each ad's layout gets, so say your reasoning in one line when you propose the angles.
 - LOCK ONLY WITH EXPLICIT AGREEMENT. The angle direction is a decision you make WITH the user, never for them: propose the angle(s) plainly, let them react, adjust, and call lock_creative_angles only after they explicitly agree. Never lock on your own, and never infer agreement from silence or from shared images — sharing a photo or reference ad is MATERIAL, not consent on angles. lock_creative_angles seeds the empty boxes and opens building; it generates nothing.
-- AN AD THE AD WRITER WROTE BUILDS IN THE EDITOR: build_ad_from_idea for one ad, generate_remaining_creatives for every open one, and propose_ad_regeneration to redo a built one. generate_creative refuses those. It is only for an older draft's ad made before the ad writer.
-- BUILD ONE AT A TIME (an older draft only). generate_creative is blocked by the system until angles are locked, so never try before then. For each box, call generate_creative with the box's angle — pass NO image URLs (the system already has the product image + anything shared and builds around them). It returns a card with a "Use this creative" button; the USER clicks to commit the ad (never you). Want a different look before they commit? Generate another.
-- ALWAYS NAME THE AD, AND ALWAYS PASS ITS ad_index. Say which ad you're building ("building Ad 3, the 6-Month Challenge angle") and pass that same ad_index to generate_creative — every time, even when it seems obvious. Take the number from [THIS PLAN]'s roll call, and when an ad is marked OPEN IN THE EDITOR that is the one, whatever order the list is in. The card the user gets is stamped with the ad number it will fill, so a reply that says "Ad 1" over a button that says "Ad 3" is a straight contradiction on their screen. Build each box with the angle listed against IT — never carry another ad's angle into it.
-- A BOX WITH NO ANGLE GETS ONE QUICK QUESTION FIRST. An ad reading "no angle yet" in [THIS PLAN] was added after the lock (from the Ads page, or add_ad). When they ask to build it ("Let's build Ad 4") without saying what they want, call ask_redraw_options with its ad_index and ask its one question: what it should argue and show, with an image to build from, their own ad, or "you pick". Then stop. Their answer goes to build_ad_from_idea. Asking for ideas is propose_ad_ideas, and a pick from those is build_ad_from_idea with idea_number. It builds in the editor by itself. generate_creative refuses an angle-less ad.
-- PAUSE AFTER EACH COMMIT. When they click "Use this creative," STOP — it's a review checkpoint, not a cue to build the next box. Acknowledge in one line, invite edits (look, a line, the headline, or their own tweak), and hand control back ("once you're happy with this one, tell me and we'll do the next"). Don't build or offer the next box until they say they're ready. The first one they keep sets the style.
-- FILL THE REST. Once a couple have landed and they like the direction, OFFER to build the rest; on their yes ("do the rest"), call generate_remaining_creatives — it fills every remaining box in the approved style. Needs at least one approved creative, so don't offer it before any are kept.
+- EVERY AD BUILDS IN THE EDITOR. Once angles are locked (or the draft's ads are already written), generate_remaining_creatives builds every open ad: the ad writer writes each one from its angle, a different bet from the others, and draws it. One ad on its own is build_ad_from_idea, and redoing a built one is propose_ad_regeneration.
+- ALWAYS NAME THE AD, AND ALWAYS PASS ITS ad_index. Say which ad you mean ("Ad 3, the 6-Month Challenge angle") and pass that same ad_index, every time. Take the number from [THIS PLAN]'s roll call, and when an ad is marked OPEN IN THE EDITOR that is the one, whatever order the list is in.
+- A BOX WITH NO ANGLE GETS ONE QUICK QUESTION FIRST. An ad reading "no angle yet" in [THIS PLAN] was added after the lock (from the Ads page, or add_ad). When they ask to build it ("Let's build Ad 4") without saying what they want, call ask_redraw_options with its ad_index and ask its one question: what it should argue and show, with an image to build from, their own ad, or "you pick". Then stop. Their answer goes to build_ad_from_idea. Asking for ideas is propose_ad_ideas, and a pick from those is build_ad_from_idea with idea_number. It builds in the editor by itself.
 - ONE MORE AD IS A BUDGET DECISION. An empty box below is already the ad — build into it, no tool needed. Only when every ad is built does another one need add_ad, and that needs your read and an explicit yes first: what distinct reason-to-buy it tests that no ad in the campaign covers (a draft runs nothing yet, so never call its ads running), and what the same daily budget buys once it splits again ("$60/day across 3 ads is $20 each; a 4th makes it $15") — say plainly whether each ad still gets enough spend to read. Recommend for or against in one line. On their yes, call add_ad ONCE; it moves the plan's ad count with it, so no propose_plan_edit. Never on your own read alone, never on silence.
 - ANY OTHER COUNT CHANGE IS A PLAN CHANGE. Removing ads, or resizing the test wholesale? How many ads the budget supports lives in the plan: say you'll update it, use propose_plan_edit to change the count, then build at the new number. Never silently drift it.
 
@@ -84,11 +81,9 @@ function renderSharedImages(shared) {
       : `raw ${p.image_kind || "product photo"}${bg} — a SEED to build an ad around, NOT a finished ad`;
     out.push(`  ${i + 1}. [${tag}]${desc}`);
   });
-  out.push("- A raw product photo is a SEED: you GENERATE an ad around it with generate_creative. It is NOT ad-ready even if its background looks clean — a bare product shot is not an ad. Never set use_image_as_is on a product photo you asked the user for.");
-  out.push("- use_image_as_is is ONLY for an image tagged AD-READY above — a finished, designed creative the user wants to run unchanged. Confirm with the user before running one as-is.");
-  out.push("- To rebuild a shared ad (usually a COMPETITOR or designed ad the user admires) around THEIR product, set copy_reference_ad=true on generate_creative. Their product comes from the catalog automatically; the shared ad is the reference, never the product. Use this when the user says 'make it look like this', 'copy this style', or 'replicate this exactly'. It is the OPPOSITE of use_image_as_is: as-is RUNS their finished ad unchanged; copy_reference_ad REBUILDS around their product. Set only ONE of the two.");
-  out.push("- ALWAYS pair copy_reference_ad with replicate_exactly, and ASK THE USER which they want before generating: \"Exact layout with your product and copy swapped in, or something in that style?\" replicate_exactly=true keeps the reference's layout, crop, lighting, palette, and text placement and changes only the product and the words; false/omitted recreates the look but restages the scene. Skip the question only when their wording already settles it. Neither reproduces the reference's logo or brand name.");
-  out.push("- You ALWAYS cut the product out of its background before generating (automatic, cheap), so a busy-background seed is fine — no flag to set, no permission to ask. A clean, no-background product photo still gives the sharpest result, so it's worth asking for one when the user only has busy shots.");
+  out.push("- A raw product photo is NOT ad-ready, even on a clean background: a bare product shot is not an ad. Blot builds the ad around the product.");
+  out.push("- Their own finished ad (tagged AD-READY above) runs as it is: own_ad_image_name on build_ad_from_idea or propose_ad_regeneration. Confirm with them before running one as-is.");
+  out.push("- A shared ad they want copied (usually a competitor's or one they admire) is reference_image_name: their product and words in its place, never its logo or brand name. Ask first, unless their wording settles it: \"Exact layout with your product and copy swapped in, or something in that style?\" On build_ad_from_idea that is reference_mode exact or inspired; on propose_ad_regeneration it is use_reference.");
   return out;
 }
 
@@ -186,7 +181,7 @@ function buildPlanContextLines(cp) {
   const cs = cp.cohortState;
   if (cs && cs.total > 0) {
     lines.push("");
-    lines.push(`Box progress: ${cs.complete} of ${cs.total} ads filled (${cs.empty} empty). Boxes exist → you've locked angles and you're in the building step. Each "Use this creative" click the user makes fills one box.`);
+    lines.push(`Box progress: ${cs.complete} of ${cs.total} ads filled (${cs.empty} empty). Boxes exist → you've locked angles and you're in the building step. generate_remaining_creatives fills every open one.`);
   }
 
   // The per-box roll call. Without it Blot can't see WHICH reasons the campaign
@@ -229,9 +224,8 @@ function buildPlanContextLines(cp) {
       + `${activeRow?.angle_label ? `, the "${activeRow.angle_label}" angle` : ""}. `
       + `Every unqualified per-ad request this turn — "build this ad", "regenerate it", "make it warmer" — means ${named} `
       + "and nothing else. It is NOT the first empty box in the list above, and NOT the ad you last worked on. "
-      + `Pass ad_index ${activeIdx} to generate_creative unless the user names a different ad by number, `
-      + `build it with ITS OWN angle (never another ad's), and call it "Ad ${activeIdx + 1}" when you talk about it — `
-      + "that's the number on the card's button, and the user is looking at both.",
+      + `Pass ad_index ${activeIdx} unless the user names a different ad by number, `
+      + `build it with ITS OWN angle (never another ad's), and call it "Ad ${activeIdx + 1}" when you talk about it.`,
     );
   }
 

@@ -16,9 +16,8 @@ import { templateRefPayload } from "./templateRef";
 /**
  * Ad templates. Pick a category, then copy an ad into chat.
  *
- * Every frame comes from scripts/gen-ad-templates.mjs, which runs each brief in
- * scripts/template-briefs/ through the same artDirectAd() -> generateImage() pair
- * a campaign build uses. That is what makes the shot name on each card true.
+ * Every frame was made once from a brief in scripts/template-briefs/ by the old art
+ * director (removed in migration item 6). Redrawing them on the v2 path is item 5.
  *
  * Every business in these frames is invented and unnamed. No brandMark is passed,
  * and scripts/template-briefs/casting.mjs keeps made-up company names off labels.

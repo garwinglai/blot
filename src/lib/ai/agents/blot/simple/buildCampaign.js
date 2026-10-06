@@ -152,7 +152,8 @@ export function createBuildCampaignTool(context) {
       const strategy = currentStrategy(record).strategy;
       const research = readResearch(context.conversation, { productId });
       const { planArgs, angles: planAngles, assetMapping } = toBuildInput({ strategy, research, productId });
-      // What the owner said a picture should show, at the images step, honored literally at render.
+      // What the owner said a picture should show, at the images step. A v2 ad carries it in its design;
+      // an idea of their own is written around it before it is drawn (writeOpenBoxes).
       const angles = planAngles.map((angle, i) => (strategy.ads[i]?.picture_direction ? { ...angle, picture_direction: strategy.ads[i].picture_direction } : angle));
 
       // The strategy is the one decision. The pipeline builds it rather than choosing again.

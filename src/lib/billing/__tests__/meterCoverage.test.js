@@ -83,7 +83,6 @@ const COVERED_BY_SCOPE = {
   "lib/ai/agents/strategist/funnelEstimatorGrounded.js": "runBlot (via computeBudgetRecommendation)",
   "lib/ai/agents/blot/creativePhase/vision/describeProvidedImages.js": "runBlot",
   "lib/ai/agents/blot/creativePhase/vision/describeProvidedVideo.js": "runBlot (via describeProvidedImages)",
-  "lib/ai/agents/blot/creativePhase/generation/regenerateFields.js": "runBlot (via propose_ad_regeneration tool) + redraft-part route",
 
   /**
    * Angle tagging has exactly one caller, competitorResearch, and inherits that
@@ -102,25 +101,13 @@ const COVERED_BY_SCOPE = {
 
   // Creative generation — generateOneCreative and buildCohortCreatives each open
   // a scope, so everything they call downstream is attributed.
-  "lib/ai/agents/blot/creativePhase/generation/generateSingleAd.js": "generateOneCreative + creative tools",
-  "lib/ai/agents/blot/creativePhase/generation/generateReplicationConcept.js": "generateOneCreative",
-  "lib/ai/agents/blot/creativePhase/generation/planCohortBriefs.js": "buildCohortCreatives",
-  // ⚠️ Metered by generateCarouselCards ITSELF, not by an outer entry point: it
-  // runs on the cohort build (which has a scope) AND on the regen path (which
-  // does not), so only the immediate caller covers both.
-  "lib/ai/agents/blot/creativePhase/generation/planCardLines.js": "generateCarouselCards",
+  "lib/ai/agents/blot/creativePhase/generation/generateSingleAd.js": "generateOneCreative (an as-is ad's copy)",
   // Re-fetches the advertiser's own pages when the stored copy is over a week
   // old, so ad copy isn't grounded in a snapshot of a site that has since
   // changed. Firecrawl pages, not tokens — billed by recordScrapeUsage inside
   // scrapeMultiplePages, which reads the scope buildCohortCreatives opens
   // ("creative") before it calls this.
   "lib/brand/refreshStalePages.js": "buildCohortCreatives",
-  // Two entry points now: the campaign build (generateOneCreative opens its own
-  // scope) and the chat generate_ad tool, which runs inside runBlot's turn scope.
-  "lib/ai/agents/blot/creativePhase/generation/artDirectAd.js": "generateOneCreative + runBlot (via generate_ad tool)",
-  // Reads an existing ad's on-image words back so a redraw can keep them. Only
-  // ever called from the ask_redraw_options chat tool, inside runBlot's turn scope.
-  "lib/ai/agents/blot/creativePhase/generation/readAdImageText.js": "runBlot (ask_redraw_options + propose_ad_regeneration) + redraft-part route",
 
   // Canvas editor — the route opens a runWithUsageMeter scope around the call,
   // since it sits outside any chat turn.

@@ -91,12 +91,6 @@ export function getPhaseState(lockedState) {
       ? ps.generation_lease
       : null,
     barren_attempts: Number.isInteger(ps.barren_attempts) ? ps.barren_attempts : 0,
-    // The user's own words for a look to carry across the cohort, parked here by
-    // the tool that starts the build so the run that picks it up (possibly a
-    // later one, possibly the cron) briefs the same way the first one would.
-    generation_style_note: typeof ps.generation_style_note === "string"
-      ? ps.generation_style_note
-      : null,
     // The ads this build is for, when it is not the whole cohort: an idea picked for one added ad
     // builds that ad only, not every other open box. Null builds them all. Same erasure rule.
     generation_only_ad_indexes: Array.isArray(ps.generation_only_ad_indexes) ? ps.generation_only_ad_indexes.filter(Number.isInteger) : null,
@@ -153,7 +147,6 @@ export function defaultPhaseState() {
     canceled_at: null,
     generation_lease: null,
     barren_attempts: 0,
-    generation_style_note: null,
     generation_only_ad_indexes: null,
     approved_plan_hash: null,
     last_active_ad_index: 0,

@@ -5,7 +5,7 @@
 
 import { generateTextWithFallback } from "../../core";
 import { safeJsonArrayParse } from "@/lib/utils/jsonParser";
-import { resolveBusinessType } from "../blot/creativePhase/generation/businessTypeRegisters";
+import { resolveBusinessType } from "@/lib/ads/business/businessType";
 
 /**
  * System prompt for image classification

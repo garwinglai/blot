@@ -18,7 +18,7 @@ import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
 import { loadCustomerQuotes } from "@/services/brand/businessFacts";
 import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
 import { fontFamilies } from "@/lib/brand/fontFamilies";
-import { hexes } from "./buildArtDirectorPrompt";
+import { hexes } from "@/lib/ads/creative/brandColors";
 import { isV2 } from "@/lib/ads/creative/v2/flag";
 import { ideaToBoxAngle } from "@/lib/ads/creative/v2/ideaToBox";
 import { otherAdLines } from "@/lib/ads/creative/v2/reviseAd";

@@ -3,7 +3,6 @@ import {
   PROOF_KEY, resolveProofInventory, hasUsableProof, printableProof,
   normalizeProofPoint, PROOF_LIMITS,
 } from "../proofInventory";
-import { resolveShotMenu, renderShotMenuBlock } from "../shotMenu";
 
 /**
  * ⚠️ Owner-stated, never inferred. A model asked for "5,000+ businesses trust us"
@@ -77,37 +76,5 @@ describe("normalizeProofPoint", () => {
     const p = normalizeProofPoint({ kind: "named_customer", claim: "Used by HSBC" });
     expect(p.claim).toBe("Used by HSBC");
     expect(p.kind).toBe("named_customer");
-  });
-});
-
-describe("the proof shot on the menu", () => {
-  const blot = { industry: "Technology & SaaS", business_description: "AI media buyer" };
-
-  it("is not offered when the advertiser has no credential", () => {
-    const menu = resolveShotMenu({ brandKit: blot, allowProof: false });
-    expect(menu.available.map((r) => r.name)).not.toContain("proof on the wall");
-    expect(menu.unavailable.map((r) => r.name)).toContain("proof on the wall");
-  });
-
-  it("appears once they state one", () => {
-    const menu = resolveShotMenu({ brandKit: blot, allowProof: true });
-    expect(menu.available.map((r) => r.name)).toContain("proof on the wall");
-  });
-
-  // ⚠️ A wrong ask is worse than no ask. Attributing the gate by flag rather than by
-  // shot would tell the owner to go find a customer review when the shot wants a
-  // certification.
-  it("asks for the evidence THAT shot needs, not whichever gate is off", () => {
-    const menu = resolveShotMenu({ brandKit: blot, allowProof: false, allowPersonIdentity: false });
-    const need = (n) => menu.unavailable.find((r) => r.name === n)?.needs;
-    expect(need("proof on the wall")).toMatch(/credential/i);
-    expect(need("proof on the wall")).toMatch(/save_proof_point/);
-    expect(need("founder / talking head")).toMatch(/photo of a real person/i);
-  });
-
-  it("frames the gap as something to ask for", () => {
-    const block = renderShotMenuBlock(resolveShotMenu({ brandKit: blot, allowProof: false }));
-    expect(block).toMatch(/ASK the owner/i);
-    expect(block).toMatch(/proof on the wall — needs/);
   });
 });

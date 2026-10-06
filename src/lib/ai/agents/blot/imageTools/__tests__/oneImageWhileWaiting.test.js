@@ -29,7 +29,6 @@ const read = (rel) => readFileSync(join(process.cwd(), "src/lib/ai/agents/blot",
 
 /** The chat image tools. A person is watching every one of these. */
 const WATCHED = [
-  ["generate_ad", "imageTools/generateAdImage.js"],
   ["compose_images", "imageTools/composeImages.js"],
 ];
 
@@ -48,8 +47,9 @@ describe("renders somebody is waiting on", () => {
  * nothing else in that pipeline would ever notice.
  */
 describe("renders nobody is waiting on", () => {
-  it("the campaign build still screens for defects", () => {
-    const src = read("creativePhase/generation/generateOneCreative.js");
+  // Every ad the writer wrote, in chat or the campaign build, is drawn here (migration item 6).
+  it("the ad drawing still screens for defects", () => {
+    const src = readFileSync(join(process.cwd(), "src/lib/ads/creative/v2/render/renderV2Creative.js"), "utf8");
     expect(src).toContain("renderCreativeChecked({");
     expect(src).not.toContain("enabled: false");
   });

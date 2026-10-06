@@ -39,17 +39,8 @@ export function createGenerateRemainingCreativesTool(ctx) {
       "the background; the editor fills in live and a message announces completion. Your " +
       "reply for THIS turn should be brief ('Building the rest now — they'll fill in on the " +
       "left as each one lands.').",
-    inputSchema: z.object({
-      style_note: z
-        .string()
-        .optional()
-        .describe(
-          "OPTIONAL, and only when the USER asked for a specific look to carry across the rest — pass it in THEIR words (e.g. they said 'keep the bright outdoor look'). " +
-          "Omit it otherwise. Do NOT write your own art direction here: an aesthetic you invent ('bright, airy, modern, clean natural light') goes straight into the image prompt and flattens every remaining ad into the same shot. " +
-          "With no note, each ad is briefed from its own angle and the image model designs the look, which is the better default.",
-        ),
-    }),
-    execute: async ({ style_note }) => {
+    inputSchema: z.object({}),
+    execute: async () => {
       // Creative-phase pins the plan on ctx. In the planning chat (post
       // build_campaign), there's no creativePhasePlanId — fall back to the most
       // recent plan for THIS conversation so "rerun the failed ad" works right
@@ -89,7 +80,7 @@ export function createGenerateRemainingCreativesTool(ctx) {
         // older angle lock, or added from the Ads page and never discussed, it would otherwise draw on
         // the old art director. Each gets its own ad from the one writer, a different bet from the rest.
         const written = await writeOpenBoxes(ctx, { plan, creatives, boxes: openBoxes });
-        await startGeneration(supabase, userId, planId, { creatives: written, styleNote: style_note });
+        await startGeneration(supabase, userId, planId, { creatives: written });
 
         // No background promise here any more. Flipping the status IS the
         // handoff — the work is a durable fact and runGeneration owns executing

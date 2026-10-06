@@ -21,7 +21,6 @@ import {
 import { getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/planAccessors";
 import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
 import { renderPriorResearchBlock } from "@/lib/ads/research/priorResearch";
-import { renderShotMenuBlock } from "@/lib/ads/creative/shotMenu";
 import { GATHER_CREATIVES_GUIDANCE } from "@/lib/ai/agents/blot/sharedPrompts/gatherCreativesGuidance";
 import { formatEligibility, renderFormatMenu } from "@/playbooks/formatSelectionPlaybook";
 import { renderFormatCoverageBlock } from "@/lib/ads/creative/formatCoverage";
@@ -291,10 +290,6 @@ export function buildSimplePromptParts({
   formatCoverage = null,
   // A campaign step is open (inCampaignFlow). See the blocks it holds back below.
   inCampaignFlow = false,
-  // The shots THIS business can take, with what each is for (resolveShotMenu).
-  // Null omits the block. See shotMenu.js: the chooser was picking from 28 bare
-  // labels pooled across every business type, with no descriptions at all.
-  shotMenu = null,
   hasCampaignContext = false,
   mode = null,
   timeZone = null,
@@ -453,13 +448,6 @@ export function buildSimplePromptParts({
     // ads on the same one. Facts only — the pick stays the model's.
     const coverageBlock = renderFormatCoverageBlock(formatCoverage, activeProduct?.title || activeProduct?.name || null);
     if (coverageBlock) convParts.push(coverageBlock);
-    // Which PICTURES are available, right after which formats are. Same contract as
-    // the two blocks above and stated in the same words: facts only, the pick stays
-    // the model's. Without it the register field offers 28 undefined labels from four
-    // different business types and the model reaches for whichever name reads
-    // clearest — which is how a chat product shipped two flat fields of type.
-    const shotMenuBlock = renderShotMenuBlock(shotMenu);
-    if (shotMenuBlock) convParts.push(shotMenuBlock);
   }
 
   // ── Per-turn, and only what genuinely is ──

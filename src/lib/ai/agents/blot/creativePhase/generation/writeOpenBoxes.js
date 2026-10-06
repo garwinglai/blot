@@ -8,9 +8,11 @@
  * and copy the owner already agreed stays as agreed.
  *
  * A box built from an ad the owner gave to copy is written from that ad's read (migration item 4).
+ * A picture the owner described is drawn from their words, exactly (withOwnerPicture, item 6).
  */
 import { isV2 } from "@/lib/ads/creative/v2/flag";
 import { withIdea } from "@/lib/ads/creative/v2/ideaToBox";
+import { withOwnerPicture } from "@/lib/ads/creative/v2/ownerPicture";
 import { otherAdLines } from "@/lib/ads/creative/v2/reviseAd";
 import { getPlanProductForCreative } from "@/lib/ads/plan/planAccessors";
 import { deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
@@ -52,6 +54,7 @@ export async function writeOpenBoxes(ctx, { plan, creatives = [], boxes = null }
   const each = Promise.all(own.map(async (box) => writeChatIdeas(ctx, {
     product, kind: "chat", count: 1,
     ownerSaid: box.angle?.label ? `This ad argues: ${box.angle.label}${box.angle.hook ? `. Its line: "${box.angle.hook}"` : ""}` : null,
+    picture: box.angle?.picture_direction || null,
     alreadyMade: otherAdLines(creatives, box.ad_index),
     reference: await readBoxReference(await boxReference(ctx.supabase, ctx.userId, box).catch(() => null), { meter: meterFor(ctx, "creative") }),
   }).then((r) => [box.ad_index, r.ideas?.[0] || null]).catch((err) => {
@@ -66,7 +69,9 @@ export async function writeOpenBoxes(ctx, { plan, creatives = [], boxes = null }
     creatives: current.map((c) => {
       const idea = ideas.get(c?.ad_index);
       if (!idea || !needsWriting(c)) return c;
-      const filled = withIdea(c, idea);
+      const withAd = withIdea(c, idea);
+      const described = c.angle?.picture_direction;
+      const filled = described ? { ...withAd, angle: withOwnerPicture(withAd.angle, described) } : withAd;
       return c.agreed_copy ? { ...filled, agreed_copy: c.agreed_copy } : filled;
     }),
   }));

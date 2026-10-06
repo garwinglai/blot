@@ -13,16 +13,15 @@
  * camera" are one kind of picture and two strings. `speaks_to` stays free text on purpose: it
  * pushes each ad at a different person and is read by people, never grouped on.
  *
- * ⚠️ `picture` IS THE GENERATOR'S OWN LAYOUT LIST (AD_TECHNIQUES), so the tag on a generated
- * ad is the picture it actually got. A tag the renderer ignores would teach the next campaign
- * about a picture nobody made. Pictures the owner brings can be anything, so their read uses
- * the wider OWNER_PICTURES list, which contains every generated one.
+ * ⚠️ `picture` WAS THE OLD GENERATOR'S LAYOUT LIST, so the tag on an ad it drew is the picture it
+ * got. That generator is gone (migration item 6, 2026-10-05); the list stays so the campaigns it
+ * tagged still pool. Pictures the owner brings can be anything, so their read uses the wider
+ * OWNER_PICTURES list, which contains every generated one.
  */
 import { z } from "zod";
-import { AD_TECHNIQUES } from "./angleDirection";
 
-/** The layouts Blot can generate. */
-export const PICTURES = Object.freeze(AD_TECHNIQUES.map((t) => t.id));
+/** The layouts the old generator drew. */
+export const PICTURES = Object.freeze(["contrast", "problem_moment", "before_after", "payoff_in_use"]);
 
 /**
  * The kinds of picture a creative v2 concept is (creative/v2/designSchema). On that road the

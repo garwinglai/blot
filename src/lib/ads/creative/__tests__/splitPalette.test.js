@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { splitPalette, hexes } from "../buildArtDirectorPrompt";
+import { splitPalette, hexes } from "../brandColors";
 
 // Blot's real kit, before and after the ground was captured.
 const ACCENTS_ONLY = { primary: [{ hex: "#F4A798" }], secondary: [{ hex: "#795DA5" }] };

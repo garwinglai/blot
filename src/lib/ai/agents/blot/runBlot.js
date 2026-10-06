@@ -27,9 +27,6 @@ import { renderPlanPromise } from "@/lib/ads/plan/renderPlanPromise";
 import { collectPriorResearch } from "@/lib/ads/research/priorResearch";
 import { readApprovedScenes } from "@/lib/ads/creative/approvedScenes";
 import { readFormatCoverage } from "@/lib/ads/creative/formatCoverage";
-import { resolveShotMenu } from "@/lib/ads/creative/shotMenu";
-import { resolvePeopleSource, canDepictPerson } from "@/lib/ads/creative/resolvePeopleSource";
-import { resolveProofInventory, hasUsableProof } from "@/lib/ads/creative/proofInventory";
 import { primeSpeed } from "@/services/analysis/pageSpeedCache";
 import { fetchPriorKnowledgeForProduct } from "@/services/analysis/fetchPriorKnowledge";
 import { resolveGatherImageVision } from "./simple/resolveGatherImageVision";
@@ -52,7 +49,6 @@ import {
   PHASES, hasCampaignIntent, resolveCampaignPhase, phaseSettings, inCampaignFlow,
 } from "@/lib/ads/campaignFlow/phase";
 import { advanceCampaignFlow } from "@/lib/ads/campaignFlow/advanceCampaignFlow";
-import { currentStrategy } from "@/lib/ads/campaignFlow/strategy/strategyRecord";
 import { readCampaignRecords, mergeCampaignRecords, noCampaignRecordsYet } from "@/lib/ads/campaignFlow/campaignRecords";
 import { renderCampaignTail } from "@/lib/ads/campaignFlow/prompt/renderCampaignTail";
 import { composeStepDocument, stepSnapshot } from "@/lib/ads/campaignFlow/prompt/composeStepDocument";
@@ -671,47 +667,7 @@ async function runBlotImpl(args) {
     creativeV2: creativeV2On(userId),
     gapsFirstAsk,
   });
-  // The awareness stage the set is written for, so the shot menu sorts toward what this
-  // buyer already knows.
-  const agreedAwareness = currentStrategy(records.strategy)?.strategy?.awareness || null;
-
-
   // (formatCoverage is resolved above, in the concurrent read batch.)
-
-  // Which PICTURES this advertiser can take, so the shot is chosen from a real menu
-  // with real guidance instead of 28 bare labels pooled across four business types
-  // (see shotMenu.js — that pooling is why a chat product shipped two flat fields of
-  // type and never once reached for `conversation`).
-  //
-  // ⚠️ NO EXTRA QUERIES. buildBrandKit already fetches assets and ad_guidance, which
-  // is everything the person gate reads, so this is arithmetic on data already in
-  // hand. Mirrors propose_ad_scenes' own gate exactly — a menu here that the tool
-  // then filters differently would advertise a shot Blot cannot take.
-  let shotMenu = null;
-  if (!simpleCreative && brandKit) {
-    try {
-      shotMenu = resolveShotMenu({
-        brandKit,
-        hasProductPhoto: Boolean(brandKit.has_product_images),
-        allowPersonIdentity: canDepictPerson(resolvePeopleSource({
-          assets: brandKit.assets || [],
-          adGuidance: brandKit.ad_guidance || null,
-        })),
-        // ⚠️ MUST MATCH propose_ad_scenes' OWN GATE. Listing the proof shot here and
-        // filtering it there would have Blot offer a picture it cannot take. Proof
-        // points live on ad_guidance, which the brand kit already carries, so this
-        // costs nothing — unlike the review side, which reads voice_anchors.
-        allowProof: hasUsableProof(resolveProofInventory({
-          adGuidance: brandKit.ad_guidance || null,
-        })),
-        // The agreed strategy's awareness stage sorts the shots toward what its buyer already knows.
-        awareness: agreedAwareness,
-      });
-    } catch (err) {
-      // Best-effort, like formatCoverage: no menu is a thinner prompt, never a failure.
-      console.warn("[runBlot] shot menu resolve failed:", err?.message);
-    }
-  }
 
   // Built as { stable, volatile } so chatStreamUnified can put the cache
   // breakpoint on the half that does not change between turns. The creative-phase
@@ -740,8 +696,6 @@ async function runBlotImpl(args) {
         // it instead of paying to pull the same page again.
         priorResearch,
         formatCoverage,
-        // The shots available for this business, with what each one proves.
-        shotMenu,
         // A campaign step owns its own context; the planning blocks above stay out of it.
         inCampaignFlow: inCampaignFlow(phase),
         // Per-turn directives + web-search + product context the route assembled (notification /

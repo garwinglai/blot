@@ -90,8 +90,7 @@ export function toBuildInput({ strategy, research = null, productId = null }) {
     buyer_reason: ad.buyer_reason,
     awareness: ad.awareness,
     hook: ad.hook,
-    // What the ad is made of. The picture picks the generated layout (techniqueFor) and the
-    // set is stamped on the live ad, so results pool by it (creativeTags.js).
+    // What the ad is made of, stamped on the live ad so results pool by it (creativeTags.js).
     tags: ad.tags || null,
     // The whole ad as its concept drew it (creative/v2). Present, the render draws it by kind.
     ...(ad.design ? { design: ad.design } : {}),

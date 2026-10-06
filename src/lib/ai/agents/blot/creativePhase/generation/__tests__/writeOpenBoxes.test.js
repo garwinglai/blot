@@ -39,6 +39,15 @@ describe("writeOpenBoxes", () => {
   });
 });
 
+describe("a picture the owner described (item 6)", () => {
+  it("is written around their words and drawn as they said it", async () => {
+    saved = [{ ad_index: 0, angle: { label: "Free returns", picture_direction: "A dog asleep on the box" } }];
+    await writeOpenBoxes({ supabase: {}, userId: "u", creativePhasePlanId: "p" }, { plan: { id: "p", plan_data: {} }, creatives: saved });
+    expect(writeChatIdeas.mock.calls[0][1].picture).toBe("A dog asleep on the box");
+    expect(saved[0].angle.design).toMatchObject({ picture: "A dog asleep on the box", owner_described: true });
+  });
+});
+
 describe("the other ads the writer sees", () => {
   it("carries each ad's picture, and says when it is a carousel", () => {
     const lines = otherAdLines([built, { ad_index: 1, angle: { label: "Wool", hook: "Wool.", design: { picture: "Raw wool" }, cards: [{}, {}, {}] } }], 5);

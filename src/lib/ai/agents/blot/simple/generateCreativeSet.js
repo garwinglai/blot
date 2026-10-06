@@ -6,7 +6,7 @@
  * reused verbatim) and calls this ONCE when it and the user are aligned on the
  * directions. This does NOT generate anything — it seeds the empty ad boxes
  * (one per ad, tagged with its angle) and moves the phase to "building", where
- * the curate gear (generate_creative) fills them one at a time and generate-all
+ * build_ad_from_idea fills one and generate-all
  * (generate_remaining_creatives) fills the rest.
  *
  * Division of labor (CLAUDE.md "deterministic over AI"): the LLM owns the
@@ -47,7 +47,7 @@ export function createLockCreativeAnglesTool(ctx) {
 
   return tool({
     description:
-      "Lock in the creative angles. Call this once you and the user are aligned on the directions to test — each grounded in a real anchor from [ANCHORS], each owning a DISTINCT buyer reason and a UNIQUE angle_strategy. You don't need to nail the per-angle ad split: the plan's ad count is authoritative and gets distributed across your angles automatically. This seeds the empty ad boxes into the Creatives editor and opens the building step — it does NOT generate anything yet. Right after, start building the ads one at a time with generate_creative (you need an image the user shared to build around). Keep your reply for this turn brief ('Locked in — let's build the first one').",
+      "Lock in the creative angles. Call this once you and the user are aligned on the directions to test — each grounded in a real anchor from [ANCHORS], each owning a DISTINCT buyer reason and a UNIQUE angle_strategy. You don't need to nail the per-angle ad split: the plan's ad count is authoritative and gets distributed across your angles automatically. This seeds the empty ad boxes into the Creatives editor and opens the building step — it does NOT generate anything yet. Right after, offer to build them: generate_remaining_creatives writes and draws every ad. Keep your reply for this turn brief ('Locked in. Want me to build them?').",
     inputSchema: z.object({
       rationale: z.string().min(20)
         .describe("Why this overall angle set — what anchors, learnings, and constraints drove it."),

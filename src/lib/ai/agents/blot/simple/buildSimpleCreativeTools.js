@@ -3,10 +3,9 @@
  * applied to building the ads. Sibling of buildSimpleTools (planning).
  *
  * The gated trio (confirm_counts / propose_creative_plan / confirm_creative_plan)
- * is replaced by the IMAGE-FIRST curate flow: lock_creative_angles (seed the
- * boxes) → generate_creative (build one ad's image+copy, user clicks "Use this
- * creative") → generate_remaining_creatives (fill the rest in the approved
- * style). Everything else is reused verbatim from the existing creative phase —
+ * is replaced by the IMAGE-FIRST flow: lock_creative_angles (seed the boxes) →
+ * generate_remaining_creatives (the ad writer writes and draws every open ad) or
+ * build_ad_from_idea (one). Everything else is reused verbatim from the existing creative phase —
  * the asset-upload prompt, image gen/edit, competitor research — plus propose_plan_edit so a count change loops back to
  * the plan (the budget→ad-count math lives there).
  *
@@ -25,7 +24,6 @@ import { webSearchTool } from "@/lib/ai/shared/webSearch";
 import { buildImageTools } from "@/lib/ai/agents/blot/imageTools/buildImageTools";
 import { createProposePlanEditTool } from "@/lib/ai/shared/proposePlanEdit";
 import { createLockCreativeAnglesTool } from "./generateCreativeSet";
-import { createGenerateCreativeTool } from "@/lib/ai/agents/blot/creativePhase/tools/generateCreative";
 import { createGenerateRemainingCreativesTool } from "@/lib/ai/agents/blot/creativePhase/tools/generateRemainingCreatives";
 import { createAddAdTool } from "@/lib/ai/agents/blot/creativePhase/tools/addAd";
 import { createBuildAdFromIdeaTool } from "@/lib/ai/agents/blot/creativePhase/tools/buildAdFromIdea";
@@ -62,11 +60,9 @@ export function buildSimpleCreativeTools(ctx = {}) {
     web_search: webSearchTool,
     consult_product_catalog: createConsultProductCatalogTool(ctx),
     consult_brand_context: createConsultBrandContextTool(ctx),
-    // Image-first creative phase: lock angles (seed boxes) → curate one at a
-    // time (generate_creative, user clicks "Use this creative") → fill the rest
-    // (generate_remaining_creatives).
+    // Image-first creative phase: lock angles (seed boxes) → the ad writer writes and draws every
+    // open ad (generate_remaining_creatives), or one (build_ad_from_idea).
     lock_creative_angles: createLockCreativeAnglesTool(ctx),
-    generate_creative: createGenerateCreativeTool(ctx),
     generate_remaining_creatives: createGenerateRemainingCreativesTool(ctx),
     // "Add one more ad" from chat — appends an empty box and moves the plan's
     // ad count with it (same path as the Ads page's "Add ad" button). Consent

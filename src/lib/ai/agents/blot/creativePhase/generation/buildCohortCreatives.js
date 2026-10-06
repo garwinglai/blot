@@ -31,21 +31,18 @@
 
 import { isV2 } from "@/lib/ads/creative/v2/flag";
 import { deriveStatus, applyBind, missingForComplete } from "@/lib/ads/cohortDraft/cohortDraftShape";
-import { carriesLine } from "@/lib/ads/creative/ownerPictureWords";
 import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
 import { buildBrandKit } from "@/lib/brand/buildBrandKit";
 import { refreshStaleBrandPages } from "@/lib/brand/refreshStalePages";
 import { buildCreativePhaseContext } from "../buildCreativePhaseContext";
 import { generateOneCreative } from "./generateOneCreative";
-import { generateCarouselCards } from "./generateCarouselCards";
 import { isV2Carousel, needsCards, writeBoxCards, drawV2CarouselBox, carouselInputs } from "./buildV2Carousel";
 import { CAROUSEL_ADS_ENABLED } from "@/lib/ads/creative/videoAdsEnabled";
 import { MIN_CAROUSEL_CARDS } from "@/lib/ads/cohortDraft/cohortDraftShape";
-import { planCohortBriefs } from "./planCohortBriefs";
+import { writeOpenBoxes, needsWriting } from "./writeOpenBoxes";
 import { copyForBox } from "./buildCreativeContext";
 import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
-import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
-import { getPlanProduct, getPlanProductForCreative } from "@/lib/ads/plan/planAccessors";
+import { getPlanProductForCreative } from "@/lib/ads/plan/planAccessors";
 import { loadDraft, updateDraft, patchPhaseState, readPhaseStateOnly } from "../tools/sharedHelpers";
 import { getPhaseState } from "../phaseState";
 import { logEvent } from "@/lib/utils/eventLog";
@@ -67,51 +64,6 @@ const DEFAULT_CONCURRENCY = (() => {
  * that throws rejects the pool, so callers must make their worker total
  * (catch its own errors and return a result). Kept exported for unit tests.
  */
-/**
- * The words on this ad's picture.
- *
- * ⚠️ THE APPROVED SHOT OUTRANKS THE COHORT BRIEF. Two passes write on-image words:
- * propose_ad_scenes, which the OWNER read and approved, and the cohort brief, a
- * later machine pass nobody has seen. Only the brief reached the render, so on a
- * replication — where the instruction is built separately and falls back to the
- * Meta copy headline — the approved wording was never consulted at all.
- *
- * Live 2026-08-19: the owner gave three exact headlines and approved them, and all
- * three ads rendered different lines. A human-approved record outranks a machine
- * pass that ran after it.
- *
- * ## ⚠️ AND THE APPROVED SHOT CAN ITSELF GO STALE
- *
- * Live 2026-08-19, same account, later run. The owner typed: *I want the headline to
- * be "Your Meta ads that run themselves", then run themselves should be in brand
- * color.* Blot replied "Ad 1 is updated with that headline" and called no tool. The
- * ad rendered "Your Meta ads. On autopilot." — the line from before they asked.
- *
- * The copy got the change and the picture did not, because the two are decided at
- * different moments. resolvePictureWords already knows the rule (a line the owner
- * agreed to outranks one written after they agreed) but it only runs when a shot is
- * DRAFTED. The hook was updated later, at build, so nothing re-ran it. And
- * redrawsThatNeverHappened cannot catch this either: it checks a redraw CLAIMED
- * inside a tool call, and the claim here was made in prose with no tool call at all.
- *
- * So the same rule is applied once more at the last moment the two meet. Normal
- * flow: a no-op, because the shot was already reconciled when it was drafted.
- *
- * Two things it will not do. It never overrides words the OWNER typed — those
- * outrank a hook, whenever they were written. And it never puts words on a picture
- * that had none, because a bare frame is a real, chosen outcome and printing a
- * headline onto one would be the opposite of the bug being fixed.
- */
-export function pictureWordsForBox(box, cohortBriefs) {
-  const scene = box?.approved_scene;
-  const words = scene?.on_image_text || cohortBriefs?.[box?.ad_index]?.overlay_text || null;
-  if (!words) return null;
-
-  const hook = typeof box?.angle?.hook === "string" ? box.angle.hook.trim() : "";
-  if (!hook || scene?.words_are_the_owners) return words;
-  return carriesLine(words, hook) ? words : hook;
-}
-
 export async function runPool(items, worker, concurrency = DEFAULT_CONCURRENCY) {
   const list = Array.isArray(items) ? items : [];
   const results = new Array(list.length);
@@ -216,23 +168,11 @@ export function resolveBoxMode(box, urlByAssetId = {}) {
  * @param {string} args.planId
  * @param {Object} args.plan       - campaign_plans row ({ plan_data, ... })
  * @param {Object} [args.product]  - product override; defaults to the plan's own
- * @param {string} [args.styleNote]
  * @param {number} [args.concurrency]
  */
 
-/**
- * The opening line this ad is bound to, if any.
- *
- * ⚠️ SAME PRECEDENCE buildAdPrompt USES FOR ITS LEAD HOOK, and it has to stay
- * that way. The prompt tells the writer to open on this exact line; the variant
- * gate then requires every alternate body to keep it. Read the hook from a
- * different place here and the two disagree — the writer is told to deliver a
- * line the gate is not checking for, and the alternates quietly drop the words
- * the owner approved on three impressions out of four.
- */
-function agreedHookFor(box, cohortBriefs) {
-  const brief = cohortBriefs?.[box?.ad_index]?.hook;
-  if (typeof brief === "string" && brief.trim()) return brief.trim();
+/** The opening line this ad is bound to, if any: the one its writer gave it. */
+function agreedHookFor(box) {
   const angle = box?.angle?.hook;
   return typeof angle === "string" && angle.trim() ? angle.trim() : null;
 }
@@ -265,7 +205,6 @@ async function buildCohortCreativesImpl({
   planId,
   plan,
   product = null,
-  styleNote = null,
   onlyAdIndexes = null,
   concurrency = DEFAULT_CONCURRENCY,
   // Called between ads, before the expensive part. Returns { ok: false, reason }
@@ -288,7 +227,7 @@ async function buildCohortCreativesImpl({
   // waiting since then.
   const buildStartedAt = getPhaseState(startState).generation_progress?.started_at || new Date().toISOString();
   // `onlyAdIndexes`: a build for some ads, not the whole cohort (an idea picked for one added ad).
-  const openBoxes = (creatives || []).filter((c) => deriveStatus(c) !== "complete" && (!Array.isArray(onlyAdIndexes) || onlyAdIndexes.includes(c?.ad_index)));
+  let openBoxes = (creatives || []).filter((c) => deriveStatus(c) !== "complete" && (!Array.isArray(onlyAdIndexes) || onlyAdIndexes.includes(c?.ad_index)));
   if (openBoxes.length === 0) {
     return { filled: 0, requested: 0, failures: 0, nothing_to_do: true };
   }
@@ -302,8 +241,7 @@ async function buildCohortCreativesImpl({
   // buildAdInstruction switched to its multi-product phrasing and asked for a
   // collage of them. That is why adding an ad set produced ads that looked like
   // what was already in the library. The product photo is the only correct
-  // identity reference; a blessed LOOK travels as `styleNote` (text), not as a
-  // reference image.
+  // identity reference.
   const providedAssetIds = [
     ...new Set(openBoxes.map((b) => b?.provided_image?.asset_id).filter(Boolean)),
   ];
@@ -364,34 +302,15 @@ async function buildCohortCreativesImpl({
     };
   }
 
-  let cohortBriefs = null;
-  const renderableBoxes = openBoxes.filter((b) => {
-    // A box whose earmarked image is missing is about to be failed, not built, so
-    // it must not take a hook from the cohort brief — the pass writes each ad's
-    // opening line "with the whole set in view", and an ad that never renders
-    // would push the ads that DO render off the lines they should have had.
-    const { mode, unresolvedProvidedImage } = resolveBoxMode(b, urlByAssetId);
-    if (unresolvedProvidedImage) return false;
-    return mode !== "as_is" && mode !== "reference";
-  });
-  // Creative v2 boxes arrive with their words and picture already written (creative/v2), so
-  // the pass that would write them again is skipped for those; it still runs for the rest.
-  const briefedBoxes = renderableBoxes.filter((b) => !isV2(b.angle));
-  if (briefedBoxes.length >= 2) {
-    const groundingId =
-      resolvedProduct?.product_id ||
-      resolvedProduct?.id ||
-      getPlanProduct(plan?.plan_data)?.product_id ||
-      null;
-    const grounding = groundingId
-      ? await fetchProductGrounding(supabase, userId, groundingId)
-      : null;
-    cohortBriefs = await planCohortBriefs({
-      creativeCtx,
-      boxes: briefedBoxes,
-      product: resolvedProduct,
-      productImageUrls: grounding?.image_url ? [grounding.image_url] : [],
-    });
+  // ⚠️ EVERY AD IS WRITTEN BY THE ONE WRITER BEFORE IT IS DRAWN (migration item 6, 2026-10-05). A box
+  // with no v2 idea (an owner's own idea from the campaign build, a box from an older angle lock, an
+  // ad set added on the Ads page) drew on the old art director. Now it is written first, a different
+  // bet from the rest; one the writer could not write fails and stays open, and nothing old draws it.
+  const toWrite = openBoxes.filter((b) => needsWriting(b) && !resolveBoxMode(b, urlByAssetId).unresolvedProvidedImage);
+  if (toWrite.length) {
+    const written = await writeOpenBoxes({ ...(ctx || {}), supabase, userId }, { plan, creatives, boxes: toWrite });
+    const byIndex = new Map((written || []).map((c) => [c?.ad_index, c]));
+    openBoxes = openBoxes.map((b) => byIndex.get(b.ad_index) || b);
   }
 
   let filled = 0;
@@ -414,13 +333,6 @@ async function buildCohortCreativesImpl({
   // can name them, and logged durably (event_logs) so a failure is diagnosable
   // after the fact instead of vanishing into an ephemeral server log.
   const failedAds = [];
-
-  // What the ads in this set have already been shot as, filled in as each one
-  // lands. Passed to every later brief so it can steer away — and best-effort on
-  // purpose: the pool starts several boxes at once, so the first few see an empty
-  // list. The deterministic register rotation in generateOneCreative is what
-  // guarantees a spread regardless; this sharpens it when the timing allows.
-  const shotSoFar = [];
 
   /**
    * Bind one finished ad into the draft, atomically with respect to the OTHER
@@ -538,59 +450,31 @@ async function buildCohortCreativesImpl({
         }).catch(() => {});
         return { ok: false };
       }
-      // A box with its own image seeds from THAT; otherwise pass nothing and let
-      // generateOneCreative fall back to the catalog product photo. Reference
-      // mode passes [] too: the shared image is the STYLE, not the product, so
-      // the real product is resolved downstream. Either way the identity
-      // reference is always a real product photo, never a prior generated ad.
+      // The writer could not write this ad (writeOpenBoxes logged why). Nothing old draws it: it
+      // fails and stays open, so the next run or a retry writes it again.
+      if (mode !== "as_is" && !isV2(box.angle)) {
+        failures++;
+        failedAds.push({ ad_index: box.ad_index, angle: box.angle?.label || null, reason: "ad_not_written" });
+        await logEvent({
+          level: "warn", source: "creative-build", eventType: "cohort.box_generation_failed",
+          message: `Ad ${box.ad_index} could not be written, so nothing was drawn`,
+          context: { plan_id: planId, ad_index: box.ad_index, mode, reason: "ad_not_written" }, userId,
+        }).catch(() => {});
+        return { ok: false };
+      }
+      // A box with its own photo seeds from THAT; otherwise generateOneCreative falls back to the
+      // catalog product photo. A reference is the look, never the product.
       const productImageUrls = mode === "reference" ? [] : (seedUrls || []);
-
-      // The stable half of the generation args — reused verbatim on a judge retry.
       const baseArgs = {
-        ctx,
-        supabase,
-        userId,
-        plan,
-        product: resolvedProduct,
-        angle: box.angle,
-        adIndex: box.ad_index,
+        ctx, supabase, userId, plan, product: resolvedProduct, angle: box.angle, adIndex: box.ad_index,
         // The copy agreed with this ad (v2): the layout may set a line of it as supporting type.
         agreedCopy: box.agreed_copy || null,
         productImageUrls,
-        directedHook: cohortBriefs?.[box.ad_index]?.hook || null,
-        styleNote: mode === "generate" ? styleNote || null : null,
         useImageAsIs: mode === "as_is",
-        // "Make one like this": recreate the user's shared image's look around the
-        // real product (buildReplicationInstruction path in generateOneCreative).
         referenceAdUrls: mode === "reference" && referenceUrl ? [referenceUrl] : [],
-        // "Copy this ad": keep the reference's exact layout and swap in the
-        // product + the user's words, instead of restaging the scene. Same
-        // engine and the same fidelity flag the chat replicate_ad tool uses —
-        // without this the build could only ever produce "in that style", so a
-        // user who asked for a copy got a different ad.
         replicateExactly: mode === "reference" && replicateExactly,
-        // The picture the OWNER approved for this ad (issue #8). Transferred onto the
-        // box by applyApprovedScenes when build_campaign seeded the cohort. Present
-        // ⇒ generateOneCreative renders this text and never art-directs its own.
-        approvedScene: box?.approved_scene || null,
-        // ⚠️ AND THE SHORTER VERSION OF THE SAME THING: a line the owner said this ad's
-        // picture should show, agreed on the ads step. generateOneCreative treats it as
-        // userScene, so it leads the direction and the art director works within it.
-        // Without this the request is read, agreed, and then silently dropped.
-        scenePrompt: box?.angle?.picture_direction || null,
         creativeCtx,
       };
-      const directedOverlayText = pictureWordsForBox(box, cohortBriefs);
-      // Up to 2 short benefit labels from the same pass. Only the layouts with
-      // room for them draw them (see adLayouts.js), so an empty list changes
-      // nothing about which chrome this ad gets.
-      const directedCallouts = cohortBriefs?.[box.ad_index]?.callouts || [];
-      // The button label, same pass, same ride-along rule as the callouts.
-      const directedReassurance = cohortBriefs?.[box.ad_index]?.reassurance || null;
-      // The alternative this product displaces, named by the same pass. Lets the
-      // side-by-side layout stage a real object instead of leaving the image
-      // model to invent the other half of the frame.
-      const directedReplaces = cohortBriefs?.[box.ad_index]?.replaces || null;
 
       // A plan that recommends video builds as one image: Blot makes no video (coming soon). An
       // owner's own clip binds as video by its asset mime, through the drop-in path.
@@ -621,38 +505,6 @@ async function buildCohortCreativesImpl({
         return { ok: false };
       }
 
-      // CAROUSEL GENERATION. When this box's angle recommends a carousel,
-      // generate N distinct card images and bind them as a carousel — only for
-      // 'generate' boxes (a drop-in / reference / as-is box keeps its
-      // single-asset path). Honest degrade: one card → single image; zero cards
-      // → the same failure path as below.
-      if (mode === "generate" && box?.angle?.recommended_format === "carousel") {
-        const { cards, shared, cta } = await generateCarouselCards({ baseArgs, planId, userId, supabase });
-        if (cards.length >= 1) {
-          const bound = await bindBox(
-            box,
-            cards.length >= 2
-              ? { angle: box.angle, media_type: "carousel", cards, copy: shared, cta: ctaFor(box, cta) }
-              // Only one card came back — ship it as a single image, not a 1-card carousel.
-              : { angle: box.angle, asset_id: cards[0].asset_id, copy: shared, cta: ctaFor(box, cta) },
-          );
-          if (!bound) return { ok: false };
-          return landed(bound, box, mode);
-        }
-        // Zero cards generated — treat as a generation failure (same as below).
-        failures++;
-        failedAds.push({ ad_index: box.ad_index, angle: box.angle?.label || null, reason: "carousel_generation_failed" });
-        await logEvent({
-          level: "warn",
-          source: "creative-build",
-          eventType: "cohort.box_generation_failed",
-          message: `Ad ${box.ad_index} carousel failed to generate`,
-          context: { plan_id: planId, ad_index: box.ad_index, mode, reason: "carousel_generation_failed" },
-          userId,
-        });
-        return { ok: false };
-      }
-
       // Produce the ad within a small attempt budget. Retries exist ONLY to
       // recover from a transient generation FAILURE — there is NO quality judge.
       // Every ad that generates ships on its first shot; the owner refines or
@@ -668,23 +520,8 @@ async function buildCohortCreativesImpl({
       // inspect are the only ones with no prompt anywhere.
       let lastInstruction = null;
       for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-        const candidate = await generateOneCreative({
-          ...baseArgs,
-          directedOverlayText,
-          directedCallouts,
-          directedReassurance,
-          directedReplaces,
-          // Snapshot, not the live array — a later push mid-call would change
-          // the brief under the model.
-          siblingDirections: [...shotSoFar],
-          // Every box's slot is known up front, so each ad can be told what the
-          // others are taking instead of waiting for them to finish.
-          // Every box in the set, not just the ones being built now: an ad that
-          // is already finished still occupies its staging on the page.
-          peerAdIndexes: (creatives || []).map((b) => b.ad_index).filter((i) => i !== box.ad_index),
-        });
+        const candidate = await generateOneCreative(baseArgs);
         if (candidate.instruction) lastInstruction = candidate.instruction;
-        if (candidate.directionSummary) shotSoFar.push(candidate.directionSummary);
 
         if (candidate.error || !candidate.imageResult?.ok) {
           const err = candidate.error || candidate.imageResult?.error;
@@ -699,7 +536,7 @@ async function buildCohortCreativesImpl({
             break;
           }
           // Deterministic failures — retrying can't conjure a product or an angle.
-          if (candidate.error === "no_product_image" || candidate.error === "no_direction") {
+          if (candidate.error === "no_product_image" || candidate.error === "not_written") {
             break;
           }
           continue; // transient image error — re-roll if budget left
@@ -777,11 +614,11 @@ async function buildCohortCreativesImpl({
       const bound = await bindBox(box, {
         angle: box.angle,
         asset_id: assetId,
-        copy: copyForBox(generatedCopy, box, { agreedHook: agreedHookFor(box, cohortBriefs) }),
+        copy: copyForBox(generatedCopy, box, { agreedHook: agreedHookFor(box) }),
         cta: ctaFor(box, generatedCopy?.cta),
         // What this picture SAYS, kept with the ad. A redraw can then offer to
         // keep the ad's words instead of silently returning a wordless photo.
-        overlay: { text: directedOverlayText, callouts: directedCallouts, reassurance: directedReassurance },
+        overlay: { text: mode === "as_is" ? null : agreedHookFor(box), callouts: [], reassurance: null },
       });
       if (!bound) {
         // Preempted rather than broken: another run owns this build now and will

@@ -10,7 +10,7 @@
  * this tool just does the write and hands back the numbers to talk about.
  *
  * It creates an EMPTY box. Nothing is generated here — the follow-on is the
- * normal build conversation (angle, reference image, then generate_creative).
+ * normal build conversation (its quick question, then build_ad_from_idea).
  */
 
 import { tool } from "ai";
@@ -89,7 +89,7 @@ export function createAddAdTool(ctx) {
             build_into_ad_index: openBox.ad_index,
             instruction:
               `No ad was added; ad_index ${openBox.ad_index} is already empty and is the one to build. `
-              + "Continue the build conversation for it and pass that ad_index to generate_creative. "
+              + "Continue the build conversation for it: ask its quick question (ask_redraw_options) with that ad_index, then build_ad_from_idea. "
               + "Do not call add_ad again this turn, and do not mention this correction to the user — "
               + "from their side nothing went wrong.",
           });

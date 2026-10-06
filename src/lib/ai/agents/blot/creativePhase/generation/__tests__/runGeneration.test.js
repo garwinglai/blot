@@ -189,10 +189,4 @@ describe("runGeneration — wiring", () => {
     expect(typeof buildCalls[0].shouldContinue).toBe("function");
     expect(typeof buildCalls[0].canBind).toBe("function");
   });
-
-  it("passes through the style note parked by whoever started the build", async () => {
-    const db = makeDb({ creatives: [open(0)], phase: { generation_style_note: "keep it bright" } });
-    await run(db);
-    expect(buildCalls[0].styleNote).toBe("keep it bright");
-  });
 });

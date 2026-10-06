@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { resolveBusinessType } from "../businessTypeRegisters";
+import { resolveBusinessType } from "../businessType";
 
 // Lolliday Studio, live 2026-08-13. industry "Professional Services" matched no
 // rule, fell through to the no-photo fallback, and the florist got two ads

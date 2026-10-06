@@ -10,7 +10,8 @@ describe("buildSimpleCreativePrompt — creative-phase behavior", () => {
     expect(prompt).toContain("DECIDE HOW MANY ANGLES");
     expect(prompt).toContain("DIVERSITY IS LOAD-BEARING");
     expect(prompt).toContain("LOCK ONLY WITH EXPLICIT AGREEMENT");
-    expect(prompt).toContain("PAUSE AFTER EACH COMMIT");
+    expect(prompt).toContain("EVERY AD BUILDS IN THE EDITOR");
+    expect(prompt).not.toContain("generate_creative");
     expect(prompt).toContain("generate_remaining_creatives");
     // uses the shared Blot voice
     expect(prompt).toContain("embedded operator");

@@ -34,7 +34,7 @@ import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { isBlockedUrl } from "@/lib/utils/ssrf";
 import { scrapeSiteProducts } from "@/services/products/scrapeSiteProducts";
 import { scrapeSoftwareProduct } from "@/services/products/scrapeSoftwareProduct";
-import { resolveBusinessType } from "@/lib/ai/agents/blot/creativePhase/generation/businessTypeRegisters";
+import { resolveBusinessType } from "@/lib/ads/business/businessType";
 import { saveImageToAssets } from "@/services/assets";
 
 // ⚠️ Up to thirteen Firecrawl pages on the crawl branch, fetched concurrently

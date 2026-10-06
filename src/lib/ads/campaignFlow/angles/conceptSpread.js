@@ -4,8 +4,7 @@
  * ⚠️ OWNER CALL 2026-09-29, ON META'S ANDROMEDA DELIVERY. Meta groups ads that look alike and
  * lets them share one slot, so two concepts with the same picture and different words are one
  * ad to it, and the test the owner thinks they are running is not running. The picture is
- * what decides this, and it is also the tag the generator draws from (techniqueFor), so it is
- * the one thing checked. Everything else about the spread (who each speaks to, the hook, the
+ * what decides this, so it is the one thing checked. Everything else about the spread (who each speaks to, the hook, the
  * offer) is Blot's judgement, steered by the brief rather than refused here.
  */
 import { PICTURES, tagWords } from "@/lib/ads/creative/creativeTags";
