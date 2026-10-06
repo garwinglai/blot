@@ -30,7 +30,7 @@ export const ADS = [
 
   h("ad-shoes", "shoes", "A normal product ad: the shoe on a plain light background with one short line."),
   h("ad-soda", "soda", "Someone holding the can outside on a sunny day, casual phone photo, one line."),
-  h("ad-gym", "gym", "A simple text post in our brand colour with one honest line and no photo, like a gym posts on Instagram."),
+  h("ad-gym", "gym", "A real photo of a coach working with a small group in our gym, shot on a phone mid-session, with one short honest line."),
   h("ad-skincare", "skincare", "A simple photo of the serum bottle on a bathroom shelf, with a customer review set as clean type over it."),
   h("ad-pet", "petpad", "A real photo of a puppy asleep on the pad on the living room floor, phone camera feel, a few words. Just the room, no phones or screens in it."),
   h("ad-fashion", "fashion", "A guy wearing the blazer on a normal street, looks like a friend took the photo, minimal text."),

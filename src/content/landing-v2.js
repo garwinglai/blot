@@ -83,7 +83,7 @@ export const HERO_V2 = {
       ],
       note: "Add new ads. These ones are worn out.",
     },
-    { kind: "ad", src: "/landing/hero/ad-gym.webp", alt: "Ad Blot generated for a coached gym, a one line text post" },
+    { kind: "ad", src: "/landing/hero/ad-gym.webp", alt: "Ad Blot generated for a coached gym, a coach working with a small group" },
     {
       kind: "plan",
       id: "plan-gym",
