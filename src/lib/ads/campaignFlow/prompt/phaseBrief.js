@@ -578,6 +578,12 @@ function menuBlock(anglePick, concepts) {
   return `ON THE CHECKLIST NOW (${up.length}):\n${up.map(line).join("\n")}`;
 }
 
+/** The ads on the menu now, as lines the bet picker reads ("- argument: hook"). Pure. */
+export function menuLines(anglePick, concepts) {
+  const options = currentAngleOptions(anglePick)?.options || [];
+  return conceptsOnMenu(anglePick, concepts).map((c) => `- ${options[c.angle_index]?.label || c.angle || "?"}: "${c.hook}"`);
+}
+
 /** The angles the owner chose, as the concepts are written against them. */
 function chosenAnglesBlock(anglePick) {
   const chosen = chosenAngles(anglePick);

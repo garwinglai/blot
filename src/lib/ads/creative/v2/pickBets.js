@@ -14,6 +14,7 @@ import { renderResearchBlock, RESEARCH_SCOPES } from "@/lib/ads/campaignFlow/pro
 import { renderOfferBlock } from "@/lib/ads/campaignFlow/prompt/renderOfferBlock";
 import { offeredBlock } from "@/lib/ads/campaignFlow/prompt/phaseBrief";
 import { seenAgain } from "./offeredBefore";
+import { judgeRepeats } from "./sameBet";
 import { adWriterPrompt } from "./writeAdIdeas";
 
 const STRATEGIST = "You are the strategist at the best performance ad shop in the world. Before anyone makes an ad, you decide what this client's money bets on: the reasons this buyer would act that are worth paying to test.";
@@ -72,14 +73,24 @@ export async function pickBets(args, { meter = null } = {}) {
     providerOptions: { anthropic: { thinking: { type: "adaptive" }, effort: "high" } },
     ...(meter ? { meter } : { unmetered: "bet picker" }),
   }, "claude-opus");
+  /**
+   * ⚠️ A PICK THE CAMPAIGN ALREADY ARGUES IS JUDGED, NOT TRUSTED (2026-10-06). Asked for five more under a
+   * menu, three of five picks re-argued menu ads in other words ("agencies turned me away" under "you got
+   * rejected for spending too little"). The prompt says so; the same-bet judge holds it.
+   */
+  const faultsOf = async (o) => [
+    ...checkPicks(o, args.offered),
+    ...(await judgeRepeats((o?.picks || []).map((p) => ({ argument: p.bet })), args.alreadyMade || [], { meter }))
+      .map((r) => r.fault.replace(/^Idea (\d+)/, "Pick $1").replace("Make it a reason", "Pick a reason")),
+  ];
   let { object } = await call([{ role: "user", content: prompt }]);
-  let faults = checkPicks(object, args.offered);
+  let faults = await faultsOf(object);
   if (faults.length) {
     ({ object } = await call([
       { role: "user", content: prompt }, { role: "assistant", content: JSON.stringify(object) },
       { role: "user", content: `Those picks were sent back: ${JSON.stringify({ fix_these: faults })}\nSend the whole answer again with the picks fixed.` },
     ]));
-    faults = checkPicks(object, args.offered);
+    faults = await faultsOf(object);
   }
   return { ...object, faults };
 }

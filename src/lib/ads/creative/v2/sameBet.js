@@ -21,7 +21,7 @@ const verdictSchema = z.object({
 
 /** The question, in the shape the model reads. Pure. */
 export function sameBetPrompt(ideas, alreadyMade) {
-  const listed = ideas.map((idea, i) => `${i + 1}. Argues: ${idea.argument}. On the image: "${idea.on_image_words || ""}". Picture: ${idea.picture || ""}`);
+  const listed = ideas.map((idea, i) => [`${i + 1}. Argues: ${idea.argument}.`, idea.on_image_words ? `On the image: "${idea.on_image_words}".` : null, idea.picture ? `Picture: ${idea.picture}` : null].filter(Boolean).join(" "));
   return [
     `THE CAMPAIGN'S ADS:\n${alreadyMade.join("\n")}`,
     `NEW IDEAS:\n${listed.join("\n")}`,
@@ -41,8 +41,12 @@ export async function judgeRepeats(ideas = [], alreadyMade = [], { meter = null 
       ...(meter ? { meter } : { unmetered: "same-bet judge" }),
     }, "claude-haiku");
     const result = await Promise.race([call, new Promise((resolve) => setTimeout(() => resolve(null), TIMEOUT_MS))]);
+    // ⚠️ THE AD IT NAMES MUST BE ONE OF THE CAMPAIGN'S (2026-10-06): judging bets with no picture, the
+    // judge quoted the new idea back as a campaign ad and flagged all five. A verdict naming no real ad is dropped.
+    const plain = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    const real = (q) => plain(q).length > 3 && alreadyMade.some((line) => plain(line).includes(plain(q)));
     return (result?.object?.ideas || [])
-      .filter((v) => v.repeats && Number.isInteger(v.idea) && ideas[v.idea - 1])
+      .filter((v) => v.repeats && Number.isInteger(v.idea) && ideas[v.idea - 1] && real(v.repeats))
       .map((v) => ({
         index: v.idea - 1,
         fault: `Idea ${v.idea} ("${ideas[v.idea - 1].argument}") argues the same reason to buy as the campaign's "${v.repeats}", in other words. Make it a reason none of the campaign's ads argue.`,

@@ -23,6 +23,12 @@ describe("the same-bet judge", () => {
     expect(sameBetPrompt(ideas, made)).toMatch(/new picture, a new moment or new words is the same/);
   });
 
+  it("drops a verdict naming an ad the campaign does not have, and lists a bet with no picture plainly (2026-10-06)", async () => {
+    generateObjectWithFallback.mockResolvedValue({ object: { ideas: [{ idea: 1, repeats: "Wool and trees, not petroleum" }, { idea: 2, repeats: "Free shipping and free returns" }] } });
+    expect((await judgeRepeats(ideas, made)).map((r) => r.index)).toEqual([1]);
+    expect(sameBetPrompt([{ argument: "A bet" }], made)).toContain("1. Argues: A bet.\n");
+  });
+
   it("asks nothing with no campaign ads, and keeps the ideas when the judge fails", async () => {
     expect(await judgeRepeats(ideas, [])).toEqual([]);
     generateObjectWithFallback.mockImplementationOnce(async () => { throw new Error("down"); });

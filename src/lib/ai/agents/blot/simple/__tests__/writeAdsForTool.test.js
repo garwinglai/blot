@@ -25,11 +25,20 @@ describe("a first menu picks its bets before any ad (owner call 2026-10-05)", ()
     expect(writeAdIdeas.mock.calls[0][0].prompt).toBe("PICKED");
   });
 
-  it("writes the menu as before when the picking failed, and never picks for more ads under a menu", async () => {
+  it("writes the menu as before when the picking failed", async () => {
     promptOnPickedBets.mockResolvedValueOnce(null);
     await writeAdsForTool({ conversation: null }, { kind: "menu", research, productId: "p", check: () => [] });
     expect(writeAdIdeas.mock.calls[0][0].prompt).toContain("WHAT THIS OWNER HAS ALREADY SEEN FROM YOU");
+  });
+
+  it("picks five more against the menu that is up (2026-10-06)", async () => {
     await writeAdsForTool({ conversation: null }, { kind: "more", research, productId: "p", check: () => [], anglePick: null });
-    expect(promptOnPickedBets).toHaveBeenCalledTimes(1);
+    expect(promptOnPickedBets.mock.calls[0][0]).toMatchObject({ count: 5, alreadyMade: [], offered: ["- a seen bet"] });
+    expect(writeAdIdeas.mock.calls[0][0].prompt).toBe("PICKED");
+  });
+
+  it("never picks for angles the owner named: those bets are theirs", async () => {
+    await writeAdsForTool({ conversation: null }, { kind: "typed", research, productId: "p", check: () => [], anglePick: null });
+    expect(promptOnPickedBets).not.toHaveBeenCalled();
   });
 });
