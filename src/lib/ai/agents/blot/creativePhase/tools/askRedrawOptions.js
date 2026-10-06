@@ -13,7 +13,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { resolveAdIndex } from "./resolveAdIndex";
-import { resolveAdMediaType } from "../generation/regenerateAdMedia";
+import { resolveAdMediaType } from "../generation/regenerateV2";
 import { verifyPlan, resolvePlanId } from "./sharedHelpers";
 import { deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { pictureAsk, wholeAdAsk, REGEN_ANSWERS, BUILD_ANSWERS } from "./adAsk";

@@ -18,7 +18,7 @@ vi.mock("@/lib/brand/buildBrandKit", () => ({ buildBrandKit: async () => ({ busi
 const readReference = vi.fn();
 vi.mock("@/lib/ads/creative/v2/reference/readReference", () => ({ readReference: (...a) => readReference(...a) }));
 
-const { regenerateV2, regeneratesOnV2, wordsFor } = await import("../regenerateV2");
+const { regenerateV2, wordsFor } = await import("../regenerateV2");
 const { reviseBrief, currentAdLines } = await import("@/lib/ads/creative/v2/reviseBrief");
 const { otherAdLines, samePicture } = await import("@/lib/ads/creative/v2/reviseAd");
 
@@ -40,18 +40,16 @@ beforeEach(() => {
   saveImageToAssets.mockReset().mockResolvedValue({ success: true, data: { id: "asset-9", url: "https://cdn/x.png" } });
 });
 
-describe("which ads take the v2 road", () => {
-  it("a single image Blot draws", () => {
-    expect(regeneratesOnV2({ mediaType: "image", box: v2Box })).toBe(true);
-    expect(regeneratesOnV2({ mediaType: "image", box: { provided_image: { asset_id: "a", use: "seed" } } })).toBe(true);
+describe("the owner's own finished image, redrawn (item 6)", () => {
+  it("is drawn around the product, never with their ad as the product photo", async () => {
+    const own = { ...v2Box, provided_image: { url: "https://own/ad.png", use: "drop_in" } };
+    await regenerateV2({ ...args, box: own, redrawPicture: true });
+    expect(renderV2Creative.mock.calls[0][0].productUrls).not.toContain("https://own/ad.png");
   });
-  it("a carousel too (item 4), but not yet a video or the owner's own finished image", () => {
-    expect(regeneratesOnV2({ mediaType: "carousel", box: v2Box })).toBe(true);
-    expect(regeneratesOnV2({ mediaType: "video", box: v2Box })).toBe(false);
-    expect(regeneratesOnV2({ mediaType: "image", box: { provided_image: { asset_id: "a", ad_ready: true } } })).toBe(false);
-    // A reference ad, dragged in now or the one the box was built from, is redone on v2 (item 4).
-    expect(regeneratesOnV2({ mediaType: "image", box: { provided_image: { asset_id: "a", use: "like_this" } } })).toBe(true);
-    expect(regeneratesOnV2({ mediaType: "image", box: { provided_image: { asset_id: "a", use: "replicate" } } })).toBe(true);
+  it("a photo to build around is the product", async () => {
+    const seed = { ...v2Box, provided_image: { url: "https://own/photo.png", use: "seed" } };
+    await regenerateV2({ ...args, box: seed, redrawPicture: true });
+    expect(renderV2Creative.mock.calls[0][0].productUrls).toEqual(["https://own/photo.png"]);
   });
 });
 

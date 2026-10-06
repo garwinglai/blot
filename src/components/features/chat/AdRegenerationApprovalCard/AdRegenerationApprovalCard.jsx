@@ -230,13 +230,10 @@ export default function AdRegenerationApprovalCard({
       const res = await fetch(`/api/cohort-drafts/${planId}/rows/${adIndex}/redraft-part`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ part: change.kind === "media" ? "media" : change.field }),
+        body: JSON.stringify({ part: change.field }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.change) throw new Error(data?.error || `Redraft failed (${res.status})`);
-      // A new image lands in the library, so the editor's asset cache is now a
-      // version behind whatever this card is showing.
-      if (data.change.kind === "media") await globalMutate("assets");
       replaceChange(index, data.change);
     } catch (err) {
       setError(err?.message || "Couldn't redraft that. Try again.");

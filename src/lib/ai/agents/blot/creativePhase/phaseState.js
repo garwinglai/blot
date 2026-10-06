@@ -106,11 +106,6 @@ export function getPhaseState(lockedState) {
     // here (migration-free JSONB) so each image is described by the vision
     // pass once per creative phase. See describeProvidedImages.js.
     provided_images: Array.isArray(ps.provided_images) ? ps.provided_images : [],
-    // The brief the last redraw of an ad actually ran on. A second redraw of the
-    // same ad on the same brief is the one outcome guaranteed to be wrong — the
-    // first one is what they're rejecting — so this is what lets the tool refuse
-    // it and ask instead. See repeatRedraw.js. Same erasure rule as canceled_at.
-    last_redraw: ps.last_redraw && typeof ps.last_redraw === "object" ? ps.last_redraw : null,
   };
 }
 
@@ -162,7 +157,6 @@ export function defaultPhaseState() {
     generation_only_ad_indexes: null,
     approved_plan_hash: null,
     last_active_ad_index: 0,
-    last_redraw: null,
   };
 }
 

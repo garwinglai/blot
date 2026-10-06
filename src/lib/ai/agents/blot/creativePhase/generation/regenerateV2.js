@@ -9,6 +9,7 @@
  * ⚠️ AN AD THE OWNER GAVE TO COPY IS REDONE HERE TOO (migration item 4, 2026-10-03): one dragged in
  * now, or the one the box was built from. It is read once for the writer and the drawing step sees
  * it, the same as chat. A carousel is redone in regenerateV2Carousel; a video is never redrawn (Blot makes no video yet).
+ * The owner's own finished image is redrawn here as well, around the product (item 6, 2026-10-05).
  */
 import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
 import { buildAdProfile } from "@/lib/ads/creative/v2/adProfile";
@@ -29,14 +30,14 @@ import { boxReference, readBoxReference } from "./boxReference";
 import { regenerateV2Carousel } from "./regenerateV2Carousel";
 
 /**
- * Whether this redo takes the v2 road: a single image Blot draws (not the owner's own finished
- * image), or a carousel (regenerateV2Carousel, migration item 4). A video is never redrawn. Pure.
+ * What this ad is: a carousel the owner set (even with no cards yet), a video by its file, or an
+ * image. Every redo but a video's runs here; a video is never redrawn (Blot makes no video yet).
  */
-export function regeneratesOnV2({ mediaType, box = null }) {
-  if (mediaType === "carousel") return true;
-  const p = box?.provided_image;
-  const use = p ? p.use || (p.ad_ready === true ? "drop_in" : "seed") : null;
-  return mediaType === "image" && use !== "drop_in";
+export async function resolveAdMediaType(supabase, userId, box) {
+  if (box?.media_type === "carousel") return "carousel";
+  if (!box?.asset_id) return "image";
+  const { data: asset } = await supabase.from("assets").select("mime_type").eq("id", box.asset_id).eq("user_id", userId).maybeSingle();
+  return (asset?.mime_type || "").startsWith("video/") ? "video" : "image";
 }
 
 /** The words the new picture carries, by what the owner chose. Pure. */
@@ -86,7 +87,9 @@ export async function regenerateV2({ supabase, userId, plan, box, creatives = []
   if (!redrawPicture) return { copyResult: fields.length ? { values } : null, mediaResult: null, faults };
 
   const providedId = box?.provided_image?.asset_id || null;
-  const seedUrls = resolveBoxMode(box, providedId ? await resolveAssetUrls(supabase, userId, [providedId]) : {}).seedUrls || [];
+  // A photo to build around is the product; the owner's own finished ad is never a product photo.
+  const mode = resolveBoxMode(box, providedId ? await resolveAssetUrls(supabase, userId, [providedId]) : {});
+  const seedUrls = mode.mode === "seed" ? mode.seedUrls || [] : [];
   const productUrls = [...seedUrls, product?.image_url].filter(Boolean).slice(0, 1);
   const hook = wordsFor({ overlayMode, overlayText, current, written: ad.hook });
   const [logoUrl, quotes] = await Promise.all([resolveBrandLogoUrl(supabase, userId).catch(() => null), loadCustomerQuotes(supabase, { userId }).catch(() => [])]);

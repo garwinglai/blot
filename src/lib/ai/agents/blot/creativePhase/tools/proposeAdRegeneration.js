@@ -23,15 +23,11 @@ import { z } from "zod";
 import { resolveAdIndex } from "./resolveAdIndex";
 import { startImageProgress, clearImageProgress } from "../../imageTools/imageProgress";
 import { verifyPlan, resolvePlanId } from "./sharedHelpers";
-import { regenerateAdMedia, resolveAdMediaType } from "../generation/regenerateAdMedia";
-import { regenerateV2, regeneratesOnV2 } from "../generation/regenerateV2";
+import { regenerateV2, resolveAdMediaType } from "../generation/regenerateV2";
 import { COPY_FIELDS, buildCopyChange, buildMediaChange } from "../generation/buildRegenerationChanges";
 import { collectReferenceImageUrls } from "@/lib/ai/shared/referenceImages";
 import { resolveImageByName } from "@/lib/ai/shared/imageManifest";
 import { isButtonRedraw, isButtonWholeAd, ASK_FIRST } from "./buttonRequests";
-import { isRepeatRedraw, redrawFingerprint } from "../generation/repeatRedraw";
-import { shotWasOnTheRecord } from "../generation/shotWasOnTheRecord";
-import { getPhaseState, setPhaseState } from "../phaseState";
 import { VIDEO_COMING_SOON_REPLY } from "@/lib/ads/creative/videoAdsEnabled";
 
 export function createProposeAdRegenerationTool(ctx) {
@@ -156,46 +152,6 @@ export function createProposeAdRegenerationTool(ctx) {
         });
       }
 
-      // ⚠️ OFF THE V2 ROAD ONLY (see onV2 below): a carousel, a video, a reference ad.
-      // ⚠️ NOTHING IS DRAWN THAT NOBODY HAS DESCRIBED. A redraw with an empty
-      // direction is Blot picking the shot on its own and billing for it, and the
-      // owner first learns what it chose when it is already paid for. The picture
-      // they have was worth a considered prompt; the one replacing it is worth a
-      // sentence. "Leave it to you" chooses the DETAILS — it is not a standing
-      // instruction to spend without saying what for.
-      //
-      // Structural, not a rule in the description: the second half of this flow
-      // (`skip the ask when they already told you`) reads as permission the moment
-      // anything resembling a direction exists in the conversation, and the model
-      // took it. Passing the shot back as image_direction is what makes it agreed
-      // rather than assumed — and it is then on the record, and fingerprinted.
-      // ⚠️ AND FILLING THE FIELD IS NOT THE SAME AS AGREEING IT. Asked for a
-      // direction the model simply wrote one, so the shot still arrived described
-      // only in the turn that already spent the money. The direction has to have
-      // been on the record BEFORE this turn — said by the owner, or put to them
-      // by Blot and survived a reply. See shotWasOnTheRecord.
-      const direction = typeof image_direction === "string" ? image_direction.trim() : "";
-      // ⚠️ THE CURRENT MESSAGE COUNTS, AND `history` DOES NOT CONTAIN IT. On the
-      // first turn of a conversation history is empty, the check failed open, and
-      // the gate was bypassed by the most ordinary case there is — someone opening
-      // a chat and clicking Regenerate. Their own words are the whole record they
-      // have; what is excluded is this turn's ASSISTANT output, which is exactly
-      // the invention being guarded against.
-      const record = [...(ctx?.history || []), { role: "user", content: ctx?.userMessage || "" }];
-      const noShotAgreed = () => (regenerate_media && !shotWasOnTheRecord(direction, record)
-        ? JSON.stringify({
-          error: "no_shot_agreed",
-          hint:
-            "Nothing was generated and nothing was spent. Say, in ONE plain sentence, what you "
-            + "would draw for this ad — the subject, the setting, the mood — and ask if they want "
-            + "that or something else. Describe the picture, never the prompt: no hex codes, no "
-            + "crop or aspect talk, no mention of layers, locks or plumbing. Then WAIT for their "
-            + "reply. When they agree, call this again with that same shot as image_direction. "
-            + "Writing a shot here for the first time does not count as telling them: they have to "
-            + "have seen it. If they had already described what they wanted, pass THEIR words.",
-        })
-        : null);
-
       // A button press is never their answer: the picture is asked about first (buttonRequests.js).
       if (regenerate_media && !reference_image_name && !own_ad_image_name && !use_reference && isButtonRedraw(ctx?.userMessage)) {
         return ASK_FIRST(isButtonWholeAd(ctx?.userMessage));
@@ -261,57 +217,22 @@ export function createProposeAdRegenerationTool(ctx) {
         }
 
         /**
-         * ⚠️ THE V2 ROAD HAS NO SHOT GATE AND NO REPEAT GATE (owner call 2026-10-02). The ad writer
-         * decides what to change when the owner hands it over, and each redo is written fresh, so
-         * "you decide" twice is two takes, not the same brief billed twice. A carousel, a video and
-         * the owner's own finished image keep both until they move (item 4).
+         * ⚠️ NO SHOT GATE AND NO REPEAT GATE (owner call 2026-10-02). The ad writer decides what to
+         * change when the owner hands it over, and each redo is written fresh, so "you decide" twice
+         * is two takes, not the same brief billed twice. Every format redraws on the one writer.
          */
         const mediaType = await resolveAdMediaType(supabase, userId, box);
-        const onV2 = regeneratesOnV2({ mediaType, box });
         const carousel = mediaType === "carousel";
         // Blot makes no video yet: an uploaded clip is never redrawn, and nothing is spent finding that out.
         if (regenerate_media && mediaType === "video") {
           return JSON.stringify({ error: "video_coming_soon", hint: `Nothing was generated. ${VIDEO_COMING_SOON_REPLY} They can swap in another clip of their own on the Ads page, and the copy can still be rewritten.` });
         }
-        if (ownAdUrl && (!onV2 || carousel)) {
-          return JSON.stringify({ error: "own_ad_needs_a_single_image", hint: "Their own ad can replace a single-image ad here. For a carousel or a video, tell them to swap it in on the Ads page." });
+        if (ownAdUrl && carousel) {
+          return JSON.stringify({ error: "own_ad_needs_a_single_image", hint: "Their own ad can replace a single-image ad here. For a carousel, tell them to swap it in on the Ads page." });
         }
         // A carousel is redrawn from its own cards; an ad to copy is a single image's.
         if (carousel && regenerate_media && referenceUrl) {
           return JSON.stringify({ error: "reference_needs_a_single_image", hint: "Nothing was generated. A carousel is redrawn from its own cards, not from an ad they shared. Tell them, and ask what they want different on the cards instead." });
-        }
-        const refused = onV2 ? null : noShotAgreed();
-        if (refused) return refused;
-
-        // ⚠️ THE SAME BRIEF TWICE IS A REFUSAL, NOT A RETRY. The picture they
-        // have came out of this exact brief and they came back — running it again
-        // spends their money to land in the same place. Structural, because the
-        // tool description's "skip the ask when they already told you" reads as
-        // permission the second time round and the model took it.
-        const fingerprint = redrawFingerprint({
-          adIndex: resolvedIndex,
-          direction: image_direction,
-          overlayMode: overlay_mode,
-          overlayText: overlay_text,
-          reference: use_reference,
-        });
-        const phaseState = getPhaseState(draft?.locked_state);
-        if (regenerate_media && !onV2 && isRepeatRedraw(phaseState.last_redraw, {
-          adIndex: resolvedIndex,
-          direction: image_direction,
-          overlayMode: overlay_mode,
-          overlayText: overlay_text,
-          reference: use_reference,
-        })) {
-          return JSON.stringify({
-            error: "same_brief_as_last_redraw",
-            hint:
-              "You already redrew this ad on exactly this brief and they came back, so running it "
-              + "again would spend their credits to land in the same place. Nothing was generated. "
-              + "Call ask_redraw_options and ask what they want DIFFERENT this time. If they say "
-              + "they just want another take on the same idea, pass their words as image_direction "
-              + "so it reads as their choice.",
-          });
         }
 
         console.log("[creativePhase:tool] propose_ad_regeneration", {
@@ -329,32 +250,12 @@ export function createProposeAdRegenerationTool(ctx) {
 
         // Copy and picture are independent, so run them together rather than
         // making the user wait for the sum.
-        const [copyResult, mediaResult] = onV2
-          ? await regenerateV2({
-            supabase, userId, plan: auth.plan, box, creatives, ctx, fields: copyFields, redrawPicture: regenerate_media,
-            ownerAsked: [owner_said, image_direction].filter((t) => t && t.trim()).join(" ") || null,
-            overlayMode: overlay_mode || "keep", overlayText: overlay_text || null, newAngle: Boolean(new_angle),
-            referenceUrl, replicateExactly: use_reference === "exact", ownAdUrl, carousel, cardNumber: card_number || null,
-          }).then((r) => [r.copyResult, r.mediaResult]).catch((err) => [copyFields.length ? { error: err?.message || "copy_regen_failed" } : null, regenerate_media ? { error: "media_regen_threw", message: err?.message || "Couldn't redraw that ad." } : null])
-          : await Promise.all([
-          // Copy is the same on every format, so it is always the one writer's (regenerateV2).
-          copyFields.length > 0
-            ? regenerateV2({ supabase, userId, plan: auth.plan, box, creatives, ctx, fields: copyFields, ownerAsked: owner_said || null })
-              .then((r) => r.copyResult)
-              .catch((err) => ({ error: err?.message || "copy_regen_failed" }))
-            : Promise.resolve(null),
-          regenerate_media
-            ? regenerateAdMedia({
-                supabase, userId, planId, plan: auth.plan, box, ctx,
-                overlayMode: overlay_mode || "keep",
-                overlayText: overlay_text || null,
-                imageDirection: image_direction || null,
-                referenceUrl,
-                replicateExactly: use_reference === "exact",
-              })
-                .catch((err) => ({ error: "media_regen_threw", message: err?.message || "Couldn't redraw that ad." }))
-            : Promise.resolve(null),
-        ]);
+        const [copyResult, mediaResult] = await regenerateV2({
+          supabase, userId, plan: auth.plan, box, creatives, ctx, fields: copyFields, redrawPicture: regenerate_media,
+          ownerAsked: [owner_said, image_direction].filter((t) => t && t.trim()).join(" ") || null,
+          overlayMode: overlay_mode || "keep", overlayText: overlay_text || null, newAngle: Boolean(new_angle),
+          referenceUrl, replicateExactly: use_reference === "exact", ownAdUrl, carousel, cardNumber: card_number || null,
+        }).then((r) => [r.copyResult, r.mediaResult]).catch((err) => [copyFields.length ? { error: err?.message || "copy_regen_failed" } : null, regenerate_media ? { error: "media_regen_threw", message: err?.message || "Couldn't redraw that ad." } : null]);
 
         // Both halves failed (or the only one asked for did) — say so plainly and
         // leave the ad untouched. No card for a proposal with nothing in it.
@@ -384,18 +285,6 @@ export function createProposeAdRegenerationTool(ctx) {
 
         const unchanged = changes.filter((c) => c.unchanged).map((c) => c.field);
         const realChanges = changes.length - unchanged.length;
-
-        // Remember the brief that just ran, so coming back for another go on the
-        // same one is caught above instead of quietly billed. Written on success
-        // only — a redraw that failed left them with the picture they already had,
-        // and re-running the brief is then a legitimate retry.
-        if (regenerate_media && !mediaFailed) {
-          await supabase
-            .from("creative_cohort_drafts")
-            .update({ locked_state: setPhaseState(draft?.locked_state, { last_redraw: fingerprint }) })
-            .eq("plan_id", planId)
-            .eq("user_id", userId);
-        }
 
         // "Keep the words" on an ad with NO record of its own words is silently a
         // wordless redraw. Every ad built before the box started storing its

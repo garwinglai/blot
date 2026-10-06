@@ -108,15 +108,6 @@ describe("regenerating a carousel on the v2 road (migration item 4)", () => {
   });
 });
 
-describe("which redo takes the v2 road", async () => {
-  const { regeneratesOnV2 } = await import("../regenerateV2");
-  it("takes a carousel, and still leaves a video and the owner's own image", () => {
-    expect(regeneratesOnV2({ mediaType: "carousel" })).toBe(true);
-    expect(regeneratesOnV2({ mediaType: "video" })).toBe(false);
-    expect(regeneratesOnV2({ mediaType: "image", box: { provided_image: { use: "drop_in" } } })).toBe(false);
-  });
-});
-
 describe("one card, checked and shown alone (live test 2026-10-05)", () => {
   it("holds the rewritten card to the checks one ad gets", async () => {
     writeAdIdeas.mockResolvedValue({ object: { ads: [card(9)] }, faults: [] });
@@ -143,7 +134,7 @@ describe("the approval card for a carousel", async () => {
 });
 
 describe("what format an ad is", async () => {
-  const { resolveAdMediaType } = await import("../regenerateAdMedia");
+  const { resolveAdMediaType } = await import("../regenerateV2");
   it("reads a carousel the owner set with no cards yet as a carousel, not one image", async () => {
     expect(await resolveAdMediaType({}, "u", { media_type: "carousel", cards: [] })).toBe("carousel");
     expect(await resolveAdMediaType({}, "u", { media_type: "image" })).toBe("image");

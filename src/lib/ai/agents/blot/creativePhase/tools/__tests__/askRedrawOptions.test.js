@@ -8,7 +8,7 @@ vi.mock("../sharedHelpers", () => ({
   resolvePlanId: () => ({ planId: "plan1" }),
   verifyPlan: async () => ({ ok: true, plan: { id: "plan1" } }),
 }));
-vi.mock("../../generation/regenerateAdMedia", () => ({ resolveAdMediaType: async (_s, _u, box) => box.media || "image" }));
+vi.mock("../../generation/regenerateV2", () => ({ resolveAdMediaType: async (_s, _u, box) => box.media || "image" }));
 
 const { createAskRedrawOptionsTool } = await import("../askRedrawOptions");
 const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: { creatives } }) };

@@ -1,18 +1,14 @@
 /**
  * POST /api/cohort-drafts/:planId/rows/:adIndex/redraft-part
- *   Body: { part: "headline" | "primary_text" | "cta" | "description" | "media" }
+ *   Body: { part: "headline" | "primary_text" | "cta" | "description" }
  *
  * Re-run ONE part of a redraft proposal. Behind the small circular redraft
  * button on each row of the approval card: the user likes three of the four
  * suggestions and wants another swing at the fourth, without throwing away the
  * three or burning a whole chat turn.
  *
- * COPY ONLY, in practice. The card's picture rows no longer come here — a blind
- * re-roll of an image usually lands in the same place for the same money, so
- * that button asks in chat instead, where Blot can look at the picture and find
- * out what the user wants different first (see redrawPrompt.js).
- * `part: "media"` still works and is still metered, but nothing in the UI
- * sends it.
+ * COPY ONLY. The card's picture rows never come here: that button asks in chat,
+ * where Blot finds out what the owner wants different first (see redrawPrompt.js).
  *
  * Writes NOTHING to the ad — same contract as the tool that built the card. It
  * returns one `change` in the card's own shape and the card swaps that row in
@@ -28,12 +24,7 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import { spendGate } from "@/lib/billing/creditGate";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { regenerateV2 } from "@/lib/ai/agents/blot/creativePhase/generation/regenerateV2";
-import { regenerateAdMedia } from "@/lib/ai/agents/blot/creativePhase/generation/regenerateAdMedia";
-import {
-  COPY_FIELDS,
-  buildCopyChange,
-  buildMediaChange,
-} from "@/lib/ai/agents/blot/creativePhase/generation/buildRegenerationChanges";
+import { COPY_FIELDS, buildCopyChange } from "@/lib/ai/agents/blot/creativePhase/generation/buildRegenerationChanges";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -57,10 +48,9 @@ export async function POST(request, { params }) {
 
   const body = await request.json().catch(() => ({}));
   const part = body?.part;
-  const isMedia = part === "media";
-  if (!isMedia && !COPY_FIELDS.includes(part)) {
+  if (!COPY_FIELDS.includes(part)) {
     return NextResponse.json(
-      { error: `part must be "media" or one of: ${COPY_FIELDS.join(", ")}` },
+      { error: `part must be one of: ${COPY_FIELDS.join(", ")}` },
       { status: 400 },
     );
   }
@@ -105,13 +95,6 @@ export async function POST(request, { params }) {
     const change = await runWithUsageMeter(
       { userId: user.id, supabase, action: "creative" },
       async () => {
-        if (isMedia) {
-          const result = await regenerateAdMedia({
-            supabase, userId: user.id, planId, plan, box,
-          });
-          if (result.error) throw new RedraftError(result.message || "Couldn't redraw that ad.");
-          return buildMediaChange(supabase, user.id, box, result);
-        }
         // The one ad writer, the same as the card that showed this row (regenerateV2): it sees the
         // whole ad and the campaign's other ads, under the campaign's checks.
         const { copyResult } = await regenerateV2({ supabase, userId: user.id, plan, box, creatives, fields: [part] });
@@ -120,21 +103,9 @@ export async function POST(request, { params }) {
       },
     );
 
-    if (!change) {
-      // Only reachable when the media generator produced no asset at all —
-      // buildCopyChange always returns a row.
-      return NextResponse.json({ error: "Nothing came back. Try again." }, { status: 502 });
-    }
     return NextResponse.json({ change });
   } catch (err) {
-    const isExpected = err instanceof RedraftError;
-    if (!isExpected) console.error("[redraft-part] error:", err);
-    return NextResponse.json(
-      { error: err?.message || "Couldn't redraft that part." },
-      { status: isExpected ? 502 : 500 },
-    );
+    console.error("[redraft-part] error:", err);
+    return NextResponse.json({ error: err?.message || "Couldn't redraft that part." }, { status: 500 });
   }
 }
-
-/** A generation that failed for a reason the user should read verbatim. */
-class RedraftError extends Error {}
