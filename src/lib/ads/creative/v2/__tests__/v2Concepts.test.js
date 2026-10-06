@@ -290,3 +290,11 @@ describe("a v2 box settles", () => {
     expect(deriveStatus({ ...bound, cta: null })).not.toBe("complete");
   });
 });
+
+describe("the argument names the ad, so it is copy (live test 2026-10-05)", () => {
+  it("sends back a dash in the argument, and leaves a plain one alone", () => {
+    const check = (argument) => checkV2Concepts(menuConcepts(ideasToOptions([idea({ argument })])), { sections: {} }).join(" ");
+    expect(check("Blot never touches your budget — it recommends")).toMatch(/argument uses an em dash/);
+    expect(check("Blot never touches your budget")).not.toMatch(/em dash/);
+  });
+});

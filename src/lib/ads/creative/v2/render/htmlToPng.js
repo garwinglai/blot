@@ -240,7 +240,8 @@ function findOverflow(tucked = []) {
   const said = new Map();
   const runs2 = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = runs2.nextNode(); n; n = runs2.nextNode()) {
-    const t = n.textContent.trim().toLowerCase().replace(/\s+/g, " ");
+    // Punctuation is not a different line (live carousel 2026-10-05: "Spend too little" as a pill and "Spend too little." under it).
+    const t = n.textContent.trim().toLowerCase().replace(/[.,!?;:"'\u2018\u2019\u201c\u201d\u2026]+/g, "").replace(/\s+/g, " ").trim();
     if (t.split(" ").length >= 2) said.set(t, (said.get(t) || 0) + 1);
   }
   for (const [t, n] of said) if (n > 1) out.push(`"${t.slice(0, 40)}" is set ${n} times; say it once`);

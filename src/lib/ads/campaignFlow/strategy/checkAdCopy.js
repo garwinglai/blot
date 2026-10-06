@@ -46,7 +46,8 @@ export function quotedInPicture(picture) {
 
 function machinePunctuation(items, name) {
   return items.flatMap((item, i) => {
-    const fields = [...COPY_FIELDS, ["drawn", "words inside the picture"]]
+    // The argument names the ad in the owner's editor, so it is copy too (live test 2026-10-05: "— it recommends").
+    const fields = [...COPY_FIELDS, ["angle", "argument"], ["drawn", "words inside the picture"]]
       .filter(([k]) => AI_PUNCTUATION.test(String(k === "drawn" ? quotedInPicture(item.picture) : item[k] || ""))).map(([, label]) => label);
     return fields.length
       ? [`${name(i)}'s ${fields.join(" and ")} uses an em dash or a semicolon. Ad copy reads as written by a machine with either one in it: use a full stop, a comma, or two sentences.`]
@@ -434,7 +435,7 @@ export const withoutLayoutShares = (picture) => String(picture || "")
 
 export function checkV2Concepts(concepts, research, { offer = null, typed = "" } = {}) {
   const name = (i) => concepts[i].id || `Concept ${i + 1}`;
-  const items = concepts.map((c) => ({ hook: c.hook, headline: c.draft?.headline, primary_text: c.draft?.primary_text, description: c.draft?.description, picture: withoutLayoutShares(c.design?.picture), photo: c.design?.photo }));
+  const items = concepts.map((c) => ({ hook: c.hook, headline: c.draft?.headline, primary_text: c.draft?.primary_text, description: c.draft?.description, picture: withoutLayoutShares(c.design?.picture), photo: c.design?.photo, angle: c.angle }));
   const tooMany = items.flatMap((item, i) => (wordCount(item.hook) <= MAX_IMAGE_WORDS ? [] : [
     `${name(i)} puts ${wordCount(item.hook)} words on the picture. Keep it to ${MAX_IMAGE_WORDS} or fewer and let the headline and primary text carry the rest.`,
   ]));

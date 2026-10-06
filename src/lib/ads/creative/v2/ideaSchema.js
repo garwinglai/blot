@@ -20,7 +20,7 @@ export const adIdeaSchema = z.object({
   who: z.string().describe("Who this ad is for, in a few words."),
   feel: z.string().describe("What they feel about it, in their own words."),
   awareness: z.string().describe(`What they already know: one of ${AWARENESS_STAGES.join(", ")}.`),
-  argument: z.string().describe("The argument this ad makes, in a few plain words the owner would recognise. Ads that make the same argument say it the same way."),
+  argument: z.string().describe("The argument this ad makes, in a few plain words the owner would recognise, with no dash or semicolon: it names the ad. Ads that make the same argument say it the same way."),
   why: z.string().describe("Why this buyer acts on it, in one sentence."),
   format: z.string().describe("What kind of picture it is, in a few words: whatever works for this ad."),
   why_it_stops: z.string().describe("Why it stops the scroll, in one sentence."),

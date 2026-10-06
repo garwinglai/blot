@@ -88,7 +88,16 @@ export async function writeAdIdeas({ prompt, schema, check, judge = null, meter 
   let { object } = await call([{ role: "user", content: prompt }]);
   const firstFaults = check(object);
   let faults = firstFaults;
+  let before = null;
   for (let round = 0; faults.length && round < repairs; round += 1) {
+    before = faults;
+    object = await resend(object, faults, adsAtFault(object, check));
+    faults = check(object);
+  }
+  // ⚠️ A FAULT THE LAST REWRITE MADE GOES BACK ONCE MORE (live carousel 2026-10-05): fixing card 3,
+  // the rewrite set a 43-character customer quote as its headline, and with no round left the owner
+  // was told to tighten it. A fault that was already there and survived is reported, not chased.
+  if (before && faults.some((f) => !before.includes(f))) {
     object = await resend(object, faults, adsAtFault(object, check));
     faults = check(object);
   }

@@ -45,6 +45,18 @@ describe("the one ad writer", () => {
     expect(out.faults).toEqual(["Two ads share a picture."]);
   });
 
+  it("sends back once more a fault the last rewrite made, and not one that survived it", async () => {
+    // Each draft is numbered by the call that wrote it: 1 too long, 2 a new fault, 3 clean.
+    const byDraft = { 1: ["Too long."], 2: ["Quote as headline."], 3: [] };
+    const out = await writeAdIdeas({ prompt: "P", schema: {}, check: (o) => byDraft[o.ads[0].n] || [], repairs: 1 });
+    expect(calls).toHaveLength(3);
+    expect(calls[2].at(-1).content).toContain("Quote as headline.");
+    expect(out.faults).toEqual([]);
+    calls.length = 0;
+    await writeAdIdeas({ prompt: "P", schema: {}, check: () => ["Same."], repairs: 1 });
+    expect(calls).toHaveLength(2);
+  });
+
   it("checks the judge's rewrite and sends it back once more when it repeats another ad (dogfood 2026-10-05)", async () => {
     const { z } = await import("zod");
     const schema = z.object({ ads: z.array(z.object({ argument: z.string() })) });
