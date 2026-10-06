@@ -100,6 +100,8 @@ export async function POST(request, { params }) {
   await patchPhaseState(supabase, user.id, planId, {
     status: PHASE_STATUSES.GENERATING,
     canceled_at: null,
+    // A whole-draft build: an earlier one-ad build's scope would leave the new ads out of a resume.
+    generation_only_ad_indexes: null,
     // A fresh start for the owner's timer, else it counts from the plan's first build.
     generation_progress: {
       total: (creatives || []).length + newBoxes.length,

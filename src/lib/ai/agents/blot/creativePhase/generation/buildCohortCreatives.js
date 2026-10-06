@@ -366,12 +366,17 @@ async function buildCohortCreativesImpl({
     });
   };
 
-  /** Row-level progress after each landing so the editor fills in live. */
+  /**
+   * Row-level progress after each landing so the editor fills in live.
+   * ⚠️ COUNTED OVER THIS BUILD'S ADS, the same as startGeneration (2026-10-03: a one-ad build read
+   * "10 of 11 ready", every other ad in the campaign counted as this build's).
+   */
+  const inScope = (c) => !Array.isArray(onlyAdIndexes) || onlyAdIndexes.includes(c?.ad_index);
   const reportProgress = (creatives, box) =>
     patchPhaseState(supabase, userId, planId, {
       generation_progress: {
-        total: (creatives || []).length,
-        completed: (creatives || []).filter((c) => deriveStatus(c) === "complete").length,
+        total: (creatives || []).filter(inScope).length,
+        completed: (creatives || []).filter((c) => inScope(c) && deriveStatus(c) === "complete").length,
         current_angle: box.angle?.label || null,
         started_at: buildStartedAt,
       },

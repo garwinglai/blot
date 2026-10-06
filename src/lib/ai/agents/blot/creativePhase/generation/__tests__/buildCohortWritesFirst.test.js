@@ -6,6 +6,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 let draft = [];
+const progress = [];
 const generateOneCreative = vi.fn();
 const writeOpenBoxes = vi.fn();
 vi.mock("../generateOneCreative", () => ({ generateOneCreative: (...a) => generateOneCreative(...a) }));
@@ -13,7 +14,7 @@ vi.mock("../writeOpenBoxes", async (orig) => ({ ...(await orig()), writeOpenBoxe
 vi.mock("../../tools/sharedHelpers", () => ({
   loadDraft: async () => ({ creatives: structuredClone(draft), locked_state: {} }),
   updateDraft: async (_s, _u, _p, mutate) => { const r = mutate(structuredClone(draft)); if (r) draft = r.creatives; return draft; },
-  patchPhaseState: async () => {},
+  patchPhaseState: async (_s, _u, _p, patch) => { if (patch.generation_progress) progress.push(patch.generation_progress); },
   readPhaseStateOnly: async () => ({ phase: {} }),
 }));
 vi.mock("@/services/assets/resolveAssetUrls", () => ({ resolveAssetUrls: async () => ({}) }));
@@ -58,5 +59,15 @@ describe("the build writes before it draws", () => {
     expect(writeOpenBoxes).not.toHaveBeenCalled();
     expect(generateOneCreative).toHaveBeenCalledTimes(2);
     expect(generateOneCreative.mock.calls.find(([a]) => a.adIndex === 1)[0].useImageAsIs).toBe(true);
+  });
+});
+
+describe("the progress count (one-ad build read 10 of 11)", () => {
+  it("counts only the ads this build is for", async () => {
+    progress.length = 0;
+    const built = (i) => ({ ad_index: i, angle: { label: `A${i}`, hook: "h", design }, asset_id: "a", cta: "SHOP_NOW", landing_url: "https://x.co", copy: { primary_texts: [{ text: "p" }], headlines: [{ text: "h" }] } });
+    draft = [built(0), built(1), { ad_index: 2, angle: { label: "New", hook: "n", design }, landing_url: "https://x.co" }];
+    await buildCohortCreatives({ ctx: {}, supabase: {}, userId: "u", planId: "11111111-2222", plan: { id: "p", plan_data: {} }, onlyAdIndexes: [2] });
+    expect(progress.at(-1)).toMatchObject({ total: 1 });
   });
 });
