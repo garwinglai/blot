@@ -37,10 +37,10 @@ const TOOLS = [
 // the split: the strip is proof that your own pictures go in and come back out
 // as ads, and every step stays clickable.
 //
-// ⚠️ One real chain, not four pictures that look alike. build-2 was generated
-// by an image-to-image edit taking competitor.webp and product.webp as its two
-// references (scripts/gen-showcase-assets.mjs), the same call the product
-// makes. Swapping any one for an unrelated image breaks the scene's claim.
+// ⚠️ One real chain, not four pictures that look alike. build-1 and build-2
+// were made on the v2 path with competitor.webp as the ad to follow and
+// product.webp as the owner's photo (scripts/landing-ads), the same inputs the
+// product takes. Swapping any one for an unrelated image breaks the scene's claim.
 const HISTORY = [
   { src: "/landing/showcase/ads/competitor.webp", label: "Competitor ad", mine: true },
   { src: "/landing/showcase/ads/product.webp", label: "Your photo", mine: true },
@@ -88,12 +88,12 @@ function Toolbar() {
 // bigger tiles rather than shrinking all six, since this scene's job is
 // showing what the ads look like.
 const BUILDS = [
-  { src: "/landing/showcase/ads/build-1.webp", alt: "Ad variant with a wide crop of the shoe on wet asphalt", phoneToo: true },
-  { src: "/landing/showcase/ads/build-2.webp", alt: "Ad variant with the shoe filling the frame", phoneToo: true },
-  { src: "/landing/showcase/ads/build-3.webp", alt: "Ad variant with the headline below a shot on a forest trail", phoneToo: true },
-  { src: "/landing/showcase/ads/build-4.webp", alt: "Ad variant shot from overhead on wet stone", phoneToo: true },
-  { src: "/landing/showcase/ads/build-5.webp", alt: "Ad variant with the headline down a colour column beside the shoe" },
-  { src: "/landing/showcase/ads/build-6.webp", alt: "Ad variant with a close crop of the sole tread on wet gravel" },
+  { src: "/landing/showcase/ads/build-1.webp", alt: "Ad variant in the competitor's layout, a headline band over the shoe", phoneToo: true },
+  { src: "/landing/showcase/ads/build-2.webp", alt: "Ad variant in the same layout with a coral button band", phoneToo: true },
+  { src: "/landing/showcase/ads/build-3.webp", alt: "Ad variant showing muddy shoes on a doormat after a run", phoneToo: true },
+  { src: "/landing/showcase/ads/build-4.webp", alt: "Ad variant with a customer quote under the shoe on wet rock", phoneToo: true },
+  { src: "/landing/showcase/ads/build-5.webp", alt: "Ad variant with a close crop of the sole gripping wet rock" },
+  { src: "/landing/showcase/ads/build-6.webp", alt: "Ad variant showing a runner mid-stride on a wet trail" },
 ];
 
 export default function CanvasPanel() {
