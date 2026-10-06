@@ -15,7 +15,6 @@ import { adLabel } from "@/lib/ads/creative/adNumbering";
 import { META_LIMITS } from "@/lib/ai/agents/blot/creativePhase/generation/metaLimits";
 import { figuresIn, figureValue, countsIn, measuresIn, MEASURE } from "@/lib/ads/creative/figures";
 import { meaningWords } from "@/lib/ads/creative/v2/repeatsAnAd";
-import { distinctiveTerms, carriesWhatItIs } from "../angles/saysWhatItIs";
 import { MAX_IMAGE_WORDS } from "@/lib/ads/creative/v2/designSchema";
 import { isV2 } from "@/lib/ads/creative/v2/flag";
 
@@ -257,11 +256,12 @@ function setWithoutPhoto(items, name) {
 /**
  * A count written out in words that nothing on file says ("one crew vs five subcontractors"). Pure.
  *
- * ⚠️ THE FIGURE CHECK READS DIGITS ONLY (round 15): "five subcontractors" was an invented count. Three
- * to twenty in words are read as numbers and must appear, as a word or a digit, in the record. One
- * and two are left alone: "one crew", "two weeks" are how people talk.
+ * ⚠️ THE FIGURE CHECK READS DIGITS ONLY (round 15): "five subcontractors" was an invented count. Five
+ * to twenty in words are read as numbers and must appear, as a word or a digit, in the record. One to
+ * four are left alone (owner call 2026-10-06): "three steps", "four roles" are how people talk, and
+ * they were most of what this check sent back.
  */
-const SPELLED = { three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20 };
+const SPELLED = { five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20 };
 const SPELLED_RE = new RegExp(`\\b(${Object.keys(SPELLED).join("|")})\\b`, "gi");
 function spelledFigures(items, research, { offer = null, typed = "" }, name, fields = COPY_FIELDS) {
   const s = research?.sections || {};
@@ -362,25 +362,6 @@ function echoesAngle(items, name) {
     : []));
 }
 
-/** A cold reader who cannot tell what is being sold bought nothing (live 2026-09-22, a whole set that never said what Blot is). */
-function namesTheProduct(ads, research) {
-  const name = research?.sections?.brand?.business?.name || research?.sections?.product?.title;
-  if (!name || name.length < 2) return [];
-  const said = (text) => String(text || "").toLowerCase().includes(String(name).toLowerCase());
-  return ads.flatMap((ad, i) => (said(ad.primary_text) || said(ad.headline) ? [] : [
-    `${adLabel(i)} never names ${name}. Its reader is cold and this is the only thing they will see: say what ${name} is and what it does for them, in the primary text or the headline.`,
-  ]));
-}
-
-/** On a feed the picture and the headline are all a stranger is guaranteed to read, so the headline names the thing itself. */
-function headlineSaysWhatItIs(ads, research) {
-  const terms = distinctiveTerms(research);
-  if (!terms.size) return [];
-  return ads.flatMap((ad, i) => (carriesWhatItIs(ad.headline, terms) ? [] : [
-    `${adLabel(i)}'s headline ("${ad.headline}") does not say what is being sold. Name the thing itself in the headline, in the words this business uses for it, not the category everybody could claim.`,
-  ]));
-}
-
 /**
  * `display_max`, not `api_max`: the ad ships either way, and the number that matters is where a person stops reading.
  *
@@ -458,7 +439,7 @@ export function checkAdCopy(ads, research, { offer = null, typed = "" } = {}) {
     ];
   }
   return [
-    ...checkLengths(ads), ...namesTheProduct(ads, research), ...headlineSaysWhatItIs(ads, research),
+    ...checkLengths(ads),
     ...machinePunctuation(ads, adLabel), ...usesBannedWords(ads, research, adLabel), ...inventedFigures(ads, research, { offer, typed }, adLabel),
   ];
 }

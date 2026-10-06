@@ -359,8 +359,8 @@ describe("checkStrategy", () => {
     const product = { found: true, type: "subscription", title: "Blot", price_display: "$59" };
     const { errors } = checkStrategy({ strategy: withPrice, sections: { ...sections, product }, math: computeStrategyMath({ strategy: withPrice, priced, product: BLOT, nowIso: NOW }), priced });
     expect(errors).toContain("Ad 1's copy says $50 a month, but Blot is $59 a month. Use that price or leave the price out.");
-    // The copy is Blot's at the build now, so the rest of the words are checked here too.
-    expect(errors.join(" ")).toContain("never names Blot");
+    // A stranger knowing what is sold is the reviewer's question now, not a rule on the copy.
+    expect(errors.join(" ")).not.toContain("never names Blot");
   });
 
   /** Live 2026-09-14 (a474751b): benchmark costs were argued as "you won't profit from this run". */
