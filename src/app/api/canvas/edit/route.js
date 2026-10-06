@@ -4,14 +4,25 @@ import { spendGate } from "@/lib/billing/creditGate";
 import { editImage, upscaleImage, removeBackground, uploadToFal } from "@/services/fal";
 import { buildBrandKit } from "@/lib/brand/buildBrandKit";
 import { buildCanvasEditInstruction } from "@/lib/ads/creative/buildCanvasEditInstruction";
-import { directCanvasEdit, REFERENCE_NOTE } from "@/lib/ai/agents/blot/imageTools/directCanvasEdit";
+import { directCanvasEdit, referenceNote, markNote } from "@/lib/ai/agents/blot/imageTools/directCanvasEdit";
 import { recomposeInstruction, MODEL_ASPECTS } from "@/lib/ads/creative/reframe";
+import { describeMarkedArea } from "@/lib/ads/creative/describeMarkedArea";
+import { pasteBackEdit } from "@/services/canvas/pasteBackEdit";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { meterForLLM } from "@/lib/billing/credits";
 
 /**
  * POST /api/canvas/edit — apply an AI edit to the image.
- * Body: { imageUrl, prompt?, action?, ratio?, referenceImageUrl? }.
+ * Body: { imageUrl, prompt?, action?, ratio?, referenceImageUrl?, markedImageUrl?, markBox?, maskImageUrl? }.
+ *   - markedImageUrl + markBox → the user brushed the area to change. The marked
+ *     copy (same picture, pink highlight over that area) goes to the model as the
+ *     SECOND image, and markBox (fractions 0..1) becomes words for where it is.
+ *     Same model as every prompt edit, not a masked inpaint: the masked path
+ *     (flux fill) was removed in 0caf94a6 because a weaker model with a mask lost
+ *     to nano-banana without one. Here the strong model keeps the job and the
+ *     mark only points. maskImageUrl (the stroke as a PNG) then makes it a
+ *     promise: pasteBackEdit keeps only the edit that touches the mark and
+ *     puts it on the original, so nothing else moves and nothing shrinks.
  *   - referenceImageUrl → a second image the user attached in the canvas panel
  *     (a style to match, a product to place). It goes to the model AFTER the
  *     source, so image_urls[0] stays the picture being edited, and it is only
@@ -23,8 +34,7 @@ import { meterForLLM } from "@/lib/billing/credits";
  *     because it is the one op whose entire point is that the framing changes,
  *     which is the opposite of what every other path here promises the model.
  *   - prompt → whole-image instruction edit (nano-banana). The model localizes
- *     the change from the instruction itself; this is the single edit path (no
- *     masks / region tools — they fought the model more than they helped).
+ *     the change from the instruction itself, or from the brush mark above.
  * Returns { imageUrl, model } of the result.
  */
 
@@ -44,7 +54,7 @@ export async function POST(request) {
   if (gate) return gate;
 
   try {
-    let { imageUrl, prompt, action, ratio, referenceImageUrl } = await request.json();
+    let { imageUrl, prompt, action, ratio, referenceImageUrl, markedImageUrl, markBox, maskImageUrl } = await request.json();
     if (!imageUrl) {
       return NextResponse.json({ error: "An image is required." }, { status: 400 });
     }
@@ -59,6 +69,12 @@ export async function POST(request) {
     const reference = !action && typeof referenceImageUrl === "string" && referenceImageUrl.trim()
       ? (referenceImageUrl.startsWith("data:") ? await uploadToFal(referenceImageUrl) : referenceImageUrl)
       : null;
+
+    // The brush mark, like the reference, only means anything on the prompt path.
+    const marked = !action && typeof markedImageUrl === "string" && markedImageUrl.trim()
+      ? (markedImageUrl.startsWith("data:") ? await uploadToFal(markedImageUrl) : markedImageUrl)
+      : null;
+    const markedWhere = marked ? describeMarkedArea(markBox) : null;
 
     const meter = { userId: user.id, supabase, action: "image" };
 
@@ -117,19 +133,29 @@ export async function POST(request) {
       const brand = await buildBrandKit(supabase, user.id).catch(() => null);
       const directed = await runWithUsageMeter(
         meterForLLM({ userId: user.id, supabase }, "creative"),
-        () => directCanvasEdit({ prompt, imageUrl, referenceImageUrl: reference, brand }),
+        () => directCanvasEdit({ prompt, imageUrl, markedImageUrl: marked, markedWhere, referenceImageUrl: reference, brand }),
       );
       // The reference rule is appended deterministically, same reason the
       // preserve lock is: without it the model treats the second image as
       // something to collage in, and the edit comes back with the reference's
       // background, framing, or text dragged along with the one thing the user
       // actually wanted from it.
+      // Image order is fixed: the picture, then the marked copy, then the
+      // reference. The notes name each slot, so they must agree with it.
       const written = directed?.instruction || buildCanvasEditInstruction({ prompt, brand });
+      const notes = [marked ? markNote(markedWhere) : null, reference ? referenceNote(marked ? "third" : "second") : null];
       result = await editImage({
-        imageUrls: reference ? [imageUrl, reference] : [imageUrl],
-        instruction: reference ? `${written} ${REFERENCE_NOTE}` : written,
+        imageUrls: [imageUrl, marked, reference].filter(Boolean),
+        instruction: [written, ...notes].filter(Boolean).join(" "),
         meter,
       });
+      if (result.ok && marked && maskImageUrl) {
+        const pasted = await pasteBackEdit({ supabase, userId: user.id, sourceUrl: imageUrl, resultUrl: result.url, maskDataUrl: maskImageUrl });
+        if (pasted) {
+          console.info(`[canvas/edit] brushed edit pasted back, ${Math.round(pasted.coverage * 100)}% of the frame`);
+          result = { ...result, url: pasted.url };
+        }
+      }
     }
 
     if (!result.ok) {

@@ -37,19 +37,17 @@ async function postJson(url, body) {
  * Overlays flatten to pixels only when the component sends an AI edit or exports.
  * In-memory until autosave persists it; "Save to Assets" stays a separate action.
  */
-export default function useCanvasStudio({ brandStyle = null } = {}) {
+export default function useCanvasStudio() {
   const [state, setState] = useState({ images: [], activeId: null });
-  // Held in a ref, not a dep: the brand kit arrives asynchronously and addText
-  // must not get a new identity (and re-render every toolbar) when it lands.
-  const brandStyleRef = useRef(brandStyle);
-  brandStyleRef.current = brandStyle;
   const [past, setPast] = useState([]); // undo snapshots of state
   const [future, setFuture] = useState([]); // redo snapshots
   const [busy, setBusy] = useState(null); // null | "editing"
   const [error, setError] = useState(null);
-  const [mode, setMode] = useState("view"); // "view" | "crop" (transient, not undone)
+  const [mode, setMode] = useState("view"); // "view" | "crop" | "brush" (transient, not undone)
   const [cropRect, setCropRect] = useState(null); // { x, y, width, height } in image px
-  const [selectedLayerId, setSelectedLayerId] = useState(null);
+  // Brush mark: strokes of { points: [x, y, …] } in the active image's native px.
+  // Transient like the crop frame: it points the NEXT edit at an area, then clears.
+  const [strokes, setStrokes] = useState([]);
 
   const stateRef = useRef(state); // synchronous mirror for commit/undo
   const busyRef = useRef(null);
@@ -64,11 +62,11 @@ export default function useCanvasStudio({ brandStyle = null } = {}) {
   const crop = active?.crop ?? null;
   const history = state.images;
 
-  // Transient UI reset (NOT part of state / undo): exit crop + drop selection.
+  // Transient UI reset (NOT part of state / undo): exit crop/brush, drop the mark.
   const clearTransient = useCallback(() => {
     setMode("view");
     setCropRect(null);
-    setSelectedLayerId(null);
+    setStrokes([]);
   }, []);
 
   // The single funnel for every state change. Pushes the pre-change state onto the
@@ -161,34 +159,6 @@ export default function useCanvasStudio({ brandStyle = null } = {}) {
     commit((st) => ({ ...st, activeId: entry.id }));
   }, [commit, clearTransient]);
 
-  // Go to a generated image's source. Reuse the entry if it's still there (by
-  // url), otherwise re-add it.
-  const selectOrAddBase = useCallback((base) => {
-    if (!base?.url) return;
-    const existing = stateRef.current.images.find((e) => e.url === base.url);
-    if (existing) {
-      selectThumb(existing);
-      return;
-    }
-    setError(null);
-    (async () => {
-      const meta = await loadMeta(base.url);
-      const entry = { id: nextId(), url: base.url, ...meta, label: base.label || "Image", source: "imported", layers: [], crop: null };
-      clearTransient();
-      commit((st) => ({ images: [...st.images, entry], activeId: entry.id }));
-    })();
-  }, [selectThumb, commit, clearTransient]);
-
-  // Rename an image (in-memory label). Cosmetic — not an undo step.
-  const renameImage = useCallback((id, name) => {
-    const label = (name || "").trim();
-    if (!label) return;
-    const cur = stateRef.current;
-    const next = { ...cur, images: cur.images.map((i) => (i.id === id ? { ...i, label } : i)) };
-    stateRef.current = next;
-    setState(next);
-  }, []);
-
   // Remove an image from the strip; if it was active, fall back to the last one.
   const removeFromHistory = useCallback((entry) => {
     clearTransient();
@@ -231,7 +201,7 @@ export default function useCanvasStudio({ brandStyle = null } = {}) {
   const runEdit = useCallback(async (sourceUrl, body, label, { extra = {} } = {}) => {
     const cur = stateRef.current;
     const act = cur.images.find((i) => i.id === cur.activeId);
-    if (!act || busyRef.current || !sourceUrl) return;
+    if (!act || busyRef.current || !sourceUrl) return false;
     setBusy("editing");
     setError(null);
     const lineage = { url: act.url, label: act.label, width: act.width, height: act.height };
@@ -244,8 +214,10 @@ export default function useCanvasStudio({ brandStyle = null } = {}) {
       const result = { id: nextId(), url: imageUrl, ...meta, label, source: "generated", model: model || null, base: lineage, layers: [], crop: null, prompt: instruction || null, ...extra };
       clearTransient();
       commit((st) => ({ images: [...st.images, result], activeId: result.id }));
+      return true;
     } catch (e) {
       setError(e.message);
+      return false;
     } finally {
       setBusy(null);
     }
@@ -271,16 +243,24 @@ export default function useCanvasStudio({ brandStyle = null } = {}) {
   // `referenceUrl` is the optional second image the user attached in the panel.
   // It goes to the model alongside the source so "match this style" / "put this
   // product on the table" has something to point at. Reshape ignores it.
-  const applyEdit = useCallback((sourceUrl, prompt, referenceUrl = null) => {
+  //
+  // `mark` ({ markedImageUrl, markBox }) is the brush: the same picture with the
+  // painted area highlighted, so "remove this" has a this. A marked ask is never
+  // read as a reshape, since a reshape changes the whole frame.
+  const applyEdit = useCallback((sourceUrl, prompt, referenceUrl = null, mark = null) => {
     const text = (prompt || "").trim();
     if (!text || !stateRef.current.activeId) return;
-    const reshape = parseReshapeIntent(text);
+    const reshape = mark ? null : parseReshapeIntent(text);
     if (reshape) return applyReshape(sourceUrl, reshape.value);
     return runEdit(
       sourceUrl,
-      { prompt: text, ...(referenceUrl ? { referenceImageUrl: referenceUrl } : {}) },
+      {
+        prompt: text,
+        ...(referenceUrl ? { referenceImageUrl: referenceUrl } : {}),
+        ...(mark ? { markedImageUrl: mark.markedImageUrl, markBox: mark.markBox, maskImageUrl: mark.maskImageUrl } : {}),
+      },
       "AI edit",
-      { extra: { prompt: text } },
+      { extra: { prompt: text, ...(mark ? { marked: true } : {}) } },
     );
   }, [runEdit, applyReshape]);
 
@@ -299,7 +279,7 @@ export default function useCanvasStudio({ brandStyle = null } = {}) {
     const act = stateRef.current.images.find((i) => i.id === stateRef.current.activeId);
     if (!act || busyRef.current) return;
     setError(null);
-    setSelectedLayerId(null);
+    setStrokes([]);
     if (act.crop) {
       setCropRect({ ...act.crop });
     } else {
@@ -353,88 +333,28 @@ export default function useCanvasStudio({ brandStyle = null } = {}) {
     commitActive((im) => ({ ...im, crop: nextCrop }));
   }, [cropRect, commitActive]);
 
-  // ── Overlay layers (live, editable, per image) ────────────────────────────
-  const addText = useCallback(() => {
-    const act = stateRef.current.images.find((i) => i.id === stateRef.current.activeId);
-    if (!act || busyRef.current) return;
-    setMode("view");
+  // ── Brush (transient mark for the next AI edit) ───────────────────────────
+  // Brush and crop are exclusive: a crop changes the visible area the mark is
+  // measured against, so entering one leaves the other.
+  const enterBrush = useCallback(() => {
+    if (!stateRef.current.activeId || busyRef.current) return;
+    setError(null);
     setCropRect(null);
-    const fontSize = Math.min(160, Math.max(24, Math.round(act.height * 0.06)));
-    const width = Math.round(act.width * 0.6);
-    const id = nextId();
-    const layer = {
-      id,
-      type: "text",
-      content: "Your text",
-      transform: { x: Math.round((act.width - width) / 2), y: Math.round(act.height * 0.45), width, rotation: 0, scaleX: 1, scaleY: 1 },
-      style: {
-        // The brand's own type and ink when we know them, so new text matches
-        // the ad.
-        fontSize,
-        fontFamily: brandStyleRef.current?.font || "Inter, sans-serif",
-        fontWeight: "700",
-        fontStyle: "normal",
-        fill: brandStyleRef.current?.ink || "#1a1a1a",
-        align: "center",
-        lineHeight: 1.2,
-        backgroundColor: null, backgroundOpacity: 1, borderColor: "#000000", borderWidth: 0, borderRadius: 0,
-      },
-      opacity: 1,
-    };
-    commitActive((im) => ({ ...im, layers: [...im.layers, layer] }));
-    setSelectedLayerId(id);
-  }, [commitActive]);
-
-  const addShape = useCallback((shape) => {
-    const act = stateRef.current.images.find((i) => i.id === stateRef.current.activeId);
-    if (!act || busyRef.current) return;
-    setMode("view");
-    setCropRect(null);
-    const width = Math.round(act.width * 0.3);
-    const height = Math.round(act.height * 0.3);
-    const id = nextId();
-    const layer = {
-      id,
-      type: "shape",
-      shape,
-      transform: { x: Math.round((act.width - width) / 2), y: Math.round((act.height - height) / 2), width, height, rotation: 0, scaleX: 1, scaleY: 1 },
-      style: { fill: "#6366f1", stroke: "#1a1a1a", strokeWidth: 0 },
-      opacity: 1,
-    };
-    commitActive((im) => ({ ...im, layers: [...im.layers, layer] }));
-    setSelectedLayerId(id);
-  }, [commitActive]);
-
-  const removeLayer = useCallback((id) => {
-    if (!id) return;
-    commitActive((im) => ({ ...im, layers: im.layers.filter((l) => l.id !== id) }));
-    setSelectedLayerId((sel) => (sel === id ? null : sel));
-  }, [commitActive]);
-
-  const selectLayer = useCallback((id) => setSelectedLayerId(id), []);
-
-  const updateLayerTransform = useCallback((id, transform) => {
-    commitActive((im) => ({ ...im, layers: im.layers.map((l) => (l.id === id ? { ...l, transform: { ...l.transform, ...transform } } : l)) }));
-  }, [commitActive]);
-  const updateLayerStyle = useCallback((id, style) => {
-    commitActive((im) => ({ ...im, layers: im.layers.map((l) => (l.id === id ? { ...l, style: { ...l.style, ...style } } : l)) }));
-  }, [commitActive]);
-  // Typing and the opacity slider fire continuously — coalesce each burst into a
-  // single undo step keyed by the layer.
-  const updateLayerText = useCallback((id, content) => {
-    commitActive((im) => ({ ...im, layers: im.layers.map((l) => (l.id === id ? { ...l, content } : l)) }), { coalesce: `text:${id}` });
-  }, [commitActive]);
-  const updateLayerOpacity = useCallback((id, opacity) => {
-    commitActive((im) => ({ ...im, layers: im.layers.map((l) => (l.id === id ? { ...l, opacity } : l)) }), { coalesce: `opacity:${id}` });
-  }, [commitActive]);
+    setMode("brush");
+  }, []);
+  const exitBrush = useCallback(() => setMode((m) => (m === "brush" ? "view" : m)), []);
+  const addStroke = useCallback((points) => {
+    if (Array.isArray(points) && points.length >= 2) setStrokes((st) => [...st, { points }]);
+  }, []);
+  const undoStroke = useCallback(() => setStrokes((st) => st.slice(0, -1)), []);
+  const clearStrokes = useCallback(() => setStrokes([]), []);
 
   return {
-    image, layers, crop, history, activeId: state.activeId, busy, error, mode, cropRect, selectedLayerId,
-    addImage, seedImage, selectThumb, removeFromHistory, selectOrAddBase, renameImage, setError,
+    image, layers, crop, history, activeId: state.activeId, busy, error, mode, cropRect, strokes,
+    addImage, seedImage, selectThumb, removeFromHistory, setError,
     hydrate, applyEdit, applyAction, applyReshape,
     undo, redo, canUndo, canRedo,
     enterCrop, setCropRect, setCropAspect, exitCrop, cancelCrop,
-    addText, addShape, removeLayer, selectLayer,
-    updateLayerTransform, updateLayerStyle, updateLayerText, updateLayerOpacity,
+    enterBrush, exitBrush, addStroke, undoStroke, clearStrokes,
   };
 }

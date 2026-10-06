@@ -19,9 +19,9 @@ export default function GeneratingOverlay() {
   }, []);
 
   return (
-    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-xl bg-paper/80 backdrop-blur-sm">
+    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-paper/80 backdrop-blur-sm">
       <LoadingSpinner size="md" />
-      <span className="text-sm font-medium text-ink">Generating new image…</span>
+      <span className="text-sm font-medium text-ink">Making your change…</span>
       <span className="text-[12px] tabular-nums text-slate">{seconds}s elapsed</span>
     </div>
   );
