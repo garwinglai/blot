@@ -44,10 +44,26 @@ export function cardsTooLong(cards = []) {
  * @param {object[]} ideas carousels as written (with cards)
  * @returns {string[]} faults, each naming the carousel it is in
  */
+/**
+ * One fault said once for the set (carousel round 3, 2026-10-05): the same "four" flagged on card 2,
+ * card 3 and card 4 read as three faults and was sent back as three. Faults that differ only in the
+ * card they name are joined. Pure.
+ */
+export function onceForTheSet(faults) {
+  const groups = new Map();
+  for (const f of faults) {
+    const m = String(f).match(/^(\d+)('s)? (.*)$/s);
+    const key = m ? `${m[2] || ""} ${m[3]}` : f;
+    if (!groups.has(key)) groups.set(key, { cards: [], text: f, m });
+    if (m) groups.get(key).cards.push(m[1]);
+  }
+  return [...groups.values()].map(({ cards, text, m }) => (cards.length > 1 ? `${cards.join(", ")}${m[2] || ""} ${m[3]}` : text));
+}
+
 export function checkCarousels(ideas = [], research, { offer = null, typed = "" } = {}) {
   return ideas.flatMap((idea, i) => {
     const cards = idea?.cards || [];
-    const perCard = checkV2Concepts(menuConcepts(ideasToOptions(cardsAsAds(idea))), research, { offer, typed });
+    const perCard = onceForTheSet(checkV2Concepts(menuConcepts(ideasToOptions(cardsAsAds(idea))), research, { offer, typed }));
     const faults = [...perCard.map((f) => `cards, numbered from 1: ${f}`), ...cardsTooLong(cards), ...cardsRepeat(cards)];
     return faults.map((f) => `Carousel ${i + 1}, ${f}`);
   });
