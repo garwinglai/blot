@@ -142,6 +142,44 @@ function findOverflow(tucked = []) {
       if (crosses(a.r, b.r)) out.push(`"${a.text.slice(0, 30)}" and "${b.text.slice(0, 30)}" are set on top of each other; give each its own space`);
     }
   }
+  // ⚠️ WORDS RUN TOGETHER (angles round 2, 2026-10-05): a table set "Wednesday" against "Harbor" with no
+  // gap, so it read "WednesdayHarbor". Not on top of each other, so the check above passed it. Letters
+  // from two elements on one line, closer than a tenth of the type, are named.
+  const together = new Set();
+  for (let i = 0; i < runs.length; i += 1) {
+    for (let j = 0; j < runs.length; j += 1) {
+      const a = runs[i]; const b = runs[j];
+      if (i === j || a.el === b.el || a.el.contains(b.el) || b.el.contains(a.el)) continue;
+      if (!/[\p{L}\p{N}]$/u.test(a.text) || !/^[\p{L}\p{N}]/u.test(b.text)) continue;
+      const fs = Math.min(parseFloat(getComputedStyle(a.el).fontSize) || 0, parseFloat(getComputedStyle(b.el).fontSize) || 0);
+      const gap = b.r.left - a.r.right;
+      const sameLine = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top) >= 0.5 * Math.min(a.r.height, b.r.height);
+      const key = `${a.text}|${b.text}`;
+      if (sameLine && gap > -0.05 * fs && gap < 0.1 * fs && !together.has(key)) {
+        together.add(key);
+        out.push(`"${a.text.slice(-30)}" runs straight into "${b.text.slice(0, 30)}" with no space, so they read as one word; space them apart`);
+      }
+    }
+  }
+  // ⚠️ A LABEL ON A MARK (carousel round 3, 2026-10-05): "2.5x" set across a chart's end dot. A small
+  // drawn shape (a dot, a bar end, an icon) under the letters, not the box the words are set in.
+  const marks = [...document.body.querySelectorAll("*")].filter((e) => {
+    if (runs.some((t) => e === t.el || e.contains(t.el))) return false;
+    const b = e.getBoundingClientRect();
+    if (b.width < 4 || b.height < 4 || b.width * b.height > 0.01 * W * H) return false;
+    if (["circle", "ellipse", "rect", "path", "polygon"].includes(e.tagName.toLowerCase())) return true;
+    const c = (getComputedStyle(e).backgroundColor.match(/[\d.]+/g) || []).map(Number);
+    return c.length >= 3 && (c[3] === undefined || c[3] > 0.5);
+  }).map((e) => e.getBoundingClientRect());
+  const onMark = new Set();
+  for (const { text, r } of runs) {
+    if (onMark.has(text)) continue;
+    const hit = marks.some((b) => {
+      const w = Math.min(r.right, b.right) - Math.max(r.left, b.left); const h = Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top);
+      return w > 2 && h > 2 && w * h > 0.15 * b.width * b.height;
+    });
+    if (hit) { onMark.add(text); out.push(`"${text.slice(0, 30)}" is set across a small drawn mark (a dot, bar or icon); move the words clear of it`); }
+  }
   // ⚠️ TEXT UNDER A BOX. Test set 2026-10-01: two filled pills were set over the "THE WOOL RUNNER"
   // label, so its letters were hidden by the pills' fill, not by their words, and the check above
   // passed it. What the browser paints above the middle of the letters is asked directly; a
