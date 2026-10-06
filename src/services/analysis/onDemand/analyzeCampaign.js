@@ -13,6 +13,7 @@
  */
 
 import { fetchFreshCampaignData, replayRange } from "@/services/analysis/fetchFreshData";
+import { morningCheckFirst } from "@/services/analysis/morningCheck/morningCheckFirst";
 import { fetchCampaignBreakdownRows } from "@/services/analysis/syncMetrics";
 import { resolveCreativeFrames } from "@/services/meta/ads/resolveCreativeFrames";
 import { resolveImageBytes } from "./imageBytes";
@@ -69,6 +70,8 @@ const OPT_EVENT = {
  * @param {string} args.accessToken   - Meta access token
  * @param {string} args.metaCampaignId
  * @param {object} [args.campaign]     - campaigns row { id, name, product_id } if already resolved
+ * @param {boolean} [args.morningCheck] - the daily agent: check first, full read only when the
+ *   check asks for one (or there is no recent full read). See morningCheck/morningCheckFirst.
  * @param {object} [args.replay]       - EVAL ONLY. `{ asOf, priorAnalyses, meter, skipReason }`: read the campaign
  *   as it stood on the morning of `asOf`, take continuity from the replay's own earlier reads
  *   (never from reads written after `asOf`), bill `meter`, and WRITE NOTHING: every step that
@@ -104,7 +107,7 @@ function analysisMeter({ adminClient, userId, publicSource, replay } = {}) {
   return userId ? { userId, supabase: adminClient, action: "analysis" } : undefined;
 }
 
-async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampaignId, campaign = null, onEvent = null, timeZone = null, isRecheck = false, publicSource = null, replay = null }) {
+async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampaignId, campaign = null, onEvent = null, timeZone = null, isRecheck = false, publicSource = null, replay = null, morningCheck = false }) {
   // Synthetic dev/test specimen — a fake LIVE campaign that flows through the REAL
   // pipeline (gatherFacts → reason → persist) with the live-Meta inputs faked. Gated by
   // a sentinel id AND ENABLE_SYNTHETIC_CAMPAIGNS=1 so it can never touch a real campaign.
@@ -467,6 +470,32 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
   // Eval re-tests rebuild a morning's inputs and grade against a full read already on
   // disk, so they stop before paying for another one.
   if (replay?.skipReason) return { ok: true, replay: true, facts, reasonCtx };
+
+  // The daily agent checks first. A quiet morning stops here with a short note and no full
+  // read; anything else falls through to the full read on this same data, so an escalation
+  // never pays for a second Meta fetch. Meta's own alerts (a rejected ad, delivery stopped)
+  // are deterministic and still land as cards on a quiet morning.
+  let escalatedBecause = null;
+  if (morningCheck && !replay) {
+    const { data: lastRow } = await adminClient
+      .from("campaign_health_scores").select("creative_signal")
+      .eq("user_id", userId).eq("campaign_id", metaCampaignId)
+      .order("computed_at", { ascending: false }).limit(1).maybeSingle();
+    const first = await morningCheckFirst(facts, reasonCtx, { lastAds: lastRow?.creative_signal?.ads || null });
+    if (first.decision === "quiet") {
+      await upsertDiagnoses(adminClient, userId, metaCampaignId, toDiagnoses(facts.operational || [], buildPlatformFindings(facts, entity)));
+      return {
+        ok: true,
+        mode: "morning_check",
+        campaign_id: metaCampaignId,
+        campaign_entity_id: entity?.id || null,
+        morning_note: first.check.morning_note,
+        composite_health: first.brief.verdict,
+        status: facts.status,
+      };
+    }
+    escalatedBecause = first.why;
+  }
   const reasonStart = Date.now();
   const result = onEvent
     ? await streamReason(facts, reasonCtx, (partial) => {
@@ -579,6 +608,8 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     summary: analysis.headline || null,
     composite_health: compositeHealth,
     status: facts.status,
+    mode: "full_read",
+    escalated_because: escalatedBecause,
   };
 }
 

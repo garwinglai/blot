@@ -57,3 +57,26 @@ export function buildStandingBrief({ analysis, facts, at }) {
     },
   };
 }
+
+/**
+ * The brief in production, from the continuity every read already loads: the last full
+ * read as written (`prior_reads[0]`) and the numbers it was taken on (`snapshots[0]`).
+ * A quiet morning writes no health row, so these stay the last FULL read until the next one.
+ *
+ * @param {object|null} continuity  reasonCtx.priorAnalyses
+ * @param {object[]|null} [lastAds] creative_signal.ads from that same health row
+ * @returns {object|null} null when there is no earlier full read to compare against
+ */
+export function briefFromContinuity(continuity, lastAds = null) {
+  const last = continuity?.prior_reads?.[0];
+  if (!last?.at || !last.written_read) return null;
+  const numbers = (continuity.snapshots || []).find((s) => s.at === last.at) || null;
+  return {
+    read_on: last.at,
+    verdict: last.verdict || null,
+    headline: last.headline || null,
+    written_read: last.written_read,
+    numbers_judged_on: numbers ? { spend_cents: numbers.spend_cents, cpa_cents: numbers.cpa_cents, roas: numbers.roas } : null,
+    ads_then: (lastAds || []).map(({ image_url, ...ad }) => ad),
+  };
+}

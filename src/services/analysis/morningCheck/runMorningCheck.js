@@ -11,7 +11,7 @@
  * thought to write down (owner's call, 2026-10-05). Opus decides by asking whether
  * today's full read would tell the owner anything different, and asks for one when unsure.
  *
- * NOT WIRED TO PRODUCTION YET: the agent eval must show zero misses first.
+ * Production entry: morningCheckFirst (the daily agent, via analyzeCampaign `morningCheck`).
  */
 
 import { generateObjectWithFallback } from "@/lib/ai/core/router";

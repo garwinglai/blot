@@ -28,6 +28,7 @@ import { trialState, neverSubscribed } from "@/lib/billing/trial";
 import { completeRun } from "./scheduleState";
 import { pauseSchedule } from "./pauseSchedule";
 import { deliverReport } from "./deliverReport";
+import { deliverMorningNote } from "./deliverMorningNote";
 
 /** Write the ending state and hand the sweeper a one-word outcome. */
 async function finish(admin, schedule, { status, error = null }) {
@@ -170,6 +171,9 @@ export async function runSchedule(admin, schedule) {
       campaign,
       // The owner's own zone, so the report says "yesterday" about their yesterday.
       timeZone: schedule.timezone,
+      // Check first, full read only when the data earns it. Not on the final read: a stopped
+      // campaign's wrap-up is the read that records what it taught, so it is always full.
+      morningCheck: !finalRead,
     });
   } catch (err) {
     console.error(`[scheduler] analysis failed for schedule ${schedule.id}:`, err?.message);
@@ -189,6 +193,11 @@ export async function runSchedule(admin, schedule) {
   //    Analyze included, not only a scheduled one. This used to be the sole caller of
   //    measureActionOutcomes, which meant an owner without a schedule never had a move judged.
   //    Do not restore it here; a second sweep in the same run would be a no-op.
+
+  if (result.mode === "morning_check") {
+    await deliverMorningNote(admin, { schedule, campaign, result });
+    return finish(admin, schedule, { status: "ok" });
+  }
 
   await deliverReport(admin, { schedule, campaign, result, email: user?.email || null });
 

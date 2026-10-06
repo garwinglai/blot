@@ -7,8 +7,8 @@
  * Putting "today's advice" first was tried (round 4) and made the check tunnel on the
  * top problem.
  *
- * NOT WIRED TO PRODUCTION YET. Used by the agent eval (scripts/agent-eval/) until it
- * shows the check misses nothing two full reads agree on. See project_lighter_agent_design.
+ * Used by the daily agent (morningCheckFirst) and the agent eval (scripts/agent-eval/).
+ * See project_lighter_agent_design.
  */
 
 import { z } from "zod";
