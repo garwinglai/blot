@@ -11,6 +11,7 @@ import FieldShell from "./FieldShell";
 import PreviewButton from "./PreviewButton";
 import AssetPickerModal from "./AssetPickerModal";
 import CarouselCardRow from "./CarouselCardRow";
+import { IMAGE_KEY, regenerateMessage } from "../../CreativeStagedView/regenerateRequest";
 
 /**
  * Carousel cards editor. Each card = image + headline + optional description
@@ -74,6 +75,17 @@ export default function CarouselCardsField({ planId, adIndex, creative, onSaved,
 
   const withImage = cards.filter((c) => c?.asset_id).length;
 
+  // A draft ad switched to a carousel gets its cards from Blot the same way a carousel is redrawn:
+  // the regenerate request, a quick question in chat, then an approval card. Nothing changes here.
+  const [asked, setAsked] = useState(false);
+  const canAskBlot = typeof planId === "string" && adIndex != null && typeof window !== "undefined";
+  const askBlot = () => {
+    setAsked(true);
+    window.dispatchEvent(new CustomEvent("blot:auto-send", {
+      detail: { text: regenerateMessage(new Set([IMAGE_KEY]), "carousel"), adIndex },
+    }));
+  };
+
   return (
     <>
       <FieldShell
@@ -127,7 +139,18 @@ export default function CarouselCardsField({ planId, adIndex, creative, onSaved,
 
           {withImage < MIN_CAROUSEL_CARDS && (
             <p className="text-[11px] text-slate">
-              Add at least {MIN_CAROUSEL_CARDS} cards with an image to run this carousel.
+              Add at least {MIN_CAROUSEL_CARDS} cards with an image to run this carousel
+              {canAskBlot ? (
+                asked ? ". Blot is asking about the cards in chat." : (
+                  <>
+                    , or{" "}
+                    <button type="button" onClick={askBlot} className="font-medium text-plum hover:underline">
+                      have Blot make them
+                    </button>
+                    .
+                  </>
+                )
+              ) : "."}
             </p>
           )}
         </div>

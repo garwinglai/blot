@@ -17,6 +17,7 @@ import { resolveAdMediaType } from "../generation/regenerateAdMedia";
 import { verifyPlan, resolvePlanId } from "./sharedHelpers";
 import { deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { pictureAsk, wholeAdAsk, REGEN_ANSWERS, BUILD_ANSWERS } from "./adAsk";
+import { MIN_CAROUSEL_CARDS } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { isButtonWholeAd } from "./buttonRequests";
 
 export function createAskRedrawOptionsTool(ctx) {
@@ -48,7 +49,11 @@ export function createAskRedrawOptionsTool(ctx) {
         const currentAngle = box?.angle?.label || null;
         const siblingAngles = (draft?.creatives || []).filter((c) => c?.ad_index !== adIndex && c?.angle?.label).map((c) => c.angle.label);
         // An ad not built yet is a new ad: what it argues and what it shows, then build_ad_from_idea.
-        if (deriveStatus(box) !== "complete") {
+        // ⚠️ NOT A BUILT AD SWITCHED TO A CAROUSEL (live test 2026-10-05): its old picture is card 1 and
+        // it is short of cards, so it read as unbuilt and Blot asked about a whole new ad. It needs
+        // its cards, which the carousel redo writes.
+        const switched = box.media_type === "carousel" && Boolean(box.asset_id || (box.cards || []).some((c) => c?.asset_id));
+        if (deriveStatus(box) !== "complete" && !switched) {
           return JSON.stringify({ ad_index: adIndex, new_ad: true, sibling_angles: siblingAngles, suggestion: `${wholeAdAsk({ adNumber: adIndex + 1 })} ${BUILD_ANSWERS}` });
         }
         // The drawer's "Entire ad" says so itself, whatever the model passed.
@@ -59,7 +64,8 @@ export function createAskRedrawOptionsTool(ctx) {
           });
         }
         const mediaType = await resolveAdMediaType(supabase, userId, box);
-        return JSON.stringify({ ad_index: adIndex, media_type: mediaType, current_angle: currentAngle, suggestion: `${pictureAsk({ mediaType })} ${REGEN_ANSWERS}` });
+        const short = mediaType === "carousel" && (box.cards || []).filter((c) => c?.asset_id).length < MIN_CAROUSEL_CARDS;
+        return JSON.stringify({ ad_index: adIndex, media_type: mediaType, current_angle: currentAngle, suggestion: `${pictureAsk({ mediaType, short })} ${REGEN_ANSWERS}` });
       } catch (err) {
         return JSON.stringify({ error: err?.message || "ask_redraw_options_failed" });
       }

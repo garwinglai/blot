@@ -45,8 +45,8 @@ describe("which ads take the v2 road", () => {
     expect(regeneratesOnV2({ mediaType: "image", box: v2Box })).toBe(true);
     expect(regeneratesOnV2({ mediaType: "image", box: { provided_image: { asset_id: "a", use: "seed" } } })).toBe(true);
   });
-  it("not yet a carousel, a video or the owner's own finished image", () => {
-    expect(regeneratesOnV2({ mediaType: "carousel", box: v2Box })).toBe(false);
+  it("a carousel too (item 4), but not yet a video or the owner's own finished image", () => {
+    expect(regeneratesOnV2({ mediaType: "carousel", box: v2Box })).toBe(true);
     expect(regeneratesOnV2({ mediaType: "video", box: v2Box })).toBe(false);
     expect(regeneratesOnV2({ mediaType: "image", box: { provided_image: { asset_id: "a", ad_ready: true } } })).toBe(false);
     // A reference ad, dragged in now or the one the box was built from, is redone on v2 (item 4).

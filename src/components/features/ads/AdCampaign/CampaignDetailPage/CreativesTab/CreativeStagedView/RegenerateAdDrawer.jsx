@@ -23,9 +23,8 @@ import { WHOLE_KEY, IMAGE_KEY, COPY_FIELDS, imageLabel, toggleSelection, regener
 export default function RegenerateAdDrawer({ isOpen, onClose, adIndex, mediaType = "image", onConfirm }) {
   const [selected, setSelected] = useState(() => new Set());
 
-  // "Entire ad" only on a single image for now: the whole-ad redo runs on the one ad writer, which
-  // draws single images (carousel and video join in migration item 4).
-  const canRedoWhole = mediaType === "image";
+  // "Entire ad" on a single image and a carousel, which the one ad writer redoes whole. Not a video yet.
+  const canRedoWhole = mediaType === "image" || mediaType === "carousel";
   const parts = [{ key: IMAGE_KEY, label: imageLabel(mediaType) }, ...COPY_FIELDS];
 
   const toggle = (key) => setSelected((prev) => toggleSelection(prev, key));

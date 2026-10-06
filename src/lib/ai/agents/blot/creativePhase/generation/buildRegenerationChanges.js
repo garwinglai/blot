@@ -59,14 +59,19 @@ export async function buildMediaChange(supabase, userId, box, mediaResult) {
     const currentIds = (box.cards || []).map((c) => c?.asset_id || null);
     const proposedIds = mediaResult.cards.map((c) => c?.asset_id).filter(Boolean);
     const urls = await resolveAssetUrls(supabase, userId, [...currentIds.filter(Boolean), ...proposedIds]);
+    // One card redrawn shows that card, then and now, not the whole set twice (live test 2026-10-05).
+    const one = Number.isInteger(mediaResult.card_redrawn) ? mediaResult.card_redrawn - 1 : null;
+    const shown = (ids) => (one == null ? ids : [ids[one]]).map((id) => urls[id]).filter(Boolean);
     return {
       kind: "media",
       media_type: "carousel",
-      label: "Carousel images",
+      label: one == null ? "Carousel images" : `Carousel card ${one + 1}`,
       current: currentIds,
-      current_urls: currentIds.map((id) => urls[id]).filter(Boolean),
-      proposed_urls: proposedIds.map((id) => urls[id]).filter(Boolean),
+      current_urls: shown(currentIds),
+      proposed_urls: shown(mediaResult.cards.map((c) => c?.asset_id)),
       cards: mediaResult.cards,
+      // The written cards (v2), so the next redraw starts from what these cards say and show.
+      ...(mediaResult.angle && { angle: mediaResult.angle }),
     };
   }
   if (!mediaResult?.assetId) return null;

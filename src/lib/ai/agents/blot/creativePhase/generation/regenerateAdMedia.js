@@ -35,7 +35,9 @@ import { stripIdentityLock } from "./artDirectAd";
  * media_type at "image"). So the asset's mime, not the column, decides.
  */
 export async function resolveAdMediaType(supabase, userId, box) {
-  if (box?.media_type === "carousel" && (box?.cards || []).length > 0) return "carousel";
+  // A carousel with no cards yet is still a carousel: the owner set the Format, and the v2 redo
+  // (regenerateV2Carousel) writes its cards. It used to read as a single image and redraw one.
+  if (box?.media_type === "carousel") return "carousel";
   if (!box?.asset_id) return "image";
   const { data: asset } = await supabase
     .from("assets")

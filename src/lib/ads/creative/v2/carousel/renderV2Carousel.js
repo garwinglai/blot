@@ -29,9 +29,11 @@ export function cardAd(cardIdea) {
  * @param {{ index: number, url: string, html: string }[]} [args.done] cards already drawn, by index
  * @param {(index: number, out: object) => Promise<void>|void} [args.onCard] called as each card lands
  * @param {boolean} [args.together] draw every card at once, with no card 1 to follow (the timing trial)
+ * @param {{ url: string, html: string }} [args.look] the set's look when card 1 itself is redrawn: the
+ *   card it replaces, so the new card 1 still matches the cards kept
  * @returns {Promise<{ index: number, imageResult: object, html?: string, overflow?: string[], instruction?: string }[]>}
  */
-export async function renderV2Carousel({ idea, brand, logoUrl = null, productUrls = [], facts = [], quotes = null, ctx = null, meter = null, done = [], onCard = null, together = false, cardBudgetMs = CARD_BUDGET_MS }) {
+export async function renderV2Carousel({ idea, brand, logoUrl = null, productUrls = [], facts = [], quotes = null, ctx = null, meter = null, done = [], onCard = null, together = false, look: given = null, cardBudgetMs = CARD_BUDGET_MS }) {
   const ads = cardsAsAds(idea).map(cardAd);
   const count = ads.length;
   const have = new Map(done.map((d) => [d.index, d]));
@@ -49,7 +51,7 @@ export async function renderV2Carousel({ idea, brand, logoUrl = null, productUrl
     return { index: i, ...out };
   };
   const drawn = [];
-  let look = have.get(0) ? { url: have.get(0).url, html: have.get(0).html } : null;
+  let look = have.get(0) ? { url: have.get(0).url, html: have.get(0).html } : given;
   if (!together && !look && open.includes(0)) {
     const first = await draw(0, null);
     drawn.push(first);
@@ -57,7 +59,7 @@ export async function renderV2Carousel({ idea, brand, logoUrl = null, productUrl
     if (!first.imageResult?.ok) return drawn;
     look = { url: first.imageResult.url, html: first.html };
   }
-  const rest = open.filter((i) => together || i !== 0);
+  const rest = open.filter((i) => !drawn.some((d) => d.index === i));
   drawn.push(...await Promise.all(rest.map((i) => draw(i, together ? null : look))));
   return drawn.sort((a, b) => a.index - b.index);
 }

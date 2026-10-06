@@ -132,12 +132,15 @@ export function createProposeAdRegenerationTool(ctx) {
         "The image to build from, by its name in the list of images they shared (any image they dropped in and said to build from, "
         + "even one not flagged as a reference). With use_reference for how closely: 'exact' or 'inspired' (the default).",
       ),
+      card_number: z.number().int().min(1).max(10).optional().describe(
+        "On a carousel: the one card to redraw (1 is the first), when they named one. Leave it out to redraw the whole carousel.",
+      ),
       own_ad_image_name: z.string().optional().describe(
         "Their own finished ad, by its name in the list of images they shared, when they want it to be this ad's picture as it is. "
         + "Nothing is drawn; the copy parts asked for are still rewritten.",
       ),
     }),
-    execute: async ({ ad_index, fields, regenerate_media: askedRedraw, overlay_mode, overlay_text, owner_said, image_direction, use_reference, new_angle, reference_image_name, own_ad_image_name }) => {
+    execute: async ({ ad_index, fields, regenerate_media: askedRedraw, overlay_mode, overlay_text, owner_said, image_direction, use_reference, new_angle, reference_image_name, own_ad_image_name, card_number }) => {
       const resolved = resolvePlanId(ctx);
       if (resolved.error) return resolved.error;
       const planId = resolved.planId;
@@ -262,9 +265,15 @@ export function createProposeAdRegenerationTool(ctx) {
          * "you decide" twice is two takes, not the same brief billed twice. A carousel, a video and
          * the owner's own finished image keep both until they move (item 4).
          */
-        const onV2 = regeneratesOnV2({ mediaType: await resolveAdMediaType(supabase, userId, box), box });
-        if (ownAdUrl && !onV2) {
+        const mediaType = await resolveAdMediaType(supabase, userId, box);
+        const onV2 = regeneratesOnV2({ mediaType, box });
+        const carousel = mediaType === "carousel";
+        if (ownAdUrl && (!onV2 || carousel)) {
           return JSON.stringify({ error: "own_ad_needs_a_single_image", hint: "Their own ad can replace a single-image ad here. For a carousel or a video, tell them to swap it in on the Ads page." });
+        }
+        // A carousel is redrawn from its own cards; an ad to copy is a single image's.
+        if (carousel && regenerate_media && referenceUrl) {
+          return JSON.stringify({ error: "reference_needs_a_single_image", hint: "Nothing was generated. A carousel is redrawn from its own cards, not from an ad they shared. Tell them, and ask what they want different on the cards instead." });
         }
         const refused = onV2 ? null : noShotAgreed();
         if (refused) return refused;
@@ -320,7 +329,7 @@ export function createProposeAdRegenerationTool(ctx) {
             supabase, userId, plan: auth.plan, box, creatives, ctx, fields: copyFields, redrawPicture: regenerate_media,
             ownerAsked: [owner_said, image_direction].filter((t) => t && t.trim()).join(" ") || null,
             overlayMode: overlay_mode || "keep", overlayText: overlay_text || null, newAngle: Boolean(new_angle),
-            referenceUrl, replicateExactly: use_reference === "exact", ownAdUrl,
+            referenceUrl, replicateExactly: use_reference === "exact", ownAdUrl, carousel, cardNumber: card_number || null,
           }).then((r) => [r.copyResult, r.mediaResult]).catch((err) => [copyFields.length ? { error: err?.message || "copy_regen_failed" } : null, regenerate_media ? { error: "media_regen_threw", message: err?.message || "Couldn't redraw that ad." } : null])
           : await Promise.all([
           // Copy is the same on every format, so it is always the one writer's (regenerateV2).
@@ -433,7 +442,9 @@ export function createProposeAdRegenerationTool(ctx) {
               // unsaid, the same sentence that lied about the reference lies about
               // the words: the format simply has nowhere to put them.
               regenerate_media && !mediaFailed && mediaResult?.mediaType === "carousel"
-                ? "This is a CAROUSEL. Its headlines live on the cards, not burned into the pictures, so do not say the words were kept ON the images — the new pictures carry no text. Each card keeps its own headline, and only the pictures changed."
+                ? (mediaResult.card_redrawn
+                  ? `This is a CAROUSEL and only card ${mediaResult.card_redrawn} was redrawn, on the look of the others, which are as they were. Say so in one line.`
+                  : "This is a CAROUSEL, written and drawn again as a set: each card has its own picture, words and headline, card 1 set the look. Say what the swipe now argues in one line, not card by card.")
                 : null,
               unchanged.length > 0
                 ? `Name ONLY the parts that actually changed. ${unchanged.join(", ")} came back the same as what's on the ad — say that plainly in the same breath and mention they can hit the redraft button on that row for another take. Never imply a part changed when it didn't.`

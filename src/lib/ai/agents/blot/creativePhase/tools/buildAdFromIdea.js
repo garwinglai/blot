@@ -35,7 +35,9 @@ export function createBuildAdFromIdeaTool(ctx) {
       "Build one ad on the campaign draft from their answer to the quick question (ask_redraw_options): what they said "
       + "(owner_said), an image to build from (reference_image_name), their own finished ad (own_ad_image_name), or "
       + "'you pick' (none of these). Also from an idea propose_ad_ideas offered ('the second one' is idea_number 2). "
-      + "It writes the ad and builds it in the editor, where it fills in on its own. It does not ask again.",
+      + "It writes the ad and builds it in the editor, where it fills in on its own. It does not ask again. "
+      // Live carousel 2026-10-05: Blot told the owner five card jobs before the call; the writer wrote four.
+      + "Say nothing about what the ad, its picture or its cards will be before you call it: the ad writer decides that, and you report what it wrote.",
     inputSchema: z.object({
       idea_number: z.number().int().min(1).optional().describe("The idea they picked, by its number. Leave off on 'you pick'."),
       ad_index: z.number().int().min(0).optional().describe("The ad to build (0-based). Defaults to the ad the ideas were offered for."),
@@ -79,8 +81,10 @@ export function createBuildAdFromIdeaTool(ctx) {
       const sameAngle = takeOn ? draft.creatives.filter((c) => c?.angle?.label && c.angle.label.trim().toLowerCase() === takeOn.angle.label.trim().toLowerCase()) : [];
       const take = takeOn && `A new take on Ad ${new_take_on_ad}, which argues "${takeOn.angle.label}": keep that argument, with new words on the image and a new picture.`;
       const said = [owner_said, take, ownAdUrl && "The picture is their own finished ad, used as it is."].filter(Boolean).join(" ");
-      // A carousel is always written whole, from a picked idea when there is one.
-      const asCarousel = CAROUSEL_ADS_ENABLED && carousel && !ownAdUrl;
+      // A carousel is always written whole, from a picked idea when there is one. An ad the owner set
+      // to Carousel in the editor's Format is one, whatever the model passed.
+      const setAsCarousel = draft.creatives.find((c) => c?.ad_index === draft.adIndex)?.media_type === "carousel";
+      const asCarousel = CAROUSEL_ADS_ENABLED && (carousel || setAsCarousel) && !ownAdUrl;
       const changed = idea && (said || referenceUrl || asCarousel);
       const ownerSaid = changed ? `${said}. Start from this idea: ${chatAdSummary(idea)}. Picture: ${idea.picture}` : said || null;
       if (changed) idea = null;
@@ -106,8 +110,9 @@ export function createBuildAdFromIdeaTool(ctx) {
         progress?.finish();
         return JSON.stringify({
           ok: true, building: `Ad ${draft.adIndex + 1}`, argues: idea.argument, on_the_image: idea.on_image_words || null,
+          ...(idea.cards?.length && { carousel_cards: idea.cards.map((c, i) => `${i + 1}. ${c.job}`) }),
           ...(checkThese.length && { check_these: checkThese, check_note: "These were still flagged after a rewrite. Tell the owner plainly which line to look at before it runs." }),
-          do_this_next: `Say in one short line that you're building Ad ${draft.adIndex + 1} and what it argues. It fills in on the left by itself, and editing pauses until it lands. Do not describe the picture as done.`,
+          do_this_next: `Say in one short line that you're building Ad ${draft.adIndex + 1} and what it argues${idea.cards?.length ? `, as a carousel of ${idea.cards.length} cards (carousel_cards is what each does; describe no other)` : ""}. It fills in on the left by itself, and editing pauses until it lands. Do not describe the picture as done.`,
         });
       } catch (err) {
         progress?.clear();

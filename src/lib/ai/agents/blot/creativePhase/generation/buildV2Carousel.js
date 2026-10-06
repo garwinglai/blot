@@ -44,7 +44,8 @@ export function carouselAsk(box) {
 /** The box with its carousel's cards written in; the argument and agreed copy stay as picked. Pure. */
 export function withCards(box, idea) {
   const angle = ideaToBoxAngle(idea);
-  return { ...box, angle: { ...box.angle, ...angle, label: box.angle.label, design: { ...angle.design, carousel: true } } };
+  // An ad the owner built by hand has no angle: the written carousel's argument is its label (live test 2026-10-05).
+  return { ...box, angle: { ...(box.angle || {}), ...angle, label: box.angle?.label || angle.label, design: { ...angle.design, carousel: true } } };
 }
 
 /** Writes a marked box's cards and saves them, so a run that ends after this resumes at the drawing. */
