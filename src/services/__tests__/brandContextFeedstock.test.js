@@ -26,7 +26,7 @@ const LIVE_KIT = {
   business_name: "Blot",
   industry: "Technology & SaaS",
   target_audience: "Founders of product and service businesses who run their own Meta ads",
-  tagline: "The AI agent for founders running Meta Ads",
+  tagline: "The AI agent for running Meta Ads",
   value_props: [
     "Automates Meta ads planning, building, and management",
     "Delivers agency-level recommendations at 10× the speed",

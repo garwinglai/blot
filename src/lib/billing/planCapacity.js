@@ -77,19 +77,3 @@ export function capacityCreditCost(planId, cap = planCapacity(planId)) {
   if (!cap) return 0;
   return cap.campaigns * UNIT_COST.campaignMonth + cap.adImages * UNIT_COST.ad;
 }
-
-/**
- * The featured card's value badge, measured in ADS, the one estimate the card
- * prints. Derived, so if a grant moves the ratio the wording follows instead of
- * sitting there overstating. Pro makes 80 against Light's 30, so 2.67x.
- */
-export function capacityMultipleLabel(planId, basePlanId) {
-  const base = planCapacity(basePlanId)?.adImages;
-  const mine = planCapacity(planId)?.adImages;
-  if (!base || !mine) return null;
-  const m = mine / base;
-  if (m < 2) return null;
-  if (m >= 4) return `${Math.floor(m)}x the ads`;
-  if (m >= 3) return m === 3 ? "Triple the ads" : "More than triple the ads";
-  return m === 2 ? "Double the ads" : "More than double the ads";
-}

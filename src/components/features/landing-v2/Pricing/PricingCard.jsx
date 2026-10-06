@@ -2,8 +2,8 @@
 
 import { CheckIcon } from "@heroicons/react/24/solid";
 import { PRICING_V2 } from "@/content/landing-v2";
-import { PLANS, PAID_PLAN_IDS } from "@/lib/billing/creditConfig";
-import { planCapacity, capacityMultipleLabel } from "@/lib/billing/planCapacity";
+import { PLANS } from "@/lib/billing/creditConfig";
+import { planCapacity } from "@/lib/billing/planCapacity";
 import { PriceBlock } from "@/components/ui/PriceBlock";
 import { PRESS } from "../press";
 
@@ -27,7 +27,7 @@ export default function PricingCard({ plan, interval, onOpenSignup }) {
   const featured = !!plan.featured;
   // Why this plan is the one to pick, derived from the ad counts printed right
   // below it, so the badge can never drift from the bullets it sits over.
-  const valueLabel = featured ? capacityMultipleLabel(plan.planId, PAID_PLAN_IDS[0]) : null;
+  const valueLabel = featured ? PRICING_V2.featuredBadge : null;
 
   return (
     <div

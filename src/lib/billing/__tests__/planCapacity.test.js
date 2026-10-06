@@ -12,7 +12,6 @@ import { describe, it, expect } from "vitest";
 import {
   planCapacity,
   capacityCreditCost,
-  capacityMultipleLabel,
   UNIT_COST,
   MEASURED_AD_COST,
 } from "../planCapacity";
@@ -71,13 +70,11 @@ describe("planCapacity fits the grant it is quoting", () => {
     for (const unit of Object.keys(a)) expect(b[unit], unit).toBeGreaterThan(a[unit]);
   });
 
-  // The featured card's badge is derived from the ad ratio, so it must follow
-  // the numbers rather than overstate them. 80 against 30 is 2.67x.
-  it("the featured badge matches the ad ratio it claims", () => {
+  // The featured card says "Best value" (PRICING_V2.featuredBadge). It is only
+  // true while the dearer plan quotes at least as many ads per dollar.
+  it("the featured plan gives the most ads per dollar", () => {
     const [cheap, dear] = PAID_PLAN_IDS;
-    const ratio = planCapacity(dear).adImages / planCapacity(cheap).adImages;
-    expect(ratio).toBeGreaterThan(2);
-    expect(ratio).toBeLessThan(3);
-    expect(capacityMultipleLabel(dear, cheap)).toBe("More than double the ads");
+    const perUsd = (id) => planCapacity(id).adImages / PLANS[id].priceUsd;
+    expect(perUsd(dear)).toBeGreaterThanOrEqual(perUsd(cheap));
   });
 });
