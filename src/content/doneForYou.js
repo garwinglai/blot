@@ -3,26 +3,29 @@
  * third pricing card on the landing page and as a card in Settings > Billing,
  * both opening the same request form.
  *
- * ⚠️ "FROM" IS LOAD-BEARING. $500 is the entry price, and the real price is set
- * per customer once we have talked to them. Do not drop the word.
+ * ⚠️ "STARTING AT" IS LOAD-BEARING. $300 is the entry price, and the real price
+ * is set per customer once we have talked to them. Do not drop the words.
  *
  * Not a Stripe plan. Nothing here is bought at checkout; a request emails
  * team@blot.dev and saves a row in done_for_you_requests.
  */
 export const DONE_FOR_YOU = {
   label: "Done for you",
-  priceFromUsd: 500,
-  pitch: "We run your ads for you",
+  priceFromUsd: 300,
+  pitch: "Everything done for you",
   features: [
-    "Everything in Pro, run by our team",
-    "We plan, launch and manage your campaigns",
-    "We make and rotate your ads",
+    "We plan your campaigns and strategy",
+    "We make your ads and keep them fresh",
+    "We watch results every day",
+    "We send you clear reports",
     "You approve before anything goes live",
   ],
-  cta: "Get started",
+  // A small ask: a call, not a commitment. The form collects the details and we
+  // email back to set a time, so the label never says "book".
+  cta: "Get a free 15 min call",
   form: {
-    title: "Let us run your ads",
-    sub: "Tell us about your business and we will email you.",
+    title: "Get a free 15 min call",
+    sub: "Tell us about your business and we will email you to set a time.",
     fields: {
       name: "Your name",
       email: "Business email",
@@ -36,6 +39,6 @@ export const DONE_FOR_YOU = {
     submit: "Send",
     submitting: "Sending...",
     doneTitle: "Got it",
-    doneBody: "Thanks. We will email you soon.",
+    doneBody: "Thanks. We will email you soon to set up the call.",
   },
 };

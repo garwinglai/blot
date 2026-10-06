@@ -19,7 +19,7 @@ export default function DoneForYouSection() {
       <div className="min-w-0">
         <div className="font-medium text-ink">{DONE_FOR_YOU.label}</div>
         <div className="mt-1 text-sm text-slate">
-          {DONE_FOR_YOU.pitch}. From ${DONE_FOR_YOU.priceFromUsd} a month.
+          {DONE_FOR_YOU.pitch}. Starting at ${DONE_FOR_YOU.priceFromUsd} a month.
         </div>
       </div>
       <Button variant="outline-plum" className="shrink-0" onClick={() => setOpen(true)}>

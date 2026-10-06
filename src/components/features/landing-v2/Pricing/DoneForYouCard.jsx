@@ -23,7 +23,7 @@ export default function DoneForYouCard() {
 
       <div className="mt-4">
         <div className="flex items-end gap-x-2">
-          <span className="mb-1.5 text-base text-slate">From</span>
+          <span className="mb-1.5 text-base text-slate">Starting at</span>
           <span className="text-5xl font-semibold leading-[1.1] text-ink">${DONE_FOR_YOU.priceFromUsd}</span>
           <span className="mb-1.5 text-base text-slate">/month</span>
         </div>
