@@ -12,6 +12,68 @@ import { getAdsByCampaign } from "@/services/meta/ads";
 import { standardEventCounts } from "./metaResultEvents";
 
 /**
+ * REPLAY ONLY. Meta reports statuses as they are TODAY, so a campaign that ended last
+ * month reads "PAUSED" on every replayed morning and the analyzer would write a
+ * wrap-up instead of a live read. This restores what was true that morning, as far as
+ * the numbers can tell:
+ *   - the campaign, an ad set or an ad that spent in the two days before the morning
+ *     was running, so it reads ACTIVE;
+ *   - an ad created after that morning did not exist yet, so it is dropped;
+ *   - the account-level status (spend cap, funds) is today's only, so it is cleared.
+ * Anything else keeps today's status. Learning status cannot be reconstructed and is
+ * left as Meta reports it now (a known limit of the replay).
+ */
+function asOfState(out, asOf) {
+  const morning = new Date(`${asOf}T00:00:00Z`).getTime();
+  const recentDays = new Set([1, 2].map((n) => new Date(morning - n * 86400000).toISOString().slice(0, 10)));
+  // The raw daily rows arrive camelCased by the insights client (dateStart, adId, adsetId).
+  const spentRecently = (rows, idKey) => {
+    const ids = new Set();
+    for (const r of rows || []) if (recentDays.has(r.dateStart) && Number(r.spend) > 0) ids.add(r[idKey]);
+    return ids;
+  };
+  const liveAdSets = spentRecently(out.adSetDailyRaw, "adsetId");
+  const liveAds = spentRecently(out.adDailyRaw, "adId");
+  const activate = (x) => ({ ...x, effectiveStatus: "ACTIVE", ...(x.status ? { status: "ACTIVE" } : {}) });
+
+  if (out.campaignDetail && (out.last7Days?.impressions || 0) > 0) out.campaignDetail = activate(out.campaignDetail);
+  // ⚠️ The account check (spend cap, funds, disabled) is TODAY's, and Meta cannot say what it
+  // was on a past morning. Left in, an account capped today read as "the whole account stopped
+  // spending" on every replayed morning (first eval run, 2026-10-05). Unknown is the truth.
+  out.accountStatus = null;
+  if (out.adSetSummaries) out.adSetSummaries = out.adSetSummaries.map((a) => (liveAdSets.has(a.id) ? activate(a) : a));
+  if (out.adSummaries) {
+    out.adSummaries = out.adSummaries
+      .filter((a) => !a.createdTime || new Date(a.createdTime).getTime() < morning)
+      .map((a) => (liveAds.has(a.id) ? activate(a) : a));
+  }
+  return out;
+}
+
+/**
+ * A Meta date preset as a FIXED range, for reading a campaign as it stood on the morning
+ * of `asOf` (replay only). Every window ends the day BEFORE `asOf`, because at a morning
+ * read today has no data yet: "last_7d" on the morning of the 10th is the 3rd to the 9th,
+ * exactly what Meta's own preset means when read that morning.
+ *
+ * "maximum" starts 1,000 days back, inside Meta's 37-month limit, which is far longer
+ * than any campaign this replays.
+ *
+ * @param {string} preset  a Meta date_preset: "maximum", "yesterday" or "last_<N>d"
+ * @param {string} asOf    "YYYY-MM-DD"
+ * @returns {{ since: string, until: string }}
+ */
+export function replayRange(preset, asOf) {
+  const base = new Date(`${asOf}T00:00:00Z`);
+  const daysBack = (n) => new Date(base.getTime() - n * 86400000).toISOString().slice(0, 10);
+  if (preset === "maximum") return { since: daysBack(1000), until: daysBack(1) };
+  if (preset === "yesterday") return { since: daysBack(1), until: daysBack(1) };
+  const m = /^last_(\d+)d$/.exec(preset || "");
+  if (m) return { since: daysBack(Number(m[1])), until: daysBack(1) };
+  throw new Error(`replayRange: no fixed range for preset "${preset}"`);
+}
+
+/**
  * @param {string} accessToken
  * @param {string} metaCampaignId
  * @param {object} [options]
@@ -20,19 +82,26 @@ import { standardEventCounts } from "./metaResultEvents";
  *   funnel and the per-entity breakdown always read the SAME window (no 7d-vs-
  *   lifetime mismatch). `lifetime` is always fetched separately for the benchmark
  *   baseline; the 14-day daily series is always fetched for the trend sparklines.
+ * @param {string} [options.asOf] - REPLAY ONLY ("YYYY-MM-DD"). Read the campaign as it
+ *   stood on the MORNING of that day: every relative window becomes a fixed date range
+ *   ending the day before, and "today so far" is empty. Used by the agent eval to replay
+ *   real history. Unset in production, where every window is relative to now.
  */
 export async function fetchFreshCampaignData(accessToken, metaCampaignId, options = {}) {
   const window = options.window || "maximum";
   const isAllTime = window === "maximum";
+  // A window as Meta should see it: the preset itself live, a fixed range on replay.
+  const at = (preset) => (options.asOf ? { timeRange: replayRange(preset, options.asOf) } : { datePreset: preset });
   try {
     const [lifetimeResult, weekResult, todayResult, currentResult, campaignDetail, adSetsResult, adsResult, dailyResult, adDailyResult, adSetDailyResult, bodyAssetResult, titleAssetResult] = await Promise.all([
-      getInsightsWithBreakdowns(accessToken, metaCampaignId, { datePreset: "maximum" }),
-      getInsightsWithBreakdowns(accessToken, metaCampaignId, { datePreset: "last_7d" }),
+      getInsightsWithBreakdowns(accessToken, metaCampaignId, at("maximum")),
+      getInsightsWithBreakdowns(accessToken, metaCampaignId, at("last_7d")),
       // Today so far (in-progress, partial day). Meta's last_7d/last_14d presets
       // exclude today, so we fetch it explicitly for the live pacing / acute-break read.
-      getInsightsWithBreakdowns(accessToken, metaCampaignId, { datePreset: "today" }).catch(() => null),
+      // On replay the read happens in the morning, before the day has any data.
+      options.asOf ? Promise.resolve(null) : getInsightsWithBreakdowns(accessToken, metaCampaignId, { datePreset: "today" }).catch(() => null),
       // Selected-window totals. When all-time, reuse the lifetime fetch (no extra call).
-      isAllTime ? Promise.resolve(null) : getInsightsWithBreakdowns(accessToken, metaCampaignId, { datePreset: window }),
+      isAllTime ? Promise.resolve(null) : getInsightsWithBreakdowns(accessToken, metaCampaignId, at(window)),
       // ⚠️ SAY SO WHEN THIS FAILS. summarizeCampaignDetail reads NODE fields only
       // (objective, status, budgets, bid strategy, promoted object, issues) — the
       // insights half is discarded here, and `lifetimeSpend` comes from the lifetime
@@ -47,19 +116,19 @@ export async function fetchFreshCampaignData(accessToken, metaCampaignId, option
         console.warn(`[analysis] campaign detail unavailable for ${metaCampaignId} — objective falls back to ad sets/plan:`, err.message);
         return null;
       }),
-      getAdSets(accessToken, metaCampaignId, { datePreset: window, includeInsights: true }).catch(() => null),
-      getAdsByCampaign(accessToken, metaCampaignId, { datePreset: window, includeInsights: true }).catch(() => null),
+      getAdSets(accessToken, metaCampaignId, { ...at(window), includeInsights: true }).catch(() => null),
+      getAdsByCampaign(accessToken, metaCampaignId, { ...at(window), includeInsights: true }).catch(() => null),
       // Daily series follows the SELECTED window so the trend line + per-stage
       // sparklines reflect the same dates the numbers do (all-time on analyze →
       // full history). Days with no spend are filtered out downstream.
-      getDailyInsights(accessToken, metaCampaignId, { datePreset: window }).catch(() => ({ data: [] })),
+      getDailyInsights(accessToken, metaCampaignId, at(window)).catch(() => ({ data: [] })),
       // Per-ad daily rows (one per ad per day) for the per-creative trajectory —
       // each creative's CTR / cost / frequency ARC, so the analyzer sees launch →
       // peak → fatigue instead of a flat snapshot. Bounded to the last 30 days (the
       // fatigue window that drives rotation decisions) with a high row limit —
       // getInsightsWithBreakdowns does NOT paginate, and ads × days can be hundreds
       // of rows, so the limit must clear the largest realistic campaign in one page.
-      getInsightsWithBreakdowns(accessToken, metaCampaignId, { level: "ad", timeIncrement: 1, datePreset: "last_30d", limit: 1000 }).catch(() => ({ data: [] })),
+      getInsightsWithBreakdowns(accessToken, metaCampaignId, { level: "ad", timeIncrement: 1, ...at("last_30d"), limit: 1000 }).catch(() => ({ data: [] })),
       // Per-AD-SET daily rows. Nothing in the read itself needs these — they exist so the
       // analysis can PERSIST an ad-set daily series (persistLedger). Almost every move Blot
       // recommends lands on an ad set (pause it, edit its placements, add a creative to it),
@@ -68,14 +137,14 @@ export async function fetchFreshCampaignData(accessToken, metaCampaignId, option
       // Rolling ad rows up would be wrong (reach is deduplicated, so it does not sum), so we
       // ask Meta directly — it rides the same parallel batch, costing latency only if it is
       // the slowest call. Same 30-day window as the ad series.
-      getInsightsWithBreakdowns(accessToken, metaCampaignId, { level: "adset", timeIncrement: 1, datePreset: "last_30d", limit: 1000 }).catch(() => ({ data: [] })),
+      getInsightsWithBreakdowns(accessToken, metaCampaignId, { level: "adset", timeIncrement: 1, ...at("last_30d"), limit: 1000 }).catch(() => ({ data: [] })),
       // Per-WORDING rows. An ad ships up to five primary texts and five headlines
       // and Meta chooses between them per impression, so without these Blot has
       // handed Meta a real decision and cannot say what it decided. Two calls
       // because Meta does not combine two asset breakdowns in one request. Both
       // fail open: an account without the breakdown available still analyses.
-      getInsightsByAsset(accessToken, metaCampaignId, "body_asset", { datePreset: window, limit: 1000 }).catch(() => ({ data: [] })),
-      getInsightsByAsset(accessToken, metaCampaignId, "title_asset", { datePreset: window, limit: 1000 }).catch(() => ({ data: [] })),
+      getInsightsByAsset(accessToken, metaCampaignId, "body_asset", { ...at(window), limit: 1000 }).catch(() => ({ data: [] })),
+      getInsightsByAsset(accessToken, metaCampaignId, "title_asset", { ...at(window), limit: 1000 }).catch(() => ({ data: [] })),
     ]);
 
     const lifetime = summarizeInsights(lifetimeResult?.data?.[0]);
@@ -90,7 +159,7 @@ export async function fetchFreshCampaignData(accessToken, metaCampaignId, option
       ? await getAdAccountSpendingStatus(accessToken, campaignDetail.accountId).catch(() => null)
       : null;
 
-    return {
+    const out = {
       lifetime,
       last7Days: summarizeInsights(weekResult?.data?.[0]),
       today: summarizeInsights(todayResult?.data?.[0]),
@@ -124,6 +193,7 @@ export async function fetchFreshCampaignData(accessToken, metaCampaignId, option
         ...wordingRows(titleAssetResult?.data, "headline", "titleAsset"),
       ]),
     };
+    return options.asOf ? asOfState(out, options.asOf) : out;
   } catch (err) {
     console.error("[fetchFreshCampaignData] Failed:", err.message);
     return null;

@@ -12,7 +12,7 @@
  *            → guard (resolve refs, drop unsafe/incoherent) → persist.
  */
 
-import { fetchFreshCampaignData } from "@/services/analysis/fetchFreshData";
+import { fetchFreshCampaignData, replayRange } from "@/services/analysis/fetchFreshData";
 import { fetchCampaignBreakdownRows } from "@/services/analysis/syncMetrics";
 import { resolveCreativeFrames } from "@/services/meta/ads/resolveCreativeFrames";
 import { resolveImageBytes } from "./imageBytes";
@@ -69,6 +69,12 @@ const OPT_EVENT = {
  * @param {string} args.accessToken   - Meta access token
  * @param {string} args.metaCampaignId
  * @param {object} [args.campaign]     - campaigns row { id, name, product_id } if already resolved
+ * @param {object} [args.replay]       - EVAL ONLY. `{ asOf, priorAnalyses, meter, skipReason }`: read the campaign
+ *   as it stood on the morning of `asOf`, take continuity from the replay's own earlier reads
+ *   (never from reads written after `asOf`), bill `meter`, and WRITE NOTHING: every step that
+ *   persists is skipped and the read is returned before the save (`skipReason` stops before the model
+ *   call and returns only `{ facts, reasonCtx }`). The process clock must also be
+ *   set to that morning by the caller (scripts/agent-eval/replay.mjs does).
  * @returns {Promise<{ ok, campaign_id, campaign_entity_id, headline, summary, composite_health, status, error? }>}
  */
 export async function analyzeCampaign(args) {
@@ -90,13 +96,15 @@ export async function analyzeCampaign(args) {
  * keys "should I charge?" off `meter.userId`. So this returns one or the other, never
  * a merge. See usageContext.js.
  */
-function analysisMeter({ adminClient, userId, publicSource } = {}) {
+function analysisMeter({ adminClient, userId, publicSource, replay } = {}) {
+  // A replay is billed to the eval's own comped meter, never to the campaign's owner.
+  if (replay) return replay.meter;
   if (!adminClient) return undefined;
   if (publicSource) return { publicSource, supabase: adminClient, action: "analysis" };
   return userId ? { userId, supabase: adminClient, action: "analysis" } : undefined;
 }
 
-async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampaignId, campaign = null, onEvent = null, timeZone = null, isRecheck = false, publicSource = null }) {
+async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampaignId, campaign = null, onEvent = null, timeZone = null, isRecheck = false, publicSource = null, replay = null }) {
   // Synthetic dev/test specimen — a fake LIVE campaign that flows through the REAL
   // pipeline (gatherFacts → reason → persist) with the live-Meta inputs faked. Gated by
   // a sentinel id AND ENABLE_SYNTHETIC_CAMPAIGNS=1 so it can never touch a real campaign.
@@ -130,8 +138,8 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     const recentVerdict = process.env.ANALYSIS_LIFETIME_VERDICT !== "1";
     const [biz, freshInitial, breakdowns] = await Promise.all([
       resolveBusinessContext(adminClient, userId, entity),
-      fetchFreshCampaignData(accessToken, metaCampaignId, recentVerdict ? { window: "last_14d" } : {}),
-      fetchCampaignBreakdownRows(accessToken, metaCampaignId, userId),
+      fetchFreshCampaignData(accessToken, metaCampaignId, { ...(recentVerdict ? { window: "last_14d" } : {}), asOf: replay?.asOf }),
+      fetchCampaignBreakdownRows(accessToken, metaCampaignId, userId, replay ? { timeRange: replayRange("maximum", replay.asOf) } : {}),
     ]);
     if (!freshInitial) return fail(entity, metaCampaignId, "Could not reach Meta for this campaign.");
     business = biz;
@@ -157,7 +165,9 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     // the model the live budget in the facts and the old one in the plan block. Costs no
     // extra Meta call — the fetch above already carries both budgets — and no query at
     // all unless something actually drifted.
-    try {
+    // ⚠️ Every step from here to the facts WRITES (plan budgets, drift, ledger, learnings,
+    // outcomes), so a replay skips them all. It reads history; it must never rewrite it.
+    if (!replay) try {
       const drift = await reconcilePlanBudgets(adminClient, {
         planRow: business.planRow,
         metaCampaignId,
@@ -175,7 +185,7 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     // decision, so Meta's version does not overwrite it — the gap between what was
     // intended and what is running is the thing worth showing. Recorded once per
     // change rather than once per run: see planDrift for why that needs a ledger.
-    try {
+    if (!replay) try {
       const drifts = detectDrift({
         planData: business.planRow?.plan_data,
         auditLog: business.planRow?.audit_log,
@@ -211,7 +221,7 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     // Widen the window to lifetime when the recent read is too thin to judge.
     const probe = gatherFacts(fresh, ctx);
     if (recentVerdict && (probe.status === "no_data" || probe.status === "data_insufficient")) {
-      const wide = await fetchFreshCampaignData(accessToken, metaCampaignId);
+      const wide = await fetchFreshCampaignData(accessToken, metaCampaignId, { asOf: replay?.asOf });
       if (wide) { wide.breakdowns = breakdowns; fresh = wide; }
     }
     // Fill the ledger from this fetch, then crystallize a learning if the campaign
@@ -219,7 +229,7 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     // cron: every analysis (on-demand OR cron) fills campaign_metrics_daily, and a
     // finished campaign's economics land in product_learnings — no cron needed.
     // Both idempotent; both non-fatal so they can't break the analysis.
-    try {
+    if (!replay) try {
       await persistCampaignLedger({ adminClient, userId, metaCampaignId, fresh });
       // Gate the mid-flight provisional learning on the analyzer's own read, made
       // objective-aware: delivery real for every objective + enough results for a
@@ -245,7 +255,7 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
      * that measured it. Cheap (DB only, no Meta, no LLM), idempotent on `measured_at`, and in
      * its own try so Blot's learning can never cost the owner their report.
      */
-    try {
+    if (!replay) try {
       await measureActionOutcomes(adminClient, userId);
     } catch (err) {
       console.warn("[analysis] outcome measurement failed:", err?.message);
@@ -296,7 +306,9 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     // (they read persisted health rows by id), so the continuity loop is testable.
     synthetic ? Promise.resolve([]) : attachCreativeContext(accessToken, adminClient, userId, facts),
     synthetic ? Promise.resolve(null) : fetchPriorResults(adminClient, userId, entity?.product_id),
-    fetchPriorAnalyses(adminClient, userId, metaCampaignId),
+    // On replay, continuity is the replay's own earlier reads: the database holds reads
+    // written AFTER the day being replayed, and handing those in would leak the future.
+    replay ? Promise.resolve(replay.priorAnalyses || null) : fetchPriorAnalyses(adminClient, userId, metaCampaignId),
     /**
      * ⚠️ THE LANDING-PAGE READ USED TO SIT HERE AND HAD TO MOVE OUT OF THIS BLOCK. It now sends the
      * leaking ad's own picture into the page read, and that picture is resolved by
@@ -305,7 +317,7 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
      * the exact check the move was made to preserve. It runs just below, once the creatives land.
      */
     // The cards still open on the owner's board — the persistent worklist Blot re-ranks + clears.
-    loadOpenWorklist(adminClient, userId, metaCampaignId),
+    replay ? Promise.resolve({ items: [], byRef: {}, moveKeys: new Set(), ledgerKeys: new Set(), ledgerRows: [] }) : loadOpenWorklist(adminClient, userId, metaCampaignId),
     // This product's curated prior knowledge — the graded read-back, so analysis
     // judges against the product's OWN history, not just generic benchmarks. Null
     // for imported campaigns with no product link or no completed past campaigns.
@@ -374,7 +386,7 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     // pageAuditStore's own loader, so every surface reads the same definition of "whose business".
     objective,
     creativeImages,
-    meter: analysisMeter({ adminClient, userId, publicSource }),
+    meter: analysisMeter({ adminClient, userId, publicSource, replay }),
   }).catch((err) => {
     console.warn("[analyzeCampaign] landing-page read failed:", err.message);
     return [];
@@ -447,11 +459,14 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     // COGS metering for the analyzer's Opus call (the single highest-cost LLM path).
     // adminClient is the service-role client; debitLLM uses its own admin client, so
     // any truthy supabase here just satisfies the meter guard.
-    meter: analysisMeter({ adminClient, userId, publicSource }),
+    meter: analysisMeter({ adminClient, userId, publicSource, replay }),
   };
   // Perf timing (dogfood-only, BLOT_DOGFOOD_LOGS=1). The system-prompt prefix is
   // now Anthropic-cached, so a re-analyze within the 5-min window should start
   // writing sooner (cache read at 0.1x). Compare a cold run vs a warm re-run here.
+  // Eval re-tests rebuild a morning's inputs and grade against a full read already on
+  // disk, so they stop before paying for another one.
+  if (replay?.skipReason) return { ok: true, replay: true, facts, reasonCtx };
   const reasonStart = Date.now();
   const result = onEvent
     ? await streamReason(facts, reasonCtx, (partial) => {
@@ -487,6 +502,12 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
   // 6. guard — pull the paired actions out of the findings (tagged with their finding
   //    index), resolve target refs to real Meta ids, drop unsafe/incoherent ones.
   const actions = guardRecommendations(actionsFromRecommendations(analysis.recommendations), facts, metaCampaignId);
+
+  // Replay stops here, before anything is saved: the eval needs the read, the account
+  // must not gain a report it never asked for.
+  if (replay) {
+    return { ok: result.ok, replay: true, facts, reasonCtx, analysis, compositeHealth, actions, error: result.ok ? null : result.error };
+  }
 
   // 7. Persist (pre-expire stale rows; append a fresh health row). Operational +
   //    platform findings are merged in deterministically so a budget-stopped or
