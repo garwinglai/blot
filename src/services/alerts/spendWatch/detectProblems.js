@@ -45,6 +45,11 @@ export function detectProblems({ account, clock, campaigns }) {
       add("ad_rejected", ad.id, "ad_rejections", `Meta rejected an ad in ${c.name}`,
         `Meta rejected the ad "${ad.name}", so it won't run. Open the campaign in Blot to fix it or swap in a new ad.`, c);
     }
+    for (const f of c.flagged || []) {
+      const said = f.reason ? ` Meta says: ${String(f.reason).replace(/\.$/, "")}.` : "";
+      add("flagged", f.id, "account_issues", `An ${f.level} in ${c.name} has a problem`,
+        `Meta flagged the ${f.level} "${f.name}", so it may stop delivering.${said} Open the campaign in Blot to see what to fix.`, c);
+    }
     const why = NOT_RUNNING[c.effectiveStatus] || (c.issues?.length ? "it has an issue" : null);
     if (why) {
       const said = c.issues?.length ? ` Meta says: ${c.issues.slice(0, 2).join(" ")}` : "";

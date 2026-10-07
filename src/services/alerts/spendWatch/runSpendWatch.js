@@ -34,7 +34,7 @@ export async function watchOwner(admin, userId, metaCampaignIds, { now = new Dat
       checked.add(String(snap.account?.id));
       for (const c of snap.campaigns) {
         checked.add(String(c.id));
-        for (const id of c.adIds || []) checked.add(String(id));
+        for (const id of c.objectIds || []) checked.add(String(id));
       }
       problems.push(...detectProblems(snap));
     } catch (err) {

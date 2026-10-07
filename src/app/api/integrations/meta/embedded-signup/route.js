@@ -13,7 +13,7 @@
  * connectRows.js.
  */
 
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { exchangeEmbeddedSignupCode, createMetaClient } from "@/services/integrations";
 import { getPixelsForAdAccount } from "@/services/meta/pixel";
@@ -22,6 +22,8 @@ import {
 } from "@/services/integrations/meta/connectRows";
 import { rowsForUser } from "@/lib/ads/pixel/pixelIntegrationRows";
 import { metaAccountsPayload, META_ACCOUNT_COLUMNS } from "@/lib/ads/meta/metaAccountsPayload";
+import { connectAccountsForWebhooks } from "@/services/integrations/meta/webhookSubscription";
+import { createAdminClient } from "@/services/database/admin";
 
 export async function POST(request) {
   try {
@@ -148,14 +150,21 @@ export async function POST(request) {
           },
         }];
 
-    const { error: insertError } = await supabase
+    const { data: insertedRows, error: insertError } = await supabase
       .from("user_integrations")
-      .insert(rowsToInsert);
+      .insert(rowsToInsert)
+      .select("id, ad_account_id, access_token, metadata");
 
     if (insertError) {
       console.error("[Meta Embedded Signup] Insert failed:", insertError);
       return NextResponse.json({ error: "Failed to save integration" }, { status: 500 });
     }
+
+    // Connect each ad account so Meta sends its webhooks (rejected ads, delivery stopped).
+    // After the response, so connecting Meta never waits on it, and fail-soft per account.
+    // A reconnect re-creates these rows, so this runs on every connect.
+    after(() => connectAccountsForWebhooks(createAdminClient(), insertedRows || [])
+      .catch((err) => console.warn("[Meta Embedded Signup] webhook connect failed:", err?.message)));
 
     // The saved rows, read back the way GET /accounts reads them, so the default-account
     // dialog opens off this response instead of waiting on a second request. Left out

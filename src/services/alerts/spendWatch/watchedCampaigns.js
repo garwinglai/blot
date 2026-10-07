@@ -39,3 +39,17 @@ export async function watchedCampaignsByOwner(admin) {
   }
   return byOwner;
 }
+
+/**
+ * The same rule for one campaign, for a webhook that names it. Returns the campaign's name
+ * when it is watched, else null.
+ */
+export async function watchedCampaignName(admin, userId, metaCampaignId) {
+  const { data: campaign } = await admin.from("campaigns").select("id, name")
+    .eq("user_id", userId).eq("meta_campaign_id", String(metaCampaignId)).eq("status", "live").maybeSingle();
+  if (!campaign) return null;
+  const { data: agents } = await admin.from("campaign_schedules").select("id")
+    .eq("campaign_entity_id", campaign.id).eq("is_active", true).limit(1);
+  if (!(agents || []).length) return null;
+  return (await ownerIsEntitled(admin, userId)) ? campaign.name : null;
+}

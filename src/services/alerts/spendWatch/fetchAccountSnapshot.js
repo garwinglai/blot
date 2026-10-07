@@ -13,8 +13,8 @@ import { getAdAccountSpendingStatus } from "@/services/meta/campaigns/read";
 const CAMPAIGN_FIELDS = [
   "id", "name", "effective_status", "daily_budget", "lifetime_budget", "budget_remaining",
   "spend_cap", "issues_info",
-  "adsets.limit(100){daily_budget,effective_status}",
-  "ads.limit(200){id,name,effective_status}",
+  "adsets.limit(100){id,name,daily_budget,effective_status,issues_info}",
+  "ads.limit(200){id,name,effective_status,issues_info}",
 ].join(",");
 
 const cents = (v) => Math.round((parseFloat(v) || 0) * 100);
@@ -29,6 +29,17 @@ export function localClock(timeZone, now) {
   const today = `${parts.year}-${parts.month}-${parts.day}`;
   const y = new Date(Date.UTC(+parts.year, +parts.month - 1, +parts.day) - 86400000);
   return { today, yesterday: y.toISOString().slice(0, 10), hour: +parts.hour + +parts.minute / 60 };
+}
+
+const reasonOf = (o) => (o.issues_info || []).map((i) => i.error_summary || i.error_message).find(Boolean) || null;
+
+/** Ads and ad sets Meta marked WITH_ISSUES (a rejected ad is its own alert, not this one). */
+export function flaggedChildren(c) {
+  const sets = (c.adsets?.data || []).filter((s) => s.effective_status === "WITH_ISSUES")
+    .map((s) => ({ id: s.id, name: s.name, level: "ad set", reason: reasonOf(s) }));
+  const ads = (c.ads?.data || []).filter((a) => a.effective_status === "WITH_ISSUES")
+    .map((a) => ({ id: a.id, name: a.name, level: "ad", reason: reasonOf(a) }));
+  return [...sets, ...ads];
 }
 
 const idFilter = (field, ids) => JSON.stringify([{ field, operator: "IN", value: ids }]);
@@ -72,7 +83,9 @@ export async function fetchAccountSnapshot(accessToken, adAccountId, metaCampaig
       issues: (c.issues_info || []).map((i) => i.error_summary || i.error_message).filter(Boolean),
       spendToday: spendOn(c.id, clock.today),
       spendYesterday: spendOn(c.id, clock.yesterday),
-      adIds: (c.ads?.data || []).map((a) => a.id),
+      // Every ad and ad set Meta answered for, so an alert on one that is fine now can clear.
+      objectIds: [...(c.adsets?.data || []), ...(c.ads?.data || [])].map((o) => o.id),
+      flagged: flaggedChildren(c),
       rejectedAds: (c.ads?.data || []).filter((a) => a.effective_status === "DISAPPROVED").map((a) => ({ id: a.id, name: a.name })),
     };
   });

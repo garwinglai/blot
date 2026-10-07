@@ -11,10 +11,24 @@
  */
 
 import { maybeSendAlert } from "@/services/email/campaignAlerts";
+import { appendAuditEntry } from "@/lib/ads/business/planAudit";
 
 export const ALERT_TYPE = "alert";
 const DAY_MS = 86400000;
 const REMIND_AFTER_MS = 7 * DAY_MS;
+
+/** A rejected ad goes into the campaign's history too ("Meta rejected an ad"), once per alert. */
+async function recordRejection(admin, userId, p) {
+  try {
+    const { data: campaign } = await admin.from("campaigns").select("id")
+      .eq("user_id", userId).eq("meta_campaign_id", String(p.campaignId)).maybeSingle();
+    if (!campaign) return;
+    const { data: plan } = await admin.from("campaign_plans").select("id").eq("campaign_id", campaign.id).maybeSingle();
+    if (plan) await appendAuditEntry(admin, plan.id, { action: "ad_rejected", meta_ad_id: String(p.scope), by: "meta" });
+  } catch (err) {
+    console.warn("[spendWatch] rejection history write failed:", err?.message);
+  }
+}
 
 async function openAlerts(admin, userId, now) {
   const { data } = await admin.from("notifications").select("id, created_at, metadata")
@@ -26,9 +40,13 @@ async function openAlerts(admin, userId, now) {
 /**
  * @param {object[]} problems  from detectProblems
  * @param {Set<string>} checked  every scope id (campaign, ad, account) Meta answered for this run
+ * @param {object} [opts]
+ * @param {string[]} [opts.clearKinds]  only these alert kinds may be cleared. A webhook about one
+ *   object checks its status, not its spend, so it must never clear a "stopped spending" alert
+ *   on the same campaign. Omitted (the hourly check) = every kind was checked.
  * @returns {Promise<{ sent: number, cleared: number }>}
  */
-export async function deliverAlerts(admin, userId, problems, checked, { now = Date.now() } = {}) {
+export async function deliverAlerts(admin, userId, problems, checked, { now = Date.now(), clearKinds = null } = {}) {
   const open = await openAlerts(admin, userId, now);
   const live = new Set(problems.map((p) => p.key));
   let sent = 0;
@@ -52,11 +70,13 @@ export async function deliverAlerts(admin, userId, problems, checked, { now = Da
     }
     // The title already names the campaign, so the email doesn't repeat it under the heading.
     await maybeSendAlert(admin, userId, p.category, { title: p.title, body: p.body });
+    if (p.key.startsWith("ad_rejected:") && p.campaignId) await recordRejection(admin, userId, p);
     sent++;
   }
 
   for (const n of open) {
     if (live.has(n.metadata.alert_key) || !checked.has(String(n.metadata.scope_id))) continue;
+    if (clearKinds && !clearKinds.includes(n.metadata.alert_key.split(":")[0])) continue;
     await admin.from("notifications")
       .update({ metadata: { ...n.metadata, cleared_at: new Date(now).toISOString() } })
       .eq("id", n.id);

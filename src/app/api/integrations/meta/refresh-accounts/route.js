@@ -6,9 +6,11 @@
  * after initially connecting
  */
 
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { createMetaClient, filterAccessibleAdAccounts } from "@/services/integrations";
+import { connectAccountsForWebhooks } from "@/services/integrations/meta/webhookSubscription";
+import { createAdminClient } from "@/services/database/admin";
 
 export async function POST() {
   try {
@@ -82,6 +84,11 @@ export async function POST() {
         { status: 500 }
       );
     }
+
+    // The account was only just chosen, so this is its first chance to send webhooks.
+    after(() => connectAccountsForWebhooks(createAdminClient(), [{
+      id: integration.id, ad_account_id: adAccounts[0].id, access_token: integration.access_token,
+    }]).catch((err) => console.warn("[Meta Refresh] webhook connect failed:", err?.message)));
 
     return NextResponse.json({
       success: true,

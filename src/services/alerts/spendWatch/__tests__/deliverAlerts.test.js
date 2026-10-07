@@ -58,6 +58,13 @@ describe("deliverAlerts", () => {
     expect((await deliverAlerts(back.client, "u1", [problem], new Set(["c1"]), { now: NOW })).sent).toBe(1);
   });
 
+  it("a narrower check only clears the kinds it looked at", async () => {
+    const { client, updates } = admin([openRow(1)]);
+    const res = await deliverAlerts(client, "u1", [], new Set(["c1"]), { now: NOW, clearKinds: ["not_running"] });
+    expect(res.cleared).toBe(0);
+    expect(updates).toHaveLength(0);
+  });
+
   it("never clears what Meta didn't answer for this hour", async () => {
     const { client, updates } = admin([openRow(1)]);
     expect((await deliverAlerts(client, "u1", [], new Set(), { now: NOW })).cleared).toBe(0);

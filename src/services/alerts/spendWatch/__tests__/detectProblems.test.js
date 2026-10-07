@@ -6,7 +6,7 @@ const account = { id: "act_1", currency: "USD", canDeliver: true };
 const campaign = (over = {}) => ({
   id: "c1", name: "Spring Sale", effectiveStatus: "ACTIVE", dailyBudget: 30000, lifetimeBudget: 0,
   budgetRemaining: null, spendCap: 0, lifetimeSpend: 0, issues: [], spendToday: 15000,
-  spendYesterday: 30000, adIds: ["a1"], rejectedAds: [], ...over,
+  spendYesterday: 30000, objectIds: ["a1"], rejectedAds: [], flagged: [], ...over,
 });
 const at = (hour, campaigns, acct = account) => detectProblems({ account: acct, clock: { hour }, campaigns });
 const keys = (ps) => ps.map((p) => p.key);
@@ -48,6 +48,13 @@ describe("detectProblems", () => {
     const ps = at(10, [campaign({ rejectedAds: [{ id: "a1", name: "Hero" }, { id: "a2", name: "Promo" }] })]);
     expect(keys(ps)).toEqual(["ad_rejected:a1", "ad_rejected:a2"]);
     expect(ps[0].category).toBe("ad_rejections");
+  });
+
+  it("a flagged ad or ad set is its own alert, with Meta's reason", () => {
+    const ps = at(10, [campaign({ flagged: [{ id: "s1", name: "Broad", level: "ad set", reason: "Payment method failed." }] })]);
+    expect(keys(ps)).toEqual(["flagged:s1"]);
+    expect(ps[0].title).toBe("An ad set in Spring Sale has a problem");
+    expect(ps[0].body).toContain("Meta says: Payment method failed.");
   });
 
   it("budget spent out and spending limit reached", () => {
