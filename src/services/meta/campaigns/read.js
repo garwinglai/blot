@@ -225,6 +225,7 @@ const ACCOUNT_FIELDS = [
   "currency",
   "disable_reason",
   "funding_source_details",
+  "timezone_name",
 ].join(",");
 
 export async function getAdAccountSpendingStatus(accessToken, adAccountId) {
@@ -236,7 +237,11 @@ export async function getAdAccountSpendingStatus(accessToken, adAccountId) {
     params: { fields: ACCOUNT_FIELDS },
   });
 
-  const spendCap = account.spend_cap ? parseInt(account.spend_cap, 10) : null;
+  // ⚠️ Meta reports "no spending limit" as spend_cap "0", not as a missing field. Read as a
+  // cap of $0, every account with no limit looked "limit reached, can't deliver" (caught
+  // 2026-10-07 on nomohaus: active, spending today, flagged as stopped by its limit).
+  const capValue = parseInt(account.spend_cap, 10);
+  const spendCap = capValue > 0 ? capValue : null;
   const amountSpent = account.amount_spent ? parseInt(account.amount_spent, 10) : 0;
   const isSpendLimitReached = spendCap !== null && amountSpent >= spendCap;
 
@@ -262,6 +267,7 @@ export async function getAdAccountSpendingStatus(accessToken, adAccountId) {
     balance: account.balance ? parseInt(account.balance, 10) : 0,
     isSpendLimitReached,
     disableReason: account.disable_reason || null,
+    timezone: account.timezone_name || null,
     canDeliver: account.account_status === 1 && !isSpendLimitReached,
     deliveryIssue: isSpendLimitReached
       ? "Account spend limit reached"

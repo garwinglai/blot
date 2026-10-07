@@ -14,6 +14,9 @@ const SEVERITY_COLORS = {
   warning: "bg-apricot",
   meta_webhook: "bg-apricot", // ad rejected / account restricted / spend cap
   audience_too_small: "bg-apricot",
+  alert: "bg-apricot", // the hourly spend watch: rejected, stopped, over spending, limits
+  low_credits: "bg-apricot",
+  trial_ended: "bg-apricot", // credits run out in a few days, then the agent stops
   // good news
   meta_review_approved: "bg-sage",
   audience_ready: "bg-sage",

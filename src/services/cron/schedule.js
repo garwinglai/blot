@@ -32,7 +32,7 @@ export const CRON_SCHEDULE = [
   {
     path: "sync-ad-review",
     cadence: "Hourly",
-    role: "Meta ad-approval polling — did the launch go through",
+    role: "Meta ad-approval polling, and the spend watch: critical problems on live campaigns, emailed",
     graceMinutes: 3 * 60,
   },
   {

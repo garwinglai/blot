@@ -18,7 +18,7 @@ const DEFAULT_PREFS = {
 /**
  * Send a critical alert email to a user.
  */
-export async function sendCriticalAlert(adminClient, userId, { title, body, campaignName }) {
+export async function sendCriticalAlert(adminClient, userId, { title, body, campaignName, ctaPath = "/home", ctaLabel = "Open Blot" }) {
   const resend = getResendClient();
   if (!resend) return { success: false, error: "Email service not configured" };
 
@@ -26,15 +26,15 @@ export async function sendCriticalAlert(adminClient, userId, { title, body, camp
   if (userErr || !user?.email) return { success: false, error: "User email not found" };
 
   const appUrl = getAppUrl();
-  const campaignLabel = campaignName ? `<p style="font-size:14px;color:#999;margin:0 0 16px 0;">${campaignName}</p>` : "";
+  const campaignLabel = campaignName ? `<p style="font-size:14px;color:#999;margin:0 0 16px 0;">${escapeHtml(campaignName)}</p>` : "";
 
   try {
     const { data, error } = await resend.emails.send({
       from: process.env.RESEND_FROM_EMAIL || "Blot <onboarding@resend.dev>",
       to: [user.email],
       subject: title,
-      html: buildHtml({ appUrl, title, body, campaignLabel }),
-      text: `${title}\n\n${campaignName ? campaignName + "\n\n" : ""}${body}\n\nOpen Blot: ${appUrl}/home`,
+      html: buildHtml({ appUrl, title, body, campaignLabel, ctaPath, ctaLabel }),
+      text: `${title}\n\n${campaignName ? campaignName + "\n\n" : ""}${body}\n\n${ctaLabel}: ${appUrl}${ctaPath}`,
     });
 
     if (error) {
@@ -69,16 +69,19 @@ export async function maybeSendAlert(adminClient, userId, category, payload) {
   }
 }
 
-function buildHtml({ appUrl, title, body, campaignLabel }) {
+// Titles and bodies carry names straight from Meta (campaigns, ads), so they are escaped.
+const escapeHtml = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+function buildHtml({ appUrl, title, body, campaignLabel, ctaPath, ctaLabel }) {
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
 <body style="margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;background:#fff;">
 <table role="presentation" style="width:100%;border-collapse:collapse;"><tr><td style="padding:40px 20px;">
 <table role="presentation" style="max-width:600px;margin:0 auto;width:100%;">
 <tr><td>
-<h1 style="font-size:24px;font-weight:600;color:#1a1a1a;margin:0 0 16px 0;">${title}</h1>
+<h1 style="font-size:24px;font-weight:600;color:#1a1a1a;margin:0 0 16px 0;">${escapeHtml(title)}</h1>
 ${campaignLabel}
-<p style="font-size:16px;line-height:1.6;color:#4a4a4a;margin:0 0 24px 0;">${body}</p>
-<a href="${appUrl}/home" style="display:inline-block;padding:12px 32px;background-color:rgb(42,42,46);color:#fff;text-decoration:none;border-radius:6px;font-size:16px;font-weight:500;">Open Blot</a>
+<p style="font-size:16px;line-height:1.6;color:#4a4a4a;margin:0 0 24px 0;">${escapeHtml(body).replace(/\n/g, "<br>")}</p>
+<a href="${appUrl}${ctaPath}" style="display:inline-block;padding:12px 32px;background-color:rgb(42,42,46);color:#fff;text-decoration:none;border-radius:6px;font-size:16px;font-weight:500;">${ctaLabel}</a>
 <p style="font-size:13px;color:#999;margin:24px 0 0 0;">You can change email notification preferences in Settings.</p>
 </td></tr>
 </table>

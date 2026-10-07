@@ -11,6 +11,7 @@
  */
 
 import { clearRun } from "./scheduleState";
+import { emailStoppedWatching } from "./stoppedWatchingEmail";
 import { MAX_WAIT_DAYS } from "@/lib/scheduler/agentDefaults";
 
 // What each reason means to the person reading it at 7am. No jargon, no blame, and
@@ -47,9 +48,13 @@ const REASONS = {
  * @param {object} schedule - the campaign_schedules row
  * @param {string} reason - a key of REASONS
  * @param {string|null} campaignName
+ * @param {object} [opts]
+ * @param {boolean} [opts.stillLive] - the campaign is live on Meta, so ads keep spending while
+ *   nobody watches. Out of credits and Meta unreachable also email in that case (a trial that
+ *   ended has its own email, services/trialEnded).
  * @returns {Promise<{ paused: true, reason: string }>}
  */
-export async function pauseSchedule(admin, schedule, reason, campaignName = null) {
+export async function pauseSchedule(admin, schedule, reason, campaignName = null, { stillLive = false } = {}) {
   const copy = REASONS[reason];
 
   await admin
@@ -64,6 +69,9 @@ export async function pauseSchedule(admin, schedule, reason, campaignName = null
       ...clearRun({ status: "skipped", error: reason }),
     })
     .eq("id", schedule.id);
+
+  // Before the bell note, so the once-a-day check doesn't find the note it is about to write.
+  await emailStoppedWatching(admin, { userId: schedule.user_id, reason, campaignName, stillLive });
 
   if (copy) {
     await admin.from("notifications").insert({

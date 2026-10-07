@@ -64,6 +64,13 @@ export default function NotificationBell({ variant = "rail" }) {
       return;
     }
 
+    // Running low on credits, or a trial that ended, is fixed in Billing, not by talking about it.
+    if (notification?.type === "low_credits" || notification?.type === "trial_ended") {
+      openPanel("settings", { tab: "billing" });
+      markRead(notification);
+      return;
+    }
+
     const result = await chatFromNotification(notification);
     if (result) router.push(result.url);
   }, [chatFromNotification, router, openPanel, markRead]);

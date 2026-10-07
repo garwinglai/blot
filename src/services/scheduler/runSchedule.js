@@ -26,6 +26,7 @@ import { getCredits } from "@/lib/billing/credits";
 import { getTrialRecord } from "@/lib/billing/trialStore";
 import { trialState, neverSubscribed } from "@/lib/billing/trial";
 import { completeRun } from "./scheduleState";
+import { maybeWarnLowCredits } from "./lowCreditsWarning";
 import { pauseSchedule } from "./pauseSchedule";
 import { deliverReport } from "./deliverReport";
 import { deliverMorningNote } from "./deliverMorningNote";
@@ -124,7 +125,7 @@ export async function runSchedule(admin, schedule) {
     });
     const state = trialState({ plan: credits.plan, subscriptionStatus: credits.subscription_status, startedAt, extraDays });
     if (state.expired) {
-      await pauseSchedule(admin, schedule, "trial_ended", campaign.name);
+      await pauseSchedule(admin, schedule, "trial_ended", campaign.name, { stillLive: !finalRead });
       return { status: "paused", error: "trial_ended" };
     }
   }
@@ -134,7 +135,7 @@ export async function runSchedule(admin, schedule) {
   // trial the balance is what bounds this, and a schedule that ran once and then hit
   // a lifetime cap every morning would be a feature that lies.
   if ((credits.spendable ?? 0) <= 0) {
-    await pauseSchedule(admin, schedule, "out_of_credits", campaign.name);
+    await pauseSchedule(admin, schedule, "out_of_credits", campaign.name, { stillLive: !finalRead });
     return { status: "paused", error: "out_of_credits" };
   }
 
@@ -143,7 +144,7 @@ export async function runSchedule(admin, schedule) {
   const { data: rows } = await rowsForUser(admin, userId, "id, access_token, ad_account_id, created_at, metadata");
   const accessToken = defaultAdAccountRow(rows || [])?.access_token || null;
   if (!accessToken) {
-    await pauseSchedule(admin, schedule, "meta_disconnected", campaign.name);
+    await pauseSchedule(admin, schedule, "meta_disconnected", campaign.name, { stillLive: !finalRead });
     return { status: "paused", error: "meta_disconnected" };
   }
 
@@ -196,10 +197,13 @@ export async function runSchedule(admin, schedule) {
 
   if (result.mode === "morning_check") {
     await deliverMorningNote(admin, { schedule, campaign, result });
+    await maybeWarnLowCredits(admin, userId);
     return finish(admin, schedule, { status: "ok" });
   }
 
   await deliverReport(admin, { schedule, campaign, result, email: user?.email || null });
+  // Only while the campaign runs: a stopped campaign's agent is about to go quiet anyway.
+  if (!finalRead) await maybeWarnLowCredits(admin, userId);
 
   // The last report still gets delivered: a finished campaign's wrap-up is the one the owner
   // most wants, and it is the read that records what the campaign taught.

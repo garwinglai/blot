@@ -24,6 +24,7 @@ import { recordCronRun } from "@/services/cron/heartbeat";
 import { isAuthorizedCron } from "@/lib/utils/cronAuth";
 import { findDueAccounts } from "@/services/activation/findDueAccounts";
 import { runActivation } from "@/services/activation/runActivation";
+import { sendTrialEndedEmails } from "@/services/trialEnded/sendTrialEndedEmails";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -51,6 +52,14 @@ export async function GET(request) {
   // to exercise this against real accounts without mailing a stranger.
   const dryRun = new URL(request.url).searchParams.get("dry") === "1";
 
+  // Second sender: the day a free trial ends, say what stops. Cheap (no AI), so it runs
+  // before the activation analyses and can never be starved by their time budget.
+  const trial = await sendTrialEndedEmails(admin, { dryRun }).catch((err) => {
+    console.error("[cron:lifecycle-emails] trial-ended sweep failed:", err?.message);
+    return { sent: [], error: err?.message };
+  });
+  const trialSent = dryRun ? (trial.wouldSend || []).length : trial.sent.length;
+
   let due = [];
   try {
     due = await findDueAccounts(admin, { limit: MAX_PER_RUN });
@@ -64,8 +73,8 @@ export async function GET(request) {
   // job that only reports when it has work is indistinguishable from a job that has
   // stopped — which is how the health page learns to be ignored.
   if (due.length === 0) {
-    await recordCronRun({ job: "lifecycle-emails", level: "info", detail: "nothing due", idle: true });
-    return NextResponse.json({ processed: 0, idle: true });
+    await recordCronRun({ job: "lifecycle-emails", level: "info", detail: `no activation due, ${trialSent} trial-ended`, idle: trialSent === 0 });
+    return NextResponse.json({ processed: 0, idle: trialSent === 0, trialEnded: trial });
   }
 
   const results = [];
@@ -89,8 +98,8 @@ export async function GET(request) {
   await recordCronRun({
     job: "lifecycle-emails",
     level: failed > 0 ? "error" : "info",
-    detail: `${sent} sent, ${results.length - sent} not (${dryRun ? "dry run" : "live"})`,
+    detail: `${sent} sent, ${results.length - sent} not, ${trialSent} trial-ended (${dryRun ? "dry run" : "live"})`,
   });
 
-  return NextResponse.json({ processed: results.length, sent, failed, dryRun, results });
+  return NextResponse.json({ processed: results.length, sent, failed, dryRun, results, trialEnded: trial });
 }
