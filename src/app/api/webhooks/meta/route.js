@@ -67,7 +67,7 @@ export async function POST(request) {
       for (const change of entry.changes || []) {
         try {
           if (WEBHOOK_FIELDS.has(change.field)) {
-            const res = await handleAdObjectChange(supabase, adAccountId, change.value);
+            const res = await handleAdObjectChange(supabase, adAccountId, change.value, { field: change.field });
             console.log(`[webhook:meta] ${change.field} on ${adAccountId}:`, JSON.stringify(res));
           } else {
             console.log(

@@ -2,16 +2,19 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("@/services/integrations/meta", () => ({ createMetaClient: vi.fn() }));
 vi.mock("../../spendWatch/deliverAlerts", () => ({ deliverAlerts: vi.fn(async (_a, _u, problems) => ({ sent: problems.length, cleared: 0 })) }));
-vi.mock("../../spendWatch/watchedCampaigns", () => ({ watchedCampaignName: vi.fn(async () => "Spring Sale") }));
+vi.mock("../../spendWatch/watchedCampaigns", () => ({
+  watchedCampaignName: vi.fn(async () => "Spring Sale"),
+  ownerHasWatchedCampaign: vi.fn(async () => true),
+}));
 import { createMetaClient } from "@/services/integrations/meta";
 import { deliverAlerts } from "../../spendWatch/deliverAlerts";
-import { watchedCampaignName } from "../../spendWatch/watchedCampaigns";
+import { ownerHasWatchedCampaign, watchedCampaignName } from "../../spendWatch/watchedCampaigns";
 import { handleAdObjectChange, fetchAdObject, objectSnapshot } from "../handleAdObjectChange";
 import { detectProblems } from "../../spendWatch/detectProblems";
 
 const owners = [{ user_id: "u1", access_token: "t" }];
-const admin = () => {
-  const q = { select: () => q, eq: () => q, in: async () => ({ data: owners }) };
+const admin = (openAlerts = []) => {
+  const q = { select: () => q, eq: () => q, is: () => q, gte: () => q, in: async () => ({ data: owners }), limit: async () => ({ data: openAlerts }) };
   return { from: () => q };
 };
 const obj = (over) => ({ id: "a1", name: "Hero", level: "ad", effectiveStatus: "ACTIVE", issues: [], campaignId: "c1", ...over });
@@ -25,11 +28,13 @@ describe("objectSnapshot + detectProblems", () => {
 });
 
 describe("handleAdObjectChange", () => {
-  beforeEach(() => { deliverAlerts.mockClear(); watchedCampaignName.mockClear(); });
+  beforeEach(() => { deliverAlerts.mockClear(); watchedCampaignName.mockClear(); ownerHasWatchedCampaign.mockClear(); });
+  const fetchObject = vi.fn(async () => obj({ effectiveStatus: "DISAPPROVED" }));
+  beforeEach(() => fetchObject.mockClear());
 
   it("reads the object fresh, then alerts through the shared pipeline, clearing only status kinds", async () => {
     const res = await handleAdObjectChange(admin(), "123", { id: "a1", level: "AD" }, { fetchObject: async () => obj({ effectiveStatus: "DISAPPROVED" }) });
-    expect(res).toEqual({ sent: 1, owners: 1 });
+    expect(res).toEqual({ sent: 1, owners: 1, read: 1 });
     const [, userId, problems, checked, opts] = deliverAlerts.mock.calls[0];
     expect(userId).toBe("u1");
     expect(problems[0].key).toBe("ad_rejected:a1");
@@ -41,6 +46,31 @@ describe("handleAdObjectChange", () => {
     watchedCampaignName.mockResolvedValueOnce(null);
     await handleAdObjectChange(admin(), "123", { id: "a1" }, { fetchObject: async () => obj({ effectiveStatus: "DISAPPROVED" }) });
     expect(deliverAlerts).not.toHaveBeenCalled();
+  });
+
+  it("never reads Meta for a creative", async () => {
+    const res = await handleAdObjectChange(admin(), "123", { id: "cr1", level: "CREATIVE" }, { field: "in_process_ad_objects", fetchObject });
+    expect(res.skipped).toBe("creative");
+    expect(fetchObject).not.toHaveBeenCalled();
+  });
+
+  it("never reads Meta for an owner with nothing watched", async () => {
+    ownerHasWatchedCampaign.mockResolvedValueOnce(false);
+    await handleAdObjectChange(admin(), "123", { id: "a1", level: "AD", status_name: "DISAPPROVED" }, { field: "in_process_ad_objects", fetchObject });
+    expect(fetchObject).not.toHaveBeenCalled();
+  });
+
+  it("an ad that came out fine costs no Meta call unless it clears an open alert", async () => {
+    const fine = { id: "a1", level: "AD", status_name: "Active" };
+    expect((await handleAdObjectChange(admin(), "123", fine, { field: "in_process_ad_objects", fetchObject })).read).toBe(0);
+    expect(fetchObject).not.toHaveBeenCalled();
+    expect((await handleAdObjectChange(admin([{ id: "n1" }]), "123", fine, { field: "in_process_ad_objects", fetchObject })).read).toBe(1);
+  });
+
+  it("reads Meta for a rejection, a flag, or a status it doesn't know", async () => {
+    for (const [field, status_name] of [["in_process_ad_objects", "DISAPPROVED"], ["with_issues_ad_objects", undefined], ["in_process_ad_objects", "SOMETHING_NEW"], ["in_process_ad_objects", undefined]]) {
+      expect((await handleAdObjectChange(admin(), "123", { id: "a1", level: "AD", status_name }, { field, fetchObject })).read).toBe(1);
+    }
   });
 
   it("ignores a payload with no object id", async () => {

@@ -7,13 +7,14 @@
  * reads the object's current state from Meta and decides from that. Then it goes through the
  * SAME detectProblems and deliverAlerts as the hourly check, with the same alert keys, so a
  * problem seen by both is emailed once. Same paid rule: the campaign's agent must be on and the
- * owner entitled (watchedCampaignName).
+ * owner entitled (watchedCampaignName). Most events stop before any Meta call (worthReading).
  */
 
 import { createMetaClient } from "@/services/integrations/meta";
 import { detectProblems } from "../spendWatch/detectProblems";
 import { deliverAlerts } from "../spendWatch/deliverAlerts";
-import { watchedCampaignName } from "../spendWatch/watchedCampaigns";
+import { ownerHasWatchedCampaign, watchedCampaignName } from "../spendWatch/watchedCampaigns";
+import { neverAlerts, worthReading } from "./worthReading";
 
 export const WEBHOOK_FIELDS = new Set(["effective_status", "with_issues_ad_objects", "in_process_ad_objects"]);
 // The kinds one object's status can prove or disprove. Spend alerts are the hourly check's.
@@ -74,13 +75,18 @@ async function ownersOf(admin, adAccountId) {
 }
 
 /** @returns {Promise<{ sent: number, owners: number, skipped?: string }>} */
-export async function handleAdObjectChange(admin, adAccountId, value, { fetchObject = fetchAdObject } = {}) {
+export async function handleAdObjectChange(admin, adAccountId, value, { field = null, fetchObject = fetchAdObject } = {}) {
   const id = objectIdFrom(value);
   if (!id) return { sent: 0, owners: 0, skipped: "no object id" };
+  if (neverAlerts(value)) return { sent: 0, owners: 0, skipped: "creative" };
   let sent = 0;
+  let read = 0;
   const owners = await ownersOf(admin, adAccountId);
   for (const { user_id: userId, access_token: token } of owners) {
     try {
+      if (!(await ownerHasWatchedCampaign(admin, userId))) continue;
+      if (!(await worthReading(admin, userId, field, value, id))) continue;
+      read++;
       const obj = await fetchObject(token, id, value?.level);
       if (!obj?.campaignId) continue;
       const name = await watchedCampaignName(admin, userId, obj.campaignId);
@@ -92,5 +98,5 @@ export async function handleAdObjectChange(admin, adAccountId, value, { fetchObj
       console.warn(`[webhook:meta] ${id} for ${userId} failed:`, err?.message);
     }
   }
-  return { sent, owners: owners.length };
+  return { sent, owners: owners.length, read };
 }

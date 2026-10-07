@@ -41,6 +41,21 @@ export async function watchedCampaignsByOwner(admin) {
 }
 
 /**
+ * Does this owner have ANY watched campaign? Database only, so a webhook can stop before
+ * reading Meta for an owner nothing could alert (campaigns don't record their ad account).
+ */
+export async function ownerHasWatchedCampaign(admin, userId) {
+  const { data: campaigns } = await admin.from("campaigns").select("id")
+    .eq("user_id", userId).eq("status", "live").not("meta_campaign_id", "is", null);
+  const ids = (campaigns || []).map((c) => c.id);
+  if (!ids.length) return false;
+  const { data: agents } = await admin.from("campaign_schedules").select("id")
+    .in("campaign_entity_id", ids).eq("is_active", true).limit(1);
+  if (!(agents || []).length) return false;
+  return ownerIsEntitled(admin, userId);
+}
+
+/**
  * The same rule for one campaign, for a webhook that names it. Returns the campaign's name
  * when it is watched, else null.
  */
