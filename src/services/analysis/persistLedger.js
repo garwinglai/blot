@@ -20,6 +20,7 @@
 
 import { transformCoreRow, dedupeRowsByKey, ledgerRowKey } from "./transformMetrics";
 import { upsertCoreMetrics } from "./upsertRows";
+import { logEvent } from "@/lib/utils/eventLog";
 
 /**
  * Map raw per-day insights → campaign_metrics_daily rows, at every grain the fetch
@@ -66,9 +67,10 @@ export function buildLedgerRows({ dailyRaw, adSetDailyRaw, adDailyRaw, userId, m
 
 /**
  * Persist the fetched daily rows to campaign_metrics_daily. Idempotent (upsert on
- * user_id,date,entity_type,entity_id). Returns the row count written. Never throws
- * on empty input; upsertCoreMetrics swallows DB errors so a persist failure can't
- * break the analysis it rides on.
+ * user_id,date,entity_type,entity_id). Returns the row count written. Never throws,
+ * so a persist failure can't break the analysis it rides on, but a rejected write is
+ * logged to event_logs: since the nightly sync was removed (0137678e) this is the
+ * ledger's ONLY writer, and a failure nobody can see is a ledger that silently stops.
  *
  * @param {{ adminClient: object, userId: string, metaCampaignId?: string, fresh: object }} args
  * @returns {Promise<number>}
@@ -83,6 +85,14 @@ export async function persistCampaignLedger({ adminClient, userId, metaCampaignI
     metaCampaignId,
   });
   if (!rows.length) return 0;
-  await upsertCoreMetrics(adminClient, rows);
+  const res = await upsertCoreMetrics(adminClient, rows);
+  if (res?.error) {
+    await logEvent({
+      level: "error", source: "analysis", eventType: "ledger.write_failed", userId,
+      message: `Daily metrics not saved for campaign ${metaCampaignId}: ${res.error}`,
+      context: { meta_campaign_id: metaCampaignId, rows: rows.length, error: res.error },
+    });
+    return 0;
+  }
   return rows.length;
 }

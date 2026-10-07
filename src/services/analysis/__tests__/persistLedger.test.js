@@ -6,6 +6,9 @@ vi.mock("../upsertRows", () => ({
   upsertCoreMetrics: (client, rows) => upsertSpy(client, rows),
 }));
 
+const logSpy = vi.fn();
+vi.mock("@/lib/utils/eventLog", () => ({ logEvent: (e) => logSpy(e) }));
+
 import { buildLedgerRows, persistCampaignLedger } from "../persistLedger";
 
 const rowFull = {
@@ -131,5 +134,14 @@ describe("persistCampaignLedger", () => {
     expect(client).toBe(admin);
     expect(rows).toHaveLength(2);
     expect(rows.every((r) => r.entity_type === "campaign" && r.date)).toBe(true);
+  });
+
+  it("a rejected write is logged and counts as 0 rows, never a throw", async () => {
+    logSpy.mockClear();
+    upsertSpy.mockResolvedValueOnce({ written: 0, error: "null value in column \"entity_id\"" });
+    const n = await persistCampaignLedger({ adminClient: {}, userId: "u1", metaCampaignId: "camp_1", fresh: { dailyRaw: [rowFull] } });
+    expect(n).toBe(0);
+    expect(logSpy).toHaveBeenCalledTimes(1);
+    expect(logSpy.mock.calls[0][0]).toMatchObject({ level: "error", eventType: "ledger.write_failed", userId: "u1" });
   });
 });

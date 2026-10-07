@@ -241,7 +241,9 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
       const gateFacts = fresh === freshInitial ? probe : gatherFacts(fresh, ctx);
       const gateRecordable = isRecordableLearning(gateFacts.significance, gateFacts.objective_profile);
       await maybeCrystallizeLearnings({ adminClient, userId, metaCampaignId, fresh, significant: gateRecordable });
-    } catch {}
+    } catch (err) {
+      console.error("[analyzeCampaign] ledger/learning step failed:", err?.message);
+    }
     /**
      * Judge the moves the owner already made — the action → outcome loop.
      *
