@@ -335,6 +335,10 @@ export async function generateObjectWithFallback(tier, options, preferredModel) 
       // not a repeat of the same doomed request. See isSchemaMiss.
       if (isSchemaMiss(err)) {
         console.warn(`[Router] ${key} returned a shape the schema rejected: ${err.message}. Trying next...`);
+        // The model wrote a whole answer before the schema refused it, and the provider bills
+        // for it. The AI SDK hands that usage back on the error; dropping it undercharged
+        // every fallback by the failed attempt.
+        if (err.usage) await meterRouterUsage(meter, key, err.usage, null);
         continue;
       }
       if (!isRetryable(err)) throw err;

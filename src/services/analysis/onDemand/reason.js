@@ -645,8 +645,8 @@ export async function reason(factSheet, context = {}) {
  */
 export async function streamReason(factSheet, context = {}, onPartial) {
   const { system, messages } = buildReasonRequest(factSheet, context);
+  const { key, config } = resolveModelConfig("analysis");
   try {
-    const { key, config } = resolveModelConfig("analysis");
     const po = analyzerProviderOptions(key);
     // ⚠️ streamObject NEVER SETTLES `result.object` WHEN THE PROVIDER CALL FAILS.
     // It resolves/rejects that promise only from the stream's `finish` chunk, so an
@@ -688,6 +688,11 @@ export async function streamReason(factSheet, context = {}, onPartial) {
     // Say WHY in the logs. This was a bare `catch {}`, so the one run that mattered
     // left nothing to read but the SDK's own console.error and a timeout.
     console.error("[analyzer] streamReason failed, falling back to non-streaming:", err?.message || err);
+    // A read the schema refused was still a full Opus generation, billed to us. The AI SDK puts
+    // its usage on the error; meter it before the fallback runs (and meters itself) again.
+    if (err?.usage) {
+      try { await recordLLMUsage({ meter: context.meter, model: key, usage: err.usage }); } catch {}
+    }
     const fb = await reason(factSheet, context);
     if (fb.ok) onPartial?.(fb.analysis);
     return fb;

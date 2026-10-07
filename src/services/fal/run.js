@@ -6,7 +6,7 @@
  * Responsibilities (so no individual model wrapper re-implements them):
  *   - resolve op → model slug via the deterministic registry (models.js)
  *   - enforce a wall-clock timeout (image gens are 5-30s; default 60s headroom)
- *   - retry transient failures (429 / 5xx / network) with backoff
+ *   - retry transient failures (429 / 5xx / network) with backoff, never our own timeout
  *   - normalize ALL failures to { ok:false, error, suggestion } — callers never
  *     see raw Fal exceptions, and nothing silently returns null (the old
  *     removeBackground swallow-to-null pattern is gone for the new tool path)
@@ -76,6 +76,9 @@ function falErrorDetailString(err) {
 }
 
 function isRetryable(err) {
+  // OUR timer gave up, but Fal is still running that job and bills it when it finishes.
+  // Resubmitting paid for the same picture up to three times while the user was refunded.
+  if (err?.ownTimeout) return false;
   const status = statusOf(err);
   if (status && RETRYABLE_STATUS.has(status)) return true;
   if (status && status >= 400 && status < 500) return false; // 4xx (not 429) is fatal
@@ -136,7 +139,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function withTimeout(promise, ms) {
   let timer;
   const timeout = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`Fal timeout after ${ms}ms`)), ms);
+    timer = setTimeout(() => reject(Object.assign(new Error(`Fal timeout after ${ms}ms`), { ownTimeout: true })), ms);
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }

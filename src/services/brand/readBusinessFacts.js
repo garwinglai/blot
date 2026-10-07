@@ -12,6 +12,8 @@ import { readablePageText } from "@/lib/utils/readablePageText";
 import { pickFactPages } from "@/lib/brand/pickFactPages";
 import { extractBusinessFacts } from "@/lib/ai/agents/brand/extractBusinessFacts";
 import { addBusinessFacts, setFactsStatus } from "./businessFacts";
+import { meterForLLM } from "@/lib/billing/credits";
+import { runWithUsageMeter } from "@/lib/billing/usageContext";
 
 const PAGE_CHARS = 8000;
 const TOTAL_CHARS = 40000;
@@ -49,8 +51,11 @@ export async function readBusinessFacts(supabase, { userId, businessId }) {
 
   await setFactsStatus(supabase, businessId, "reading");
   try {
-    const pages = await factPages(scraped, biz.source_url);
-    const facts = await extractBusinessFacts({ name: biz.business_name, pages });
+    // Comped like the onboarding brand import: an Opus read plus Firecrawl pages that the owner
+    // never asked for. It was unmetered, so its cost reached no table at all.
+    const meter = meterForLLM({ userId, supabase }, "brand", { comped: true });
+    const pages = await runWithUsageMeter(meter, () => factPages(scraped, biz.source_url));
+    const facts = await extractBusinessFacts({ name: biz.business_name, pages, meter });
     const added = await addBusinessFacts(supabase, { userId, businessId, facts, source: "site" });
     await setFactsStatus(supabase, businessId, "ready");
     console.log(`[readBusinessFacts] ${biz.business_name}: ${pages.length} pages, ${facts.length} facts, ${added} new`);

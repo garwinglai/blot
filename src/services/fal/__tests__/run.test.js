@@ -53,6 +53,23 @@ describe("runFalOp", () => {
     expect(r.error).toMatch(/too long/i);
   });
 
+  it("OUR timeout never resubmits: Fal is still running (and billing) the first job", async () => {
+    mockSubscribe.mockImplementation(() => new Promise(() => {}));
+    const r = await runFalOp({ op: "edit", input: {}, timeoutMs: 20, maxRetries: 2 });
+    expect(r.ok).toBe(false);
+    expect(r.error).toMatch(/too long/i);
+    expect(mockSubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it("a network timeout from the client still retries (the job may never have reached Fal)", async () => {
+    mockSubscribe
+      .mockRejectedValueOnce(new Error("connect ETIMEDOUT"))
+      .mockResolvedValueOnce({ data: { image: { url: "https://x/ok.png" } } });
+    const r = await runFalOp({ op: "edit", input: {}, maxRetries: 2 });
+    expect(r.ok).toBe(true);
+    expect(mockSubscribe).toHaveBeenCalledTimes(2);
+  });
+
   it("fatal 4xx (not 429) does NOT retry", async () => {
     const err = new Error("bad request"); err.status = 400;
     mockSubscribe.mockRejectedValue(err);
