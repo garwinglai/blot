@@ -5,12 +5,13 @@
  * reads as the campaign stood that day (live, with that day's spend), not as it is now.
  *
  *   npx vite-node -c scripts/vite.scripts.config.mjs scripts/agent-eval/factsOnly.mjs -- \
- *     --campaign <metaCampaignId> --start YYYY-MM-DD --days 3
+ *     --campaign <metaCampaignId> --start YYYY-MM-DD --days 3 [--plant tracking:YYYY-MM-DD]
  */
 
 import { config as loadEnv } from "dotenv";
 import { createClient } from "@supabase/supabase-js";
 import { installShiftedClock, setMorning, RealDate } from "./shiftedClock.mjs";
+import { installPlant } from "./plantedFetch.mjs";
 
 loadEnv({ path: ".env.local" });
 installShiftedClock();
@@ -20,6 +21,7 @@ const arg = (name, dflt = null) => { const i = args.indexOf(`--${name}`); return
 const campaignId = arg("campaign");
 const start = arg("start");
 const days = Number(arg("days", "3"));
+if (arg("plant")) { const [kind, from] = arg("plant").split(":"); installPlant({ kind, from }); }
 const addDays = (iso, n) => new RealDate(new RealDate(`${iso}T00:00:00Z`).getTime() + n * 86400000).toISOString().slice(0, 10);
 
 const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY);
@@ -50,6 +52,7 @@ for (let i = 0; i < days; i++) {
     ads: (fresh.adSummaries || []).length,
     active_ads: (fresh.adSummaries || []).filter((a) => a.effectiveStatus === "ACTIVE").length,
     daily_days: fresh.dailyRaw?.length,
+    daily_tail: (fresh.dailyRaw || []).slice(-4).map((r) => `${r.dateStart} $${r.spend} clicks ${r.clicks} purch ${(r.actions || []).filter((a) => a.actionType === "purchase" || a.action_type === "purchase").map((a) => a.value).join(",") || 0}`),
     last_daily: fresh.dailyRaw?.at(-1)?.dateStart,
     account: facts.account || null,
     operational: (facts.operational || []).map((o) => `${o.severity}: ${o.key || o.title || o.issue}`),
