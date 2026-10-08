@@ -16,7 +16,8 @@ import { streamObject } from "ai";
 import { generateObjectWithFallback, resolveModelConfig } from "@/lib/ai/core/router";
 import { recordLLMUsage } from "@/lib/billing/credits";
 import { buildTodayLine } from "@/lib/utils/dateFormat";
-import { SYSTEM_PROMPT, ACTION_TYPES } from "./systemPrompt";
+import { SYSTEM_PROMPT, SYSTEM_PROMPT_SLIM, ACTION_TYPES } from "./systemPrompt";
+import { slimFactsForPrompt } from "./factView/slimFacts";
 // ⚠️ NOTHING FROM pageAnalysisBrief IS IMPORTED HERE ANY MORE, AND THAT IS THE CHANGE. This call no
 // longer reads the page — auditLandingPage does, through the same brief — so embedding the reading
 // standard here would be a second copy of it competing with the one that ran.
@@ -395,7 +396,21 @@ function buildLandingPageBlock(landingPages) {
   return header + pages.map((lp, i) => buildOneLandingPageBlock(lp, { index: i, total: pages.length })).join("\n\n");
 }
 
+/**
+ * Which fact view the model reads. "slim" (factView/slimFacts.js) is measurements only, under
+ * evaluation against the current view (scripts/agent-eval); the current view stays the default
+ * until it wins. ANALYSIS_FACT_VIEW=slim switches every caller.
+ */
+const factViewOf = (context) => context.factView || process.env.ANALYSIS_FACT_VIEW || "current";
+
+/** Yesterday in the owner's timezone: the last full day the slim view's daily rows run to. */
+function yesterdayIn(timeZone) {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: timeZone || "UTC" }).format(new Date());
+  return new Date(Date.parse(`${today}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
+}
+
 export function buildReasonRequest(factSheet, context = {}) {
+  const slim = factViewOf(context) === "slim";
   const textPrompt = [
     // Anchor every date the model reasons about in the owner's timezone (the server is UTC).
     // `actions_taken` carry days_since (relative); derive any calendar date from this TODAY,
@@ -418,10 +433,14 @@ export function buildReasonRequest(factSheet, context = {}) {
     context.creativeLedger || "",
     "",
     "## FACT SHEET",
-    JSON.stringify(leanFactsForPrompt(factSheet), null, 2),
+    JSON.stringify(slim ? slimFactsForPrompt({ ...leanFactsForPrompt(factSheet), daily_series: factSheet.daily_series }, { yesterday: yesterdayIn(context.timeZone) }) : leanFactsForPrompt(factSheet), null, 2),
     "",
     buildLandingPageBlock(context.landingPages),
-    factSheet.status === "data_insufficient"
+    // The slim view carries no state labels, so it gets no state-specific instructions: the
+    // fact-sheet section tells the model how to read a campaign that is not delivering.
+    slim
+      ? "Write the read (body, whose first paragraph is the verdict), the grade (composite_health), and the cards."
+      : factSheet.status === "data_insufficient"
       ? "Data is below the significance floor. The honest verdict is 'give it more time': use the body to say what is missing, WHEN it will be enough (`significance.projection` — as a day the owner can diarise, delivery and economics named separately), and what to watch until then. Emit NO hard scale/kill recommendations. If the `operational` array is non-empty (for example tracking may not be firing), let that drive the verdict even though data is thin."
       : factSheet.campaign_state === "ended"
         ? "This campaign is not actively delivering. Write the body as a RETROSPECTIVE in past tense: how it performed, where the funnel leaked, what worked and what did not. Do NOT emit live recommendations (scaling budget, killing ads) — any recommendation is about what to do differently next time (new angle, new audience, refreshed creative)."
@@ -459,7 +478,7 @@ export function buildReasonRequest(factSheet, context = {}) {
    * happening, the ad-to-page match is gone from the product, not merely moved.
    */
   return {
-    system: SYSTEM_PROMPT,
+    system: slim ? SYSTEM_PROMPT_SLIM : SYSTEM_PROMPT,
     messages: [{ role: "user", content }],
     textOnlyMessages: [{ role: "user", content: [textPart] }],
     hadImages: content.length > 1,

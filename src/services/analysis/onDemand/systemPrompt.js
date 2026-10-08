@@ -18,6 +18,7 @@
  * enum vocabularies. Everything else is judgment.
  */
 
+import { FACT_SHEET_SLIM } from "./factView/factSheetSlimPrompt";
 import { RECOMMENDABLE_ACTION_KEYS, getLever } from "@/lib/ads/actions/registry";
 import { META_BEST_PRACTICES } from "./metaBestPractices";
 
@@ -188,3 +189,6 @@ const VOICE = `## Voice
 Write the way a sharp analyst talks to an owner: plain, direct and concrete. No metaphors or decorative adjectives. Explain any term a newcomer would not know. No em dashes and no semicolons. Put a dollar figure on every money metric ("$38 per purchase").`;
 
 export const SYSTEM_PROMPT = [ROLE, HOW_TO_THINK, FACT_SHEET, CONTEXT, OUTPUT, VOCABULARY(), META_BEST_PRACTICES, VOICE].join("\n\n");
+// The same prompt for the SLIM fact view (factView/slimFacts.js): only the fact-sheet section
+// differs, because that view carries measurements and none of the labels FACT_SHEET explains.
+export const SYSTEM_PROMPT_SLIM = [ROLE, HOW_TO_THINK, FACT_SHEET_SLIM, CONTEXT, OUTPUT, VOCABULARY(), META_BEST_PRACTICES, VOICE].join("\n\n");
