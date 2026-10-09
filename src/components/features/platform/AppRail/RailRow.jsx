@@ -52,7 +52,7 @@ export default function RailRow({
         // The native tooltip is the only way a collapsed row names itself. It costs
         // nothing and it beats a hover chip that would need its own stacking rules.
         // Locked rows say WHY rather than just naming a place that will not open.
-        title={locked ? `${label} unlocks in the welcome tutorial` : expanded ? undefined : label}
+        title={locked ? "Finish or skip the tutorial to unlock" : expanded ? undefined : label}
         className={`group relative flex w-full items-center gap-2.5 rounded-md px-[9px] py-1.5 text-left transition-colors ${
           locked
             ? "cursor-not-allowed text-slate/40"
