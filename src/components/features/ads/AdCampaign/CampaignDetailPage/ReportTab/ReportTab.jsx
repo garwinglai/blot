@@ -9,6 +9,7 @@ import ReportTrend from "./ReportTrend";
 import ReportSignals from "./ReportSignals";
 import PriorKnowledge from "../PriorKnowledge";
 import ReportMoves from "./ReportMoves";
+import MorningCheckNote from "./MorningCheckNote";
 import ReportAlerts from "./ReportAlerts";
 import ReportLandingPage from "./ReportLandingPage";
 import { ReportEmpty, AnalysisThinker, AnalysisWriting } from "./ReportStates";
@@ -172,6 +173,8 @@ export default function ReportTab({ campaignId, scrollRef, health, analyzedAt = 
           {withHighlights(view.headline)}
         </p>
       )}
+      {/* A quiet morning writes no new read, so today's check rides above the read it checked. */}
+      {!readLoading && !streaming && !historicalAt && <MorningCheckNote checks={health?.morningChecks} />}
 
       <ReportMoves
         streaming={!!streaming}

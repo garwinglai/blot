@@ -99,4 +99,18 @@ describe("fetchCampaignHealthData", () => {
     expect(result.c1.health).toBeNull();
     expect(result.c1.diagnoses).toEqual([]);
   });
+
+  it("returns only the morning checks newer than the latest full read", async () => {
+    const supabase = mockSupabase({
+      campaign_health_scores: { data: [{ campaign_id: "c1", composite_health: "watch", computed_at: "2026-10-05T14:00:00.5+00:00" }], error: null },
+      campaign_morning_checks: { data: [
+        { id: "k3", campaign_id: "c1", checked_at: "2026-10-07T14:00:00.123456+00:00", note: "today" },
+        { id: "k2", campaign_id: "c1", checked_at: "2026-10-06T14:00:00+00:00", note: "yesterday" },
+        { id: "k1", campaign_id: "c1", checked_at: "2026-10-04T14:00:00+00:00", note: "before the read" },
+      ], error: null },
+    });
+    const result = await fetchCampaignHealthData(supabase, "user1", ["c1"]);
+    expect(result.c1.morningChecks.map((c) => c.id)).toEqual(["k3", "k2"]);
+  });
 });
+

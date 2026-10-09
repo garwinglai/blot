@@ -26,6 +26,7 @@ import { reason, streamReason, leanFactsForPrompt, splitRead } from "./reason";
 import { guardRecommendations } from "./guard";
 import { upsertDiagnoses } from "@/services/analysis/upsertRows";
 import { persistCampaignLedger } from "@/services/analysis/persistLedger";
+import { recordMorningCheck } from "@/services/analysis/morningCheck/recordMorningCheck";
 import { maybeCrystallizeLearnings } from "@/services/analysis/crystallizeLearnings";
 import { measureActionOutcomes } from "@/services/analysis/measureActionOutcomes";
 import { fetchPriorKnowledgeForProduct } from "@/services/analysis/fetchPriorKnowledge";
@@ -484,6 +485,7 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
       .eq("user_id", userId).eq("campaign_id", metaCampaignId)
       .order("computed_at", { ascending: false }).limit(1).maybeSingle();
     const first = await morningCheckFirst(facts, reasonCtx, { lastAds: lastRow?.creative_signal?.ads || null });
+    await recordMorningCheck(adminClient, { userId, metaCampaignId, first });
     if (first.decision === "quiet") {
       await upsertDiagnoses(adminClient, userId, metaCampaignId, toDiagnoses(facts.operational || [], buildPlatformFindings(facts, entity)));
       return {

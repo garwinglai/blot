@@ -44,6 +44,7 @@ export async function GET(request) {
         completed: data.completed || [],
         ledgerCompleted: data.ledgerCompleted || [],
         analysisHistory: data.analysisHistory || [],
+        morningChecks: data.morningChecks || [],
       };
     }
 
