@@ -17,6 +17,7 @@
  * from button clicks. So the verdict here is a CAVEAT, not a gate.
  */
 
+import { getPixelEventDaily } from "@/services/meta/pixelDaily";
 import { canonicalEvent, labelEvent } from "@/lib/ads/plan/optimizationEventLabels";
 import { getPixelVolumes } from "@/services/meta/pixelVolumeCache";
 import { eventsFromVolumes, mappingState, unmappedEvents, standardEventVolumes, findStoredMap } from "@/lib/ads/pixel/pixelEventMap";
@@ -342,7 +343,7 @@ function judgePageEligibility({ visitors, campaignLandings, campaignResults }) {
  * leads campaign using Meta's in-ad form, where the conversion happens on Meta
  * and a pixel is genuinely not part of the loop.
  */
-export async function measureCampaign({ adminClient, userId, accessToken, fresh, reportedResults = 0 }) {
+export async function measureCampaign({ adminClient, userId, accessToken, fresh, reportedResults = 0, timeZone = null }) {
   const { eventCode, customEventStr, pixelId } = promotedEvent(fresh);
   // No pixel anywhere on the ad sets. Only a finding when the campaign bids for a
   // pixel event; an in-ad lead form converts on Meta and needs no pixel at all.
@@ -376,5 +377,21 @@ export async function measureCampaign({ adminClient, userId, accessToken, fresh,
     campaignLandings: win?.funnel?.landing_page_views ?? null,
     campaignResults: reportedResults ?? null,
   });
-  return site ? { ...base, site } : base;
+  const daily = await pixelDaily(accessToken, pixelId, base.event, timeZone);
+  return { ...base, ...(site ? { site } : {}), ...(daily ? { pixel_daily: daily } : {}) };
+}
+
+/**
+ * The pixel's own count per day of the campaign's event and of page views, every source. The
+ * 28-day totals above cannot show a recording break; a day-by-day count can, and it separates
+ * "the site stopped recording" from "the campaign stopped converting". Null when unknown.
+ */
+async function pixelDaily(accessToken, pixelId, event, timeZone) {
+  const days = await getPixelEventDaily(accessToken, pixelId, { days: 14, timeZone });
+  if (!days) return null;
+  return days.map(({ date, counts }) => ({
+    date,
+    ...(event ? { [String(event).toLowerCase()]: counts[canonicalEvent(event)] || 0 } : {}),
+    page_views: counts.PAGEVIEW || 0,
+  }));
 }

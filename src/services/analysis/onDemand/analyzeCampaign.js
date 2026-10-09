@@ -339,7 +339,7 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     // Is this campaign measuring anything? Reads the pixel this campaign actually
     // bids against and checks that its event has ever fired. Rides in this batch so
     // the check costs no wall-clock; null when no pixel event is promoted at all.
-    synthetic ? Promise.resolve(null) : measureCampaign({ adminClient, userId, accessToken, fresh, reportedResults: facts.campaign?.results || 0 }),
+    synthetic ? Promise.resolve(null) : measureCampaign({ adminClient, userId, accessToken, fresh, reportedResults: facts.campaign?.results || 0, timeZone: fresh?.accountStatus?.timezone || timeZone }),
   ];
   // How fast the destination loads for real people on phones — a leak Meta's numbers
   // cannot see, since a link click is counted the moment someone taps.

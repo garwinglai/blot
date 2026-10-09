@@ -10,6 +10,8 @@
  *             Daily rows on or after `from` lose their purchases. A range row loses the
  *             purchases Meta reports for the same query restarted at `from`, matched per row
  *             (ad, ad set, age, placement...), and its cost per purchase and ROAS are redone.
+ *             The pixel's own /stats buckets lose their purchases from \`from\` too, the way a
+ *             real recording break looks (the site stops sending the event).
  *
  * Replay reads always use fixed time ranges (fetchFreshData `at`), never presets.
  */
@@ -79,6 +81,16 @@ export function installPlant({ kind, from }) {
 
   globalThis.fetch = async (input, init) => {
     const url = new URL(typeof input === "string" ? input : input.url);
+    if (kind === "tracking" && url.hostname.endsWith("facebook.com") && url.pathname.endsWith("/stats")) {
+      const body = await (await realFetch(input, init)).json();
+      for (const row of body.data || []) {
+        if (!Array.isArray(row.data) || !row.start_time) continue;
+        const day = new Date(row.start_time).toISOString().slice(0, 10);
+        if (day >= from) row.data = row.data.filter((e) => !PURCHASE.test(e.value || ""));
+      }
+      stats.rewritten++;
+      return json(body);
+    }
     const isInsights = url.hostname.endsWith("facebook.com") && url.pathname.endsWith("/insights") && (init?.method || "GET") === "GET";
     const range = isInsights && url.searchParams.get("time_range") ? JSON.parse(url.searchParams.get("time_range")) : null;
     if (!range || range.until < from) { if (isInsights) stats.untouched++; return realFetch(input, init); }
