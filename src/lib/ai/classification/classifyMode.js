@@ -7,7 +7,8 @@ import { z } from "zod";
 import { generateObjectWithFallback } from "../core";
 import { MODES } from "./modeConstants";
 
-const classificationSchema = z.object({
+// Exported for the model comparison the note in classifyMode refers to.
+export const classificationSchema = z.object({
   // NOTE: "execute" mode removed — campaign execution tools are disabled until
   // the full strategy pipeline (intake → plan → approve → push) is wired.
   // Messages that would have been "execute" now route to "converse".
@@ -75,6 +76,23 @@ const FALLBACK = {
 };
 
 /**
+ * The classification for a message whose kind the sender already knows, so the
+ * classifier's model call can be skipped. A tutorial card sends "Build a campaign
+ * for @X" or "Generate an ad for @X" from a button that IS the intent, and the
+ * call cost seconds before the first byte of the reply.
+ *
+ * Mirrors what the classifier answers for those words: a campaign is plan, a
+ * creative is converse (see CLASSIFIER_PROMPT, "every request to MAKE A
+ * CREATIVE"). Null for anything else, which falls through to the classifier.
+ */
+const MODE_FOR_INTENT = { campaign: MODES.PLAN, creative: MODES.CONVERSE };
+
+export function classificationForIntent(intent) {
+  const mode = MODE_FOR_INTENT[intent];
+  return mode ? { ...FALLBACK, mode } : null;
+}
+
+/**
  * Classify user message into a mode with deterministic overrides.
  * @param {Object} params
  * @param {string} params.content - Current user message
@@ -113,13 +131,22 @@ export async function classifyMode({ content, recentMessages = [], metadata = {}
         "[Context: The user has an existing campaign open on screen beside this chat. If they want to change, finish or ask about THAT campaign, new_campaign_intent=false. If they want a separate/new/another campaign, new_campaign_intent=true.]\n\n";
     }
 
+    /**
+     * ⚠️ FLASH LITE FIRST, NOT THE CHAIN'S HEAD. The `fast` chain leads with
+     * o4-mini, which reasons before it answers, and this call blocks the first
+     * byte of every turn it runs on. Measured 2026-10-09 on the real prompt, 20
+     * messages weighted to the hard ones ("yes", "you pick", "do it" after a
+     * question): o4-mini 19/20 at ~4s median, Flash Lite 20/20 at ~1.1s. The
+     * rest of the chain still backs it up. Re-run that comparison before moving
+     * this back to a reasoning model.
+     */
     const { object } = await generateObjectWithFallback("fast", {
       schema: classificationSchema,
       system: CLASSIFIER_PROMPT,
       prompt: `${recentContext ? `Recent conversation:\n${recentContext}\n\n` : ""}${contextHints}User message: ${content}`,
       maxTokens: 256,
       meter, // COGS metering — this classifier fires on every chat turn
-    });
+    }, "gemini-3.1-flash-lite");
 
     return object;
   } catch (err) {
