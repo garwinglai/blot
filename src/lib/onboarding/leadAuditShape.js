@@ -22,3 +22,13 @@ export const SPEED_ONLY = "speed_only";
 
 /** True for that partial read, false for a real audit and for no audit at all. */
 export const isSpeedOnly = (audit) => audit?.status === SPEED_ONLY;
+
+/**
+ * True only when Blot actually read and judged the page.
+ *
+ * ⚠️ NOT `!isSpeedOnly(audit)`. That is also true with no audit at all, which is
+ * every lead while the landing page switch is off, and the finish card then told
+ * every visitor "Nothing on your page needs fixing right now" about a page Blot
+ * never opened. A failed read is not a read either.
+ */
+export const wasPageRead = (audit) => Boolean(audit) && !isSpeedOnly(audit) && audit.status === "ok";

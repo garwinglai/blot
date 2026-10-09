@@ -217,6 +217,21 @@ export const SCRIPT = {
      */
     pending:
       "See the rest inside the app. Blot reads your landing pages closely for every campaign you run. It looks for what stops people from buying.",
+    /**
+     * The brand kit's walled section, Business Context. It names what was found
+     * from the counts leadStore.toPublicBrand sends (never the content), so the
+     * wall has a shape. Nothing found still says what the section is for.
+     */
+    context: ({ value_props: props, voice_examples: voice }) => {
+      const found = [
+        props && `${props} ${props === 1 ? "selling point" : "selling points"}`,
+        voice && `${voice} ${voice === 1 ? "line" : "lines"} in your own words`,
+      ].filter(Boolean);
+      if (!found.length) {
+        return "This is what I know about your business. Finish signing up and I read your site in depth.";
+      }
+      return `I found ${found.join(" and ")}. Finish signing up and I read your site in depth.`;
+    },
   },
 
   /** Both halves failed. Rare, and it must not pretend otherwise. */

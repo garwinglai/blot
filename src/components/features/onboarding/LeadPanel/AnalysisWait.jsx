@@ -16,14 +16,19 @@ import { useEffect, useRef, useState } from "react";
  * It is a threshold for changing what the line says, not an estimate. Nothing
  * renders this number.
  */
-export const SLOW_AFTER_MS = 3 * 60 * 1000;
+export const SLOW_AFTER_MS = 2 * 60 * 1000;
 
 /**
  * The only estimate on the screen. LeadPanel's header says what is happening,
  * this says how long. "Depending on how big your site is" names the real cause of
  * the spread, which answers "why is mine slower" before it is asked.
  */
-const DURATION = "Usually 1 to 3 minutes, depending on how big your site is.";
+/**
+ * Measured 2026-10-09 on the dev server, three sites at once: gymshark.com 56s,
+ * deathwishcoffee.com 44s, calendly.com 48s (landing page read off). Re-measure
+ * if the page read comes back on: it ran 85s on nike.com by itself.
+ */
+const DURATION = "Usually about a minute, a little longer for big sites.";
 
 const clock = (ms) => {
   const total = Math.max(0, Math.floor(ms / 1000));

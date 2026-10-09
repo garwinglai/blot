@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import { publicLead, toPublicAudit, toPublicBrand, toPublicCompetitors } from "../leadStore";
 import { scrapeGapsFrom } from "@/lib/brand/scrapeGaps";
+import { SCRIPT } from "@/content/onboardingScript";
 
 /**
  * ⚠️ THIS FILE GUARDS THE SIGNUP WALL.
@@ -275,48 +276,68 @@ describe("the /start page source", () => {
 
 
 /**
- * The brand read before signup.
- *
- * Everything in it is a restatement of what the site already says, so it
- * travels. The buyer fields (`pain_points`, `use_cases`, `brand_story`) were
- * retired 2026-09-29; a lead read before then still stores them, and they are
- * dropped rather than shipped to a browser that renders nothing of theirs.
+ * ⚠️ THE BRAND KIT'S WALL (owner call 2026-10-08). Business (name, description,
+ * industry, audience) and Brand (logo, colours, fonts) travel. Business Context
+ * (selling points, voice, positioning) is what signing up buys, so its content
+ * does not travel, only how many of each were found.
  */
 const brand = {
-  analysis: { business_name: "NomoHaus", industry: "Pets & Animals", colors: ["#400C0C"], value_props: ["Pet goods for nice rooms"] },
+  website_url: "https://nomohaus.com",
+  logo_url: "https://cdn.example.com/nomohaus-logo.png",
+  pages_read: 4,
+  homepage_screenshot_url: "https://cdn.example.com/shot.png",
+  analysis: {
+    business_name: "NomoHaus",
+    business_description: "Pet goods that suit a nice room.",
+    industry: "Pets & Animals",
+    target_audience: "Design-minded pet owners",
+    colors: ["#400C0C", "#F2EDE4"],
+    detected_fonts: ["Canela"],
+    brand_voice: ["warm", "dry"],
+    value_props: ["Pet goods for nice rooms"],
+  },
   feedstock: {
     positioning_notes: "Design-led pet goods",
-    pain_points: ["Pet beds are ugly and ruin a living room", "Cooling mats look medical"],
-    use_cases: ["Summer heat in a flat with no aircon"],
-    brand_story: "Two designers who could not find a bed they liked.",
+    brand_voice_examples: ["A bed you will not hide when guests come."],
+    pain_points: ["Pet beds are ugly and ruin a living room"],
   },
 };
 
 describe("the public brand read", () => {
-  it("sends everything the site already said", () => {
-    const out = toPublicBrand(brand, { claimed: false });
-    expect(out.analysis.business_name).toBe("NomoHaus");
-    expect(out.analysis.value_props).toEqual(["Pet goods for nice rooms"]);
-    expect(out.feedstock.positioning_notes).toBe("Design-led pet goods");
+  const out = toPublicBrand(brand, { claimed: false });
+
+  it("sends Business and Brand", () => {
+    expect(out.analysis).toEqual({
+      business_name: "NomoHaus",
+      business_description: "Pet goods that suit a nice room.",
+      industry: "Pets & Animals",
+      target_audience: "Design-minded pet owners",
+      colors: ["#400C0C", "#F2EDE4"],
+      detected_fonts: ["Canela"],
+    });
+    expect(out.website_url).toBe("https://nomohaus.com");
+    expect(out.logo_url).toBe("https://cdn.example.com/nomohaus-logo.png");
   });
 
-  it("drops the retired buyer fields an old row still holds", () => {
-    const out = toPublicBrand(brand, { claimed: false });
-    for (const key of ["pain_points", "use_cases", "brand_story"]) {
-      expect(out.feedstock).not.toHaveProperty(key);
-    }
-    expect(out.feedstock).not.toHaveProperty("locked_pain_points");
-  });
-
-  it("goes through publicLead too, not just when called directly", () => {
+  it("leaks no part of Business Context anywhere in the payload", () => {
+    // Not "is the key gone" but "is the text gone", so a new field that quietly
+    // carries one of these fails here too.
     const serialized = JSON.stringify(publicLead({ brand, claimed_by: null }));
-    expect(serialized).not.toContain("Pet beds are ugly");
+    for (const secret of [
+      "warm", "Pet goods for nice rooms", "Design-led pet goods",
+      "A bed you will not hide", "Pet beds are ugly", "shot.png",
+    ]) {
+      expect(serialized, secret).not.toContain(secret);
+    }
     expect(serialized).toContain("NomoHaus");
   });
 
-  it("leaves a brand with nothing retired in it exactly as it was", () => {
-    const bare = { analysis: { business_name: "X" }, feedstock: { positioning_notes: "p" } };
-    expect(toPublicBrand(bare, { claimed: false })).toBe(bare);
+  it("says how much is behind the wall", () => {
+    expect(out.locked).toEqual({ value_props: 1, voice_examples: 1, positioning: true });
+  });
+
+  it("gives a claimed row everything", () => {
+    expect(toPublicBrand(brand, { claimed: true })).toBe(brand);
   });
 });
 
@@ -325,5 +346,22 @@ describe("the gaps reading on /start", () => {
     const gaps = scrapeGapsFrom({ business: {}, pain_points: [], use_cases: [] });
     expect(gaps).not.toContain("pain_points");
     expect(gaps).not.toContain("use_cases");
+  });
+});
+
+describe("the brand kit wall copy", () => {
+  it("names what was found from the counts", () => {
+    expect(SCRIPT.wall.context({ value_props: 4, voice_examples: 1 }))
+      .toBe("I found 4 selling points and 1 line in your own words. Finish signing up and I read your site in depth.");
+  });
+
+  it("says what the section is for when nothing was found, never a zero", () => {
+    expect(SCRIPT.wall.context({})).not.toMatch(/\b0\b/);
+  });
+
+  it("keeps the house copy rules", () => {
+    for (const line of [SCRIPT.wall.context({ value_props: 2 }), SCRIPT.wall.context({})]) {
+      expect(line).not.toMatch(/[—;]/);
+    }
   });
 });

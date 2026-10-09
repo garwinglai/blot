@@ -85,3 +85,22 @@ describe("the checklist after a reload", () => {
     expect(out.find((s) => s.step === "competitors").status).toBe("Found 1 competitor");
   });
 });
+
+describe("the checklist off the walled brand read", () => {
+  /**
+   * Before signup the browser holds only counts for the walled tabs (see
+   * leadStore.toPublicBrand). The checklist must say the same things off those
+   * counts as it does off a claimed row's full fields.
+   */
+  it("reads the counts toPublicBrand sends", async () => {
+    const { toPublicBrand } = await import("../leadStore");
+    const full = {
+      pages_read: 3,
+      analysis: { business_name: "Acme", target_audience: "Cooks", colors: ["#111", "#222"], detected_fonts: ["Inter"], value_props: ["a", "b"] },
+      feedstock: { brand_voice_examples: ["x"] },
+    };
+    const facts = (brand) => progressFromLead({ stage: "done", brand }).flatMap((r) => r.facts || []);
+    expect(facts(toPublicBrand(full))).toEqual(facts(full));
+    expect(facts(full).map((f) => f.key)).toEqual(["more", "colors", "fonts", "name", "props", "audience", "voice"]);
+  });
+});

@@ -106,6 +106,20 @@ export function pageStep(audit) {
  * second copy of the brand read that could disagree with it, which is the bug
  * this whole file exists to prevent (see the note at the top).
  */
+/**
+ * How many of each walled field the read found. Before signup the browser gets
+ * only `brand.locked` for Business Context (counts, see leadStore.toPublicBrand);
+ * a claimed row still carries the fields. Both have to give the same checklist.
+ */
+function foundCounts(brand) {
+  if (brand?.locked) return brand.locked;
+  const len = (v) => (Array.isArray(v) ? v.length : 0);
+  return {
+    value_props: len(brand?.analysis?.value_props),
+    voice_examples: len(brand?.feedstock?.brand_voice_examples),
+  };
+}
+
 function crawlFacts(brand) {
   const out = [];
   const pages = brand?.pages_read;
@@ -120,14 +134,15 @@ function crawlFacts(brand) {
 
 function analysisFacts(brand) {
   const a = brand?.analysis;
+  const found = foundCounts(brand);
   const out = [];
   if (a?.business_name) out.push({ key: "name", text: a.business_name });
-  if (a?.value_props?.length) {
-    const n = a.value_props.length;
+  if (found.value_props) {
+    const n = found.value_props;
     out.push({ key: "props", count: n, text: n === 1 ? "value prop" : "value props" });
   }
   if (a?.target_audience) out.push({ key: "audience", text: "Audience described" });
-  const voice = brand?.feedstock?.brand_voice_examples?.length;
+  const voice = found.voice_examples;
   if (voice) out.push({ key: "voice", count: voice, text: voice === 1 ? "voice example" : "voice examples" });
   return out;
 }

@@ -15,8 +15,7 @@ import { createContext, useContext } from "react";
  * site behaves exactly as it did.
  *
  * ⚠️ Not the security boundary. This stops a person editing a form; what stops
- * a write is useLeadBrandKit handing back no-op updaters in the same mode, and
- * behind that the route. Anyone with devtools can flip a React context.
+ * a write is the route. Anyone with devtools can flip a React context.
  */
 const ReadOnlyFieldsContext = createContext(false);
 

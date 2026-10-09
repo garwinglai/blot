@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useLeadBrandKit } from "@/hooks/onboarding/useLeadBrandKit";
+import { leadBusiness } from "@/lib/onboarding/leadBrandShape";
 import { progressFromLead } from "@/lib/onboarding/progressFromLead";
 import AnalysisChecklist from "./AnalysisChecklist";
 import BlottieTrail from "./BlottieTrail";
@@ -50,14 +50,10 @@ const TABS = [
   ...(COMPETITOR_RESEARCH_ENABLED ? [{ id: "competitors", label: "Competitors" }] : []),
 ];
 
-export default function LeadPanel({ lead, patchLead, progress, streaming, onUnlock }) {
-  /**
-   * ⚠️ Read-only before signup — see the note at the top of useLeadBrandKit.
-   * The hook is half of it (no writes) and ReadOnlyFields in LeadBrandKit is
-   * the other (no editable controls). Both, because either one alone leaves a
-   * field that looks live and silently discards what you type.
-   */
-  const brandKit = useLeadBrandKit({ lead, patchLead, readOnly: true });
+export default function LeadPanel({ lead, progress, streaming, onUnlock }) {
+  // Business and Brand reach the browser before signup. Business Context is
+  // walled server-side (leadStore.toPublicBrand), so only its counts arrive.
+  const business = leadBusiness(lead?.brand?.analysis, lead);
 
   /**
    * ⚠️ The stream while it runs, the row after it. Live progress is the only
@@ -180,9 +176,12 @@ export default function LeadPanel({ lead, patchLead, progress, streaming, onUnlo
           <div className="min-h-0 flex-1 pt-5">
             {tab === "brand" && hasBrand && (
               <LeadBrandKit
-                brandKit={brandKit}
+                business={business}
                 logoUrl={lead.brand?.logo_url}
                 colors={lead.brand?.analysis?.colors}
+                fonts={lead.brand?.analysis?.detected_fonts}
+                locked={lead.brand?.locked}
+                onUnlock={onUnlock}
               />
             )}
             {tab === "page" && <LeadAuditReport audit={lead.audit} onUnlock={onUnlock} />}

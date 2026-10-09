@@ -12,11 +12,9 @@
  * enough", while the value beside it is checkable against whatever they
  * actually use, and is the thing they'd paste to a designer.
  *
- * ⚠️ Nothing here is editable yet, a gap rather than a decision: colours and
- * logos live in `branding` and the `assets` bucket, both of which need a user
- * id to write to, so there's nothing to save into before signup. The text
- * fields below this are editable, so the difference is visible. Once claimed,
- * both become editable in Brand Kit.
+ * Nothing here is editable before signup: colours and logos live in `branding`
+ * and the `assets` bucket, both of which need a user id to write to. Once
+ * claimed, all of it is editable in Brand Kit.
  */
 
 function Swatch({ hex }) {
@@ -33,7 +31,7 @@ function Swatch({ hex }) {
   );
 }
 
-export default function LeadBrandMarks({ logoUrl, colors = [] }) {
+export default function LeadBrandMarks({ logoUrl, colors = [], fonts = [] }) {
   /**
    * ⚠️ Deduped here as well as at the source. The swatches are keyed by hex, so
    * a palette holding the same colour twice is two React children with the
@@ -57,7 +55,13 @@ export default function LeadBrandMarks({ logoUrl, colors = [] }) {
       return true;
     })
     .slice(0, 3);
-  if (!logoUrl && !palette.length) return null;
+  // Firecrawl reports a family per role (body, heading), so one font is often listed twice.
+  const typefaces = [...new Set((Array.isArray(fonts) ? fonts : []).filter((f) => typeof f === "string" && f))].slice(0, 3);
+  // Under its own "Your Brand" heading now, so nothing found says so rather than
+  // leaving a heading over an empty space.
+  if (!logoUrl && !palette.length && !typefaces.length) {
+    return <p className="text-sm text-slate">I could not pick up a logo or colours from your site. You can add them in the app.</p>;
+  }
 
   /**
    * items-start, not items-center: the palette carries a line of caption under
@@ -66,7 +70,7 @@ export default function LeadBrandMarks({ logoUrl, colors = [] }) {
    * alignment the eye actually uses here.
    */
   return (
-    <div className="mb-6 flex flex-wrap items-start gap-x-8 gap-y-4 rounded-lg border border-silver/30 bg-raised p-4">
+    <div className="flex flex-wrap items-start gap-x-8 gap-y-4 rounded-lg border border-silver/30 bg-raised p-4">
       {logoUrl && (
         <div>
           <p className="mb-2 text-[11px] uppercase tracking-wide text-slate">Your logo</p>
@@ -96,6 +100,13 @@ export default function LeadBrandMarks({ logoUrl, colors = [] }) {
           <p className="mt-2.5 max-w-[34ch] text-[11.5px] leading-snug text-slate">
             The colours used most on your page. You can change them in the app.
           </p>
+        </div>
+      )}
+
+      {typefaces.length > 0 && (
+        <div>
+          <p className="mb-2 text-[11px] uppercase tracking-wide text-slate">Your fonts</p>
+          <p className="text-sm text-ink">{typefaces.join(", ")}</p>
         </div>
       )}
     </div>

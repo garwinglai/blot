@@ -3,9 +3,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createElement as h } from "react";
 import { ReadOnlyFields } from "@/components/ui";
 import BusinessContextSection from "@/components/features/brand/BusinessContextSection/BusinessContextSection";
-import VoiceTab from "@/components/features/settings/BrandKitSection/VoiceTab";
-import AvatarTab from "@/components/features/settings/BrandKitSection/AvatarTab";
-import { useLeadBrandKit } from "@/hooks/onboarding/useLeadBrandKit";
 
 /**
  * ⚠️ The real components, rendered, not the source files read. "Nothing on
@@ -25,29 +22,12 @@ const business = {
   source_url: "https://apple.com",
 };
 
-const brandKit = {
-  business,
-  updateBusiness: () => {},
-  brandVoiceExamples: ["The longest battery life in an iPhone."],
-  updateBrandVoiceExamples: () => {},
-  positioningNotes: "",
-  updatePositioningNotes: () => {},
-  restrictedTopics: [],
-  updateRestrictedTopics: () => {},
-  valueProps: ["All-day battery"],
-  updateValueProps: () => {},
-  voice: [],
-  colors: [],
-};
-
 const render = (node, { readOnly }) =>
   renderToStaticMarkup(readOnly ? h(ReadOnlyFields, null, node) : node);
 
 const businessSection = (opts) =>
   render(h(BusinessContextSection, { business, onUpdate: () => {}, hideAddress: true }), opts);
 
-const voice = (opts) => render(h(VoiceTab, { brandKit }), opts);
-const sells = (opts) => render(h(AvatarTab, { brandKit }), opts);
 
 describe("the brand kit at /start takes no edits", () => {
   it("marks every text field read-only", () => {
@@ -73,28 +53,6 @@ describe("the brand kit at /start takes no edits", () => {
     expect(businessSection({ readOnly: false })).not.toMatch(/readonly/i);
   });
 
-  it("hides the composers and the remove crosses on the voice fields", () => {
-    const locked = voice({ readOnly: true });
-    const open = voice({ readOnly: false });
-    // The example itself survives; the controls around it do not.
-    expect(locked).toContain("The longest battery life in an iPhone.");
-    expect(locked).not.toContain("Remove example");
-    expect(locked).not.toContain(">Add<");
-    // And all three are present when nothing is wrapping it.
-    expect(open).toContain("Remove example");
-    expect(open).toContain(">Add<");
-  });
-
-  it("shows what they sell without the add box or the remove crosses", () => {
-    const locked = sells({ readOnly: true });
-    expect(locked).toContain("All-day battery");
-    expect(locked).not.toContain("Remove All-day battery");
-    expect(locked).not.toContain(">Add<");
-    expect(sells({ readOnly: false })).toContain(">Add<");
-    // No re-import before signup, so nothing here can be locked.
-    expect(sells({ readOnly: false })).not.toContain("aria-pressed");
-  });
-
   it("does not let the industry picker open", () => {
     const locked = businessSection({ readOnly: true });
     expect(locked).toContain("Electronics &amp; Gadgets");
@@ -102,31 +60,23 @@ describe("the brand kit at /start takes no edits", () => {
   });
 });
 
-/**
- * ⚠️ The second half of the guarantee: the fields refusing an edit is what a
- * person sees, the updaters being no-ops is what stops a write. Either one
- * alone leaves a hole — a live updater under a read-only field would fire the
- * moment anything else called it, and a no-op under a live field silently
- * discards what somebody typed.
- */
-describe("useLeadBrandKit in read-only mode writes nothing", () => {
-  it("never calls patchLead, whichever updater is used", () => {
-    let calls = 0;
-    const lead = { brand: { analysis: { business_name: "Apple" }, feedstock: {} } };
-    // The hook is only hooks-of-hooks around useState/useCallback, so rendering
-    // a probe component is the cheapest honest way to get at what it returns.
-    let kit;
-    function Probe() {
-      kit = useLeadBrandKit({ lead, patchLead: () => { calls += 1; }, readOnly: true });
-      return null;
-    }
-    renderToStaticMarkup(h(Probe));
-
-    kit.updateBusiness({ business_name: "Not Apple" });
-    kit.updateValueProps(["invented"]);
-    kit.updatePositioningNotes("invented");
-    kit.updateBrandVoiceExamples(["invented"]);
-    expect(calls).toBe(0);
-    expect(kit.saveStatus).toBe("saved");
+describe("the /start brand kit", () => {
+  it("scrolls through Business, Brand and a walled Business Context", async () => {
+    const { default: LeadBrandKit } = await import("../LeadBrandKit");
+    const html = renderToStaticMarkup(h(LeadBrandKit, {
+      business,
+      logoUrl: "https://apple.com/logo.png",
+      colors: ["#000000"],
+      fonts: ["SF Pro", "SF Pro"],
+      locked: { value_props: 3 },
+      onUnlock: () => {},
+    }));
+    for (const label of [">Business<", ">Brand<", ">Business Context<"]) expect(html).toContain(label);
+    expect(html).toContain("Consumer electronics.");
+    expect(html).toMatch(/<textarea[^>]*readOnly/i);
+    expect(html).toContain("#000000");
+    expect(html.match(/SF Pro/g)).toHaveLength(1);
+    expect(html).toContain("I found 3 selling points");
+    expect(html).toContain("Finish signing up");
   });
 });

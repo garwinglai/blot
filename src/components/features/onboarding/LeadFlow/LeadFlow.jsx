@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import useNDJSONStream from "@/hooks/useNDJSONStream";
+import { leadPhase, progressWithFailedStart } from "@/lib/onboarding/leadPhase";
 import { useLead } from "@/hooks/onboarding/useLead";
 import { EVENT } from "@/lib/onboarding/leadScript";
 import { hostOf } from "@/lib/utils/webUrl";
@@ -122,20 +123,8 @@ export default function LeadFlow({ initialLead = null }) {
    */
   const [signingUp, setSigningUp] = useState(false);
 
-  const stage = lead?.stage;
-
-  /**
-   * ⚠️ An allow-list, not a fallback: listing the stages that come after
-   * confirmation makes the guarantee structural, since there is no route into
-   * the conversation that skips the visitor saying yes, this is my website. A
-   * stage this does not recognise resolves to the confirmation card, the safe
-   * screen — asking twice costs a click, and starting a paid analysis of a site
-   * nobody confirmed costs money and trust.
-   */
-  const CONFIRMED_STAGES = ["analyzing", "done", "signup"];
-  const derivedPhase = !lead || !lead.identity
-    ? "start"
-    : CONFIRMED_STAGES.includes(stage) ? "working" : "confirm";
+  // See leadPhase: an allow-list of confirmed stages, and only for a submitted row.
+  const derivedPhase = leadPhase(lead);
   /**
    * ⚠️ Signing up is a drawer inside the chat column (SignupDrawer), so the
    * report never moves or dims. `signingUp` still drives `?step=signup` and the
@@ -409,8 +398,7 @@ export default function LeadFlow({ initialLead = null }) {
         >
           <LeadPanel
             lead={lead}
-            patchLead={patchLead}
-            progress={analysis.progress}
+            progress={progressWithFailedStart(analysis)}
             streaming={analysis.status === "streaming"}
             onUnlock={handleFinishSignup}
           />

@@ -258,6 +258,50 @@ export async function findResumableLead(email, websiteUrl) {
 }
 
 /**
+ * The token of the /start run a brand-new account most likely just finished,
+ * found by its email rather than by its cookie.
+ *
+ * ⚠️ FOR ONE CASE: THE CONFIRMATION LINK OPENED SOMEWHERE ELSE. Email signup
+ * asks the visitor to confirm their address, and plenty open that email on a
+ * phone or another browser, where the lead cookie does not exist. The claim
+ * found no lead, the account arrived empty with no brand kit, survey or
+ * tutorial, and the drawer had just promised "Your report and brand kit are
+ * saved. They will be waiting when you get back."
+ *
+ * ⚠️ ONLY A NEW ACCOUNT WITH A PROVEN ADDRESS ASKS. The callback calls this once
+ * Supabase has confirmed the email (link or Google), and only for an account
+ * created by that same request. Anyone can type an address into /start, so the
+ * worst case is a new owner receiving a read of a site somebody else typed for
+ * them. claimLeadForUser still refuses any account that already has a business.
+ *
+ * Bounded to finished runs (`done` or `signup`) from the last 14 days, newest
+ * first.
+ */
+const EMAIL_CLAIM_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
+
+export async function findLeadTokenByEmail(email) {
+  const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+  if (!normalizedEmail) return null;
+
+  const { data, error } = await db()
+    .from("onboarding_leads")
+    .select("token")
+    .eq("email", normalizedEmail)
+    .is("claimed_by", null)
+    .in("stage", ["done", "signup"])
+    .gte("created_at", new Date(Date.now() - EMAIL_CLAIM_WINDOW_MS).toISOString())
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (error) {
+    console.error("[leadStore] email lookup failed:", error.message);
+    return null;
+  }
+  return data?.token || null;
+}
+
+/**
  * Stamp the row as claimed. Returns null when it was ALREADY claimed.
  *
  * ⚠️ THE `is("claimed_by", null)` FILTER IS THE IDEMPOTENCY, and it has to be in
@@ -327,25 +371,45 @@ export function toPublicAudit(audit, { claimed = false } = {}) {
 /**
  * The brand read as a browser is allowed to see it before signup.
  *
- * Everything in it now is a restatement of what the site already says, so it
- * travels whole. The one exception is the buyer fields a lead read before
- * 2026-09-29 still carries (`pain_points`, `use_cases`, `brand_story`): they
- * are retired, nothing renders them, and they are dropped here so an old row
- * does not ship them to a browser that has no use for them.
+ * ⚠️ THIS FUNCTION IS THE BRAND KIT'S SIGNUP WALL (owner call 2026-10-08).
+ * Business (name, description, industry, audience) and Brand (logo, colours,
+ * fonts) are free. Business Context (selling points, voice, positioning) is
+ * what signing up buys, so it does not travel. It is an ALLOW list on purpose:
+ * a field added to the brand read later stays behind the wall until someone
+ * decides it belongs in front of it.
+ *
+ * The COUNTS travel, for the same reason the finding counts do: "4 selling
+ * points" is honest about what is behind the wall without being any of it, and
+ * the analysis checklist reads them to say what was found.
+ *
+ * The claim reads the raw row, never this, so nothing is lost at signup.
  */
-const RETIRED_FEEDSTOCK_KEYS = ["pain_points", "use_cases", "brand_story"];
+const PUBLIC_ANALYSIS_KEYS = [
+  "business_name", "business_description", "industry", "target_audience",
+  "colors", "detected_fonts",
+];
+
+const lengthOf = (v) => (Array.isArray(v) ? v.length : 0);
 
 export function toPublicBrand(brand, { claimed = false } = {}) {
   if (!brand || typeof brand !== "object") return null;
   if (claimed) return brand;
 
+  const analysis = brand.analysis || {};
   const feedstock = brand.feedstock || {};
-  if (!RETIRED_FEEDSTOCK_KEYS.some((key) => key in feedstock)) return brand;
-
-  const rest = Object.fromEntries(
-    Object.entries(feedstock).filter(([key]) => !RETIRED_FEEDSTOCK_KEYS.includes(key)),
-  );
-  return { ...brand, feedstock: rest };
+  return {
+    website_url: brand.website_url || null,
+    logo_url: brand.logo_url || null,
+    pages_read: brand.pages_read || 0,
+    analysis: Object.fromEntries(
+      PUBLIC_ANALYSIS_KEYS.filter((k) => k in analysis).map((k) => [k, analysis[k]]),
+    ),
+    locked: {
+      value_props: lengthOf(analysis.value_props),
+      voice_examples: lengthOf(feedstock.brand_voice_examples),
+      positioning: Boolean(feedstock.positioning_notes),
+    },
+  };
 }
 
 /**
