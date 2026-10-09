@@ -1,6 +1,6 @@
 /**
- * The campaign chat's instructions, plain. Replaces CAMPAIGN_ANALYST_DISCIPLINE (modeBlocks.js)
- * when the chat view is "slim".
+ * The campaign chat's instructions, plain. Replaces CAMPAIGN_ANALYST_DISCIPLINE (modeBlocks.js),
+ * which stays only as the CHAT_ANALYST_VIEW=current rollback.
  *
  * Same move as the analysis prompt (SYSTEM_PROMPT_SLIM): keep what protects the owner and what a
  * tool needs to be called right, drop the media-buying rules the model already knows. Gone: the
@@ -35,6 +35,8 @@ You have no reminder tool, so never offer to check back on a date. The campaign 
 
 /**
  * Which view the campaign chat runs on: "slim" (this block, and the slim fact sheet in the campaign
- * context) or "current". Read per call so a test can switch it in-process.
+ * context) or "current". Slim is the default since the 2026-10-09 A/B (avg rank 1.75 vs 2.08/2.17,
+ * same error count, half the context). CHAT_ANALYST_VIEW=current rolls back. Read per call so a
+ * test can switch it in-process.
  */
-export const chatViewOf = () => process.env.CHAT_ANALYST_VIEW || "current";
+export const chatViewOf = () => process.env.CHAT_ANALYST_VIEW || "slim";

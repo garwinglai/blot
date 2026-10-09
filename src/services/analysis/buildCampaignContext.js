@@ -277,7 +277,7 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
       const planSummary = buildPlanSummary(pd);
       if (planSummary) ctx += fmtPlanContext(planSummary);
     }
-    if (health) ctx += `\n\nHEALTH: ${health.composite_health?.toUpperCase() || "UNKNOWN"}\n` + fmtHealthBlock(health);
+    if (health) ctx += (chatViewOf() === "slim" ? "\n\n" : `\n\nHEALTH: ${health.composite_health?.toUpperCase() || "UNKNOWN"}\n`) + fmtHealthBlock(health);
     if (diagnoses?.length) ctx += fmtDiagnoses(diagnoses);
     if (evaluations?.length) ctx += fmtEvaluations(evaluations);
     if (actions?.length) ctx += fmtActions(actions);
@@ -398,6 +398,20 @@ function fmtSignal(signal) {
   return signal.status || signal.severity || JSON.stringify(signal);
 }
 
+/**
+ * When the report below was written. Without it the chat repeated a 17-day-old "your account hit
+ * its spending limit" as today's problem, after the owner had removed the limit (chat A/B,
+ * 2026-10-09). Everything in the report is as of that date; the live sections are as of now.
+ */
+export function reportAgeLine(computedAt, now = Date.now()) {
+  const at = Date.parse(computedAt);
+  if (!Number.isFinite(at)) return "";
+  const days = Math.max(0, Math.floor((now - at) / 86400000));
+  const age = days === 0 ? "earlier today" : days === 1 ? "1 day ago" : `${days} days ago`;
+  const date = new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  return `\n[THE REPORT BELOW WAS WRITTEN ${date.toUpperCase()}, ${age.toUpperCase()}] Its statuses, limits and numbers are as of then. Where the live sections of this context say something different, the live sections are true now: say what changed rather than repeating the report.\n`;
+}
+
 function fmtHealthBlock(health) {
   const slim = chatViewOf() === "slim";
   // Slim: no verdict labels, same as the analysis's own slim view. The report's verdict and body
@@ -408,6 +422,7 @@ function fmtHealthBlock(health) {
   // statuses; this surfaces Blot's own written read so chat can speak to the exact report
   // (verdict + the markdown body + the checks it flagged) instead of re-deriving it.
   const be = health.break_even_signal || {};
+  s += reportAgeLine(health.computed_at);
   if (be.headline) s += `\nBlot's read (the verdict on screen): ${be.headline}\n`;
   if (be.body) s += `\nBlot's full analysis (the report the owner is viewing):\n${be.body}\n`;
   // The checks/questions/tasks Blot flagged now ride the analysis ledger (with status), rendered

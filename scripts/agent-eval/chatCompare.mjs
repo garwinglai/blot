@@ -3,7 +3,7 @@
  * Campaign chat, current instructions vs slim (CHAT_ANALYST_VIEW), on the same owner questions.
  *
  *   npx vite-node -c scripts/agent-eval/chatEval.vite.mjs scripts/agent-eval/chatCompare.mjs -- \
- *     --campaigns <metaId>,<metaId> --out dir [--graders 2] [--only q1,q2] [--probe]
+ *     --campaigns <metaId>,<metaId> --out dir [--graders 2] [--only q1,q2] [--arms slim] [--probe]
  *
  * Each question runs as a first turn in a fresh campaign-pinned chat: twice on the current view,
  * once on slim. It calls runBlot in-process with the context the chat route builds for a pinned
@@ -140,7 +140,8 @@ async function main() {
       if (saved) saved.runs = saved.runs.filter((r) => r.reply.length >= 200);
       if (!saved || saved.runs.length < 3) {
         const runs = saved?.runs || [];
-        const arms = [["current-A", "current"], ["current-B", "current"], ["slim", "slim"]].filter(([who]) => !runs.some((r) => r.who === who));
+        const arms = [["current-A", "current"], ["current-B", "current"], ["slim", "slim"]].filter(([who]) => !runs.some((r) => r.who === who))
+          .filter(([who]) => !arg("arms") || arg("arms").split(",").includes(who));
         if (saved) saved.grades = [];
         for (const [who, view] of arms) {
           runs.push({ who, ...(await turn(cid, QUESTIONS[q], view, integ, kit, ownerId)) });

@@ -17,9 +17,21 @@ describe("campaign chat, slim instructions", () => {
     expect(CAMPAIGN_ANALYST_SLIM).not.toMatch(/Audience Network/);
   });
 
-  it("runs on the current view unless switched", () => {
-    expect(chatViewOf()).toBe("current");
-    process.env.CHAT_ANALYST_VIEW = "slim";
+  it("runs on slim unless rolled back", () => {
     expect(chatViewOf()).toBe("slim");
+    process.env.CHAT_ANALYST_VIEW = "current";
+    expect(chatViewOf()).toBe("current");
+  });
+});
+
+describe("the report's date in the chat context", async () => {
+  const { reportAgeLine } = await import("@/services/analysis/buildCampaignContext");
+  it("says when the report was written and that live data wins", () => {
+    const line = reportAgeLine("2026-09-22T06:40:00Z", Date.parse("2026-10-09T12:00:00Z"));
+    expect(line).toMatch(/SEP 22, 17 DAYS AGO/);
+    expect(line).toMatch(/live sections are true now/);
+  });
+  it("says nothing without a date", () => {
+    expect(reportAgeLine(null)).toBe("");
   });
 });
