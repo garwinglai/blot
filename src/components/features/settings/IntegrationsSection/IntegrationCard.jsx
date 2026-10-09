@@ -35,7 +35,7 @@ export default function IntegrationCard({ integration, handlers, connecting, dis
 
       {connecting && (
         <p className="relative text-xs text-plum/80 mt-2 flex-1 leading-snug">
-          Hang tight — finishing the handshake with {name}. This usually takes a few seconds.
+          Hang tight. Finishing the connection with {name}, which usually takes a few seconds.
         </p>
       )}
 

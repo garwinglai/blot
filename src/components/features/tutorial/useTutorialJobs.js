@@ -28,7 +28,7 @@ export function useTutorialJobs() {
    * the transcript and the jobs row above the composer both call this and must
    * see the same failure rather than each keeping its own copy.
    */
-  const { progress, signals, markDone, skipStep, refresh, jobFailures, noteJobFailure } = useTutorial();
+  const { progress, signals, markDone, refresh, jobFailures, noteJobFailure } = useTutorial();
   const failed = jobFailures;
 
   const started = {
@@ -41,6 +41,8 @@ export function useTutorialJobs() {
   };
 
   const startProductScan = useCallback(async () => {
+    // A retry clears the last failure, or the card stays on it while this runs.
+    noteJobFailure("products", null);
     markDone("site_scan");
     try {
       const res = await fetch("/api/tutorial/scrape-products", { method: "POST" });
@@ -62,7 +64,9 @@ export function useTutorialJobs() {
        * moves the products step off "still working on it" and onto the
        * add-one-by-hand instructions. See `scrapeRunning` in TutorialStepBlock.
        */
-      if (outcome !== "ok") noteJobFailure("products", outcome === "empty" ? "empty" : body.error || "failed");
+      if (outcome !== "ok") {
+        noteJobFailure("products", outcome === "empty" ? "empty" : res.status === 402 ? "billing" : body.error || "failed");
+      }
 
       // The Products panel keeps its list in SWR and stays mounted, so nothing
       // would revalidate it on its own.
@@ -125,6 +129,5 @@ export function useTutorialJobs() {
     hasSite: Boolean(signals?.siteUrl),
     startProductScan,
     startPageScan,
-    skipStep,
   };
 }

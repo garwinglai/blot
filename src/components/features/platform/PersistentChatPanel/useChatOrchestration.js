@@ -19,6 +19,7 @@ import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 import { broadcastPlanAdsUpdate } from "@/hooks/cohort/planAdsBroadcast";
 import { gateCreditsOrSignal } from "@/lib/billing/preflightClient";
 import { useTrialStatus } from "@/hooks/billing/useTrialStatus";
+import { TASK_CHAT_READY_EVENT, isOpenedTaskChat } from "@/lib/tutorial/taskChats";
 
 /**
  * Orchestrates conversation lifecycle: hooks, state derivation, handlers.
@@ -83,7 +84,7 @@ export function useChatOrchestration() {
     messages, conversationData, conversationMissing, isLoading, isFetchingConversation,
     streamingContent, ackContent, streamingPromptForChoice, thinkingStep, thinkingHeadline,
     pipelineSteps, error, activePlanId, streamingPlanData, streamingPlanPending, planPendingProduct,
-    sendMessage, abort: abortChat, clearError, refetchMessages, appendLocalNotice,
+    sendMessage, abort: abortChat, clearError, refetchMessages, appendLocalNotice, appendLocalMessage,
     latestPlanMessageId, planRevising, updateMessagePlanData,
     loadOlder, hasMoreOlder, isLoadingOlder,
   } = useChat(currentId);
@@ -92,9 +93,20 @@ export function useChatOrchestration() {
   // account's id) drops the id and opens a new chat instead of an empty
   // conversation. resetConversation only rewrites the path segment, so an open
   // panel (?panel=…) survives.
+  //
+  // ⚠️ Except a tutorial task's chat this tab opened itself: it is opened before
+  // the server has made it (see pickTask), so "missing" there means "not yet".
+  // It is fetched again once made.
   useEffect(() => {
-    if (conversationMissing) resetConversation();
-  }, [conversationMissing, resetConversation]);
+    if (!conversationMissing) return;
+    if (isOpenedTaskChat(currentId)) refetchMessages?.();
+    else resetConversation();
+  }, [conversationMissing, currentId, refetchMessages, resetConversation]);
+  useEffect(() => {
+    const onReady = (e) => { if (e.detail?.conversationId === currentId) refetchMessages?.(); };
+    window.addEventListener(TASK_CHAT_READY_EVENT, onReady);
+    return () => window.removeEventListener(TASK_CHAT_READY_EVENT, onReady);
+  }, [currentId, refetchMessages]);
 
   // Desktop notifications for finished replies when the user is on another tab/app.
   // Mounted once here (PersistentChatPanel is the single persistent chat surface);
@@ -744,6 +756,9 @@ export function useChatOrchestration() {
   const isTutorialThread = Boolean(
     conversationData?.conversation?.metadata?.welcome_tutorial,
   );
+  // A tutorial task's own chat, and which task. See tutorialTaskOf.
+  const taskChatTask = conversationData?.conversation?.metadata?.tutorial_task || null;
+  const isTaskChat = Boolean(taskChatTask);
 
   const hasActiveConversation = !!pendingMessage || !!currentId;
   const msgs = displayMessages();
@@ -1156,7 +1171,7 @@ export function useChatOrchestration() {
     conversations, currentId, isConversationsLoading,
     isConversationsLoadingMore, conversationsHasMore, loadMoreConversations,
     conversationCount: conversations.length,
-    hasActiveConversation, isTutorialThread, isEmptyThread, msgs, showLoading, isLoadingOlder, isLoadingHistory,
+    hasActiveConversation, isTutorialThread, isTaskChat, taskChatTask, isEmptyThread, msgs, showLoading, isLoadingOlder, isLoadingHistory,
     // Chat streaming
     streamingContent, ackContent, streamingPromptForChoice, effectiveThinkingStep, thinkingHeadline,
     pipelineSteps, error, clearError, streamingPlanData, streamingPlanPending,
@@ -1170,7 +1185,7 @@ export function useChatOrchestration() {
     plan, isPlanLoading, planError, updatePlan: handlePlanUpdate, pushToMeta, mutatePlan, latestPlanMessageId, planRevising,
     // Handlers
     handleSend, handleStop, handleCancelQueued, queuedMessage, handleNewChat, handleSelectConversation, handleRejectWithFollowUp,
-    handleSendQuickReply, handleConfirmProductSelection, handleViewPlan, refetchMessages,
+    handleSendQuickReply, handleConfirmProductSelection, handleViewPlan, refetchMessages, appendLocalMessage,
     // Plan panel state
     planViewed, hasPlan,
     // Landing-page analysis pill

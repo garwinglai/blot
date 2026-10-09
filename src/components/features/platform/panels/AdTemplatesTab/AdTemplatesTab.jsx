@@ -4,9 +4,6 @@ import { useCallback, useMemo, useState } from "react";
 import { CursorArrowRaysIcon, RectangleGroupIcon } from "@heroicons/react/24/outline";
 import EmptyState from "@/components/ui/EmptyState/EmptyState";
 import AdFlightOverlay from "@/components/features/platform/AdFlightOverlay";
-import { COPY_LOCKED_NOTICE, useTutorialGate } from "@/components/features/tutorial/useTutorialGate";
-import TutorialGateToast from "@/components/features/tutorial/TutorialGateToast";
-import TemplateDemoModal from "@/components/features/tutorial/TemplateDemoModal";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { AD_TEMPLATES, templatesForIndustry, templateImageUrl } from "@/content/adTemplates";
 import IndustrySelect from "./IndustrySelect";
@@ -29,14 +26,9 @@ import { templateRefPayload } from "./templateRef";
  */
 export default function AdTemplatesTab() {
   const { setAdToCopy } = useWorkspace();
-  // Refused while the welcome tutorial holds the composer shut. See useTutorialGate.
-  const gate = useTutorialGate();
   const [industry, setIndustry] = useState(null);
   // The clicked template, mid-flight to the composer. Purely visual.
   const [flight, setFlight] = useState(null);
-  // The scripted walkthrough of copying one, shown instead of a refusal while
-  // the tutorial holds the composer shut.
-  const [demoOpen, setDemoOpen] = useState(false);
   const clearFlight = useCallback(() => setFlight(null), []);
 
   const shown = useMemo(() => templatesForIndustry(industry), [industry]);
@@ -47,14 +39,6 @@ export default function AdTemplatesTab() {
    * activation) or reduced motion still copies.
    */
   const copyToChat = useCallback((template, rect) => {
-    // While the tutorial locks the composer, show the demo instead. It still
-    // returns before the attach, so this is not a way past the lock.
-    if (gate.locked) {
-      setDemoOpen(true);
-      return;
-    }
-    // ⚠️ Before the flight, so a refused copy never flies to the composer.
-    if (gate.block(COPY_LOCKED_NOTICE)) return;
     const stillMoves = typeof window !== "undefined"
       && !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
     if (rect && stillMoves) {
@@ -65,7 +49,7 @@ export default function AdTemplatesTab() {
       });
     }
     setAdToCopy(templateRefPayload(template));
-  }, [gate, setAdToCopy]);
+  }, [setAdToCopy]);
 
   // The library itself is empty — nothing has been generated. Distinct from the
   // case below, where the library has frames but this category has none.
@@ -116,9 +100,7 @@ export default function AdTemplatesTab() {
       )}
 
       <AdFlightOverlay flight={flight} onDone={clearFlight} />
-      <TutorialGateToast gate={gate} />
       {/* Only ever raised by a click during the walkthrough. See copyToChat. */}
-      <TemplateDemoModal isOpen={demoOpen} onClose={() => setDemoOpen(false)} />
     </div>
   );
 }

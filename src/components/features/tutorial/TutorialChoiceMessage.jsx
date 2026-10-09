@@ -6,6 +6,11 @@ import { useTutorial } from "@/contexts/TutorialContext";
 import { useTutorialTasks } from "./useTutorialTasks";
 import TutorialChoiceSection from "./TutorialChoiceSection";
 import TutorialOutro from "./TutorialOutro";
+import TutorialAdTask from "./TutorialAdTask";
+import TutorialAnalysisTask from "./TutorialAnalysisTask";
+import TutorialCampaignTask from "./TutorialCampaignTask";
+import CampaignBeat from "./CampaignBeat";
+import TutorialBeat from "./TutorialBeat";
 
 /**
  * One of Blot's walkthrough answers, rendered from its row in the thread.
@@ -29,7 +34,7 @@ function guidanceFor(task, { metaConnected, hasCampaigns }) {
 }
 
 export default function TutorialChoiceMessage({ choiceId, messageId }) {
-  const { signals, tasks: picked, freshChoiceIds } = useTutorial();
+  const { signals, tasksDone, freshChoiceIds } = useTutorial();
   const visible = useTutorialTasks();
 
   /**
@@ -49,6 +54,12 @@ export default function TutorialChoiceMessage({ choiceId, messageId }) {
    * straight to TutorialOutro. See FINALE_CHOICE_ID.
    */
   if (task.isFinale) return <TutorialOutro />;
+  // Walked live from here on: the row only marks where the task began.
+  if (task.isBeat && task.campaign) return <CampaignBeat animate={fresh} />;
+  if (task.isBeat) return <TutorialBeat beat={task} animate={fresh} />;
+  if (task.tutorialTask === "ad") return <TutorialAdTask animate={fresh} />;
+  if (task.tutorialTask === "analysis") return <TutorialAnalysisTask animate={fresh} />;
+  if (task.tutorialTask === "campaign") return <TutorialCampaignTask animate={fresh} />;
 
   /**
    * The live Meta count, through the same hook the dock uses: `hasCampaigns`
@@ -66,7 +77,7 @@ export default function TutorialChoiceMessage({ choiceId, messageId }) {
         hasCampaigns: canAnalyze,
       })}
       // Whatever they have not picked yet, by the name on its own button.
-      left={TUTORIAL_TASKS.filter((t) => !picked?.[t.signal]).map((t) => t.choice.toLowerCase())}
+      left={TUTORIAL_TASKS.filter((t) => t.id !== task.id && !tasksDone?.[t.tutorialTask]).map((t) => t.choice.toLowerCase())}
       /**
        * Types only if this session is the one that created it: the write
        * path records the new row's id, so reopening the thread later pastes

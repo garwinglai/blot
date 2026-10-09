@@ -1,5 +1,7 @@
 "use client";
 
+import { setMetaConnectPhase } from "./connectPhase";
+
 export function startMetaEmbeddedSignup({ onSuccess, onError, onCancel }) {
   if (typeof window === "undefined" || !window.FB) {
     onError?.("Facebook SDK not loaded. Refresh and try again.");
@@ -12,6 +14,9 @@ export function startMetaEmbeddedSignup({ onSuccess, onError, onCancel }) {
     return;
   }
 
+  // Every caller gets the shared phase for free: the Settings card, the chat's
+  // Connect Meta and the reconnect banner all show the same wait. See connectPhase.
+  setMetaConnectPhase("window");
   window.FB.login(
     (response) => {
       handleLoginResponse(response, { onSuccess, onError, onCancel });
@@ -32,10 +37,12 @@ async function handleLoginResponse(response, { onSuccess, onError, onCancel }) {
    * Real failures come from the code exchange below.
    */
   if (!response?.authResponse?.code) {
+    setMetaConnectPhase(null);
     onCancel?.();
     return;
   }
 
+  setMetaConnectPhase("exchange");
   try {
     const res = await fetch("/api/integrations/meta/embedded-signup", {
       method: "POST",
@@ -44,8 +51,10 @@ async function handleLoginResponse(response, { onSuccess, onError, onCancel }) {
     });
     const result = await res.json();
     if (!res.ok) throw new Error(result.error || "Connection failed");
+    setMetaConnectPhase("done");
     onSuccess?.(result);
   } catch (err) {
+    setMetaConnectPhase(null);
     onError?.(err.message || "Connection failed");
   }
 }
@@ -63,8 +72,9 @@ async function handleLoginResponse(response, { onSuccess, onError, onCancel }) {
  * one opened after an await. See oauthPopup.js.
  *
  * @param {Function} onFailed Told the reason when the connect failed (not a cancel).
+ * @param {Function} onCancelled Told when the owner closed Meta's window without finishing.
  */
-export function startMetaConnectHandoff({ onFailed } = {}) {
+export function startMetaConnectHandoff({ onFailed, onCancelled } = {}) {
   const drop = (data) => {
     try {
       localStorage.setItem(
@@ -79,6 +89,9 @@ export function startMetaConnectHandoff({ onFailed } = {}) {
       drop({ error: "meta_failed", message });
       onFailed?.(message);
     },
-    onCancel: () => drop({ error: "meta_denied", message: "user_denied" }),
+    onCancel: () => {
+      drop({ error: "meta_denied", message: "user_denied" });
+      onCancelled?.();
+    },
   });
 }

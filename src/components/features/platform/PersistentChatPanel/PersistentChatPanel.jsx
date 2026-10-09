@@ -13,20 +13,16 @@ import HomeChatLibrary from "@/components/features/home/HomeChatLibrary";
 import OutOfCreditsModal from "@/components/features/billing/OutOfCreditsModal";
 import FreeLimitModal from "@/components/features/billing/FreeLimitModal";
 import TrialOverModal from "@/components/features/billing/TrialOverModal";
-import { TutorialTranscript, TutorialJobsCard, TutorialTasksDock, TutorialLoading, TutorialSayingRow } from "@/components/features/tutorial";
-import { useCallback, useEffect } from "react";
+import {
+  TutorialTranscript, TutorialJobsCard, TutorialTasksDock, TutorialLoading, TutorialTaskChatPrelude,
+  useTaskChatPreparing,
+} from "@/components/features/tutorial";
+import { TUTORIAL_TASK_CHAT } from "@/lib/tutorial/tutorialScript";
+import { useCallback, useEffect, useRef } from "react";
 import { useTutorial } from "@/contexts/TutorialContext";
-import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { TUTORIAL_SEND_EVENT } from "@/lib/tutorial/tutorialSend";
+import { CHOICE_META_KEY } from "@/lib/tutorial/choiceMessage";
 import { useChatOrchestration } from "./useChatOrchestration";
-
-/**
- * What the composer's lock overlay says while the welcome tutorial has the gate
- * on. Passing `lockLabel` is what turns ChatInput's `disabled` into an explained
- * lock, see ChatInputLockOverlay.
- */
-const LOCKED_LABEL = "Complete Tutorial to Unlock Chat";
-// The last step, where the lock becomes the button that opens the product.
-const UNLOCK_LABEL = "Click to unlock chat";
 
 export default function PersistentChatPanel() {
   const o = useChatOrchestration();
@@ -35,50 +31,23 @@ export default function PersistentChatPanel() {
   // identity every render.
   const { handleSend: sendMessage, setPrefillText } = o;
   const {
-    active: tutorialActive, settling: tutorialSettling, markTask, markDone, stepId,
-    conversationId: tutorialConvId,
+    active: tutorialActive, settling: tutorialSettling, markTask, conversationId: tutorialConvId, taskConversationIds,
   } = useTutorial();
-  const { activePanel, closePanel } = useWorkspace();
-
-  /**
-   * The tutorial ends on a click in the composer. `unlock` is a real step whose
-   * only action is this, and marking it done empties the step list, which
-   * completes the tutorial and fires the celebration.
-   */
-  const readyToUnlock = tutorialActive && stepId === "unlock";
-
-  /**
-   * Unlocking shuts any open panel, so the celebration and outro get the full
-   * width.
-   *
-   * ⚠️ Only when one is actually open. closePanel records a place in the trail,
-   * so calling it on an already-closed panel puts a duplicate step in Back.
-   */
-  const handleUnlock = useCallback(() => {
-    if (activePanel) closePanel();
-    markDone("unlock");
-  }, [activePanel, closePanel, markDone]);
-
-  /**
-   * ⚠️ The composer is locked by the tutorial, not by the thread. Gating on "is
-   * this the tutorial thread" would leave a typeable composer on any stale
-   * /home/<id> a browser remembered.
-   */
-  const composerLocked = tutorialActive;
 
   /**
    * Hold the whole chat column until the walkthrough can actually be drawn.
    *
-   * ⚠️ The second clause covers navigation. `settling` ends once the tutorial has
-   * a conversation id, but useTutorialConversation may still be steering the
-   * router there, and only this component has `currentId` to tell.
-   *
-   * It never traps anyone: the second clause needs a live tutorial, and
-   * `settling` ends on a real answer or its time ceiling, so a finished account,
-   * a failed request and an impersonated visit fall through.
+   * ⚠️ The second clause covers the first arrival only. `settling` ends once the
+   * tutorial has a conversation id, but useTutorialConversation may still be
+   * steering the router there. After the owner has been in that thread once they
+   * are free to open other chats (chat is open during the tutorial), so holding
+   * on "not in the tutorial thread" from then on would trap them in it.
    */
+  const arrivedRef = useRef(false);
+  if (tutorialConvId && o.currentId === tutorialConvId) arrivedRef.current = true;
   const holdForTutorial =
-    tutorialSettling || (tutorialActive && Boolean(tutorialConvId) && o.currentId !== tutorialConvId);
+    tutorialSettling
+    || (tutorialActive && Boolean(tutorialConvId) && !arrivedRef.current && o.currentId !== tutorialConvId);
 
   /**
    * Two sources, because the row's flag arrives a beat late. The durable answer is
@@ -86,6 +55,12 @@ export default function PersistentChatPanel() {
    * the tutorial's own pointer covers the first frame after navigating in.
    */
   const isTutorialThread = o.isTutorialThread || (!!tutorialConvId && tutorialConvId === o.currentId);
+  /**
+   * A tutorial task's own chat (see tutorialTaskOf). It gets the task strip and
+   * the jobs row, but not the intro: that belongs to the tutorial's thread.
+   * Same two sources as above, for the same reason.
+   */
+  const isTaskChat = o.isTaskChat || (!!o.currentId && taskConversationIds.includes(o.currentId));
 
   /**
    * The "copy an ad" task, ticked by the thing it describes actually happening.
@@ -102,6 +77,22 @@ export default function PersistentChatPanel() {
     },
     [sendMessage, markTask],
   );
+
+  /**
+   * A tutorial card sending a message as the owner (see sendFromTutorial): the
+   * ad task's product pick becomes "Generate an ad for @X", through the same
+   * send as typing it.
+   */
+  useEffect(() => {
+    const onSend = (e) => {
+      const { text, mentions, intent } = e.detail || {};
+      if (!text) return;
+      // Position 11 rides straight into the request body. See sendFromTutorial.
+      handleSend(text, mentions || {}, "auto", null, null, [], null, null, null, null, intent ? { intent } : null);
+    };
+    window.addEventListener(TUTORIAL_SEND_EVENT, onSend);
+    return () => window.removeEventListener(TUTORIAL_SEND_EVENT, onSend);
+  }, [handleSend]);
 
   /**
    * ⚠️ Filling the composer ticks nothing, and neither does sending. A suggested
@@ -121,7 +112,7 @@ export default function PersistentChatPanel() {
    * ⚠️ Never the tutorial's own thread. It is empty by design (the walkthrough is
    * derived, not written to chat_messages), so the idle view would hide the script.
    */
-  const showIdle = !o.hasActiveConversation || (o.isEmptyThread && !isTutorialThread);
+  const showIdle = !o.hasActiveConversation || (o.isEmptyThread && !isTutorialThread && !isTaskChat);
 
   return (
     <div className="h-full flex flex-col overflow-hidden relative">
@@ -157,9 +148,6 @@ export default function PersistentChatPanel() {
             onSelectPrompt={(text) => o.setPrefillText(text)}
             showSuggestivePrompts={!o.plan}
             compact={!!o.plan}
-            disabled={composerLocked}
-            lockLabel={composerLocked ? (readyToUnlock ? UNLOCK_LABEL : LOCKED_LABEL) : null}
-            onUnlock={readyToUnlock ? handleUnlock : null}
           />
         ) : (
           <ChatView
@@ -169,10 +157,8 @@ export default function PersistentChatPanel() {
             key={`active-${o.homeResetKey}`}
             o={o}
             onSend={handleSend}
-            composerLocked={composerLocked}
-            readyToUnlock={readyToUnlock}
-            onUnlock={handleUnlock}
             isTutorialThread={isTutorialThread}
+            isTaskChat={isTaskChat}
             onFillComposer={fillComposer}
           />
         )}
@@ -213,31 +199,50 @@ export default function PersistentChatPanel() {
   );
 }
 
-function ChatView({ o, onSend, composerLocked, readyToUnlock, onUnlock, isTutorialThread, onFillComposer }) {
+function ChatView({ o, onSend, isTutorialThread, isTaskChat, onFillComposer }) {
+  const inTutorialChat = isTutorialThread || isTaskChat;
+  // A task's chat opened before the server has made it: the box waits with it.
+  const preparing = useTaskChatPreparing(o.currentId);
   /**
-   * ⚠️ Picking a walkthrough task writes a real message row, but the write happens
-   * in TutorialContext, far from the SWR key holding the message list. The event
-   * is how the two meet. Same shape as `blot:products-saved`.
+   * ⚠️ Picking a walkthrough task puts Blot's scripted answer in the thread, but
+   * the pick happens in TutorialContext, far from the message list. Two events
+   * meet it here: `blot:tutorial-choice` carries the row itself, shown at the
+   * click, and `blot:tutorial-choice-saved` swaps in the saved list (the same
+   * row, same id) once the write lands. See sayInThread.
    *
-   * The view also follows it down, since the task dock is on screen even when the
-   * reader has scrolled up. Two height changes: `blot:tutorial-speaking` at the
-   * click (the thinking row) and `blot:tutorial-choice` when the write returns.
-   * Arming at the first makes the second scroll (see useHomeScroll), and jumping
-   * on both covers a scroll in between.
+   * A thread that already has that choice's row keeps the one it has, the same
+   * rule the save route holds.
+   *
+   * The view also follows it down, since the task dock is on screen even when
+   * the reader has scrolled up.
    */
   const refetch = o.refetchMessages;
+  const appendLocal = o.appendLocalMessage;
   const followNow = o.followNow;
+  const currentId = o.currentId;
   useEffect(() => {
-    if (!isTutorialThread) return undefined;
+    if (!inTutorialChat) return undefined;
+    // ⚠️ Only the chat the words were meant for. A task's beat can land while
+    // the owner is reading another chat, and must not show up in that one.
+    const mine = (e) => !e.detail?.conversationId || e.detail.conversationId === currentId;
     const onSpeaking = () => followNow?.();
-    const onChoice = () => { followNow?.(); refetch?.(); };
+    const onChoice = (e) => {
+      if (!mine(e)) return;
+      const message = e.detail?.message;
+      const choice = message?.metadata?.[CHOICE_META_KEY];
+      if (message) appendLocal?.(message, (m) => m.metadata?.[CHOICE_META_KEY] === choice);
+      followNow?.();
+    };
+    const onSaved = (e) => { if (mine(e)) refetch?.(); };
     window.addEventListener("blot:tutorial-speaking", onSpeaking);
     window.addEventListener("blot:tutorial-choice", onChoice);
+    window.addEventListener("blot:tutorial-choice-saved", onSaved);
     return () => {
       window.removeEventListener("blot:tutorial-speaking", onSpeaking);
       window.removeEventListener("blot:tutorial-choice", onChoice);
+      window.removeEventListener("blot:tutorial-choice-saved", onSaved);
     };
-  }, [isTutorialThread, refetch, followNow]);
+  }, [inTutorialChat, currentId, refetch, appendLocal, followNow]);
 
   // The input region is rendered inside ActiveView's scroll container as a
   // sticky-bottom element so the conversation scrolls natively even when the
@@ -273,11 +278,9 @@ function ChatView({ o, onSend, composerLocked, readyToUnlock, onUnlock, isTutori
           </div>
         )}
         <div className="max-w-2xl mx-auto">
-          {/* The jobs card shares the edit ledger's slot, and only one is ever up:
-              the jobs card runs during the tutorial, and the ledger needs a plan,
-              which needs a finished tutorial. The task dock goes inside ChatInput
-              instead, see its `aboveInput` prop. */}
-          {isTutorialThread && <TutorialJobsCard />}
+          {/* The jobs card runs in the tutorial's chats. The task strip goes inside
+              ChatInput instead, see its `aboveInput` prop. */}
+          {inTutorialChat && <TutorialJobsCard />}
           <EditLedgerCard
             ledger={o.editLedger}
             onReReview={o.onLedgerReReview}
@@ -286,28 +289,23 @@ function ChatView({ o, onSend, composerLocked, readyToUnlock, onUnlock, isTutori
             busy={o.isLoading}
           />
           {/* While Blot waits on a pick, the composer is that pick's checklist. */}
-          <PickComposer messages={o.msgs} busy={o.showLoading} locked={composerLocked} onSend={o.handleSendQuickReply}>
+          <PickComposer messages={o.msgs} busy={o.showLoading} onSend={o.handleSendQuickReply}>
           <ChatInput
             conversationId={o.currentId}
             onSubmit={onSend}
+            disabled={preparing}
+            placeholder={preparing ? TUTORIAL_TASK_CHAT.preparing : null}
             onAbort={o.handleStop}
             assets={o.assets}
             products={o.products}
             isLoading={o.isLoading}
-            disabled={composerLocked}
-            lockLabel={composerLocked ? (readyToUnlock ? UNLOCK_LABEL : LOCKED_LABEL) : null}
-            onUnlock={readyToUnlock ? onUnlock : null}
             onUploadFile={o.uploadFile}
             compact={!!o.plan}
             prefillText={o.prefillText}
             onPrefillConsumed={() => o.setPrefillText(null)}
             // Below the thumbnail row, hard against the box they type into.
             // See ChatInput's `aboveInput`.
-            aboveInput={
-              isTutorialThread && !composerLocked
-                ? <TutorialTasksDock />
-                : null
-            }
+            aboveInput={inTutorialChat ? <TutorialTasksDock /> : null}
             // View Draft rides the image row above the composer so the pill and
             // the draft thumbnails share one line instead of stacking.
             //
@@ -346,10 +344,11 @@ function ChatView({ o, onSend, composerLocked, readyToUnlock, onUnlock, isTutori
              not an overlay. The tutorial's scripted half is derived from progress
              rather than stored as messages, so the thread opens with it and
              Blot's first real reply lands underneath. */
-          prelude={isTutorialThread ? <TutorialTranscript /> : null}
-          /* Under the messages, where the answer to a pressed suggestion will
-             land, so the press shows something right away. See TutorialSayingRow. */
-          coda={isTutorialThread ? <TutorialSayingRow /> : null}
+          prelude={
+            isTutorialThread ? <TutorialTranscript />
+              : isTaskChat ? <TutorialTaskChatPrelude conversationId={o.currentId} metaTask={o.taskChatTask} />
+                : null
+          }
           messages={o.msgs}
           isLoading={o.showLoading}
           isLoadingHistory={o.isLoadingHistory}

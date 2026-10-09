@@ -59,14 +59,8 @@ const EASE = [0.4, 0, 0.2, 1];
 export default function AppRail() {
   const { activePanel, openPanel, closePanel, triggerNewChat, triggerLibrary, newChatSignal } = useWorkspace();
   /**
-   * The welcome tutorial's third step is "hover the menu on the left", so the
-   * rail is where the walkthrough first becomes physical.
-   *
-   * ⚠️ The hover itself is the step, recorded the first time the rail is
-   * allowed to open. Before that step the rail deliberately does not expand —
-   * a menu that slides open while Blot is still explaining the chat is a
-   * distraction, and the "hover me" instruction lands better against a rail
-   * that has never moved.
+   * The welcome tutorial locks rows until a task reaches them (see
+   * unlockedFeatures), and points at the next one with a glow.
    */
   const { settling: tutorialSettling, isUnlocked, finaleShown, enrolled } = useTutorial();
 

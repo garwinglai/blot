@@ -1,16 +1,18 @@
 /**
  * GET  /api/tutorial — the welcome tutorial's progress, plus the live signals it
  *                      cannot know on its own.
- * POST /api/tutorial — record a step, a skip, the chat it lives in, or the end.
+ * POST /api/tutorial — record the intro choice, a task started, a topic
+ *                      introduced, a panel visited, the chat it lives in, the
+ *                      checklist hidden, or the end.
  *
  * ⚠️ There is exactly one progress tracker for this. Two trackers reading two
  * subsets of one jsonb column is how "you have connected Meta" and "connect
  * Meta" end up on screen at the same time.
  *
- * ⚠️ The step pointer is never stored. Everything here writes evidence — this
- * was done, this was skipped — and lib/tutorial/tutorialSteps derives where the
- * owner is from it. So a second tab, an out-of-order write, or a connection made
- * in Settings can all land without the pointer ever disagreeing with the facts.
+ * ⚠️ Whether a task is DONE is never stored. It is read off the work itself
+ * (readTutorialEvidence) every time, so it cannot be ticked by a click and cannot
+ * disagree with what is in the account. What is stored is what only the owner's
+ * choices can say: tutorial or skip, which task they started, what was shown.
  *
  * ⚠️ `active` is false for every pre-existing account and that is the point. The
  * `tutorial` object only exists on accounts enrolled by enrollTutorial, which
@@ -18,27 +20,39 @@
  * can never close over an account that was already using the product.
  */
 
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { DONE_KEYS, SKIPPABLE_STEP_IDS, isTutorialActive } from "@/lib/tutorial/tutorialSteps";
-/**
- * ⚠️ resolveBrandLogoUrl, not `brandKit.logo_url`. Two of the three brand-kit
- * builders fall back to the homepage screenshot when there is no logo asset, so
- * `logo_url` can be a shrunken picture of a web page. That is fine as a
- * thumbnail and wrong as "your mark" on the card asking to read their site. This
- * helper resolves the logo asset explicitly and returns null when there is not
- * one, which is what the card is built to handle.
- */
-import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
+import {
+  INTRO_KEYS, TASK_IDS, VISIT_KEYS, isGated, normalizeProgress,
+} from "@/lib/tutorial/tutorialSteps";
+import { readTutorialEvidence } from "@/lib/tutorial/readTutorialEvidence";
+import { resolveBusinessType } from "@/lib/ads/business/businessType";
+import { tutorialEvents } from "@/lib/tutorial/tutorialEvents";
+import { firstNameOf } from "@/lib/tutorial/firstName";
+import { logEvent } from "@/lib/utils/eventLog";
 
 // The three activation tasks that outlive the tutorial itself. Shared with the
 // server-side writer so this allowlist and that one cannot drift apart.
 import { TASK_KEYS } from "@/lib/tutorial/taskSignals";
-// Shopify's own product_type is free text, so the enum check is the only one
-// that means anything here. See constants/productTypes.
-import { normalizeProductType } from "@/constants/productTypes";
 
 const EMPTY = { active: false, progress: null, signals: {}, tasks: {} };
+
+/**
+ * ⚠️ The only `done` key a client may still write. The product pull stamps it
+ * with the server's clock so serverProductScanFailure can compare like with like.
+ */
+const DONE_KEYS = [
+  "site_scan", "analysis_run",
+  // A task's follow-up message was posted. Its own marker, so a reload never posts
+  // it twice (the full and short versions have different ids, so the choice
+  // route's dedupe cannot catch that).
+  "ad_said", "analysis_said", "campaign_said",
+];
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Campaign statuses that never ran on Meta, so there is nothing to analyze. */
+const NEVER_RAN = ["planning", "draft"];
 
 export async function GET() {
   const { user, error, supabase } = await getAuthUser();
@@ -47,141 +61,79 @@ export async function GET() {
   const { data: profile } = await supabase
     .from("user_profiles")
     /**
-     * ⚠️ `f_name` is for the greeting and nothing else. The walkthrough opens
-     * "Hi Austin", which is the one line in the product that has to sound like it
-     * knows who turned up. It is frequently null — email signups never supply a
-     * name and Google hands us one string that may be a single word — so every
-     * reader has to fall back rather than print a gap after "Hi".
+     * ⚠️ `f_name` is for the greeting and nothing else. It is frequently null
+     * (email signups never supply one), so every reader falls back rather than
+     * printing a gap after "Hi".
      */
     .select("onboarding_completed, getting_started, f_name")
     .eq("user_id", user.id)
     .single();
 
   const gs = profile?.getting_started || {};
-  const progress = gs.tutorial || null;
+  const progress = normalizeProgress(gs.tutorial);
 
-  // No enrolment, no gate, and no reason to run six more queries.
+  // No enrolment, no gate, and no reason to run the queries below.
   if (!progress) return NextResponse.json(EMPTY);
 
-  const [integrations, products, audits, campaigns, plans, business, logoUrl] = await Promise.allSettled([
+  const [integrations, products, audits, plans, business, evidence, metaCampaigns] = await Promise.allSettled([
     supabase.from("user_integrations").select("platform, ad_account_id, metadata").eq("user_id", user.id).eq("is_active", true),
-    // ⚠️ Not `.limit(1)` — hasProductDetails asks whether any product is
-    // configured, and the first row is rarely the one they filled in. Capped well
-    // under PostgREST's silent 1000-row ceiling; a catalogue past 200 rows with
-    // nothing configured in it is answering "no" either way.
-    supabase.from("products").select("shopify_product_id, margin_percent, product_type").eq("user_id", user.id).limit(200),
-    // ⚠️ created_at comes back too, because "is there an audit" and "did the
-    // audit I just started finish" are different questions and only the second
-    // one can drive a progress row. See latestAuditAt below.
+    supabase.from("products").select("id").eq("user_id", user.id).limit(1),
+    // created_at too: "did the read I just started finish" drives a progress row.
     supabase.from("landing_page_audits").select("id, created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(1),
-    supabase.from("campaigns").select("id").eq("user_id", user.id).limit(1),
     supabase.from("campaign_plans").select("id").eq("user_id", user.id).limit(1),
-    supabase.from("business_profiles").select("source_url, business_name").eq("user_id", user.id).single(),
-    /**
-     * ⚠️ The owner's own logo, for one card. The tutorial's first step asks
-     * permission to read their site, and a card carrying their mark and their
-     * domain is a question about their business rather than a generic consent
-     * dialog. Best effort by contract — it returns null rather than a stand-in.
-     */
-    resolveBrandLogoUrl(supabase, user.id),
+    supabase.from("business_profiles").select("source_url, business_name, industry, business_description").eq("user_id", user.id).single(),
+    readTutorialEvidence(supabase, user.id, progress.started_at),
+    // What the analysis task can offer: campaigns that actually ran on Meta,
+    // paused or finished included. A draft has nothing to read.
+    supabase
+      .from("campaigns")
+      .select("id, name, status, meta_campaign_id")
+      .eq("user_id", user.id)
+      .not("meta_campaign_id", "is", null)
+      .not("status", "in", `(${NEVER_RAN.join(",")})`)
+      .order("created_at", { ascending: false })
+      .limit(5),
   ]);
 
   const value = (r) => (r.status === "fulfilled" ? r.value.data : null);
 
   /**
    * ⚠️ A Meta row is not a Meta connection. Granting OAuth with no ad accounts
-   * still inserts a row (ad_account_id null, setup_required true) so Settings can
-   * walk the owner through Events Manager. Counting that as connected would tick
-   * the last step of the tutorial on a connection Blot cannot spend through, and
-   * every campaign built afterwards would fail at push.
+   * still inserts a row (ad_account_id null, setup_required true), and counting
+   * it would send someone into an analysis Blot cannot read.
    */
   const metaRows = (value(integrations) || []).filter((i) => i.platform === "meta");
   const metaConnected = metaRows.some((i) => i.ad_account_id && !i.metadata?.setup_required);
-  /**
-   * ⚠️ Granted Meta but has no spendable ad account, which is a dead end rather
-   * than a failure. The OAuth worked, so nothing errors and TutorialConnectCard
-   * never offers its escape — but `metaConnected` stays false forever, so the
-   * step cannot complete and the walkthrough traps them. Anyone who has not set
-   * up Business Manager yet lands exactly here. The card reads this to offer a
-   * skip on a connection that succeeded and still cannot run a campaign.
-   */
-  const metaNoAdAccount = !metaConnected && metaRows.length > 0;
-
-  /**
-   * How many of the products the tutorial pulled are configured, out of how many
-   * it pulled.
-   *
-   * ⚠️ Scoped to the scraped rows, not the whole catalogue. "Set them on every
-   * product" is a trap for somebody with forty imported from Shopify. The rows
-   * the tutorial itself created are the honest denominator: it pulled three, so
-   * it asks for three. See scrape-products for the `manual-scan-` prefix.
-   *
-   * ⚠️ Falls back to the whole list when the scrape found nothing, because then
-   * every product is one the owner added by hand and there is no other set to
-   * count. Requiring all of those is fine: they only exist because someone typed
-   * them in during this walkthrough.
-   */
-  const allProducts = value(products) || [];
-  const scraped = allProducts.filter((p) => String(p?.shopify_product_id || "").startsWith("manual-scan-"));
-  const detailsPool = scraped.length > 0 ? scraped : allProducts;
-  const configured = (p) => Number(p?.margin_percent) > 0 && normalizeProductType(p?.product_type);
-  const productDetailsTotal = detailsPool.length;
-  const productDetailsDone = detailsPool.filter(configured).length;
 
   return NextResponse.json({
-    active: isTutorialActive(progress),
-    progress: {
-      started_at: progress.started_at || null,
-      completed_at: progress.completed_at || null,
-      conversation_id: progress.conversation_id || null,
-      done: progress.done || {},
-      skipped: progress.skipped || {},
-    },
+    active: isGated(progress),
+    progress,
     signals: {
       metaConnected,
+      // Granted Meta but no spendable ad account: a dead end that never errors.
+      metaNoAdAccount: !metaConnected && metaRows.length > 0,
       hasProducts: (value(products) || []).length > 0,
-      metaNoAdAccount,
-      /**
-       * ⚠️ `margin_percent > 0`, not `!= null`. The scrape seeds the column at 0
-       * (see scrape-products), so zero is the unset state here. It costs the
-       * ability to describe a genuinely zero-margin product, which is not a
-       * product anybody advertises.
-       */
-      hasProductDetails: productDetailsTotal > 0 && productDetailsDone === productDetailsTotal,
-      // Shown on the step's row as "1 of 3 done", so the owner can see what is
-      // left rather than guessing why the step has not ticked.
-      productDetailsDone,
-      productDetailsTotal,
-      // ⚠️ Any row counts, because a speed-only pre-signup read never becomes
-      // one. claimAudit refuses to write it precisely so this question has an
-      // honest answer. See services/onboarding/claimLead.js.
       hasFullAudit: (value(audits) || []).length > 0,
       auditId: (value(audits) || [])[0]?.id || null,
-      /**
-       * When the newest audit landed, so the tutorial can tell a read it just
-       * started from one that was already on the account.
-       *
-       * ⚠️ This is a server timestamp compared against a server timestamp. The
-       * other side of the comparison is `progress.done.page_scan`, which the
-       * POST below stamps with its own clock for exactly this reason — a
-       * browser clock a few minutes out would otherwise decide whether a
-       * one-minute job had finished.
-       */
       latestAuditAt: (value(audits) || [])[0]?.created_at || null,
-      hasCampaigns: (value(campaigns) || []).length > 0 || (value(plans) || []).length > 0,
+      hasCampaigns: (value(plans) || []).length > 0,
       siteUrl: value(business)?.source_url || null,
       businessName: value(business)?.business_name || null,
-      // The greeting, in order of preference. See the select above.
-      firstName: profile?.f_name || null,
-      // Not through `value()` — this settled promise resolves to the URL itself
-      // rather than to a Supabase { data } envelope.
-      logoUrl: logoUrl.status === "fulfilled" ? logoUrl.value : null,
+      // What the ad task says when there is no product: a service adds its offer.
+      businessType: resolveBusinessType({
+        industry: value(business)?.industry,
+        description: value(business)?.business_description,
+      }),
+      firstName: firstNameOf(user, profile),
+      // Not through `value()`: this settled promise resolves to the URL itself.
       onboardingCompleted: Boolean(profile?.onboarding_completed),
+      metaCampaigns: (value(metaCampaigns) || []).map((c) => ({
+        id: c.id, name: c.name, metaId: c.meta_campaign_id, live: c.status === "live", ended: c.status === "completed",
+      })),
+      ...(evidence.status === "fulfilled" ? evidence.value : {}),
     },
     tasks: {
       ad_copied: Boolean(gs.ad_copied),
-      // Kept on the same keys the rest of the app already writes, so a campaign
-      // built from the Plan tab still ticks the task above the composer.
       first_campaign_created: Boolean(gs.first_campaign_created) || (value(plans) || []).length > 0,
       campaign_analyzed: Boolean(gs.campaign_analyzed),
     },
@@ -206,40 +158,70 @@ export async function POST(request) {
     .single();
 
   const gs = profile?.getting_started || {};
-  const tutorial = gs.tutorial;
   const next = { ...gs };
 
-  /**
-   * ⚠️ Task signals are written even with no tutorial on the account. They are
-   * the three activation items above the composer, and the surfaces that raise
-   * them (the Plan tab, the analysis flow) fire for every account. Refusing them
-   * here would make the write silently conditional on enrolment.
-   */
-  if (typeof body.task === "string" && TASK_KEYS.has(body.task)) {
-    next[body.task] = true;
-  }
+  // Activation signals are written even with no tutorial on the account.
+  if (typeof body.task === "string" && TASK_KEYS.has(body.task)) next[body.task] = true;
 
-  if (tutorial) {
-    const t = { ...tutorial, done: { ...(tutorial.done || {}) }, skipped: { ...(tutorial.skipped || {}) } };
+  const current = normalizeProgress(gs.tutorial);
+  if (current) {
+    const now = new Date().toISOString();
+    const t = {
+      ...current,
+      tasks_started: { ...current.tasks_started },
+      introduced: { ...current.introduced },
+      visited: { ...current.visited },
+      done: { ...current.done },
+    };
 
-    /**
-     * ⚠️ A timestamp, not `true`, and every reader already copes. Each one goes
-     * through `Boolean(done[id])`, so a non-empty string behaves exactly as the
-     * old flag did — but it also answers "when", which is what lets the landing
-     * page step tell a read it started from the four that were already there.
-     * Accounts mid-tutorial keep their literal `true` and fall back to the old
-     * existence rule; see useTutorialJobs.
-     */
-    if (typeof body.done === "string" && DONE_KEYS.includes(body.done)) {
-      t.done[body.done] = new Date().toISOString();
+    // The intro's choice. Skipping is allowed from the tutorial at any time;
+    // nothing goes back to the intro once a choice is made.
+    if ((body.mode === "tutorial" && !t.mode) || body.mode === "skipped") {
+      t.mode = body.mode;
+      t.mode_at = now;
     }
-    if (typeof body.skip === "string" && SKIPPABLE_STEP_IDS.includes(body.skip)) t.skipped[body.skip] = true;
+    if (TASK_IDS.includes(body.start_task) && !t.tasks_started[body.start_task]) {
+      t.tasks_started[body.start_task] = now;
+    }
+    // The task's own chat, opened by the browser at the pick (see /api/tutorial/task-chat).
+    // First one wins: a task keeps the chat it started in.
+    const chat = body.task_chat;
+    if (TASK_IDS.includes(chat?.task) && UUID.test(chat?.id || "") && !t.task_conversations?.[chat.task]) {
+      t.task_conversations = { ...t.task_conversations, [chat.task]: chat.id };
+    }
+    if (TASK_IDS.includes(body.skip_task)) t.tasks_skipped = { ...t.tasks_skipped, [body.skip_task]: now };
+    // When a task's result was first seen, for measurement only. Done-ness is
+    // still read off the work itself (readTutorialEvidence), never off this.
+    if (TASK_IDS.includes(body.task_finished) && !t.tasks_finished_at?.[body.task_finished]) {
+      t.tasks_finished_at = { ...(t.tasks_finished_at || {}), [body.task_finished]: now };
+    }
+    // The campaign the analysis task is reading, so a reload knows it is running.
+    const pick = body.analysis_campaign;
+    if (pick && typeof pick.id === "string" && typeof pick.metaId === "string") {
+      t.analysis_campaign = {
+        id: pick.id.slice(0, 64),
+        metaId: pick.metaId.slice(0, 64),
+        name: String(pick.name || "").slice(0, 120),
+        live: pick.live === true,
+        at: now,
+      };
+    }
+    if (INTRO_KEYS.includes(body.introduced) && !t.introduced[body.introduced]) t.introduced[body.introduced] = now;
+    if (VISIT_KEYS.includes(body.visited) && !t.visited[body.visited]) t.visited[body.visited] = now;
+    if (body.dismiss_checklist === true && !t.checklist_dismissed_at) t.checklist_dismissed_at = now;
+    // A server timestamp, so the product pull's outcome compares like with like.
+    if (DONE_KEYS.includes(body.done)) t.done[body.done] = now;
     if (typeof body.conversation_id === "string") t.conversation_id = body.conversation_id;
-    // Completion is one-way. Re-sending it must not move the date, or "finished
-    // 3 days ago" becomes "finished just now" on every revisit.
-    if (body.complete === true && !t.completed_at) t.completed_at = new Date().toISOString();
+    // One-way. Re-sending must not move the date.
+    if (body.complete === true && !t.completed_at) t.completed_at = now;
 
     next.tutorial = t;
+    // One event_logs row per change, written after the response so the owner's
+    // click never waits on it. See tutorialEvents.
+    const events = tutorialEvents(current, t);
+    if (events.length) {
+      after(() => Promise.all(events.map((e) => logEvent({ level: "info", source: "tutorial", userId: user.id, ...e }))));
+    }
   }
 
   const { error: writeError } = await supabase

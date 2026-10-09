@@ -21,7 +21,7 @@ import { TutorialProvider } from "@/contexts/TutorialContext";
 import { CanvasProvider } from "@/contexts/CanvasContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import TrialCountdownPill from "@/components/features/billing/TrialCountdownPill";
-import { TutorialPanelWatcher, TutorialTitlePill } from "@/components/features/tutorial";
+import { TutorialChecklist, TutorialPanelWatcher } from "@/components/features/tutorial";
 import AppRail from "@/components/features/platform/AppRail";
 import { RAIL_COLLAPSED_PX, RAIL_GUTTER_REM } from "@/components/features/platform/railMetrics";
 import WorkspaceShell from "@/components/features/platform/WorkspaceShell";
@@ -95,9 +95,8 @@ export default function PlatformLayout({ children }) {
     <WorkspaceProvider>
       <CanvasProvider>
         <ShopifySync />
-        {/* Ticks a tutorial step when its panel opens, whichever door was used —
-            the row in the chat, the row in the rail, or a deep link. Inside
-            WorkspaceProvider because it reads activePanel. */}
+        {/* Records a panel as visited when it opens, whichever door was used.
+            Inside WorkspaceProvider because it reads activePanel. */}
         <TutorialPanelWatcher />
         <div className="bg-sand h-screen relative flex">
             {/* Col 1 — the rail's gutter, and nothing else.
@@ -136,12 +135,13 @@ export default function PlatformLayout({ children }) {
               nothing, so it is never a countdown at someone who has paid or a
               second copy of the paywall's news.
 
-              ⚠️ AND NOT AT ALL DURING THE WELCOME TUTORIAL — TutorialTitlePill
-              takes this slot instead. They are fixed to the same corner, and a
-              countdown is the wrong first thing to say to someone who has not
-              been allowed to use the product yet. See TutorialTitlePill. */}
-          <TutorialTitlePill />
+              ⚠️ AND NOT AT ALL DURING THE WELCOME TUTORIAL. A countdown is the
+              wrong first thing to say to someone who has not been allowed to
+              use the product yet. */}
           <TrialCountdownPill />
+          {/* Top right. The tips list for an account that skipped the welcome
+              tutorial, until they hide it for good. */}
+          <TutorialChecklist />
       </CanvasProvider>
     </WorkspaceProvider>
     </TutorialProvider>

@@ -25,8 +25,12 @@
  * landing-page audit is worth far more than a failed login.
  */
 
+import { after } from "next/server";
 import { createAdminClient } from "@/services/database/admin";
 import { enrollInTutorial } from "@/lib/tutorial/enrollTutorial";
+import { OFFER_TYPES } from "@/lib/tutorial/tutorialSteps";
+import { resolveBusinessType } from "@/lib/ads/business/businessType";
+import { pullSiteProducts } from "@/services/products/pullSiteProducts";
 import { persistBrandKit, fetchAndSaveLogo } from "@/services/brand/persistBrandKit";
 import { storeAudit } from "@/services/analysis/onDemand/pageAuditStore";
 import { persistPageShots } from "@/services/analysis/onDemand/pageShots";
@@ -134,7 +138,7 @@ async function claimAudit({ supabase, userId, audit }) {
 }
 
 /** The survey answers, into all three places the signed-in flow writes them. */
-async function claimSurvey({ supabase, user, survey, websiteUrl, industry }) {
+async function claimSurvey({ supabase, user, survey, websiteUrl, industry, pullingProducts }) {
   // Runs even with nothing to copy: the `claimedFromLead` marker below is what
   // tells the post-signup flow not to re-ask, and a lead whose analysis failed
   // still answered the questions it did ask.
@@ -208,7 +212,7 @@ async function claimSurvey({ supabase, user, survey, websiteUrl, industry }) {
    * `getting_started`, and folding it in would mean carrying that read through
    * everything above for a once-per-account write.
    */
-  await enrollInTutorial(admin, user.id);
+  const tutorialConversationId = await enrollInTutorial(admin, user.id, { pullingProducts });
 
   // The third copy, on a table with no FK to the user, so acquisition data
   // survives the account being deleted.
@@ -220,6 +224,7 @@ async function claimSurvey({ supabase, user, survey, websiteUrl, industry }) {
       .update({ industry })
       .eq("user_id", user.id);
   }
+  return tutorialConversationId;
 }
 
 /**
@@ -309,6 +314,11 @@ export async function claimLeadForUser({ supabase, user, token }) {
   if (!claimed) return { claimed: false, reason: "already_claimed" };
 
   const brand = claimed.brand || null;
+  // Only a business with a shelf, and only with a site to read it from.
+  const pullingProducts = Boolean(claimed.website_url) && !OFFER_TYPES.has(resolveBusinessType({
+    industry: claimed.industry || brand?.analysis?.industry,
+    description: brand?.analysis?.business_description,
+  }));
   const results = { brand: false, audit: false, auditId: null, research: false, researchId: null };
 
   try {
@@ -340,11 +350,16 @@ export async function claimLeadForUser({ supabase, user, token }) {
       });
       results.brand = true;
 
-      // Non-fatal and deliberately last of the brand work: a logo that 404s must
-      // not cost them the brand kit it was going to sit in.
+      /**
+       * ⚠️ AFTER THE REDIRECT, NOT BEFORE IT. It downloads from their server
+       * with a 10 second timeout, and every second of it was a second on a blank
+       * page between "confirm email" and the tutorial. Nothing on the first
+       * screen shows the logo. Admin client: the request's cookies are gone by
+       * then, and every write it makes is scoped by user id.
+       */
       if (brand.logo_url) {
-        await fetchAndSaveLogo(brand.logo_url, user.id, brand.analysis?.business_name, supabase)
-          .catch((err) => console.warn("[claim] logo failed:", err.message));
+        after(() => fetchAndSaveLogo(brand.logo_url, user.id, brand.analysis?.business_name, createAdminClient())
+          .catch((err) => console.warn("[claim] logo failed:", err.message)));
       }
     }
   } catch (err) {
@@ -375,16 +390,32 @@ export async function claimLeadForUser({ supabase, user, token }) {
   }
 
   try {
-    await claimSurvey({
+    // claimSurvey is where enrolment happens; the thread it makes is where the
+    // callback sends them.
+    results.tutorialConversationId = await claimSurvey({
       supabase,
       user,
       survey: claimed.survey,
       websiteUrl: claimed.website_url,
       industry: claimed.industry,
+      pullingProducts,
     });
   } catch (err) {
     console.error("[claim] survey failed:", err.message);
   }
+
+  /**
+   * ⚠️ THE TUTORIAL'S PRODUCT PULL STARTS HERE, AT SIGNUP, NOT ON THE STEP
+   * (owner's call 2026-10-09). On the step it was a minute of waiting at the
+   * moment the owner wanted to make something; started now, it is usually done
+   * by the time they pick a task. Same code and the same trial credits as the
+   * step's button (pullSiteProducts). Marked running in the enrolment write, and
+   * its outcome lands on progress for the step to read.
+   *
+   * After the redirect, with the admin client: the request's cookies are gone
+   * by then, and every read and write in it is scoped by user id.
+   */
+  if (pullingProducts) after(() => pullSiteProducts({ supabase: createAdminClient(), user }));
 
   return { claimed: true, ...results };
 }

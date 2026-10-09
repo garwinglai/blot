@@ -5,6 +5,7 @@ import { grantSignupCredits, attributeReferral } from "@/lib/billing/credits";
 import { ATTRIBUTION_COOKIE, parseAttribution } from "@/lib/utils/attribution";
 import { sendAdminPush } from "@/services/push/sendAdminPush";
 import { LEAD_COOKIE, clearLeadCookie } from "@/lib/onboarding/leadToken";
+import { findLeadTokenByEmail } from "@/lib/onboarding/leadStore";
 import { claimLeadForUser } from "@/services/onboarding/claimLead";
 import { readFactsForUser } from "@/services/brand/readBusinessFacts";
 import { createAdminClient } from "@/services/database/admin";
@@ -156,8 +157,15 @@ export async function GET(request) {
        * and this catches whatever escapes; the worst case is the slower path
        * where ClaimLead picks it up on the next page load.
        */
-      const leadToken = request.cookies.get(LEAD_COOKIE)?.value;
+      /**
+       * ⚠️ No cookie on a brand-new account usually means the confirmation link
+       * was opened on another device. Their /start run is found by the email
+       * Supabase just confirmed instead. See findLeadTokenByEmail.
+       */
+      const leadToken = request.cookies.get(LEAD_COOKIE)?.value
+        || (isNewUser ? await findLeadTokenByEmail(user.email) : null);
       let claimedLead = false;
+      let tutorialConversationId = null;
       // ⚠️ Refused is not the same as claimed-and-done. The claim turns away an
       // account that already has a business rather than overwriting it, and a
       // lead nobody has taken is still worth the cookie it is reached by — see
@@ -167,6 +175,7 @@ export async function GET(request) {
         try {
           const result = await claimLeadForUser({ supabase, user, token: leadToken });
           claimedLead = Boolean(result?.claimed);
+          tutorialConversationId = result?.tutorialConversationId || null;
           refusedLead = result?.reason === "account_not_empty";
           // ⚠️ THE DEEP READ STARTS THE MOMENT THE ACCOUNT EXISTS, after the redirect. The welcome
           // tutorial walks them into the brand kit next, which shows it as still reading.
@@ -191,8 +200,12 @@ export async function GET(request) {
          * `?welcome=1` is what raises the first-run screen — a URL parameter
          * survives the redirect in a way a sessionStorage key set on the server
          * could not.
+         *
+         * Straight into the tutorial's thread when the claim made one, so the
+         * first page is the intro rather than a blank chat that finds it.
          */
-        destination = claimedLead ? "/home?welcome=1" : "/home";
+        const home = tutorialConversationId ? `/home/${tutorialConversationId}` : "/home";
+        destination = claimedLead ? `${home}?welcome=1` : "/home";
       }
 
       /**

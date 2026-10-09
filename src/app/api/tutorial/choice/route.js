@@ -24,7 +24,10 @@ import {
   CHOICE_META_KEY,
   choiceMessageContent,
   taskForChoiceId,
+  tutorialTaskOf,
 } from "@/lib/tutorial/choiceMessage";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function POST(request) {
   const { user, error: authError, supabase } = await getAuthUser();
@@ -56,7 +59,15 @@ export async function POST(request) {
     .eq("user_id", user.id)
     .single();
 
-  const conversationId = profile?.getting_started?.tutorial?.conversation_id;
+  /**
+   * ⚠️ A TASK'S WORDS GO TO THE TASK'S OWN CHAT (see tutorialTaskOf): its
+   * result's beat lands where the work happened. The chat itself is made at the
+   * pick (/api/tutorial/task-chat). The finale, and an account from before task
+   * chats, use the tutorial's thread.
+   */
+  const gs = profile?.getting_started || {};
+  const taskKey = tutorialTaskOf(task);
+  const conversationId = (taskKey && gs.tutorial?.task_conversations?.[taskKey]) || gs.tutorial?.conversation_id;
   /**
    * No thread yet means the walkthrough has not been linked to a conversation.
    * Nothing to append to, and nothing is wrong — the pick itself is already
@@ -64,30 +75,31 @@ export async function POST(request) {
    */
   if (!conversationId) return NextResponse.json({ skipped: "no_conversation" });
 
-  // RLS on conversations enforces ownership; this confirms the thread is theirs
-  // before anything is written into it.
-  const { data: conversation } = await supabase
-    .from("conversations")
-    .select("id")
-    .eq("id", conversationId)
-    .eq("user_id", user.id)
-    .maybeSingle();
+  /**
+   * Ownership and "already said", asked together: neither depends on the other.
+   * RLS on conversations enforces ownership; the first confirms the thread is
+   * theirs before anything is written into it.
+   */
+  const [{ data: conversation }, { data: existing }] = await Promise.all([
+    supabase.from("conversations").select("id").eq("id", conversationId).eq("user_id", user.id).maybeSingle(),
+    supabase
+      .from("chat_messages")
+      .select("id")
+      .eq("conversation_id", conversationId)
+      .contains("metadata", { [CHOICE_META_KEY]: task.id })
+      .limit(1),
+  ]);
   if (!conversation) return NextResponse.json({ skipped: "no_conversation" });
-
-  // Already said. See the idempotency note above.
-  const { data: existing } = await supabase
-    .from("chat_messages")
-    .select("id")
-    .eq("conversation_id", conversationId)
-    .contains("metadata", { [CHOICE_META_KEY]: task.id })
-    .limit(1);
   if (existing?.length) {
-    return NextResponse.json({ skipped: "already_said", messageId: existing[0].id });
+    return NextResponse.json({ skipped: "already_said", messageId: existing[0].id, conversationId });
   }
 
   const { data: message, error } = await supabase
     .from("chat_messages")
     .insert({
+      // The id the browser already shows the row under (see sayInThread), so the
+      // refetch after this finds the same row instead of remounting it.
+      ...(UUID.test(body?.id || "") ? { id: body.id } : {}),
       conversation_id: conversationId,
       role: "assistant",
       content: choiceMessageContent(task),
@@ -106,5 +118,5 @@ export async function POST(request) {
     return NextResponse.json({ error: "insert_failed" }, { status: 500 });
   }
 
-  return NextResponse.json({ messageId: message.id });
+  return NextResponse.json({ messageId: message.id, conversationId });
 }

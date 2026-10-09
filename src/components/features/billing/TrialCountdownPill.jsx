@@ -34,8 +34,8 @@ import { dockTrialPill, getTrialDockRect, useTrialDocked } from "./trialDock";
 export default function TrialCountdownPill() {
   const { onTrial, expired, daysLeft } = useTrialStatus();
   const { openPanel } = useWorkspace();
-  // Hidden during the welcome tutorial. TutorialTitlePill takes this exact slot
-  // (both fixed top-centre at z-50). It returns when the tutorial ends.
+  // Hidden during the welcome tutorial: a countdown is the wrong first thing to
+  // say to someone just arriving. It returns when the tutorial ends.
   const { active: tutorialActive } = useTutorial();
   const docked = useTrialDocked();
   const reduceMotion = useReducedMotion();

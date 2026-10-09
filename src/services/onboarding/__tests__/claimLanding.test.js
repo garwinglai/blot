@@ -72,8 +72,9 @@ describe("a claimed lead does not get asked to onboard again", () => {
     expect(callback).not.toContain('.select("onboarding_completed")');
   });
 
-  it("sends every account to /home, and a claimed one to the welcome screen", () => {
-    expect(callback).toContain('destination = claimedLead ? "/home?welcome=1" : "/home"');
+  it("sends every account to /home, and a claimed one into its tutorial thread", () => {
+    expect(callback).toContain('destination = claimedLead ? `${home}?welcome=1` : "/home"');
+    expect(callback).toContain("`/home/${tutorialConversationId}`");
     // ⚠️ /onboarding is retired. A destination pointing there would be a
     // redirect into a route whose only job now is to redirect back out.
     expect(callback).not.toContain('destination = "/onboarding"');
@@ -117,7 +118,7 @@ describe("a claimed lead does not get asked to onboard again", () => {
     // a signup arriving with a `next` is counted like any other. That case used
     // to be counted by nobody — the account was real, only our record was gone.
     expect(callback.indexOf('destination = safeRedirect(next, "/home")')).toBeLessThan(sendAt);
-    expect(callback.indexOf('destination = claimedLead ? "/home?welcome=1" : "/home"')).toBeLessThan(sendAt);
+    expect(callback.indexOf('destination = claimedLead ? `${home}?welcome=1` : "/home"')).toBeLessThan(sendAt);
     // Gated on the idempotent credit grant, so the block runs once per account.
     expect(callback).toContain("if (isNewUser) {");
     expect(callback.indexOf("if (isNewUser) {")).toBeLessThan(sendAt);
@@ -196,7 +197,7 @@ describe("what the claim hands the first screen", () => {
    */
   it("never overwrites a tutorial already in progress", () => {
     const enrol = read("lib/tutorial/enrollTutorial.js");
-    expect(enrol).toContain("if (gs.tutorial) return false");
+    expect(enrol).toContain("if (gs.tutorial) return gs.tutorial.conversation_id || null");
   });
 });
 
@@ -243,5 +244,15 @@ describe("the signup analysis survives the claim", () => {
     // The source line is what stops a brand-new account reading its own signup
     // research as something that appeared from nowhere.
     expect(tab).toContain('run.source === "onboarding"');
+  });
+});
+
+describe("the product pull starts at signup", () => {
+  const claim = readFileSync(join(process.cwd(), "src/services/onboarding/claimLead.js"), "utf8");
+
+  it("runs the tutorial's own pull after the redirect, only for a business with a shelf", () => {
+    expect(claim).toContain("if (pullingProducts) after(() => pullSiteProducts({ supabase: createAdminClient(), user }));");
+    expect(claim).toContain("!OFFER_TYPES.has(resolveBusinessType(");
+    expect(claim).toContain("enrollInTutorial(admin, user.id, { pullingProducts })");
   });
 });

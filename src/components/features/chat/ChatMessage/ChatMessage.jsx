@@ -478,7 +478,8 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
   const choiceId = choiceIdOf(message);
   if (choiceId) {
     return (
-      <div id={message.id ? `message-${message.id}` : undefined}>
+      // py-3, the same breathing room every other message has below.
+      <div id={message.id ? `message-${message.id}` : undefined} className="py-3">
         <TutorialChoiceMessage choiceId={choiceId} messageId={message.id} />
       </div>
     );

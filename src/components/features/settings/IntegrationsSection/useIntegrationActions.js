@@ -8,6 +8,7 @@ import { INTEGRATIONS, groupIntegrations } from "@/data/integrations";
 import useSettingsShopifyHydration from "@/hooks/settings/useSettingsShopifyHydration";
 import useSettingsCanvaSync from "@/hooks/settings/useSettingsCanvaSync";
 import { startMetaEmbeddedSignup } from "@/lib/integrations/meta/embeddedSignup";
+import { useMetaConnectPhase } from "@/hooks/integrations/useMetaConnectPhase";
 import { openOAuthPopup, closeOAuthPopup } from "@/lib/integrations/oauthPopup";
 
 export default function useIntegrationActions() {
@@ -306,6 +307,14 @@ export default function useIntegrationActions() {
     window.dispatchEvent(new CustomEvent("meta-pixels-updated"));
   }, [refetch]);
 
+  /**
+   * ⚠️ A connect started outside this panel (the chat's Connect Meta) still shows
+   * here. Without it the card sat on a plain "Connect" through Meta's window and
+   * the seconds the server spends trading the code, which read as frozen.
+   */
+  const metaPhase = useMetaConnectPhase();
+  const metaBusy = metaPhase === "window" || metaPhase === "exchange";
+
   return {
     ...grouped,
     activeSetup,
@@ -323,7 +332,7 @@ export default function useIntegrationActions() {
     startOAuth,
     notification,
     syncing,
-    connecting,
+    connecting: metaBusy ? { ...connecting, meta: true } : connecting,
     disconnecting,
     handleConnect,
     handleDisconnect,

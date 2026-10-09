@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
 import { join } from "path";
-import { isPageAuditFresh, productScrapeOutcome } from "../jobStatus";
+import { isPageAuditFresh, productScrapeOutcome, serverProductScanFailure } from "../jobStatus";
 
 /**
  * Reproduced from a live replay: the tutorial started at 18:36, the owner ran
@@ -131,11 +131,50 @@ describe("how the empty result is reported", () => {
    * the waiting copy until something has been noted.
    */
   it("still records the empty result so the step can move on", () => {
-    expect(hook()).toMatch(/outcome !== "ok"\) noteJobFailure\("products"/);
-    const block = readFileSync(
-      join(process.cwd(), "src/components/features/tutorial/TutorialStepBlock.jsx"),
-      "utf8",
-    );
-    expect(block).toContain("!jobFailures?.products");
+    expect(hook()).toMatch(/outcome !== "ok"\) \{\s*noteJobFailure\("products"/);
+  });
+});
+
+/**
+ * ⚠️ A reload used to strand the products step on "Still pulling your products":
+ * the failure lived only in the tab. Both real accounts enrolled in the tutorial
+ * ended with no products and never got past it.
+ */
+describe("serverProductScanFailure", () => {
+  const pressed = "2026-10-08T10:00:00.000Z";
+  const at = (min) => Date.parse(pressed) + min * 60 * 1000;
+  const progress = (extra = {}) => ({ done: { site_scan: pressed }, skipped: {}, ...extra });
+
+  it("reads what the route recorded for this press", () => {
+    const p = progress({ product_scan: { outcome: "empty", at: "2026-10-08T10:01:00.000Z" } });
+    expect(serverProductScanFailure(p, {}, at(1))).toBe("empty");
+  });
+
+  it("ignores a record from before a retry", () => {
+    const p = progress({ product_scan: { outcome: "failed", at: "2026-10-08T09:50:00.000Z" } });
+    expect(serverProductScanFailure(p, {}, at(1))).toBeNull();
+  });
+
+  it("calls a press with no record over once the route cannot still be running", () => {
+    expect(serverProductScanFailure(progress(), {}, at(2))).toBeNull();
+    expect(serverProductScanFailure(progress(), {}, at(7))).toBe("failed");
+  });
+
+  it("says nothing once products exist, or before the press, or after a skip", () => {
+    expect(serverProductScanFailure(progress(), { hasProducts: true }, at(30))).toBeNull();
+    expect(serverProductScanFailure({ done: {}, skipped: {} }, {}, at(30))).toBeNull();
+    expect(serverProductScanFailure(progress({ skipped: { site_scan: true } }), {}, at(30))).toBeNull();
+  });
+});
+
+describe("how many products the tutorial pulls", () => {
+  // The pull itself lives in the service the route and the signup pull share.
+  const route = readFileSync(join(process.cwd(), "src/services/products/pullSiteProducts.js"), "utf8");
+
+  // The products step asks for a margin on every product it pulled, so the
+  // count IS the length of that step.
+  it("pulls three for the tutorial and leaves the panel's Add menu at its own cap", () => {
+    expect(route).toMatch(/const TUTORIAL_PRODUCTS = 3;/);
+    expect(route).toMatch(/scrapeSiteProducts\(siteUrl, \{ limit: allowExisting \? undefined : TUTORIAL_PRODUCTS \}\)/);
   });
 });

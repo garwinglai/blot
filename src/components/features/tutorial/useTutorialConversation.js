@@ -4,20 +4,18 @@ import { useEffect, useRef } from "react";
 import { useTutorial } from "@/contexts/TutorialContext";
 
 /**
- * Puts the owner in the "Welcome tutorial" thread and keeps them there until the
- * gate comes off.
+ * Puts the owner in the "Welcome tutorial" thread on arrival.
  *
  * The tutorial is a real conversation, not an overlay: it gets a row, a title,
- * and a place in the chat library, and Blot's first real answer lands in it.
- * Its scripted half is derived (see TutorialTranscript), never written to
- * chat_messages.
+ * and a place in the chat library. Its intro is derived (see TutorialTranscript),
+ * never written to chat_messages. Each task then runs in a chat of its own.
  *
- * ⚠️ Steers rather than locks. New chat and History are already refused by
- * WorkspaceContext while the tutorial runs, so the only way to be in the wrong
- * thread is a stale URL. Once `active` goes false this does nothing at all.
+ * ⚠️ Steers rather than locks, and only on the way in. Chat, New chat and
+ * History are open during the tutorial. Once `active` goes false this does
+ * nothing at all.
  */
 export function useTutorialConversation({ currentId, createConversation, navigateToConversation }) {
-  const { active, conversationId, linkConversation } = useTutorial();
+  const { active, conversationId, linkConversation, taskConversationIds } = useTutorial();
 
   /**
    * ⚠️ A ref, not `conversationId`, guards the create. The link write is a round
@@ -41,13 +39,22 @@ export function useTutorialConversation({ currentId, createConversation, navigat
     })();
   }, [active, conversationId, createConversation, navigateToConversation, linkConversation]);
 
-  // Steer back if the URL points somewhere else. Tracked so a single stale load
-  // does not become a loop against a navigation that is still settling.
+  /**
+   * Steer in if the first load points somewhere else. Tracked so a single stale
+   * load does not become a loop against a navigation that is still settling.
+   *
+   * ⚠️ ONLY BEFORE THEY FIRST ARRIVE, AND NEVER OUT OF A TASK'S CHAT. Each task
+   * runs in a chat of its own (see tutorialTaskOf) and chat is open during the
+   * tutorial, so once they have been in the thread, wherever they go is theirs.
+   */
   const steeredRef = useRef(null);
+  const arrivedRef = useRef(false);
+  if (conversationId && currentId === conversationId) arrivedRef.current = true;
   useEffect(() => {
-    if (!active || !conversationId || currentId === conversationId) return;
+    if (!active || !conversationId || currentId === conversationId || arrivedRef.current) return;
+    if (currentId && taskConversationIds.includes(currentId)) return;
     if (steeredRef.current === conversationId) return;
     steeredRef.current = conversationId;
     navigateToConversation(conversationId);
-  }, [active, conversationId, currentId, navigateToConversation]);
+  }, [active, conversationId, currentId, taskConversationIds, navigateToConversation]);
 }

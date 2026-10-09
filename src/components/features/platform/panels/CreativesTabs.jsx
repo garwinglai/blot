@@ -2,7 +2,6 @@
 
 import { useCallback } from "react";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
-import TutorialTabGlow from "@/components/features/tutorial/TutorialTabGlow";
 import PlanTabs from "./PlanTabs";
 
 /**
@@ -40,9 +39,5 @@ export default function CreativesTabs({ active }) {
     if (tab) openPanel(tab.panel, tab.data);
   }, [openPanel]);
 
-  // The walkthrough names these tabs, so each one can glow. TutorialTabGlow
-  // renders nothing outside the Creatives step.
-  const tabs = TABS.map((tab) => ({ ...tab, overlay: <TutorialTabGlow tab={tab.id} /> }));
-
-  return <PlanTabs tabs={tabs} activeTab={active} onTabChange={onTabChange} />;
+  return <PlanTabs tabs={TABS} activeTab={active} onTabChange={onTabChange} />;
 }

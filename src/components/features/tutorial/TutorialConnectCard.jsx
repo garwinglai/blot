@@ -6,6 +6,8 @@ import { MinusCircleIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui";
 import TutorialDoneRow from "./TutorialDoneRow";
 import { startMetaConnectHandoff } from "@/lib/integrations/meta/embeddedSignup";
+import { TUTORIAL_INTRO } from "@/lib/tutorial/tutorialScript";
+import { useMetaConnectBusy } from "./useMetaConnectBusy";
 import { useTutorial } from "@/contexts/TutorialContext";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import TutorialGlow from "./TutorialGlow";
@@ -28,21 +30,27 @@ import TutorialGlow from "./TutorialGlow";
  * panel picks the result up for the default account and pixel dialogs. See
  * startMetaConnectHandoff.
  *
- * The skip appears only after a connect has actually failed, since this is
- * the step the whole product waits on and offering it from the first
- * render teaches people to take it.
+ * The skip appears only once a connect has been tried and did not land: it
+ * failed, the owner closed Meta's window, or the grant has no ad account. Not
+ * from the first render, since this is the step the whole product waits on
+ * and offering it up front teaches people to take it.
+ *
+ * ⚠️ A CLOSED WINDOW MUST SHOW THE SKIP. It used to count only real errors, so
+ * someone without an ad account who closed Meta's window had no way past this
+ * step, and the tutorial keeps chat locked until it is past.
  *
  * Connecting collapses the card, it does not remove it. Every other card
  * leaves a ticked row behind, so this one does too rather than vanishing
  * under prose that still says "Connect it".
  */
-export default function TutorialConnectCard({ card }) {
-  const { signals, skipStep, progress } = useTutorial();
+export default function TutorialConnectCard({ card, skipped = false, onSkip }) {
+  const { signals } = useTutorial();
   const { openPanel } = useWorkspace();
   const [failed, setFailed] = useState(null);
+  const [cancelled, setCancelled] = useState(false);
 
   const connected = Boolean(signals?.metaConnected);
-  const skipped = Boolean(progress?.skipped?.meta);
+  const busy = TUTORIAL_INTRO.connecting[useMetaConnectBusy(connected || Boolean(signals?.metaNoAdAccount))];
 
   // Connected wins over skipped: someone can skip here and connect from
   // Settings a minute later, and the live signal is the truth. See
@@ -65,8 +73,12 @@ export default function TutorialConnectCard({ card }) {
 
   const handleConnect = () => {
     setFailed(null);
+    setCancelled(false);
     // Synchronous, before anything else. See the note above.
-    startMetaConnectHandoff({ onFailed: (message) => setFailed(message || "Connection failed") });
+    startMetaConnectHandoff({
+      onFailed: (message) => setFailed(message || "Connection failed"),
+      onCancelled: () => setCancelled(true),
+    });
     openPanel(card.feature);
   };
 
@@ -74,11 +86,17 @@ export default function TutorialConnectCard({ card }) {
     <div className="relative mt-2 rounded-xl">
       <TutorialGlow feature={card.feature} />
       <div className="relative rounded-xl border border-slate/25 bg-raised p-4">
-        <Button size="sm" onClick={handleConnect}>{card.label}</Button>
+        <Button size="sm" onClick={handleConnect} loading={Boolean(busy)}>{busy || card.label}</Button>
 
         {failed && (
           <p className="mt-2 text-[12px] text-apricot">
             Meta did not connect. {failed}
+          </p>
+        )}
+
+        {cancelled && !failed && !signals?.metaNoAdAccount && (
+          <p className="mt-2 text-[12px] text-slate">
+            Meta closed before it finished. Try again, or skip this and connect later.
           </p>
         )}
 
@@ -91,10 +109,10 @@ export default function TutorialConnectCard({ card }) {
           </p>
         )}
 
-        {(failed || signals?.metaNoAdAccount) && (
+        {onSkip && (failed || cancelled || signals?.metaNoAdAccount) && (
           <button
             type="button"
-            onClick={() => skipStep("meta")}
+            onClick={onSkip}
             className="mt-3 block text-[12px] text-slate underline underline-offset-2 hover:text-ink transition-colors"
           >
             {card.skipLabel}

@@ -76,3 +76,40 @@ export function productScrapeOutcome(ok, body = {}) {
   if (body?.duplicates > 0) return "ok";
   return body?.count === 0 ? "empty" : "ok";
 }
+
+/**
+ * The product pull's failure as the SERVER knows it, so a reload cannot strand
+ * the products step on "Still pulling your products".
+ *
+ * ⚠️ The browser's own record of a failure (jobFailures) is session state and
+ * dies with the tab. Before this, reloading after a pull that found nothing gave
+ * started + no products + no failure, which reads as "still running" forever,
+ * with no card to press. Both real accounts enrolled in the tutorial ended there.
+ *
+ * Two server-side answers, in order:
+ *   1. What scrape-products recorded (`progress.product_scan`), but only if it
+ *      belongs to the latest press. A retry restamps `done.site_scan`, and an
+ *      older outcome must not paint an error over the run now going.
+ *   2. Time. The route cannot outlive its maxDuration (300s), so a press older
+ *      than PRODUCT_SCAN_GIVE_UP_MS with no products and no record is over,
+ *      whatever happened to it.
+ *
+ * @returns {string|null} a failure reason the step card already knows, or null.
+ */
+export const PRODUCT_SCAN_GIVE_UP_MS = 6 * 60 * 1000;
+
+export function serverProductScanFailure(progress, signals, now = Date.now()) {
+  if (signals?.hasProducts) return null;
+  const pressed = progress?.done?.site_scan;
+  if (!pressed || progress?.skipped?.site_scan) return null;
+
+  const pressedAt = Date.parse(typeof pressed === "string" ? pressed : "");
+  const record = progress?.product_scan;
+  const recordAt = Date.parse(record?.at ?? "");
+  if (record?.outcome && (Number.isNaN(pressedAt) || recordAt >= pressedAt)) return record.outcome;
+
+  // A legacy `true` press has no time to measure. Treat it as over: it predates
+  // this code by days.
+  if (Number.isNaN(pressedAt)) return "failed";
+  return now - pressedAt > PRODUCT_SCAN_GIVE_UP_MS ? "failed" : null;
+}

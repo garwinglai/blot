@@ -1,4 +1,4 @@
-import { TUTORIAL_FINALE, TUTORIAL_TASKS } from "./tutorialScript";
+import { AD_TASK, ANALYSIS_TASK, CAMPAIGN_TASK, TUTORIAL_BEATS, TUTORIAL_FINALE, TUTORIAL_TASKS } from "./tutorialScript";
 
 /**
  * Blot's answer to a picked walkthrough choice, as a real message in the thread.
@@ -34,9 +34,27 @@ export function taskForSignal(signal) {
   return TUTORIAL_TASKS.find((t) => t.signal === signal) || null;
 }
 
+/**
+ * Which of the three tasks a choice belongs to: the task itself, or the beat
+ * that follows its result ("ad_done", "analysis_done_soft", "campaign_done").
+ * Null for the finale and anything else, which belong to the tutorial's thread.
+ *
+ * ⚠️ EACH TASK RUNS IN ITS OWN CHAT (owner's call 2026-10-09). Whether a chat is
+ * building a campaign is saved on the chat, and every later message there is
+ * read as the next campaign step. With all three tasks in one thread, an ad
+ * asked for after the campaign task became campaign questions.
+ */
+export function tutorialTaskOf(choice) {
+  if (choice?.tutorialTask) return choice.tutorialTask;
+  if (!choice?.isBeat) return null;
+  return String(choice.id).match(/^(ad|analysis|campaign)_done/)?.[1] || null;
+}
+
 /** The task a stored marker names, or null for one we no longer ship. */
 export function taskForChoiceId(id) {
   if (id === FINALE_CHOICE_ID) return FINALE;
+  const beat = TUTORIAL_BEATS.find((b) => b.id === id);
+  if (beat) return { ...beat, isBeat: true };
   return TUTORIAL_TASKS.find((t) => t.id === id) || null;
 }
 
@@ -64,6 +82,11 @@ const FINALE_CONTENT = TUTORIAL_FINALE.lines.join(" ");
  */
 export function choiceMessageContent(task) {
   if (task === FINALE) return FINALE_CONTENT;
+  if (task?.isBeat) return [...task.lines, ...(task.brandKit || []), ...(task.autoAgent || [])].join(" ");
+  // The ad task is walked live in the thread, so its row says what it is for.
+  if (task?.tutorialTask === "ad") return AD_TASK.intro;
+  if (task?.tutorialTask === "analysis") return ANALYSIS_TASK.intro;
+  if (task?.tutorialTask === "campaign") return CAMPAIGN_TASK.intro;
   const opening = task?.guidance?.opening;
   if (opening?.length) return opening.join(" ");
   return task?.choice ? `Let's ${task.choice.toLowerCase()}.` : "";

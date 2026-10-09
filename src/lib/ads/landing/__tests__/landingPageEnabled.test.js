@@ -5,8 +5,6 @@ import {
   LANDING_PAGE_ENABLED,
   LANDING_PAGE_OFF_MESSAGE,
 } from "../landingPageEnabled";
-import { TUTORIAL_STEP_IDS, SKIPPABLE_STEP_IDS } from "@/lib/tutorial/tutorialSteps";
-import { TUTORIAL_SCRIPT } from "@/lib/tutorial/tutorialScript";
 import { progressFromLead } from "@/lib/onboarding/progressFromLead";
 import { RAIL_ROW_LABELS } from "@/lib/workspace/railRows";
 import { ANALYSIS_STEPS } from "@/components/features/onboarding/LeadPanel/AnalysisChecklist";
@@ -44,8 +42,6 @@ describe("every way in is gated", () => {
       "components/features/onboarding/LeadPanel/AnalysisChecklist.jsx"],
     ["the checklist rebuilt after a reload", "lib/onboarding/progressFromLead.js"],
     ["the pre-signup analyze stream", "app/api/onboarding/analyze/route.js"],
-    ["the welcome tutorial's step list", "lib/tutorial/tutorialSteps.js"],
-    ["the welcome tutorial's copy", "lib/tutorial/tutorialScript.js"],
     ["the chat tool that opens the panel", "lib/ai/agents/blot/simple/buildSimpleTools.js"],
     ["the prompt block that teaches it", "lib/ai/agents/blot/simple/buildSimplePrompt.js"],
   ];
@@ -103,39 +99,10 @@ describe("what /start does with it off", () => {
   });
 });
 
-describe("what the welcome tutorial does with it off", () => {
-  it("drops both landing steps, so no step asks for a row that is gone", () => {
-    expect(TUTORIAL_STEP_IDS).not.toContain("landing");
-    expect(TUTORIAL_STEP_IDS).not.toContain("page_scan");
-  });
-
-  it("still ends on the choice, so the walkthrough can be finished", () => {
-    expect(TUTORIAL_STEP_IDS[TUTORIAL_STEP_IDS.length - 1]).toBe("choose");
-  });
-
-  it("keeps a skippable step list that names only real steps", () => {
-    for (const id of SKIPPABLE_STEP_IDS) expect(TUTORIAL_STEP_IDS).toContain(id);
-  });
-
-  // The rail is the source of truth for these names, not a bulleted list
-  // inside the tutorial copy.
+describe("the rail with it off", () => {
+  // The rail is the source of truth for these names.
   it("keeps Landing page out of the rail entirely", () => {
     expect(RAIL_ROW_LABELS).not.toContain("Landing page");
-  });
-
-  // A heading names a promise about a row that must exist in the rail. The
-  // general rule (a heading naming a panel must match the rail verbatim, with
-  // one carve-out) lives in tutorialSteps.test.js — this only checks it for
-  // the hidden landing feature.
-  it("announces no section heading for the hidden landing page", () => {
-    const headings = TUTORIAL_STEP_IDS.map((id) => TUTORIAL_SCRIPT[id]?.nextUp).filter(Boolean);
-    expect(headings).not.toContain("Landing page");
-    expect(headings.join(" ")).not.toMatch(/landing/i);
-    // And nothing may name a rail row that the kill switch took out of the rail.
-    for (const label of headings) {
-      expect(RAIL_ROW_LABELS, `"${label}" is a rail row that is hidden`)
-        .not.toContain("Landing page");
-    }
   });
 });
 

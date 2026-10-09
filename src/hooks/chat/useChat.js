@@ -840,9 +840,19 @@ export function useChat(conversationId) {
     ]);
   }, []);
 
+  /**
+   * A row the client already knows the words of, shown before its save lands
+   * (the tutorial's scripted lines). `isSame` stops a second copy of a row the
+   * thread already has. The next refetch replaces the list with the saved one.
+   */
+  const appendLocalMessage = useCallback((message, isSame = () => false) => {
+    setMessages((prev) => (prev.some((m) => m.id === message.id || isSame(m)) ? prev : [...prev, message]));
+  }, []);
+
   return {
     messages: allMessages,
     appendLocalNotice,
+    appendLocalMessage,
     loadOlder,
     hasMoreOlder,
     isLoadingOlder,

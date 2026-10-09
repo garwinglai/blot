@@ -48,19 +48,9 @@ describe("the mark on Blot's tutorial blocks", () => {
   });
 
   /** Every block Blot speaks in, or the unmarked one reads as somebody else. */
-  it("marks the step blocks and the outro", () => {
-    for (const file of ["TutorialStepBlock.jsx", "TutorialOutro.jsx"]) {
+  it("marks the intro and the outro", () => {
+    for (const file of ["TutorialIntro.jsx", "TutorialOutro.jsx"]) {
       expect(read(file), file).toMatch(/<TutorialSpeaker>/);
     }
-  });
-
-  /**
-   * The headings share the column without taking a mark: they are chapter
-   * dividers, not Blot talking, but still sit on the text's left edge.
-   */
-  it("indents the section headings without marking them", () => {
-    const src = read("TutorialSectionHeader.jsx");
-    expect(src).toContain("TUTORIAL_GUTTER");
-    expect(src).not.toContain("TutorialSpeaker>");
   });
 });

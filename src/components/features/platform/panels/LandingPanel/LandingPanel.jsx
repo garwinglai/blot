@@ -5,8 +5,6 @@ import { ArrowLeftIcon, ArrowsPointingOutIcon, ArrowTopRightOnSquareIcon } from 
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { SkeletonBar, SkeletonBlock, SkeletonRows, Button } from "@/components/ui";
 import { useLandingAudits, useLandingAudit, runLandingAudit } from "@/hooks/landingPage/useLandingAudits";
-import { useTutorialGate } from "@/components/features/tutorial/useTutorialGate";
-import TutorialGateToast from "@/components/features/tutorial/TutorialGateToast";
 import AnalyzeForm from "./AnalyzeForm";
 import AuditReport from "./AuditReport";
 import AuditHistory from "./AuditHistory";
@@ -79,12 +77,7 @@ export default function LandingPanel({ panelData }) {
    */
   const abortRef = useRef(null);
 
-  // Running is refused during the walkthrough, which already analyses the owner's
-  // page. A second run would spend credits re-reading it.
-  const gate = useTutorialGate();
-
   const analyze = async (input) => {
-    if (gate.block()) return;
     const controller = new AbortController();
     abortRef.current = controller;
     setRunning(true);
@@ -252,7 +245,6 @@ export default function LandingPanel({ panelData }) {
           </div>
         )}
       </div>
-      <TutorialGateToast gate={gate} />
     </div>
   );
 }

@@ -5,31 +5,31 @@ import {
 } from "react";
 import useSWR from "swr";
 import { readVisitFromDocument } from "@/lib/admin/impersonation";
-import { isPageAuditFresh } from "@/lib/tutorial/jobStatus";
+import { isPageAuditFresh, serverProductScanFailure } from "@/lib/tutorial/jobStatus";
 import { followChat } from "@/lib/tutorial/followChat";
 import { readTutorialHint, writeTutorialHint } from "@/lib/tutorial/tutorialHint";
 import {
-  currentStepId,
+  activeTask as activeTaskOf,
+  allTasksDone,
   highlightFeatures,
-  isTutorialActive,
+  isGated,
   isTutorialSettling,
-  revealedStepIds,
+  showsChecklist,
+  tasksDone as tasksDoneOf,
+  tasksFinished as tasksFinishedOf,
   unlockedFeatures,
 } from "@/lib/tutorial/tutorialSteps";
-import { TUTORIAL_TASKS } from "@/lib/tutorial/tutorialScript";
-import { FINALE_CHOICE_ID, taskForSignal } from "@/lib/tutorial/choiceMessage";
+import {
+  CHOICE_META_KEY, FINALE_CHOICE_ID, choiceMessageContent, taskForChoiceId, tutorialTaskOf,
+} from "@/lib/tutorial/choiceMessage";
+import { TUTORIAL_OPEN_CHAT_EVENT } from "@/lib/tutorial/tutorialSend";
+import { markTaskChatReady, noteTaskChatOpened } from "@/lib/tutorial/taskChats";
 
 const TutorialContext = createContext(null);
 
 /** How long the chat may be held waiting for the walkthrough. See `holdExpired`. */
 const HOLD_CEILING_MS = 8000;
 
-/**
- * How long the suggestion dock takes to fly up to the composer on the first pick
- * (a shared layoutId, 0.45s — see TutorialTasksDock). Blot's answer waits it out
- * so two things are not moving at once, and the thinking row covers the gap.
- */
-const HANDOFF_MS = 520;
 
 const fetchTutorial = async () => {
   const res = await fetch("/api/tutorial");
@@ -77,23 +77,19 @@ export function TutorialProvider({ children }) {
     refreshInterval: (latest) => {
       if (!latest?.active) return 0;
       const s = latest.signals || {};
-      const done = latest.progress?.done || {};
-      const step = currentStepId(latest.progress, s);
-      if (step === "meta") return 4000;
+      const p = latest.progress || {};
+      // Meta connects in a popup and a panel, not in this tree.
+      if (p.introduced?.meta && !s.metaConnected) return 4000;
       /**
-       * The products step is finished inside the Products panel, which writes
-       * the row directly with no click here to revalidate off. This covers
-       * products added by hand, which the scrape clause below does not.
+       * ⚠️ A task finishes server-side (an ad renders, an analysis saves, a build
+       * writes its plan), where this tree cannot hear it, so a started task polls
+       * until its evidence lands.
        */
-      if (step === "products") return 4000;
-      /**
-       * ⚠️ Freshness, not existence, for the page read, matching the row above
-       * the composer. `hasFullAudit` is true for any older audit, which would
-       * switch the poll off while a replayed read is still running.
-       */
+      if (p.mode === "tutorial" && activeTaskOf(p, s)) return 8000;
+      // A pull the server says has ended is not outstanding, or this polls forever.
       const jobOutstanding =
-        (done.site_scan && !s.hasProducts) ||
-        (done.page_scan && !isPageAuditFresh(done.page_scan, s));
+        (p.done?.site_scan && !s.hasProducts && !serverProductScanFailure(p, s)) ||
+        (p.done?.page_scan && !isPageAuditFresh(p.done.page_scan, s));
       return jobOutstanding ? 8000 : 0;
     },
   });
@@ -101,28 +97,21 @@ export function TutorialProvider({ children }) {
   const progress = data?.progress || null;
   const signals = useMemo(() => data?.signals || {}, [data?.signals]);
   const tasks = useMemo(() => data?.tasks || {}, [data?.tasks]);
-  /**
-   * ⚠️ One signals object, derived once. The `choose` step is answered by a
-   * picked task rather than a `done` key, and `currentStepId` reads `signals`
-   * here too, so augmenting only the consumers' copy would mean the last step
-   * never finishes. It rides in signals because picking already writes `tasks`,
-   * and a second `done` key could disagree with it.
-   */
-  /**
-   * All three tasks tried, which is later than the gate coming off. The ending in
-   * the transcript waits for it and the New chat row glows on it. Exposed here
-   * so the rail and the transcript agree without counting tasks themselves.
-   */
-  const allTasksTried = useMemo(
-    () => TUTORIAL_TASKS.every((t) => Boolean(tasks[t.signal])),
-    [tasks],
-  );
-  const stepSignals = useMemo(
-    () => ({ ...signals, anyTaskChosen: Object.values(tasks).some(Boolean) }),
-    [signals, tasks],
-  );
+  const mode = progress?.mode || null;
+  const taskConversations = useMemo(() => progress?.task_conversations || {}, [progress?.task_conversations]);
+  const taskConversationIds = useMemo(() => Object.values(taskConversations), [taskConversations]);
 
-  const active = Boolean(data?.active) && isTutorialActive(progress) && !impersonating;
+  /**
+   * ⚠️ `active` means the gate is on: at the intro and during the tutorial. A
+   * skipped or finished account is not active, and an admin viewing someone
+   * else's account never is (the visit is read-only, so every write would fail).
+   */
+  const active = Boolean(data?.active) && isGated(progress) && !impersonating;
+  const inTutorial = active && mode === "tutorial";
+  const tasksDoneKey = JSON.stringify(tasksDoneOf(signals));
+  const tasksDone = useMemo(() => JSON.parse(tasksDoneKey), [tasksDoneKey]);
+  const tasksSkipped = useMemo(() => progress?.tasks_skipped || {}, [progress?.tasks_skipped]);
+  const currentTask = inTutorial ? activeTaskOf(progress, signals) : null;
 
   /**
    * What this browser expects, before the fetch has said anything.
@@ -181,21 +170,15 @@ export function TutorialProvider({ children }) {
 
   const settling = wantsHold && !holdExpired;
 
-  const stepId = active ? currentStepId(progress, stepSignals) : null;
-  const unlocked = active ? unlockedFeatures(progress, stepSignals) : null;
+  const unlocked = active ? unlockedFeatures(progress, signals) : null;
   /**
    * ⚠️ Memoised on its contents. A fresh Set each render is a fresh identity in
-   * the context value's dependencies, which would re-render every consumer on
-   * every render. The joined ids are the actual dependency.
+   * the context value's dependencies, which would re-render every consumer.
    */
-  const highlightKey = active ? [...highlightFeatures(progress, stepSignals)].sort().join(",") : "";
+  const highlightKey = active ? [...highlightFeatures(progress, signals)].sort().join(",") : "";
   const highlight = useMemo(
     () => new Set(highlightKey ? highlightKey.split(",") : []),
     [highlightKey],
-  );
-  const revealed = useMemo(
-    () => (progress ? revealedStepIds(progress, stepSignals) : []),
-    [progress, stepSignals],
   );
 
   /**
@@ -228,7 +211,8 @@ export function TutorialProvider({ children }) {
   const pendingRef = useRef(0);
   const write = useCallback(
     (body, optimistic) => {
-      if (!active && !body.task) return queueRef.current;
+      if (!progress && !body.task) return queueRef.current;
+      if (impersonating) return queueRef.current;
       if (optimistic) mutate(optimistic, { revalidate: false });
       pendingRef.current += 1;
       // The chain must never reject, or one failed write stalls every write
@@ -249,7 +233,7 @@ export function TutorialProvider({ children }) {
       });
       return queueRef.current;
     },
-    [active, mutate],
+    [progress, impersonating, mutate],
   );
 
   const markDone = useCallback(
@@ -266,15 +250,60 @@ export function TutorialProvider({ children }) {
     [active, data, progress, write],
   );
 
-  const skipStep = useCallback(
-    (id) => {
-      if (!active || !id) return;
-      write({ skip: id }, {
+  /** One field of progress, written once. Every writer below is this shape. */
+  const writeOnce = useCallback(
+    (body, field, key) => {
+      if (!progress || (key ? progress[field]?.[key] : progress[field])) return;
+      const at = new Date().toISOString();
+      const patch = key ? { [field]: { ...(progress[field] || {}), [key]: at } } : { [field]: at };
+      write(body, { ...data, progress: { ...progress, ...patch } });
+    },
+    [data, progress, write],
+  );
+
+  /**
+   * The intro's choice. "tutorial" only from the intro; "skipped" at any time,
+   * which drops the gate on the spot.
+   */
+  const chooseMode = useCallback(
+    (next) => {
+      if (!progress || (next === "tutorial" && mode) || (next === "skipped" && mode === "skipped")) return;
+      write({ mode: next }, {
         ...data,
-        progress: { ...progress, skipped: { ...(progress?.skipped || {}), [id]: true } },
+        active: next !== "skipped",
+        progress: { ...progress, mode: next, mode_at: new Date().toISOString() },
       });
     },
-    [active, data, progress, write],
+    [data, progress, mode, write],
+  );
+
+  const startTask = useCallback((id) => writeOnce({ start_task: id }, "tasks_started", id), [writeOnce]);
+  const skipTask = useCallback((id) => writeOnce({ skip_task: id }, "tasks_skipped", id), [writeOnce]);
+
+  /**
+   * The analysis task's pick, stored with the server's clock so a reload knows the
+   * read is running and does not offer to start (and pay for) a second one.
+   */
+  const recordAnalysisPick = useCallback(
+    (campaign) => {
+      if (!progress) return;
+      const at = new Date().toISOString();
+      write({ analysis_campaign: campaign, done: "analysis_run" }, {
+        ...data,
+        progress: {
+          ...progress,
+          analysis_campaign: { ...campaign, at },
+          done: { ...(progress.done || {}), analysis_run: at },
+        },
+      });
+    },
+    [data, progress, write],
+  );
+  const markIntroduced = useCallback((key) => writeOnce({ introduced: key }, "introduced", key), [writeOnce]);
+  const markVisited = useCallback((panel) => writeOnce({ visited: panel }, "visited", panel), [writeOnce]);
+  const dismissChecklist = useCallback(
+    () => writeOnce({ dismiss_checklist: true }, "checklist_dismissed_at"),
+    [writeOnce],
   );
 
   const linkConversation = useCallback(
@@ -299,15 +328,6 @@ export function TutorialProvider({ children }) {
   const [freshChoiceIds, setFreshChoiceIds] = useState(() => new Set());
 
   /**
-   * Is Blot about to say something in the thread?
-   *
-   * ⚠️ A count, not a boolean, because two can overlap (a second suggestion while
-   * the first is still writing, or Complete straight after one). With a flag the
-   * first to finish would clear the indicator under the second.
-   */
-  const [saying, setSaying] = useState(0);
-
-  /**
    * Has the owner asked for the closing word? The ending is pressed for, not
    * pushed. The dock stays with all three ticked and offers a button, and this is
    * what that button sets.
@@ -324,66 +344,168 @@ export function TutorialProvider({ children }) {
    * ⚠️ Best effort, always. The caller has already recorded the tick or click, so
    * a failed write costs the line in the thread and nothing else.
    */
-  const sayInThread = useCallback(async (taskId) => {
-    /**
-     * ⚠️ The indicator goes up on the click, before anything is awaited, so the
-     * round trip and the dock's flight never read as a missed press.
-     */
-    setSaying((n) => n + 1);
-    /**
-     * ⚠️ Scroll the chat to the bottom at the click, before the round trip. The
-     * indicator is already growing the transcript, and the panel's follow mode
-     * only scrolls for height changes it is armed for. Otherwise a press while
-     * scrolled up writes the answer below the fold.
-     */
-    followChat();
-    try {
-      /**
-       * ⚠️ The dock's flight runs alongside the write, not after it. The first pick
-       * ends the walkthrough and sends the task list up to the composer (a shared
-       * layoutId, 0.45s, see TutorialTasksDock). Both clocks start at the click,
-       * so the wait is whichever is slower rather than the sum.
-       */
-      const [res] = await Promise.all([
-        fetch("/api/tutorial/choice", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ task: taskId }),
-        }),
-        new Promise((r) => setTimeout(r, HANDOFF_MS)),
-      ]);
-      const body = await res.json().catch(() => ({}));
-      // Only a row THIS session created types; see freshChoiceIds.
-      if (body?.messageId) setFreshChoiceIds((prev) => new Set([...prev, body.messageId]));
-      /**
-       * ⚠️ The panel owns the message list, not this context. Its SWR is keyed on
-       * the conversation several trees away, so an event puts the new row on
-       * screen. Same shape as `blot:products-saved`.
-       */
-      window.dispatchEvent(new CustomEvent("blot:tutorial-choice"));
-    } catch {
-      // Nothing the owner can act on, and the click is already recorded.
-    } finally {
-      // ⚠️ `finally`, so a failed write still takes the indicator down.
-      setSaying((n) => Math.max(0, n - 1));
-    }
+  /** Ask the chat panel to open a chat. It lives under WorkspaceProvider; see TutorialPanelWatcher. */
+  const openChat = useCallback((conversationId) => {
+    if (conversationId) window.dispatchEvent(new CustomEvent(TUTORIAL_OPEN_CHAT_EVENT, { detail: { conversationId } }));
   }, []);
 
+  const sayInThread = useCallback((taskId) => {
+    const task = taskForChoiceId(taskId);
+    if (!task) return;
+    /**
+     * ⚠️ WHICH CHAT. A beat goes to its task's own chat (see tutorialTaskOf),
+     * where the work happened. The finale goes to the tutorial's thread.
+     */
+    const taskKey = tutorialTaskOf(task);
+    const known = (taskKey && progress?.task_conversations?.[taskKey]) || progress?.conversation_id;
+    /**
+     * ⚠️ ON SCREEN AT THE CLICK, SAVED BEHIND IT. The words are scripted, so
+     * there is nothing to wait for: the row is built here with an id made here,
+     * and the server saves it under that same id. The refetch after the save then
+     * finds the row it already has, so nothing remounts or types twice.
+     */
+    const id = crypto.randomUUID();
+    // Only a row THIS session created types; see freshChoiceIds.
+    setFreshChoiceIds((prev) => new Set([...prev, id]));
+    const message = {
+      id,
+      role: "assistant",
+      content: choiceMessageContent(task),
+      metadata: { [CHOICE_META_KEY]: task.id },
+      created_at: new Date().toISOString(),
+    };
+    // The panel owns the message list, so an event puts the row on screen.
+    window.dispatchEvent(new CustomEvent("blot:tutorial-choice", { detail: { message, conversationId: known } }));
+    followChat();
+    /**
+     * ⚠️ QUEUED BEHIND THE PROGRESS WRITES, so the route reads the task's chat
+     * after the pick that recorded it has landed.
+     */
+    queueRef.current = queueRef.current.then(async () => {
+      try {
+        const res = await fetch("/api/tutorial/choice", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ task: taskId, id }),
+        });
+        await res.json().catch(() => ({}));
+      } catch {
+        // Nothing the owner can act on, and the click is already recorded.
+      }
+      // The saved list replaces the local one: the same row, or none if it failed.
+      window.dispatchEvent(new CustomEvent("blot:tutorial-choice-saved", { detail: { conversationId: known } }));
+    });
+  }, [progress?.task_conversations, progress?.conversation_id]);
+
   /**
-   * The three activation items. Written even with no tutorial on the account.
-   *
-   * ⚠️ Picking also puts Blot's answer in the thread. The tick is what the
-   * checklist and the gate read, so it is written first and independently.
+   * The three activation flags. Written even with no tutorial on the account, by
+   * the work that earns them (see taskSignals), and read by the review prompt.
    */
   const markTask = useCallback(
     (signal) => {
       if (!signal || tasks[signal]) return;
       write({ task: signal }, { ...data, tasks: { ...tasks, [signal]: true } });
-      const task = taskForSignal(signal);
-      if (task) sayInThread(task.id);
     },
-    [data, tasks, write, sayInThread],
+    [data, tasks, write],
   );
+
+  /**
+   * The owner picked a task, in the strip above the composer or on the intro.
+   * Each task runs in a chat of its own (see tutorialTaskOf), and the task's card
+   * is drawn at the top of that chat (TutorialTaskChatPrelude).
+   *
+   * ⚠️ INSTANT, SO NOTHING IS AWAITED. The chat's id is made here, recorded in
+   * the pick's own progress write and opened on the spot, while
+   * /api/tutorial/task-chat makes the row alongside. The chat panel holds a
+   * chat it knows was opened this way instead of treating it as a bad link (see
+   * taskChats.js). It used to wait on a write, a create, a message and a reread.
+   *
+   * ⚠️ From the intro, picking a task IS starting the tutorial, and it goes in
+   * that same ONE write. Two would build the second's optimistic copy on the
+   * progress from before the first, and the strip would flash back to the intro.
+   */
+  const pickTask = useCallback(
+    (id) => {
+      if (!progress) return;
+      const existing = progress.task_conversations?.[id];
+      const chatId = existing || crypto.randomUUID();
+      const at = new Date().toISOString();
+      const next = { ...progress };
+      const body = {};
+      if (!mode) Object.assign(next, { mode: "tutorial", mode_at: at }), (body.mode = "tutorial");
+      if (!progress.tasks_started?.[id]) {
+        next.tasks_started = { ...(progress.tasks_started || {}), [id]: at };
+        body.start_task = id;
+      }
+      if (!existing) {
+        next.task_conversations = { ...(progress.task_conversations || {}), [id]: chatId };
+        body.task_chat = { task: id, id: chatId };
+      }
+      if (Object.keys(body).length) write(body, { ...data, active: true, progress: next });
+
+      if (!existing) {
+        noteTaskChatOpened(chatId);
+        // The card types out once, in the session that opened the chat. See freshChoiceIds.
+        setFreshChoiceIds((prev) => new Set([...prev, chatId]));
+        fetch("/api/tutorial/task-chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ task: id, id: chatId }),
+        })
+          .catch(() => {})
+          .finally(() => markTaskChatReady(chatId));
+      }
+      openChat(chatId);
+    },
+    [progress, mode, data, write, openChat],
+  );
+
+  /**
+   * A task's result just landed: Blot says what it opened, in its own message
+   * so it reads below the result. Once per topic, so the effect cannot repeat.
+   *
+   * ⚠️ The variant is picked BEFORE the topic is marked introduced. Marking
+   * first would make every first-time intro the short one.
+   */
+  const beatRef = useRef(new Set());
+  const sayBeat = useCallback(
+    (task, id, introduces) => {
+      if (beatRef.current.has(task) || progress?.done?.[`${task}_said`]) return;
+      beatRef.current.add(task);
+      markDone(`${task}_said`);
+      sayInThread(id);
+      introduces.forEach((key) => markIntroduced(key));
+    },
+    [progress?.done, markDone, sayInThread, markIntroduced],
+  );
+  useEffect(() => {
+    if (!inTutorial || !tasksDone.ad) return;
+    sayBeat("ad", progress?.introduced?.brandkit ? "ad_done_soft" : "ad_done", ["creatives", "brandkit"]);
+  }, [inTutorial, tasksDone.ad, progress?.introduced?.brandkit, sayBeat]);
+  useEffect(() => {
+    if (!inTutorial || !tasksDone.analysis) return;
+    sayBeat("analysis", progress?.introduced?.auto_agent ? "analysis_done_soft" : "analysis_done", ["auto_agent"]);
+  }, [inTutorial, tasksDone.analysis, progress?.introduced?.auto_agent, sayBeat]);
+  // One message, four topics. CampaignBeat picks full or short per topic from when
+  // each was introduced against when this was said, so no id per combination.
+  useEffect(() => {
+    if (!inTutorial || !tasksDone.campaign) return;
+    sayBeat("campaign", "campaign_done", ["auto_agent", "brandkit", "meta"]);
+  }, [inTutorial, tasksDone.campaign, sayBeat]);
+
+  /**
+   * Report each task's result the first time this tree sees it, for measurement
+   * (see tutorialEvents). The server stamps it once, so repeats are harmless.
+   */
+  const reportedRef = useRef(new Set());
+  useEffect(() => {
+    if (!inTutorial) return;
+    for (const [task, isDone] of Object.entries(tasksDone)) {
+      if (!isDone || reportedRef.current.has(task) || progress?.tasks_finished_at?.[task]) continue;
+      reportedRef.current.add(task);
+      write({ task_finished: task });
+    }
+  }, [inTutorial, tasksDone, progress?.tasks_finished_at, write]);
 
   /**
    * The owner asked for the closing word.
@@ -394,25 +516,28 @@ export function TutorialProvider({ children }) {
   const showFinale = useCallback(() => {
     setFinaleShown(true);
     sayInThread(FINALE_CHOICE_ID);
-  }, [sayInThread]);
+    // The finale is written to the tutorial's thread; the owner is usually in a task's chat.
+    openChat(progress?.conversation_id);
+  }, [sayInThread, openChat, progress?.conversation_id]);
 
   /**
-   * The moment the gate comes off.
+   * The moment the third task's result lands, the tutorial is over.
    *
-   * Fired from an effect rather than the last click, because the last step can
-   * land as a poll result (Meta connects in a popup). The ref stops the effect
-   * firing again on the render the write causes.
+   * Fired from an effect rather than a click, because a result lands as a poll
+   * (an ad renders, an analysis saves). The ref stops it firing again on the
+   * render the write causes.
    */
   const completingRef = useRef(false);
   useEffect(() => {
-    if (!active || stepId !== null || completingRef.current) return;
+    if (!inTutorial || !allTasksDone(signals, progress) || completingRef.current) return;
     completingRef.current = true;
     write({ complete: true }, {
       ...data,
       active: false,
       progress: { ...progress, completed_at: new Date().toISOString() },
     });
-  }, [active, stepId, data, progress, write]);
+    showFinale();
+  }, [inTutorial, signals, data, progress, write, showFinale]);
 
   /**
    * A product was just saved and we are re-reading to see whether that finished
@@ -446,10 +571,24 @@ export function TutorialProvider({ children }) {
    * Session state, not stored. A failure is about this attempt, and persisting it
    * would show a stale error over a job that was retried and worked.
    */
-  const [jobFailures, setJobFailures] = useState({});
+  const [sessionFailures, setJobFailures] = useState({});
   const noteJobFailure = useCallback((job, reason) => {
     setJobFailures((f) => (f[job] === reason ? f : { ...f, [job]: reason }));
   }, []);
+
+  /**
+   * ⚠️ After a reload the session is empty, so the product pull's failure comes
+   * from the server instead (serverProductScanFailure). Without it the products
+   * step waits on a pull that already ended, forever. A key this session has set,
+   * even back to null on a retry, wins: it is the newer answer.
+   */
+  const serverProductsFailure = serverProductScanFailure(progress, signals);
+  const jobFailures = useMemo(
+    () => ("products" in sessionFailures || !serverProductsFailure
+      ? sessionFailures
+      : { ...sessionFailures, products: serverProductsFailure }),
+    [sessionFailures, serverProductsFailure],
+  );
 
   /**
    * Is one of Meta's own connect dialogs on screen right now?
@@ -471,38 +610,42 @@ export function TutorialProvider({ children }) {
   }, []);
 
   /**
-   * Did the gate come off during THIS session? The celebration is a one-off, and
-   * it must not replay every time someone reopens the tutorial chat a week later.
+   * Did the tutorial finish during THIS session? The celebration is a one-off: it
+   * must not replay a week later, and skipping is not finishing.
    */
+  const completed = Boolean(progress?.completed_at);
   const [justUnlocked, setJustUnlocked] = useState(false);
-  const wasActiveRef = useRef(false);
+  const sawOpenRef = useRef(false);
   useEffect(() => {
-    if (active) wasActiveRef.current = true;
-    else if (wasActiveRef.current) {
-      wasActiveRef.current = false;
+    if (inTutorial) sawOpenRef.current = true;
+    else if (completed && sawOpenRef.current) {
+      sawOpenRef.current = false;
       setJustUnlocked(true);
     }
-  }, [active]);
+  }, [inTutorial, completed]);
 
   const value = useMemo(
     () => ({
       active,
+      inTutorial,
+      mode,
       isLoading,
       settling,
-      stepId,
-      revealed,
       highlight,
       isUnlocked,
       progress,
-      /**
-       * The same object the step logic above is derived from. See stepSignals. */
-      signals: stepSignals,
+      signals,
       tasks,
-      allTasksTried,
+      tasksDone,
+      tasksSkipped,
+      tasksFinished: tasksFinishedOf(progress, signals),
+      currentTask,
+      showChecklist: !impersonating && showsChecklist(progress, signals),
       conversationId: progress?.conversation_id || null,
-      // Whether the tutorial has ever run on this account, finished or not. The
-      // chat surface needs it to know the "Welcome tutorial" thread is special
-      // long after the gate is gone.
+      // The chat each task runs in, by task id. See tutorialTaskOf.
+      taskConversations,
+      taskConversationIds,
+      // Whether the tutorial has ever run on this account, finished or not.
       enrolled: Boolean(progress?.started_at),
       completed: Boolean(progress?.completed_at),
       justUnlocked,
@@ -510,26 +653,28 @@ export function TutorialProvider({ children }) {
       jobFailures,
       noteJobFailure,
       recheckingProducts,
-      // Meta's own connect dialogs, and the closing word they gate. See above.
       metaModalOpen: metaModals > 0,
       reportMetaModal,
       finaleShown,
       showFinale,
-      // Which answers THIS session wrote, so only those type. See markTask.
       freshChoiceIds,
-      // Blot is about to speak in the thread. See sayInThread.
-      saying: saying > 0,
       markDone,
-      skipStep,
       linkConversation,
       markTask,
+      chooseMode,
+      pickTask,
+      skipTask,
+      recordAnalysisPick,
+      markIntroduced,
+      markVisited,
+      dismissChecklist,
       refresh: mutate,
     }),
     [
-      active, isLoading, settling, stepId, revealed, highlight, isUnlocked, progress, stepSignals,
-      tasks, allTasksTried, justUnlocked, jobFailures, noteJobFailure, recheckingProducts, markDone, skipStep,
-      metaModals, reportMetaModal, finaleShown, showFinale, freshChoiceIds, saying,
-      linkConversation, markTask, mutate,
+      active, inTutorial, mode, isLoading, settling, highlight, isUnlocked, progress, signals, tasks, taskConversations, taskConversationIds,
+      tasksDone, tasksSkipped, currentTask, impersonating, justUnlocked, jobFailures, noteJobFailure, recheckingProducts,
+      metaModals, reportMetaModal, finaleShown, showFinale, freshChoiceIds, markDone,
+      linkConversation, markTask, chooseMode, pickTask, skipTask, recordAnalysisPick, markIntroduced, markVisited, dismissChecklist, mutate,
     ],
   );
 
@@ -542,17 +687,23 @@ export function TutorialProvider({ children }) {
  */
 const OPEN = {
   active: false,
+  inTutorial: false,
+  mode: null,
   isLoading: false,
   settling: false,
-  stepId: null,
-  revealed: [],
   highlight: null,
   isUnlocked: () => true,
   progress: null,
   signals: {},
   tasks: {},
-  allTasksTried: false,
+  tasksDone: {},
+  tasksSkipped: {},
+  tasksFinished: {},
+  currentTask: null,
+  showChecklist: false,
   conversationId: null,
+  taskConversations: {},
+  taskConversationIds: [],
   enrolled: false,
   completed: false,
   justUnlocked: false,
@@ -565,11 +716,16 @@ const OPEN = {
   finaleShown: false,
   showFinale: () => {},
   freshChoiceIds: new Set(),
-  saying: false,
   markDone: () => {},
-  skipStep: () => {},
   linkConversation: () => {},
   markTask: () => {},
+  chooseMode: () => {},
+  pickTask: () => {},
+  skipTask: () => {},
+  recordAnalysisPick: () => {},
+  markIntroduced: () => {},
+  markVisited: () => {},
+  dismissChecklist: () => {},
   refresh: () => {},
 };
 

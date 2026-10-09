@@ -10,8 +10,6 @@ import { useCampaigns, useMetaCampaignSync } from "@/hooks/campaign";
 import AdAccountSwitcher from "@/components/features/ads/AdCampaign/AdAccountSwitcher";
 import CampaignsContent from "@/components/features/ads/AdCampaign/CampaignsPage/CampaignsContent";
 import { useCreateManualDraft } from "@/components/features/ads/CampaignCreate/useCreateManualDraft";
-import { useTutorialGate } from "@/components/features/tutorial/useTutorialGate";
-import TutorialGateToast from "@/components/features/tutorial/TutorialGateToast";
 import { SkeletonRows, Button } from "@/components/ui";
 import PlanTabs from "../PlanTabs";
 import DraftsList from "./DraftsList";
@@ -74,11 +72,7 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
   const [createOpen, setCreateOpen] = useState(false);
   const [createMethod, setCreateMethod] = useState(null);
   const { createDraft, busy: draftBusy, error: draftError } = useCreateManualDraft();
-  // Creating is refused during the walkthrough: the builder hands off to chat,
-  // which stays locked until the tutorial ends.
-  const gate = useTutorialGate();
   const openCreate = (method) => {
-    if (gate.block()) return;
     setCreateMethod(method);
     setCreateOpen(true);
   };
@@ -331,7 +325,6 @@ export default function CampaignsPanel({ campaignId, tab, listTab, draftView = f
         }}
       />
 
-      <TutorialGateToast gate={gate} />
     </div>
     </CurrencyProvider>
   );

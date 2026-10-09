@@ -45,7 +45,7 @@ export default function TutorialLoading() {
       <div className="space-y-1 text-center">
         <p className="text-[14px] font-medium text-ink">Setting up your walkthrough</p>
         <p className="text-[13px] leading-snug text-slate">
-          One minute with me and you will know where everything is.
+          One second...
         </p>
       </div>
     </div>

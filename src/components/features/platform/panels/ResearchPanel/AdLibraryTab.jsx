@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CursorArrowRaysIcon, MagnifyingGlassIcon } from "@heroicons/react/24/outline";
 import EmptyState from "@/components/ui/EmptyState/EmptyState";
 import { Toast } from "@/components/ui";
-import { COPY_LOCKED_NOTICE, useTutorialGate } from "@/components/features/tutorial/useTutorialGate";
 import { revalidateAssets } from "@/hooks/brand/useAssets";
 import { useBrandKit } from "@/hooks/brand/useBrandKit";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
@@ -141,7 +140,6 @@ export default function AdLibraryTab({
   // Copy-to-chat is refused while the welcome tutorial holds the composer shut.
   // `locked` rather than the hook's own toast: this panel already owns one, and
   // two `fixed top-6` notices would stack.
-  const { locked: copyLocked } = useTutorialGate();
   // The meta_ad_id whose save/remove is in flight, so its bookmark can spin.
   const [savingId, setSavingId] = useState(null);
   // View-only controls: all three are free and never hit the network. Format and
@@ -634,13 +632,6 @@ export default function AdLibraryTab({
    * An ad with no still image has nothing to copy.
    */
   const handleCopyAd = useCallback((ad, rect) => {
-    // ⚠️ The tutorial lock is checked first, before the flight, so an ad never
-    // flies to a composer that will refuse it. It uses the toast, not
-    // `actionError`, because nothing is wrong with the ad.
-    if (copyLocked) {
-      setToast(COPY_LOCKED_NOTICE);
-      return;
-    }
     if (!ad?.creative_image_url) {
       setActionError("That ad has no still image to copy. Open it on Meta to see the creative.");
       return;
@@ -668,7 +659,7 @@ export default function AdLibraryTab({
     // right now, so the composer's row paints from cache in the same frame while
     // the full-resolution original is stored behind it.
     setAdToCopy(researchRefPayload(ad.id, ad.creative_image_url, ad.page_name, cardImageUrl(ad)));
-  }, [copyLocked, setAdToCopy]);
+  }, [setAdToCopy]);
 
   /**
    * Read everything one advertiser is running.

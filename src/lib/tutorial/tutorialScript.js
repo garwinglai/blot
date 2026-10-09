@@ -42,297 +42,223 @@
  * reads. See CLAUDE.md, Design Philosophy.
  */
 
-import { LANDING_PAGE_ENABLED } from "@/lib/ads/landing/landingPageEnabled";
-
 /**
- * `nextUp` names the part of the product the NEXT block is about, and the
- * transcript prints it as a heading under the divider that follows this step.
+ * The intro: the first thing a new account sees, in the tutorial's own thread.
+ * TutorialIntro prepends "Hi {name}, I'm Blot." to `lines`.
  *
- * ⚠️ IT GOES ON THE STEP WHOSE DEBRIEF CLOSES A SECTION, NOT ON THE STEP IT
- * NAMES, because that is the only place the seam is real. Two blocks open by
- * finishing the previous step's business rather than starting their own — the
- * Brand block opens by explaining the menu the owner just hovered, and the
- * Campaigns block opens by reading back the pixel and campaigns of the Meta
- * account they just connected — so a heading above either would announce a
- * section and then not start it. Those two steps carry no debrief, which is
- * exactly why the rule "after a debrief" lands the headings in the right places
- * on its own. A structural test pins that.
- *
- * ⚠️ THE LABELS ARE THE MENU'S OWN ROW NAMES, verbatim from the `brand` bullets
- * above the rail. The heading is a promise about where the owner is going next,
- * and they are about to look for that word in the menu on the left.
- *
- * ⚠️ THE LABELS ARE VALIDATED AGAINST THE RAIL'S OWN ROW NAMES, not against a
- * list inside this file. They used to be checked against a bulleted description
- * of the menu in the `brand` step, which worked until that list was removed as
- * redundant and left the headings checked against nothing. See railRows.js.
+ * ⚠️ CONNECT META COMES FIRST AND LOUDEST (owner's call 2026-10-09). Picking a
+ * task starts the tutorial, so there is no Start button: they are already in
+ * it. Skip is the only other door.
  */
-
-/**
- * The `card` on each step is the thing the owner acts on. Its `kind` is what
- * TutorialStepBlock switches on:
- *
- *   action  — one button that starts background work (the two scans)
- *   task    — a row that completes itself when the owner does the thing
- *   tasks   — several such rows, one per `parts` entry on the step
- *   confirm — a Done button, for work Blot cannot detect from the outside
- *   connect — the Meta row, which opens Integrations and watches for a real
- *             spendable ad account rather than for a click
- */
-/**
- * ⚠️ THE ONE EXCEPTION TO "COPY ONLY, NO LOGIC" ABOVE, and it is narrow: the
- * bullets that DESCRIBE the rail and the two lines that hand off to the step
- * after Products both name rows that the landing-page switch can remove. Those
- * are not decisions about what runs, they are the copy staying true to the
- * screen. See landingPageEnabled.js.
- */
-export const TUTORIAL_SCRIPT = {
-  /**
-   * ⚠️ THE LAST BLOCK IS A QUESTION, AND ANSWERING IT ENDS THE WALKTHROUGH. It
-   * replaced three steps that toured panels. Picking any of the three finishes
-   * the tutorial, which opens the chat and fires the confetti, and the card
-   * itself travels up to sit above the composer as a to-do list. The other two
-   * stay there to be tried whenever.
-   */
-  choose: {
-    lines: ["Now, let's dive into what you came here for.", "What do you want to try first?"],
-    card: { kind: "choose" },
-  },
-
-  /**
-   * ⚠️ THE GREETING USES A NAME AND HAS TO SURVIVE NOT HAVING ONE. It reads "Hi
-   * Austin" off `signals.firstName`, falls back to the business name, and falls
-   * back again to a plain hello. Email signups never supply a first name, so the
-   * nameless version is not an edge case, it is a large minority. See
-   * TutorialStepBlock for the assembly.
-   */
-  site_scan: {
-    lines: [
-      // The name is prepended by TutorialStepBlock. This is the rest of it.
-      "I'm Blot.",
-      "Here to run and manage your Meta ads.",
-      "My goal is to help you to achieve your goals.",
-      "In this tutorial you'll get to test the three things I do well:",
-    ],
-    /**
-     * ⚠️ A NUMBERED LIST, NOT BULLETS, because these are the three halves of the
-     * job rather than three properties of one thing. TutorialRankedList already
-     * numbers, and the owner asked for it numbered.
-     */
-    ranked: [
-      { title: "Plan and create campaigns" },
-      { title: "Monitor, analyze and scale campaigns" },
-      { title: "Create ads, hooks and copy" },
-    ],
-    after: [
-      "And yes, I can push and manage campaigns direclty on Meta, when you want.",
-      "For safety, I never execute anything until you approve. You always have oversight.",
-      "We'll start by pulling some products from your website.",
-    ],
-    card: {
-      kind: "action",
-      title: "Pull my products",
-      // ⚠️ ONE SHORT LINE. It shares a subline with the owner's domain on a
-      // single-row card, so anything longer wraps the card back to the height it
-      // was just cut down from.
-      body: "A few products to start. Add the rest yourself.",
-      cta: "Yes, pull them in",
-      running: "Reading your site",
-      doneLabel: "Products on the way",
-      skipLabel: "Skip this",
-    },
-  },
-
-  page_scan: {
-    lines: [
-      "Now your landing page. That is where my ads will send your buyers.",
-      "A weak page wastes good ad spend. Let me read it properly.",
-    ],
-    card: {
-      kind: "action",
-      title: "Read my landing page",
-      // Same one-line rule as the card above. The prose two lines up already says
-      // why this matters, so the card only has to say what it does.
-      body: "How it holds someone arriving cold from an ad.",
-      cta: "Yes, read it",
-      running: "Reading your landing page",
-      doneLabel: "Analysis on the way",
-      skipLabel: "Skip this",
-    },
-  },
-
-  /**
-   * ⚠️ IT FILLS THE WAIT, WHICH IS WHY IT IS SECOND. The product scrape starts on
-   * the first step and runs about a minute, so this step is what the owner does
-   * while it works. The opening line says so out loud rather than leaving them to
-   * wonder what happened to the thing they just asked for.
-   */
-  brand: {
-    lines: [
-      "While I grab your products, let's review your brand.",
-      "Your brand shapes campaign strategy and ad angles.",
-      "Open your Brand from the left menu, or the tab below.",
-    ],
-    card: {
-      kind: "task",
-      task: "brand",
-      label: "Open Brand",
-      feature: "brandkit",
-    },
-    debrief: [
-      "That's your brand, pulled from your website.",
-      "Review and fix anything now, or come back after this tutorial.",
-    ],
-    nextUp: "Products",
-  },
-
-  /**
-   * ⚠️ IT WAITS FOR THE SCRAPE, AND THE WAITING LINE STAYS ON SCREEN AFTERWARDS.
-   * TutorialStepBlock keeps it once it has been shown rather than swapping it for
-   * the finished copy: the transcript is a record of what happened, and a line
-   * that deletes itself the moment it stops being true is the same bug /start's
-   * "analysis finished" event was written to avoid. An owner whose products were
-   * already in never sees it at all, which is correct.
-   *
-   * ⚠️ THESE FIELDS MATCH THE MATH, NOT THE INTUITION, AND ON AOV THE TWO
-   * DISAGREE. Break-even is UNIT PRICE x margin, not AOV x margin: a cold Meta
-   * buyer does not realise the store basket, and pricing off it hid a genuinely
-   * losing CPA behind an amber verdict on a real account. DO NOT "improve" this
-   * by promoting AOV. See project_aov_vs_unit_price.
-   */
-  products: {
-    waiting: ["Still pulling your products. This should take about a minute."],
-    lines: [
-      "Done pulling your products. I pulled a few to start.",
-      "I use your product economics to plan budgets, spend and return on ad spend.",
-      "Help me fill in the empty slots I couldn't find.",
-    ],
-    bullets: [
-      "Price: what you charge for it.",
-      "Average order value (AOV): optional. What does a buyer usually spend in one order?",
-      "Margin: what percent of your product price do you keep?",
-      "Type: physical, digital, service or subscription.",
-    ],
-    /**
-     * ⚠️ TWO ROWS, AND THE ORDER IS THE POINT. It was one signal-driven row
-     * saying "Add price, margin and type to every product", which asked the owner
-     * to go and fill in fields on a panel they had never opened. Worse, on an
-     * account whose products already carried those fields the row arrived
-     * pre-ticked and the whole step completed without anybody looking at
-     * anything. Look first, then fill in.
-     *
-     * ⚠️ THE FIRST ROW TICKS ON THE PANEL OPENING AND THE SECOND ON THE FIELDS.
-     * `stepKeyForPanel("products")` maps the panel to the first row's task, and
-     * the second is `completedBy: "signal"` so it can only be answered by a
-     * product actually carrying a margin and a type. Both are the same panel,
-     * which is fine: the rows are two different jobs in it.
-     */
-    card: {
-      kind: "tasks",
-      tasks: [
-        { task: "products", label: "View your products", feature: "products" },
-        {
-          task: "product_details",
-          label: "Add price, margin and type to every product",
-          feature: "products",
-          completedBy: "signal",
-        },
-      ],
-    },
-    after: ["Set these on each product and I'll use them in every campaign."],
-    debrief: ["Great, your profile is set."],
-  },
-
-  /**
-   * ⚠️ "EVERY CAMPAIGN GETS ITS OWN READ" IS LITERALLY TRUE, NOT A PROMISE.
-   * resolvePageAudit takes the campaign's `product`, `objective`, `situation` and
-   * `adCreative`, and its reuse lookup is keyed on the product — so a campaign
-   * read is judged against that campaign, and a general read cannot stand in for
-   * one about a specific product. Checked against the code before it was written
-   * here, because a tutorial that oversells the product is the worst place to
-   * find out. See services/analysis/onDemand/pageAuditStore.
-   */
-  landing: {
-    lines: [
-      "Your landing page read is ready.",
-      "I rated it on speed, clarity, and what makes people leave. Open Landing page to see it.",
-    ],
-    card: {
-      kind: "task",
-      task: "landing",
-      label: "Open my landing page read",
-      feature: "landing",
-    },
-    debrief: [
-      "Your read is on the left. This one was general, just to show you.",
-      "When you build a campaign I read the page again, for that product. Next, let's connect Meta.",
-    ],
-    // ⚠️ NO `nextUp: "Integrations"` ANY MORE. The heading is a promise about a
-    // row in the menu, and Integrations moved into the account menu at the foot
-    // of the rail, so naming it sent the owner scanning a rail it is not in. The
-    // hand-off is the last debrief line instead. Same call as product_details.
-  },
-
-  /**
-   * ⚠️ THE DEBRIEF BRANCHES ON WHETHER THEY CONNECTED OR SKIPPED, and the skip
-   * version has to be honest about what it costs rather than waving it away.
-   * Building ads and campaigns still works without Meta; managing live campaigns
-   * does not. TutorialStepBlock picks between these two.
-   */
-  meta: {
-    lines: [
-      "One more step before we test creating ads and campaigns.",
-      "Connect your Meta account. It takes about 10 seconds.",
-    ],
-    card: {
-      kind: "connect",
-      task: "meta",
-      label: "Connect Meta",
-      doneLabel: "Meta connected",
-      feature: "integrations",
-      // ⚠️ ONLY SHOWN AFTER A CONNECT ACTUALLY FAILS. See TutorialConnectCard.
-      skipLabel: "Skip for now",
-    },
-    debrief: ["Great, we're connected."],
-    skippedDebrief: [
-      "Since you skipped Meta, you can still build campaigns and ads.",
-      "I won't be able to manage your Meta campaigns until you connect.",
-      "You can connect later in your profile integration settings.",
-    ],
-    /**
-     * ⚠️ THE ONE HEADING THAT IS NOT A PLACE, AND IT USED TO SAY "Campaigns".
-     * That was true when connecting Meta handed straight into a tour of the
-     * Campaigns panel; the step after it now asks what the owner wants to try, so
-     * the heading was announcing a destination the walkthrough never goes to and
-     * sending them scanning the rail for it. Every other heading names a menu row
-     * verbatim because the owner is about to go looking for that exact word —
-     * this one names the section of the conversation instead, which is what
-     * follows it. Owner's call 2026-09-10.
-     */
-    nextUp: "Try it out",
-  },
-};
-
-/**
- * What Blot says once the gate is off. Rendered under the last step rather than
- * as a step of its own, because there is nothing left to do to it.
- */
-export const TUTORIAL_OUTRO = {
-  // ⚠️ FIRST PERSON, same fix as the unlock cta. "Your agent Blot is unlocked"
-  // is me announcing myself by name in the third person.
+export const TUTORIAL_INTRO = {
   lines: [
-    "Congratulations. The tour is done and I'm unlocked.",
-    "Try one of these first to get a feel for how I work. Ask me anything as you go.",
+    "I help run and manage your Meta ads.",
+    "I can generate ads, run entire campaigns, or analyze your existing campaigns.",
+    "Try it out below!",
   ],
+  // Its own line so it can drop off once Meta is connected.
+  metaLine: "The first thing I recommend is connecting your Meta account. It takes 10 seconds.",
+  connect: "Connect Meta",
+  connected: "Meta connected",
+  // The button's label through each phase of the connect (see connectPhase).
+  connecting: { window: "Finish in the Meta window", exchange: "Connecting Meta", done: "Finishing up" },
+  pick: "Try one.",
+  skip: "Skip tutorial",
+  started: "Tutorial started. Your three tasks are above the chat box.",
+  skipped: "Tutorial skipped. Tips are in the top right whenever you want them.",
+  newChat: "Start new chat",
+};
+
+/** A task's own chat, while the server is still making it. See TutorialTaskChatPrelude. */
+export const TUTORIAL_TASK_CHAT = {
+  preparing: "Getting this chat ready...",
 };
 
 /**
- * ⚠️ ONE TITLE FOR BOTH PLACES THE TASKS APPEAR, because they are the same box.
- * The preview inside the last step animates into the dock above the composer on
- * unlock (a shared `layoutId` — see TutorialTasksDock), and a card that changes
- * its own heading mid-flight reads as two different boxes swapping rather than
- * one moving.
+ * The three tasks, as the intro and the strip above the chat box name them.
+ * Keyed by the task ids in tutorialSteps (TASK_IDS).
  */
+export const TUTORIAL_TASK_COPY = {
+  ad: { title: "Make an ad", body: "For one of your products, ready in a few minutes." },
+  analysis: { title: "Analyze a campaign", body: "I read a Meta campaign and say what to change." },
+  campaign: { title: "Build a campaign", body: "A full draft, ready to launch when you are." },
+};
+
+/** The strip above the chat box while the tutorial runs. */
+export const TUTORIAL_STRIP = {
+  title: "Welcome tutorial",
+  count: (done, total) => `${done} of ${total} done`,
+  skip: "Skip tutorial",
+  inProgress: "In progress",
+  skipped: "Skipped",
+};
+
+/**
+ * The floating tips list for someone who skipped. Keyed by the ids in
+ * tutorialSteps (CHECKLIST).
+ */
+export const CHECKLIST_COPY = {
+  title: "Get to know Blot",
+  hide: "Hide for good",
+  items: {
+    brandkit: {
+      title: "Review your Brand Kit",
+      body: "What I learned from your site. It shapes every ad.",
+    },
+    products: { title: "Add your products", body: "I build ads and budgets around them." },
+    campaign: { title: "Build a campaign", body: "Ask me in chat, or start one in Campaigns." },
+    analysis: { title: "Analyze a campaign", body: "Pick one and I say what to change." },
+    auto_agent: {
+      title: "Schedule an auto-agent",
+      body: "I check your campaigns on a schedule and email you only when something needs you.",
+    },
+    creatives: { title: "Make an ad in chat", body: "Ask me for an ad for one of your products." },
+  },
+};
+
+/**
+ * The ad task, as Blot walks it in the thread (TutorialAdTask). It reads live
+ * state, so each line is for one state: no product yet, pulling, pull failed,
+ * products ready, ad on its way, ad made.
+ */
+export const AD_TASK = {
+  intro: "Let's make an ad.",
+  needProduct:
+    "First we'll need to add some products. I can pull a few from your site to test, or add one manually.",
+  // Services, software and apps have no shelf to pull from. See businessType.
+  needOffer:
+    "First I need what you sell. Add it by hand as a product: a name, a price and a picture.",
+  pull: "Pull products",
+  addByHand: "Add products",
+  pulling: "I'm pulling a few products from your website...",
+  failed: {
+    empty: "I couldn't read products off your site. Add one by hand and we'll keep going.",
+    no_site: "I don't have a website on file for you. Add a product by hand.",
+    billing: "This needs credits you don't have right now. Pick a plan and I'll run it.",
+    other: "I couldn't pull products from your site. Add one by hand and we'll keep going.",
+  },
+  pick: "Pick a product and I'll make the ad.",
+  making: (title) =>
+    `Making an ad for ${title}. Pick a direction below and it takes a few minutes.`,
+  done: "Your ad is below.",
+};
+
+/** The analysis task, walked live in the thread (TutorialAnalysisTask). */
+export const ANALYSIS_TASK = {
+  intro:
+    "Let's analyze a campaign.",
+  needMeta: "First, connect Meta so I can see your campaigns. It takes about 10 seconds.",
+  noCampaigns:
+    "I don't see any campaigns on this Meta account yet. Build one in the campaign task first.",
+  pick: "Which campaign should I analyze?",
+  paused: "Paused",
+  ended: "Ended",
+  running: (name) =>
+    `Analyzing ${name}. This takes about 3 to 4 minutes, and you can keep chatting meanwhile.`,
+  failed: "That read didn't finish. Try again in a moment.",
+  retry: "Try again",
+  skip: "Skip this task",
+  skipped: "Skipped. You can analyze a campaign any time from Campaigns.",
+  done: "Your analysis is ready.",
+};
+
+/** The campaign task, walked live in the thread (TutorialCampaignTask). */
+export const CAMPAIGN_TASK = {
+  intro:
+    "Let's build a campaign.",
+  pick: "Which product is this campaign for?",
+  building: (title) =>
+    `Building a campaign for ${title}. Answer few questions below and I'll take it from there.`,
+  done: "Your campaign draft is ready.",
+};
+
+/**
+ * What Blot says once a campaign draft is built (CampaignBeat): the draft, the
+ * morning check, the Brand Kit, then Meta. Each topic is said in full the first
+ * time it comes up in the tutorial, and in one line after that.
+ */
+export const CAMPAIGN_BEAT = {
+  lines: [
+    "Your campaign draft is ready. Nothing is live, and nothing goes to Meta until you approve it.",
+  ],
+  open: "Open the draft",
+  agent: {
+    full: "When you launch it, I check it every morning at 8 and email you only when something needs you. That's already set up for this campaign.",
+    soft: "When you launch it, the morning check starts on its own.",
+  },
+  brandKit: {
+    full: "Your Brand Kit decided the angles and the copy in this draft. The closer it is to how you'd describe your business, the better every campaign gets.",
+    soft: "Your Brand Kit shaped this draft too.",
+  },
+  meta: {
+    full: "Last step before you can launch: connect Meta. It takes about 10 seconds.",
+    connected: "You're connected to Meta, so you can launch it whenever you're ready.",
+  },
+};
+
+/** The morning check offer, after an analysis (AutoAgentOffer). */
+export const AUTO_AGENT = {
+  turnOn: "Turn on the morning check",
+  on: "Morning check is on. I'll read it every day at 8am.",
+  waiting: "Morning check is set. It starts the day this campaign runs again.",
+  already: "This campaign already has a morning check.",
+  failed: "Couldn't turn it on. You can do it in Settings under Auto Agent.",
+  openReport: "Open the report",
+};
+
+/**
+ * What Blot says once a task's result lands, as its own message at the bottom of
+ * the thread so it reads after the thing it is about. `content` is the row's
+ * stored text (what the model reads as history); the rendered block is built
+ * from the rest. A `_soft` variant is used when the topic was already introduced.
+ */
+const BRAND_KIT_FULL = [
+  "One thing worth a minute: your Brand Kit.",
+  "I filled it in from your site. It decides the angles, the copy and the look of every ad and campaign I make. The closer it is to how you'd describe your business, the better the results.",
+];
+const BRAND_KIT_SOFT = [
+  "Your Brand Kit shaped this one too. Fix anything there and every ad and campaign after it gets better.",
+];
+
+export const TUTORIAL_BEATS = [
+  {
+    id: "ad_done",
+    lines: [
+      "Your ad is ready. Creatives is open now in the menu on the left.",
+      "Every ad you make is saved there, next to templates and competitor ads you can copy.",
+    ],
+    brandKit: BRAND_KIT_FULL,
+  },
+  {
+    id: "ad_done_soft",
+    lines: ["Your ad is ready. Creatives is open now in the menu on the left."],
+    brandKit: BRAND_KIT_SOFT,
+  },
+];
+
+export const BRAND_KIT_CTA = "Open Brand Kit";
+
+const AGENT_FULL = [
+  "I can do this for you every morning. At 8am I read the campaign again and email you only when something needs you.",
+];
+const AGENT_SOFT = [
+  "Want me to keep checking this one every morning? I'll only email you when something needs you.",
+];
+
+TUTORIAL_BEATS.push(
+  { id: "campaign_done", lines: CAMPAIGN_BEAT.lines, campaign: true },
+  {
+    id: "analysis_done",
+    lines: ["Your analysis is ready. Open the report to see what I found."],
+    autoAgent: AGENT_FULL,
+  },
+  {
+    id: "analysis_done_soft",
+    lines: ["Your analysis is ready. Open the report to see what I found."],
+    autoAgent: AGENT_SOFT,
+  }
+);
+
 export const TUTORIAL_TASKS_TITLE = "Try these first";
 
 /**
@@ -346,6 +272,7 @@ export const TUTORIAL_TASKS_TITLE = "Try these first";
 export const TUTORIAL_TASKS = [
   {
     id: "copy_ad",
+    tutorialTask: "ad",
     signal: "ad_copied",
     // The button in the picker. Short, because three sit in a row.
     choice: "Create an ad",
@@ -400,6 +327,7 @@ export const TUTORIAL_TASKS = [
   },
   {
     id: "draft_campaign",
+    tutorialTask: "campaign",
     signal: "first_campaign_created",
     choice: "Create a campaign",
     title: "Draft a campaign",
@@ -435,6 +363,7 @@ export const TUTORIAL_TASKS = [
   },
   {
     id: "analyze_campaign",
+    tutorialTask: "analysis",
     signal: "campaign_analyzed",
     choice: "Analyze a campaign",
     title: "Analyze a campaign",
@@ -495,7 +424,7 @@ export const CHOICE_CLOSING = {
   remaining: (labels) =>
     labels.length === 0
       ? "that's everything I wanted to show you."
-      : `try ${labels.join(" or ")} from the tasks above.`,
+      : `try ${labels.join(" or ")} from the list above the chat box.`,
 };
 
 export const TRY_THIS_TITLE = "Try this";
@@ -544,8 +473,9 @@ export const TUTORIAL_FINALE = {
    * feature.
    */
   tips: [
-    "Find and upload templates and competitor ads in the Creatives menu.",
-    "Start a new chat per topic so it stays focused.",
+    "Start a new chat for each topic. Long chats make me slower and less sharp.",
+    "Type @ to pick one of your products.",
+    "Type # to pick a saved image or ad.",
   ],
   /**
    * ⚠️ THE LAST BEAT IS A BUTTON, NOT A SENTENCE. "Try starting a new chat from

@@ -33,6 +33,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/services/database/server";
 import { TASK_KEYS } from "@/lib/tutorial/taskSignals";
+import { newProgress } from "@/lib/tutorial/tutorialSteps";
 
 const ENABLED =
   process.env.NODE_ENV !== "production" || process.env.VERCEL_ENV === "preview";
@@ -102,7 +103,7 @@ export async function POST() {
   // whatever else has been put in it.
   const next = { ...(profile?.getting_started || {}) };
   for (const key of TASK_KEYS) delete next[key];
-  next.tutorial = { started_at: new Date().toISOString(), done: {}, skipped: {} };
+  next.tutorial = newProgress(new Date().toISOString());
 
   const { error } = await supabase
     .from("user_profiles")
