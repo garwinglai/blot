@@ -33,6 +33,7 @@ import {
   CAMPAIGN_ANALYST_DISCIPLINE,
   ANALYSIS_LIVES_IN_THE_PANEL,
 } from "./modeBlocks";
+import { CAMPAIGN_ANALYST_SLIM, chatViewOf } from "./campaignAnalystSlim";
 
 
 /**
@@ -351,7 +352,9 @@ export function buildSimplePromptParts({
   if (plan && mode !== "analyze") parts.push(ADD_AD_SET_BLOCK, ADD_AD_BLOCK);
   // Analyzing a live campaign → add the strict-analyst discipline (grounding, funnel diagnosis,
   // explain-first/consent, budget-move rules). Planning/converse turns don't get it.
-  if (mode === "analyze" && hasCampaignContext) parts.push(CAMPAIGN_ANALYST_DISCIPLINE);
+  if (mode === "analyze" && hasCampaignContext) {
+    parts.push(chatViewOf() === "slim" ? CAMPAIGN_ANALYST_SLIM : CAMPAIGN_ANALYST_DISCIPLINE);
+  }
 
   // ── THE FIRST CACHE CUT ──
   // Everything above holds for the whole conversation AND across conversations for
