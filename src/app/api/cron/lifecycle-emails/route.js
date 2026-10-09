@@ -26,6 +26,12 @@ import { findDueAccounts } from "@/services/activation/findDueAccounts";
 import { runActivation } from "@/services/activation/runActivation";
 import { sendTrialEndedEmails } from "@/services/trialEnded/sendTrialEndedEmails";
 
+// ⚠️ recordCronRun takes { name, startedAt, ok, errors }. This route used to pass { job, level,
+// detail }, which it ignores: every heartbeat logged as "undefined", and a failed sweep as ok.
+const CRON_NAME = "lifecycle-emails";
+// A trial-ended sweep that threw is a per-item failure: the activation sends still ran.
+const trialErrors = (trial) => (trial?.error ? [`trial-ended sweep: ${trial.error}`] : []);
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -65,7 +71,7 @@ export async function GET(request) {
     due = await findDueAccounts(admin, { limit: MAX_PER_RUN });
   } catch (err) {
     console.error("[cron:lifecycle-emails] sweep failed:", err?.message);
-    await recordCronRun({ job: "lifecycle-emails", level: "error", detail: err?.message });
+    await recordCronRun({ name: CRON_NAME, startedAt, ok: false, errors: [err?.message] });
     return NextResponse.json({ error: "sweep failed" }, { status: 500 });
   }
 
@@ -73,7 +79,10 @@ export async function GET(request) {
   // job that only reports when it has work is indistinguishable from a job that has
   // stopped — which is how the health page learns to be ignored.
   if (due.length === 0) {
-    await recordCronRun({ job: "lifecycle-emails", level: "info", detail: `no activation due, ${trialSent} trial-ended`, idle: trialSent === 0 });
+    await recordCronRun({
+      name: CRON_NAME, startedAt, processed: 0, idle: trialSent === 0 && !trial.error,
+      errors: trialErrors(trial), details: { trial_ended: trialSent, dry_run: dryRun },
+    });
     return NextResponse.json({ processed: 0, idle: trialSent === 0, trialEnded: trial });
   }
 
@@ -96,9 +105,9 @@ export async function GET(request) {
   const sent = results.filter((r) => r.status === "sent").length;
   const failed = results.filter((r) => r.status === "failed").length;
   await recordCronRun({
-    job: "lifecycle-emails",
-    level: failed > 0 ? "error" : "info",
-    detail: `${sent} sent, ${results.length - sent} not, ${trialSent} trial-ended (${dryRun ? "dry run" : "live"})`,
+    name: CRON_NAME, startedAt, processed: results.length,
+    errors: [...trialErrors(trial), ...results.filter((r) => r.status === "failed")],
+    details: { sent, not_sent: results.length - sent, trial_ended: trialSent, dry_run: dryRun },
   });
 
   return NextResponse.json({ processed: results.length, sent, failed, dryRun, results, trialEnded: trial });
