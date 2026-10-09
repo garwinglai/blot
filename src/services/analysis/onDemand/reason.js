@@ -397,11 +397,13 @@ function buildLandingPageBlock(landingPages) {
 }
 
 /**
- * Which fact view the model reads. "slim" (factView/slimFacts.js) is measurements only, under
- * evaluation against the current view (scripts/agent-eval); the current view stays the default
- * until it wins. ANALYSIS_FACT_VIEW=slim switches every caller.
+ * Which fact view the model reads, for the full read AND the morning check (both build here).
+ * "slim" (factView/slimFacts.js) is the default since 2026-10-09: measurements only, no verdict
+ * labels, every day shown. It beat the labelled view blind on 6 mornings (scripts/agent-eval/
+ * factViewCompare.mjs: avg rank 1.45 vs 2.27, 30% fewer input tokens). ANALYSIS_FACT_VIEW=current
+ * brings the labelled view back without a deploy of code.
  */
-const factViewOf = (context) => context.factView || process.env.ANALYSIS_FACT_VIEW || "current";
+const factViewOf = (context) => context.factView || process.env.ANALYSIS_FACT_VIEW || "slim";
 
 /** Yesterday in the owner's timezone: the last full day the slim view's daily rows run to. */
 function yesterdayIn(timeZone) {
