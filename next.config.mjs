@@ -28,6 +28,10 @@ const nextConfig = {
       "./node_modules/@img/sharp-linux-*/**",
       "./node_modules/@img/sharp-darwin-*/**",
     ],
+    // @sparticuz/chromium reads its compressed browser from bin/ by a path built at runtime,
+    // so the tracer never sees it. Without this every designed ad fails on Vercel with
+    // "The input directory .../@sparticuz/chromium/bin does not exist". API routes only (67MB).
+    "/api/**": ["./node_modules/@sparticuz/chromium/bin/**"],
   },
   images: {
     remotePatterns: [
