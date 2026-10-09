@@ -148,4 +148,26 @@ describe("buildLandingPageBlock — the prompt text", () => {
     });
     expect(block).toMatch(/read on file from an earlier check, not one made for this analysis/i);
   });
+
+  it("dates a reused read so the model knows how old it is", () => {
+    const block = buildLandingPageBlock({
+      readable: true,
+      url: "https://shop.com/serum",
+      reused: true,
+      read_at: new Date(Date.now() - 3 * 86400000).toISOString(),
+      audit: { verdict: "ready", findings: [], working: [] },
+    });
+    expect(block).toMatch(/3 days ago/);
+    expect(block).toMatch(/page may have changed since/i);
+  });
+
+  it("says a fresh read came after the owner's fix", () => {
+    const block = buildLandingPageBlock({
+      readable: true,
+      url: "https://shop.com/serum",
+      fixed_at: "2026-10-08T12:00:00.000Z",
+      audit: { verdict: "ready", findings: [], working: [] },
+    });
+    expect(block).toMatch(/read fresh for this analysis, made after the owner marked a fix to this page done on Oct 8/);
+  });
 });

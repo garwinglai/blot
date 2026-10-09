@@ -13,11 +13,14 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const resolvePageAuditMock = vi.fn();
 const loadAuditBusinessMock = vi.fn();
 const getCreativeMock = vi.fn();
+const fixTimes = new Map();
 
 vi.mock("../pageAuditStore", () => ({
   resolvePageAudit: (...a) => resolvePageAuditMock(...a),
   loadAuditBusiness: (...a) => loadAuditBusinessMock(...a),
+  pageKey: (u) => String(u).replace(/^https?:\/\/(www\.)?/, ""),
 }));
+vi.mock("../pageFixTimes", () => ({ loadPageFixTimes: async () => fixTimes }));
 vi.mock("@/services/meta/ads", () => ({ getCreative: (...a) => getCreativeMock(...a) }));
 
 const { resolveLandingPageAudits } = await import("../landingPageAudits");
@@ -41,6 +44,7 @@ const ok = (over = {}) => ({
 const ctx = () => ({ supabase: {}, userId: "u1", product: { name: "Serum" }, objective: "OUTCOME_SALES" });
 
 beforeEach(() => {
+  fixTimes.clear();
   resolvePageAuditMock.mockReset();
   loadAuditBusinessMock.mockReset();
   getCreativeMock.mockReset();
@@ -251,5 +255,17 @@ describe("resolveLandingPageAudits — what comes back", () => {
     }, ctx());
     expect(pages[0].skipped_reason).toBe("not_a_web_page");
     expect(resolvePageAuditMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes the owner's fix time so a read made before it is not reused", async () => {
+    fixTimes.set("shop.com/real", "2026-10-08T12:00:00.000Z");
+    const pages = await resolveLandingPageAudits("tok", { ads: [leaker({ linkUrl: "https://www.shop.com/real" })] }, ctx());
+    expect(resolvePageAuditMock.mock.calls[0][0].notBefore).toBe("2026-10-08T12:00:00.000Z");
+    expect(pages[0].fixed_at).toBe("2026-10-08T12:00:00.000Z");
+  });
+
+  it("reuses as before when the owner has marked no fix to the page", async () => {
+    await resolveLandingPageAudits("tok", { ads: [leaker({ linkUrl: "https://shop.com/real" })] }, ctx());
+    expect(resolvePageAuditMock.mock.calls[0][0].notBefore).toBeNull();
   });
 });

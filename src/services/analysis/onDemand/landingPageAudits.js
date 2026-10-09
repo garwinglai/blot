@@ -21,7 +21,8 @@
 import { getCreative } from "@/services/meta/ads";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { isWebUrl, destinationKey, pickCandidates, proactiveCandidate } from "./landingPage";
-import { resolvePageAudit, loadAuditBusiness } from "./pageAuditStore";
+import { resolvePageAudit, loadAuditBusiness, pageKey } from "./pageAuditStore";
+import { loadPageFixTimes } from "./pageFixTimes";
 import { PAGE_SITUATIONS } from "./pageAnalysisBrief";
 
 /**
@@ -107,7 +108,11 @@ export async function resolveLandingPageAudits(accessToken, facts, ctx = {}) {
    * SaaS free trial to put $59/month on the first screen. Loaded ONCE for the whole walk, not per
    * destination: three pages would otherwise be three identical queries.
    */
-  const business = ctx.business ?? (await loadAuditBusiness(ctx.supabase, ctx.userId));
+  const [business, fixTimes] = await Promise.all([
+    ctx.business ?? loadAuditBusiness(ctx.supabase, ctx.userId),
+    // A page the owner marked fixed is read again rather than reused. Once per walk, like business.
+    loadPageFixTimes(ctx.supabase, ctx.userId),
+  ]);
 
   // Bounded walk: without a cap, a campaign where every ad leaks and none carries a linkUrl would
   // fire one getCreative per ad just to find 3 distinct pages.
@@ -149,6 +154,7 @@ export async function resolveLandingPageAudits(accessToken, facts, ctx = {}) {
       : null;
 
     const stage = pageStage(candidate);
+    const fixedAt = fixTimes.get(pageKey(url)) || null;
     let result;
     try {
       result = await resolvePageAudit({
@@ -166,6 +172,7 @@ export async function resolveLandingPageAudits(accessToken, facts, ctx = {}) {
         situation: PAGE_SITUATIONS.DIAGNOSING,
         leakNote: stage ? `${stage.replace(/_/g, " ")} is the step losing people` : null,
         adCreative,
+        notBefore: fixedAt,
       });
     } catch (err) {
       // A page that could not be read must never cost the analysis. The marker tells the model to
@@ -204,6 +211,10 @@ export async function resolveLandingPageAudits(accessToken, facts, ctx = {}) {
       audit: result.audit,
       row: result.row,
       reused: result.reused,
+      // When this read was made, so the analysis can say how old it is, and when the owner last
+      // marked a fix to this page done (null when they have not this week).
+      read_at: result.row?.created_at || result.audit?.created_at || null,
+      fixed_at: fixedAt,
     });
     dogfoodLog(
       `[BLOT DOGFOOD] LP audit: ${result.reused ? "REUSED" : "FRESH"} read of ${url}`

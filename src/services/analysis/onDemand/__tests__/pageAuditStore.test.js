@@ -115,6 +115,18 @@ describe("findRecentAudit — what may stand in for a fresh read", () => {
     expect(db.calls.filters.user_id).toBe("u1");
   });
 
+  // The owner marked a fix to the page done: reads from before it describe a page that is gone.
+  it("moves the cutoff up to the owner's fix, but never past the reuse window", async () => {
+    const fixed = new Date(Date.now() - 86400000).toISOString();
+    const db = fakeDb({ rows: [] });
+    await findRecentAudit({ supabase: db, userId: "u1", url: "https://shop.com/serum", notBefore: fixed });
+    expect(db.calls.filters.created_at).toBe(fixed);
+
+    const old = fakeDb({ rows: [] });
+    await findRecentAudit({ supabase: old, userId: "u1", url: "https://shop.com/serum", notBefore: "2020-01-01T00:00:00.000Z" });
+    expect(Date.parse(old.calls.filters.created_at)).toBeGreaterThan(Date.now() - AUDIT_REUSE_WINDOW_MS - 5000);
+  });
+
   /**
    * The reuse that would be wrong rather than merely thin: two products sharing a destination.
    * Product A's read carries a price check against product A, and handing it to a campaign selling

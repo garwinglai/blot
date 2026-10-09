@@ -329,6 +329,22 @@ export function leanFactsForPrompt(factSheet) {
 // Meta-CDN URL would throw and kill the call. Bytes ride inline.
 // The text half of the landing-page audit (the screenshot tiles ride as image parts). When the
 // page couldn't be read, we still say so + which leak it was, so the model advises a manual check.
+/**
+ * Which read this is and how old. A reused read can be up to a week old, and the page may have
+ * changed since. With the date the model can weigh it against the numbers instead of taking it as
+ * today's page.
+ */
+function readWhen(lp) {
+  const day = (iso) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  const fixed = lp.fixed_at ? `, made after the owner marked a fix to this page done on ${day(lp.fixed_at)}` : "";
+  if (!lp.reused) return ` (read fresh for this analysis${fixed})`;
+  const at = Date.parse(lp.read_at);
+  if (!Number.isFinite(at)) return " (this is the read on file from an earlier check, not one made for this analysis)";
+  const days = Math.max(0, Math.floor((Date.now() - at) / 86400000));
+  const age = days === 0 ? "earlier today" : days === 1 ? "1 day ago" : `${days} days ago`;
+  return ` (this is the read on file from ${day(lp.read_at)}, ${age}, made by an earlier check and not for this analysis. The page may have changed since)`;
+}
+
 function buildOneLandingPageBlock(lp, { index, total }) {
   const who = lp.ad_name || lp.ad_ref || (lp.proactive ? "the highest-spend ad" : "the worst-leaking ad");
   const stage = lp.weak_stage || "landing";
@@ -373,7 +389,7 @@ function buildOneLandingPageBlock(lp, { index, total }) {
     // ⚠️ SAY WHICH READ THIS IS. A reused row was stored by an earlier check — the campaign build,
     // the panel, a previous analysis — and was NOT made with this leak or this ad in mind. Left
     // unsaid, the model treats a week-old general read as a diagnosis of today's leak.
-    `${why} It has already been read in full${lp.matched_ad ? ", against this ad's own copy and picture" : ""}${lp.reused ? " (this is the read on file from an earlier check, not one made for this analysis)" : ""}. You did not see the page yourself — do NOT describe anything that is not below.`,
+    `${why} It has already been read in full${lp.matched_ad ? ", against this ad's own copy and picture" : ""}${readWhen(lp)}. You did not see the page yourself — do NOT describe anything that is not below.`,
     a.page_type ? `Read as: ${a.page_type}.` : "",
     a.verdict ? `Verdict: ${a.verdict}.` : "",
     a.summary ? `Summary: ${a.summary}` : "",

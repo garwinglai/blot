@@ -81,12 +81,14 @@ export function pageKey(url) {
  *
  * @returns {Promise<Object|null>} the audit row, newest first, or null
  */
-export async function findRecentAudit({ supabase, userId, url, productId = null, maxAgeMs = AUDIT_REUSE_WINDOW_MS }) {
+export async function findRecentAudit({ supabase, userId, url, productId = null, maxAgeMs = AUDIT_REUSE_WINDOW_MS, notBefore = null }) {
   if (!supabase || !userId || !url) return null;
   const key = pageKey(url);
   if (!key) return null;
 
-  const cutoff = new Date(Date.now() - maxAgeMs).toISOString();
+  // `notBefore`: the owner changed the page then, so a read made before it describes a page that is gone.
+  const windowStart = Date.now() - maxAgeMs;
+  const cutoff = new Date(Math.max(windowStart, Date.parse(notBefore) || 0)).toISOString();
   const { data, error } = await supabase
     .from("landing_page_audits")
     .select("*")
@@ -190,6 +192,7 @@ export async function storeAudit({ supabase, userId, audit, productId = null, ob
  * @param {Object} [params.meter]         billing meter for the vision call
  * @param {boolean} [params.reuse]        false forces a fresh read (the owner asked for one)
  * @param {number} [params.maxAgeMs]      how old a stored read may be and still stand in
+ * @param {string} [params.notBefore]     ISO time the owner changed the page; older reads never stand in
  * @param {number} [params.speedWait]     how long to wait on a cold PageSpeed measurement
  * @param {AbortSignal} [params.abortSignal]
  * @param {string} [params.situation]     which of PAGE_SITUATIONS — the analyzer passes DIAGNOSING
@@ -208,6 +211,7 @@ export async function resolvePageAudit({
   meter,
   reuse = true,
   maxAgeMs = AUDIT_REUSE_WINDOW_MS,
+  notBefore = null,
   speedWait,
   abortSignal,
   situation,
@@ -215,7 +219,7 @@ export async function resolvePageAudit({
   adCreative = null,
 }) {
   if (reuse) {
-    const existing = await findRecentAudit({ supabase, userId, url, productId, maxAgeMs });
+    const existing = await findRecentAudit({ supabase, userId, url, productId, maxAgeMs, notBefore });
     if (existing) return { audit: existing, row: existing, reused: true, unchanged: null, changedSince: false };
   }
 
