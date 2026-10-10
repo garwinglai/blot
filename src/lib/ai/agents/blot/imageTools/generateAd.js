@@ -54,7 +54,8 @@ export function createGenerateAdTool(context) {
       if (!owner_said?.trim()) return JSON.stringify({ error: "needs_owner_input", do_this_next: ASK_FIRST });
       const aspectRatio = AD_IMAGE_ASPECTS.includes(aspect_ratio) ? aspect_ratio : DEFAULT_AD_IMAGE_ASPECT;
       const n = picked?.length || Math.min(Math.max(Number(count) || 1, 1), MAX_CHAT_ADS);
-      const progress = chatAdProgress(context, n);
+      // A pick drawn as offered is already written; a pick with a change is written again.
+      const progress = chatAdProgress(context, n, { written: Boolean(picked?.length) && !(change?.trim() || picture?.trim()) });
       try {
         // ⚠️ A SCREENSHOT IS PLACED, NEVER REPAINTED (migration item 4, 2026-10-03): it went to the old
         // art director, which redrew it. The layout puts the real image inside a drawn phone or screen.

@@ -56,11 +56,10 @@ import { addUsage, hasUsage, estimateUsage, costFromProviderMetadata } from "@/l
 // provider never tells us which rate it charged. See creditConfig's warning.
 import { PROMPT_CACHE_TTL } from "@/lib/billing/creditConfig";
 import {
-  TOOL_THINKING_STEPS,
-  TOOL_REPEAT_STEPS,
   TOOL_RESULT_STEPS,
   toMessages,
 } from "./constants";
+import { toolStepLabel } from "./announceTools";
 import { untilStalled } from "./streamStall";
 import { applyCutOffNote } from "./streamFailure";
 
@@ -83,6 +82,8 @@ export async function* chatStreamUnified({
   // before the user's message so recency beats stale claims in the chat history.
   groundingBlock = "",
   tools = {},
+  // The tools say their own status line when they start (announceTools), so a tool call adds none here.
+  toolsAnnounced = false,
   model: preferredModel = null,
   mode = "converse",
   needsExtendedThinking = false,
@@ -440,10 +441,7 @@ export async function* chatStreamUnified({
         args: part.args,
         toolCallId: part.toolCallId,
       });
-      yield {
-        thinking: (calledBefore && TOOL_REPEAT_STEPS[part.toolName])
-          || TOOL_THINKING_STEPS[part.toolName] || "Processing your request...",
-      };
+      if (!toolsAnnounced) yield { thinking: toolStepLabel(part.toolName, calledBefore) };
     } else if (part.type === "tool-result") {
       sawToolResult = true;
       /**

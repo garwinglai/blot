@@ -15,6 +15,7 @@
  *   5. Translate yields to SSE, mirror streamHandler's persistence + metadata.
  */
 
+import { announceTools } from "@/lib/ai/shared/chatRuntime/announceTools";
 import { creativeV2On } from "@/lib/ads/creative/v2/flag";
 import { randomUUID } from "crypto";
 import { logEvent } from "@/lib/utils/eventLog";
@@ -819,7 +820,8 @@ async function runBlotImpl(args) {
     ledgerItemId,
   };
 
-  const tools = simpleCreative ? buildSimpleCreativeTools(ctx) : buildSimpleTools(ctx);
+  // Each tool says its status line as it starts, ahead of its own checklist (announceTools).
+  const tools = announceTools(simpleCreative ? buildSimpleCreativeTools(ctx) : buildSimpleTools(ctx), emitSSE);
 
   // Image Studio: surface URLs the model otherwise can't see — #-mentioned
   // library assets (only id+filename reach the prompt) and the last image Blot
@@ -1058,6 +1060,7 @@ async function runBlotImpl(args) {
       // model reads, so they outrank anything older in the chat.
       groundingBlock: [planStateBlock, planPromiseBlock, campaignTail, imageManifestBlock].filter(Boolean).join("\n\n"),
       tools,
+      toolsAnnounced: true,
       model: resolvedModel,
       mode: effectiveMode,
       // Already resolved above, so chatStreamUnified forwards it rather than

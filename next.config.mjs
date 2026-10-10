@@ -31,7 +31,10 @@ const nextConfig = {
     // @sparticuz/chromium reads its compressed browser from bin/ by a path built at runtime,
     // so the tracer never sees it. Without this every designed ad fails on Vercel with
     // "The input directory .../@sparticuz/chromium/bin does not exist". API routes only (67MB).
-    "/api/**": ["./node_modules/@sparticuz/chromium/bin/**"],
+    // ./fonts/ lands at /var/task/fonts, a folder the Lambda Chromium's fontconfig reads. Its only
+    // font is Open Sans, which has no ★, ✓ or →, so those drew as blank space on every ad (production
+    // 2026-10-10: a five-star row came out empty). DejaVu Sans is the fallback for any such symbol.
+    "/api/**": ["./node_modules/@sparticuz/chromium/bin/**", "./fonts/**"],
   },
   images: {
     remotePatterns: [

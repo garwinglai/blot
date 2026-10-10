@@ -80,19 +80,16 @@ export async function photoFor({ ad, brand, productUrls, ctx, aspectRatio, meter
 // setLook: which card of a carousel this is, and card 1's drawing for the cards after it.
 export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls = [], facts = [], quotes = null, ctx = null, aspectRatio = "4:5", meter = null, budgetMs = RENDER_BUDGET_MS, reference = null, screenUrl = null, person = false, photoIn = null, card = null, setLook = null }) {
   const { width, height } = sizeFor(aspectRatio);
-  let photo = null;
   // Any ad that shows something real gets a photograph, whether it fills the frame or sits in a
   // layout (a comparison, a before and after). Drawing real things in HTML shipped blank boxes.
-  let photoMs = 0;
-  if (ad.design.render === "photo" || ad.design.photo) {
-    const t = Date.now();
-    photo = photoIn ? await photoIn : await onceMoreOnReset(() => photoFor({ ad, brand, productUrls, ctx, aspectRatio, meter, person }));
-    photoMs = Date.now() - t;
-    if (!photo.result?.ok || !photo.result.url) return { imageResult: photo.result, instruction: photo.prompt, overflow: [] };
-  }
+  const wantsPhoto = ad.design.render === "photo" || Boolean(ad.design.photo);
+  const startedAt = Date.now();
+  const left = () => budgetMs - (Date.now() - startedAt);
 
-  const tone = logoUrl ? await logoTone(logoUrl) : null;
-  const screenShape = screenUrl ? shapeOf(await measureImageRatio(screenUrl)) : null;
+  const [tone, screenShape] = await Promise.all([
+    logoUrl ? logoTone(logoUrl) : null,
+    screenUrl ? measureImageRatio(screenUrl).then(shapeOf) : null,
+  ]);
   // The only figures this ad may show: its own words, already checked against the business's facts,
   // and those facts themselves (the product's price, the offer), so a true "$98" is never pulled.
   const allowed = [ad.hook, ad.design.picture, ad.headline, ad.primary_text, ad.description, ad.draft?.headline, ad.draft?.primary_text, ad.draft?.description, ...facts].filter(Boolean);
@@ -102,8 +99,21 @@ export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls 
   // A real quote, not quote marks: a picture puts its drawn screen's words in marks too (round 14).
   const ideaQuotes = Array.isArray(quotes) && usesCustomerWords(`${ad.hook || ""} ${ad.design.picture || ""}`, quotes);
   const quotesForLayout = !Array.isArray(quotes) ? null : ideaQuotes ? quotes : [];
-  const draw = async (faults) => {
-    const html = await writeAdHtml({ ad, brand, width, height, hasLogo: Boolean(logoUrl), logoTone: tone, hasPhoto: Boolean(photo), hasProduct: productUrls.length > 0, quotes: quotesForLayout, overflow: faults, reference, hasScreen: Boolean(screenUrl), screenShape, card, setLook });
+  const writeHtml = (faults) => writeAdHtml({ ad, brand, width, height, hasLogo: Boolean(logoUrl), logoTone: tone, hasPhoto: wantsPhoto, hasProduct: productUrls.length > 0, quotes: quotesForLayout, overflow: faults, reference, hasScreen: Boolean(screenUrl), screenShape, card, setLook });
+
+  const writeStart = Date.now();
+  let firstWriteMs = 0;
+  // ⚠️ THE PHOTOGRAPH AND THE FIRST LAYOUT ARE MADE AT ONCE (2026-10-10). The layout writer never sees
+  // the photograph, only that there is one at PHOTO_URL, so waiting for it cost the whole image call
+  // (20-60s) on every photo ad. A failed photograph throws the layout away.
+  const [photo, firstHtml] = await Promise.all([
+    wantsPhoto ? (photoIn || onceMoreOnReset(() => photoFor({ ad, brand, productUrls, ctx, aspectRatio, meter, person }))) : null,
+    writeHtml([]).then((html) => { firstWriteMs = Date.now() - writeStart; return html; }),
+  ]);
+  if (photo && (!photo.result?.ok || !photo.result.url)) return { imageResult: photo.result, instruction: photo.prompt, overflow: [] };
+
+  const draw = async (faults, written = null) => {
+    const html = written || await writeHtml(faults);
     const filled = html.replaceAll("PHOTO_URL", photo?.result.url || "").replaceAll("PRODUCT_URL", productUrls[0] || "").replaceAll("LOGO_URL", logoUrl || "").replaceAll("SCREEN_URL", screenUrl || "");
     // The idea's own words, so words the layout adds can be counted (addedWordsOnCanvas).
     const idea = [ad.hook, ad.design.picture, brand?.name].filter(Boolean).join(" ");
@@ -125,11 +135,11 @@ export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls 
   // is taken over after LEASE_TTL_MS (4 min) of quiet, and a Vercel run ends at 300s. Four layouts
   // at 2-3 minutes each kept an ad past both: every run was declared dead mid-ad and restarted from
   // scratch, so nothing was ever saved. Past the budget the best draw so far ships.
-  const startedAt = Date.now() - (photo ? photoMs : 0);
-  const left = () => budgetMs - (Date.now() - startedAt);
-  let drawn = await draw([]);
+  const renderStart = Date.now();
+  let drawn = await draw([], firstHtml);
   let best = drawn;
-  let lastDrawMs = Date.now() - startedAt - (photo ? photoMs : 0);
+  // What one more layout costs: the first one's write plus its render, never the photograph's time.
+  let lastDrawMs = firstWriteMs + (Date.now() - renderStart);
   const seen = [...drawn.overflow];
   const faults = drawn.overflow.length ? drawn.overflow : left() > REVIEW_MS ? await reviewAd({ png: drawn.png, ad, brand, quotes, meter }) : [];
   for (let redraws = 0; faults.length && redraws < 3; redraws += 1) {

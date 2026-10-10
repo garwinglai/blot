@@ -67,3 +67,30 @@ describe("draw, look, redraw once", () => {
     expect(brief).toContain("The ad argues: Straight answers.");
   });
 });
+
+describe("the photograph and the first layout are made at once", () => {
+  const photoAd = { ...ad, design: { ...ad.design, render: "photo", photo: "A hand holding the cup." } };
+  beforeEach(() => { draws.length = 0; vi.mocked(htmlToPng).mockReset(); vi.mocked(reviewAd).mockReset(); });
+
+  it("starts the layout before the photograph is back", async () => {
+    const { renderCreativeChecked } = await import("@/lib/ai/agents/blot/creativePhase/generation/renderCreativeChecked");
+    let layoutsWhenPhotoLanded = null;
+    vi.mocked(renderCreativeChecked).mockImplementation(async () => {
+      await new Promise((r) => setTimeout(r, 5));
+      layoutsWhenPhotoLanded = draws.length;
+      return { ok: true, url: "https://fal/photo.png" };
+    });
+    vi.mocked(htmlToPng).mockResolvedValue({ png: Buffer.from("a"), overflow: [] });
+    vi.mocked(reviewAd).mockResolvedValue([]);
+    await renderV2Creative({ ad: photoAd, brand: { name: "UNREAL" } });
+    expect(layoutsWhenPhotoLanded).toBe(1);
+  });
+
+  it("draws nothing when the photograph fails", async () => {
+    const { renderCreativeChecked } = await import("@/lib/ai/agents/blot/creativePhase/generation/renderCreativeChecked");
+    vi.mocked(renderCreativeChecked).mockResolvedValue({ ok: false, error: "nsfw" });
+    const out = await renderV2Creative({ ad: photoAd, brand: { name: "UNREAL" } });
+    expect(out.imageResult.ok).toBe(false);
+    expect(htmlToPng).not.toHaveBeenCalled();
+  });
+});
