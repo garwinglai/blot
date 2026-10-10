@@ -67,7 +67,7 @@ export async function reviseAd({ research, box, copy = {}, words = null, parts, 
   const prompt = adWriterPrompt({ kind: "revise", research, ownerAsked, current, parts, otherAds, old, ownerSaid: Boolean(String(ownerAsked || "").trim()), reference });
   const before = box?.angle?.design?.picture || "";
   const check = (o) => [
-    ...checkV2Concepts(menuConcepts(ideasToOptions(o.ads)), research, { typed: ownerAsked || "" }),
+    ...checkV2Concepts(menuConcepts(ideasToOptions(o.ads)), research, { typed: ownerAsked || "", photoOptional: Boolean(reference) || !parts.some((p) => p === "picture" || p === "angle") }),
     ...(parts.includes("picture") ? samePicture(before, o.ads?.[0]?.picture) : []),
     ...copiesReference(o.ads, reference?.read),
   ];

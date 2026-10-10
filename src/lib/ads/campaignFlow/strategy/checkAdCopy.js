@@ -17,6 +17,8 @@ import { figuresIn, figureValue, countsIn, measuresIn, MEASURE } from "@/lib/ads
 import { meaningWords } from "@/lib/ads/creative/v2/repeatsAnAd";
 import { MAX_IMAGE_WORDS } from "@/lib/ads/creative/v2/designSchema";
 import { isV2 } from "@/lib/ads/creative/v2/flag";
+import { withoutPhotograph } from "@/lib/ads/creative/v2/photographed";
+import { borrowedProof } from "@/lib/ads/creative/v2/borrowedProof";
 
 const COPY_FIELDS = [["hook", "hook"], ["primary_text", "primary text"], ["headline", "headline"], ["description", "description"]];
 
@@ -414,16 +416,17 @@ export const withoutLayoutShares = (picture) => String(picture || "")
   .replace(/\b(?:the\s+)?(top|bottom|upper|lower|left|right|middle|centre|center)\s+(?:~|about\s+|roughly\s+)?\d+(?:\.\d+)?\s?%(?:\s+of\s+the\s+(?:frame|image|canvas|ad|picture|width|height|space))?/gi, "the $1 part")
   .replace(/(?:~|about\s+|roughly\s+)?\d+(?:\.\d+)?\s?%\s+of\s+the\s+(?:frame|image|canvas|ad|picture|width|height|space)/gi, "part of the frame");
 
-export function checkV2Concepts(concepts, research, { offer = null, typed = "" } = {}) {
+// photoOptional: the picture is the owner's reference to follow, or is not being redrawn, so it is not sent back for a photograph.
+export function checkV2Concepts(concepts, research, { offer = null, typed = "", photoOptional = false } = {}) {
   const name = (i) => concepts[i].id || `Concept ${i + 1}`;
   const items = concepts.map((c) => ({ hook: c.hook, headline: c.draft?.headline, primary_text: c.draft?.primary_text, description: c.draft?.description, picture: withoutLayoutShares(c.design?.picture), photo: c.design?.photo, angle: c.angle }));
   const tooMany = items.flatMap((item, i) => (wordCount(item.hook) <= MAX_IMAGE_WORDS ? [] : [
     `${name(i)} puts ${wordCount(item.hook)} words on the picture. Keep it to ${MAX_IMAGE_WORDS} or fewer and let the headline and primary text carry the rest.`,
   ]));
   return [
-    ...tooMany, ...checkLengths(items, { name }), ...machinePunctuation(items, name), ...missedThreshold(items, research, name, VISIBLE_FIELDS), ...speaksAsCustomer(items, name), ...misquoted(items, research, typed, name), ...inventedRate(items, research, { offer, typed }, name, VISIBLE_FIELDS), ...unmarkedQuote(items, research, name), ...setWithoutPhoto(items, name), ...spelledFigures(items, research, { offer, typed }, name, VISIBLE_FIELDS),
+    ...tooMany, ...checkLengths(items, { name }), ...machinePunctuation(items, name), ...missedThreshold(items, research, name, VISIBLE_FIELDS), ...speaksAsCustomer(items, name), ...misquoted(items, research, typed, name), ...inventedRate(items, research, { offer, typed }, name, VISIBLE_FIELDS), ...unmarkedQuote(items, research, name), ...setWithoutPhoto(items, name), ...(photoOptional ? [] : withoutPhotograph(items, research, name)), ...spelledFigures(items, research, { offer, typed }, name, VISIBLE_FIELDS),
     ...usesBannedWords(items, research, name, VISIBLE_FIELDS), ...inventedFigures(items, research, { offer, typed }, name, VISIBLE_FIELDS), ...repeatsTheScreen(items, name),
-    ...titleCased(items, name, research), ...inventedCounts(items, research, typed, name), ...inventedMeasures(items, research, typed, name), ...headlineRepeatsImage(items, name),
+    ...titleCased(items, name, research), ...inventedCounts(items, research, typed, name), ...borrowedProof(items, research, name), ...inventedMeasures(items, research, typed, name), ...headlineRepeatsImage(items, name),
   ];
 }
 

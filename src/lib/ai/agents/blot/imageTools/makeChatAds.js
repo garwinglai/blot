@@ -127,7 +127,7 @@ export async function writeChatIdeas(context, { product, kind = "chat", ownerSai
   const asDrawn = (c) => (picture ? { ...c, design: { ...c.design, picture: null } } : c);
   // A carousel is one ad with cards: each card gets one ad's checks, and the set is held together.
   const check = carousel ? (o) => [...checkCarousels(o.ads, research, { offer: offer?.offer?.text || null, typed }), ...repeatsAnAd(o.ads, alreadyMade)] : (o) => [
-    ...checkV2Concepts(menuConcepts(ideasToOptions(o.ads)).map(asDrawn), research, { offer: offer?.offer?.text || null, typed }),
+    ...checkV2Concepts(menuConcepts(ideasToOptions(o.ads)).map(asDrawn), research, { offer: offer?.offer?.text || null, typed, photoOptional: Boolean(reference) }),
     ...repeatsAnAd(o.ads, alreadyMade),
     ...copiesReference(o.ads, reference?.read),
     ...deviceInPhoto(o.ads, screen),

@@ -13,6 +13,7 @@ import { generateObjectWithFallback } from "@/lib/ai/core/router";
 import { renderResearchBlock, RESEARCH_SCOPES } from "@/lib/ads/campaignFlow/prompt/renderResearchBlock";
 import { renderOfferBlock } from "@/lib/ads/campaignFlow/prompt/renderOfferBlock";
 import { renderAdWriterBrief } from "@/lib/ads/campaignFlow/prompt/phaseBrief";
+import { photoLine } from "./photographed";
 
 /** The whole prompt, by job ("menu", "more", "typed"; see renderAdWriterBrief). Pure. */
 export function adWriterPrompt({ kind = "menu", research, productTitle = null, offer = null, ownerAsked = null, reference = null, screen = false, carousel = false, ...briefCtx }) {
@@ -25,6 +26,8 @@ export function adWriterPrompt({ kind = "menu", research, productTitle = null, o
     referenceBlock(reference),
     screen ? SCREEN_LINE : null,
     renderAdWriterBrief(kind, { research, ...briefCtx }),
+    // A product or a service is photographed, every ad; only software is set all in type (photographed.js).
+    reference ? null : photoLine(research),
     // A campaign ad made as a carousel: one ad, cards in swipe order (carousel/carouselIdea.js).
     carousel ? CAROUSEL_BRIEF : null,
   ].filter(Boolean).join("\n\n");
