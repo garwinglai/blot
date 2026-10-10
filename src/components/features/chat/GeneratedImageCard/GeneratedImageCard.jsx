@@ -40,9 +40,10 @@ export default function GeneratedImageCard({
   // show independent busy labels while both stay disabled during a request.
   const [busyAction, setBusyAction] = useState(null);
   const [err, setErr] = useState(null);
-  // Image renders SMALL by default so a few creatives in a row stay scannable
-  // and the reply below them stays on screen. Click to enlarge, click to shrink.
-  const [expanded, setExpanded] = useState(false);
+  // Image renders LARGE by default (owner call 2026-10-10): the ad is what the owner
+  // came for, and at the small size its words were too small to judge. Click to shrink,
+  // click to enlarge again. The row wraps, so several ads still lay out.
+  const [expanded, setExpanded] = useState(true);
   // Local override for the saved state — when the server returns success,
   // we flip this without waiting for a chat message refetch.
   const [localSavedAssetId, setLocalSavedAssetId] = useState(null);
