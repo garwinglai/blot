@@ -232,6 +232,7 @@ export async function inspectAdImage({
 
   try {
     const call = generateObjectWithFallback("chat", {
+      native: true,
       schema: adImageInspectionSchema,
       messages: [{
         role: "user",

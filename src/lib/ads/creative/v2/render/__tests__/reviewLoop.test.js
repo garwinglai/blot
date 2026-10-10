@@ -94,3 +94,28 @@ describe("the photograph and the first layout are made at once", () => {
     expect(htmlToPng).not.toHaveBeenCalled();
   });
 });
+
+describe("the render log says what each retry was for", () => {
+  beforeEach(() => { draws.length = 0; vi.mocked(htmlToPng).mockReset(); vi.mocked(reviewAd).mockReset(); });
+
+  it("records the review's redraw and a measured one", async () => {
+    vi.mocked(htmlToPng).mockResolvedValueOnce({ png: Buffer.from("1"), overflow: [] })
+      .mockResolvedValueOnce({ png: Buffer.from("2"), overflow: ['"5 STARS" runs outside its box'] })
+      .mockResolvedValue({ png: Buffer.from("3"), overflow: [] });
+    vi.mocked(reviewAd).mockResolvedValue(["the headline breaks one word onto its own line"]);
+    const out = await run();
+    expect(out.log.redraws[0]).toEqual({ by: "review", faults: ["the headline breaks one word onto its own line"] });
+    expect(out.log.photo_s).toBeNull();
+    expect(out.log.shipped_with).toBeNull();
+  });
+
+  it("records what a photo was redone for", async () => {
+    const { renderCreativeChecked } = await import("@/lib/ai/agents/blot/creativePhase/generation/renderCreativeChecked");
+    vi.mocked(renderCreativeChecked).mockResolvedValue({ ok: true, url: "https://fal/p.png", retried: true, rerolledFor: ["text_in_image"] });
+    vi.mocked(htmlToPng).mockResolvedValue({ png: Buffer.from("a"), overflow: [] });
+    vi.mocked(reviewAd).mockResolvedValue([]);
+    const out = await renderV2Creative({ ad: { ...ad, design: { ...ad.design, render: "photo", photo: "A cup." } }, brand: { name: "UNREAL" } });
+    expect(out.log.photo_redone_for).toEqual(["text_in_image"]);
+    expect(out.log.redraws).toEqual([]);
+  });
+});

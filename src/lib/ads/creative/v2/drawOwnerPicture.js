@@ -73,6 +73,7 @@ export function theirWords(words, description) {
 export async function drawOwnerPicture(concept, description, { meter = null } = {}) {
   try {
     const { object } = await generateObjectWithFallback("analysis", {
+      native: true,
       schema, prompt: drawBrief(description, concept), maxOutputTokens: 4000,
       providerOptions: { anthropic: { thinking: { type: "adaptive" }, effort: "medium" } },
       ...(meter ? { meter } : { unmetered: "owner picture read" }),

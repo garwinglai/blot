@@ -141,6 +141,8 @@ export function makeGeneratedImage({
   generation_prompt = null,
   creative_context = null,
   saved_to_asset_id = null,
+  // Why the drawing took as long as it did: stage times and what each retry was for (renderV2Creative).
+  render_log = null,
 }) {
   return {
     id,
@@ -156,6 +158,7 @@ export function makeGeneratedImage({
     prompt,
     generation_prompt: generation_prompt || null,
     creative_context: creative_context || null,
+    ...(render_log && { render_log }),
   };
 }
 

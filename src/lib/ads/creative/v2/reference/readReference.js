@@ -27,6 +27,7 @@ export async function readReference(url, { meter = null } = {}) {
   if (!url) return null;
   try {
     const call = generateObjectWithFallback("analysis", {
+      native: true,
       schema: readSchema,
       messages: [{ role: "user", content: [{ type: "text", text: READ_BRIEF }, { type: "image", image: new URL(url) }] }],
       maxOutputTokens: 3000,

@@ -333,11 +333,18 @@ function inventedFigures(items, research, { offer = null, typed = "" }, name, fi
 // so the window runs to the last quote mark before it, up to a sentence's length.
 const NAMES_THE_WORDS = /\b(?:words?|headline|title|text|caption|tagline)\b[^"“.]{0,90}$/i;
 
+// ⚠️ NO SCREEN, NOTHING SAID TWICE (production 2026-10-10): three product photos whose pictures read
+// "Large type across the shot reads: '89 OF 104…'" were each sent back as "the screen already says
+// it", a whole rewrite of the set for a fault that was not there. The words a picture quotes are a
+// second saying only when something in it shows words of its own.
+const SHOWS_WORDS = /\b(?:screens?|phones?|chats?|messages?|texts?|thread|dms?|notifications?|apps?|laptops?|monitors?|dashboards?|inbox|emails?|reviews? card|post|tweet|comment|bubble|receipt|label|sign|poster|whiteboard|note)\b/i;
+
 function repeatsTheScreen(items, name) {
   return items.flatMap((item, i) => {
     const line = asWords(item.hook);
     if (line.split(" ").length < 2) return [];
     const picture = String(item.picture || "");
+    if (!SHOWS_WORDS.test(picture)) return [];
     const onScreen = quotedInPicture(picture).split("\n")
       .filter((q) => !(asWords(q) === line && NAMES_THE_WORDS.test(picture.slice(0, Math.max(0, picture.indexOf(q) - 1)).slice(-100))));
     return asWords(onScreen.join("\n")).includes(line)

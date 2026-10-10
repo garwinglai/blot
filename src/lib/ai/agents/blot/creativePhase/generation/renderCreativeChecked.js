@@ -238,7 +238,7 @@ export async function renderCreativeChecked({
     // The first ad is still good enough to ship, so the list completes rather than
     // vanishing — clearing it here would erase the render the user is about to see.
     progress?.finish();
-    return { ...first, inspection, retried: true };
+    return { ...first, inspection, retried: true, rerolledFor: inspection.defects };
   }
 
   // The redraw is judged too, so it gets its own row. Two rows reading "Checking it
@@ -258,5 +258,5 @@ export async function renderCreativeChecked({
     { result: first, inspection },
     { result: second, inspection: secondInspection },
   );
-  return { ...winner.result, inspection: winner.inspection, retried: true };
+  return { ...winner.result, inspection: winner.inspection, retried: true, rerolledFor: inspection.defects };
 }

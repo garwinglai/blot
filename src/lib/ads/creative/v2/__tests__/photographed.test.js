@@ -41,3 +41,17 @@ describe("every ad for a product or a service is photographed", () => {
     expect(adWriterPrompt({ kind: "chat", research: CHOCOLATE, reference: { mode: "like", read: null } })).not.toContain("[THE PICTURE]");
   });
 });
+
+describe("a line is said twice only when the picture shows words of its own", () => {
+  const ad = (picture, hook) => ({ hook, idea: "", design: { format: "photo", picture, render: "photo", photo: "A cup broken in half." }, draft: {} });
+  const twice = (faults) => faults.filter((f) => f.includes("already says it"));
+
+  // Production 2026-10-10: all three of these were sent back, a whole rewrite for nothing.
+  it("leaves a photo whose picture names the words it sets", () => {
+    expect(twice(checkV2Concepts([ad("A close shot of a broken cup. Large type across the shot reads: '89 OF 104 GAVE IT 5 STARS.'", "89 OF 104 GAVE IT 5 STARS.")], CHOCOLATE))).toEqual([]);
+  });
+
+  it("still catches a chat that says the same line", () => {
+    expect(twice(checkV2Concepts([ad("A phone chat: 'Build me a campaign for my skincare line'.", "Build me a campaign")], SOFTWARE))).toHaveLength(1);
+  });
+});

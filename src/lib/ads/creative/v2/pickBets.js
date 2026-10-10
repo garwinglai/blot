@@ -69,6 +69,7 @@ export async function pickBets(args, { meter = null } = {}) {
   const prompt = pickBetsPrompt(args);
   const schema = pickBetsSchema(args.count);
   const call = (messages) => generateObjectWithFallback("analysis", {
+    native: true,
     schema, messages, maxOutputTokens: 8000,
     providerOptions: { anthropic: { thinking: { type: "adaptive" }, effort: "high" } },
     ...(meter ? { meter } : { unmetered: "bet picker" }),

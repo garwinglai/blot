@@ -174,7 +174,7 @@ export async function drawChatAds(context, { ideas, product, picture = null, asp
       const entry = await emitGeneratedImage({
         ctx: context, sourceUrl: out.imageResult.url, derivationType: "generated",
         prompt: chatAdSummary(idea), generationPrompt: out.instruction,
-        sourceImageUrl: product.productUrls[0] || null, width: out.imageResult.width, height: out.imageResult.height,
+        sourceImageUrl: product.productUrls[0] || null, width: out.imageResult.width, height: out.imageResult.height, renderLog: out.log || null,
       });
       // A measured fault still on the picture after its redraws is said, not shipped silently.
       return { entry, idea, ad, stillOff: out.overflow || [] };

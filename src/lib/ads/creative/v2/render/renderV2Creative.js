@@ -24,6 +24,7 @@ import { renderCreativeChecked } from "@/lib/ai/agents/blot/creativePhase/genera
 import { uploadToFal } from "@/services/fal/upload";
 import { writeAdHtml } from "./writeAdHtml";
 import { htmlToPng } from "./htmlToPng";
+import { warmBrowser } from "./browser";
 import { logoTone } from "./inspectRender";
 import { reviewAd } from "./reviewAd";
 import { onceMoreOnReset } from "./onceMoreOnReset";
@@ -85,6 +86,9 @@ export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls 
   const wantsPhoto = ad.design.render === "photo" || Boolean(ad.design.photo);
   const startedAt = Date.now();
   const left = () => budgetMs - (Date.now() - startedAt);
+  // The browser starts while the photograph and layout are made: a cold launch (on Vercel, unpacking
+  // Chromium first) was 7s or more of the first draw, measured 2026-10-10.
+  warmBrowser();
 
   const [tone, screenShape] = await Promise.all([
     logoUrl ? logoTone(logoUrl) : null,
@@ -103,11 +107,12 @@ export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls 
 
   const writeStart = Date.now();
   let firstWriteMs = 0;
+  let photoMs = 0;
   // ⚠️ THE PHOTOGRAPH AND THE FIRST LAYOUT ARE MADE AT ONCE (2026-10-10). The layout writer never sees
   // the photograph, only that there is one at PHOTO_URL, so waiting for it cost the whole image call
   // (20-60s) on every photo ad. A failed photograph throws the layout away.
   const [photo, firstHtml] = await Promise.all([
-    wantsPhoto ? (photoIn || onceMoreOnReset(() => photoFor({ ad, brand, productUrls, ctx, aspectRatio, meter, person }))) : null,
+    wantsPhoto ? Promise.resolve(photoIn || onceMoreOnReset(() => photoFor({ ad, brand, productUrls, ctx, aspectRatio, meter, person }))).then((p) => { photoMs = Date.now() - writeStart; return p; }) : null,
     writeHtml([]).then((html) => { firstWriteMs = Date.now() - writeStart; return html; }),
   ]);
   if (photo && (!photo.result?.ok || !photo.result.url)) return { imageResult: photo.result, instruction: photo.prompt, overflow: [] };
@@ -142,12 +147,16 @@ export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls 
   let lastDrawMs = firstWriteMs + (Date.now() - renderStart);
   const seen = [...drawn.overflow];
   const faults = drawn.overflow.length ? drawn.overflow : left() > REVIEW_MS ? await reviewAd({ png: drawn.png, ad, brand, quotes, meter }) : [];
+  // Why each redraw happened, for the render log: the first is for what was measured or what the
+  // review saw, the rest for every measured fault so far.
+  const redrawsFor = [];
   for (let redraws = 0; faults.length && redraws < 3; redraws += 1) {
     // A clean draw is already in hand (only the review's redraw broke): it ships as it is.
     if (redraws === 1 && !best.overflow.length) break;
     // Another layout has to fit in what is left, or the best one so far ships.
     if (left() < lastDrawMs) break;
     const t = Date.now();
+    redrawsFor.push({ by: redraws === 0 && !best.overflow.length ? "review" : "measured", faults: redraws === 0 ? faults : [...new Set(seen)] });
     drawn = await draw(redraws === 0 ? faults : [...new Set(seen)]);
     lastDrawMs = Date.now() - t;
     seen.push(...drawn.overflow);
@@ -160,5 +169,22 @@ export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls 
   // What made this picture, so the owner can read why it looks the way it does.
   const instruction = [`[creative v2 · ${ad.design.render} · ${ad.design.format}] ${ad.design.picture}`, photo ? `Photo: ${photo.prompt}` : null, html]
     .filter(Boolean).join("\n\n");
-  return { imageResult: { ok: true, url, width, height }, instruction, overflow, html };
+  return { imageResult: { ok: true, url, width, height }, instruction, overflow, html, log: renderLog({ photo, photoMs, firstWriteMs, redrawsFor, overflow, totalMs: Date.now() - startedAt }) };
+}
+
+/**
+ * What the drawing spent its time on, saved on the ad's chat entry (render_log) so a slow ad can be
+ * read back (owner ask 2026-10-10: production gave no reason for a photo redone and two redraws).
+ * Seconds, and each retry with what it was for. Pure.
+ */
+export function renderLog({ photo = null, photoMs = 0, firstWriteMs = 0, redrawsFor = [], overflow = [], totalMs = 0 }) {
+  const s = (ms) => Math.round(ms / 100) / 10;
+  return {
+    total_s: s(totalMs),
+    photo_s: photo ? s(photoMs) : null,
+    first_layout_s: s(firstWriteMs),
+    photo_redone_for: photo?.result?.rerolledFor || null,
+    redraws: redrawsFor,
+    shipped_with: overflow.length ? overflow : null,
+  };
 }

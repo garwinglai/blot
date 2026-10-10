@@ -67,6 +67,7 @@ export function withoutFaultedAds(object, check) {
  */
 export async function writeAdIdeas({ prompt, schema, check, judge = null, meter = null, repairs = REPAIRS }) {
   const call = (messages, shape = schema) => generateObjectWithFallback("analysis", {
+    native: true,
     schema: shape, messages, maxOutputTokens: 16000,
     providerOptions: { anthropic: { thinking: { type: "adaptive" }, effort: "high" } },
     ...(meter ? { meter } : { unmetered: "ad idea writer" }),

@@ -31,3 +31,13 @@ export async function getBrowser() {
   launching = launch();
   return launching;
 }
+
+/**
+ * Start the browser now, for a draw that needs it in a few seconds. Never throws; the draw that
+ * follows launches again if this one failed. Not under the test runner, where the draw is mocked
+ * and a real Chrome would be left running.
+ */
+export function warmBrowser() {
+  if (process.env.VITEST) return;
+  getBrowser().catch(() => {});
+}

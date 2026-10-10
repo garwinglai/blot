@@ -51,6 +51,7 @@ export function reviewBrief({ ad, brand, quotes = null }) {
 export async function reviewAd({ png, ad, brand, quotes = null, meter = null }) {
   try {
     const call = generateObjectWithFallback("analysis", {
+      native: true,
       schema: reviewSchema,
       messages: [{ role: "user", content: [{ type: "text", text: reviewBrief({ ad, brand, quotes }) }, { type: "image", image: png }] }],
       maxOutputTokens: 2000,

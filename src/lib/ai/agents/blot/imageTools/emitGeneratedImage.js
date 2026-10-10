@@ -38,7 +38,7 @@ import { makeGeneratedImage } from "@/lib/ai/shared/generatedImagesEnvelope";
 import { persistGeneratedImage } from "@/services/assets/persistGeneratedImage";
 import { resolveImageCreativeContext } from "./resolveCreativeContext";
 
-export async function emitGeneratedImage({ ctx, sourceUrl, sourceBuffer = null, derivationType, prompt = null, generationPrompt = null, sourceAssetId = null, creativeContext = null, sourceImageUrl = null, width = null, height = null }) {
+export async function emitGeneratedImage({ ctx, sourceUrl, sourceBuffer = null, derivationType, prompt = null, generationPrompt = null, sourceAssetId = null, creativeContext = null, sourceImageUrl = null, width = null, height = null, renderLog = null }) {
   const id = randomUUID();
   const { supabase, userId, conversationId } = ctx;
 
@@ -84,5 +84,6 @@ export async function emitGeneratedImage({ ctx, sourceUrl, sourceBuffer = null, 
     prompt,
     generation_prompt: generationPrompt || null,
     creative_context: resolvedContext,
+    render_log: renderLog,
   });
 }

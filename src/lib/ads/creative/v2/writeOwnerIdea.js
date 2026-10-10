@@ -33,6 +33,7 @@ export const ownerIdeaBrief = (idea) => [
 async function writeOne(seed, { research, productTitle, meter }) {
   const prompt = [renderResearchBlock(research, { productTitle, scope: RESEARCH_SCOPES.CREATIVE, creativeV2: true }), ownerIdeaBrief(seed.idea)].join("\n\n");
   const call = (messages) => generateObjectWithFallback("analysis", {
+    native: true,
     schema, messages, maxOutputTokens: 6000,
     providerOptions: { anthropic: { thinking: { type: "adaptive" }, effort: "high" } },
     ...(meter ? { meter } : { unmetered: "owner idea write-up" }),

@@ -4,6 +4,7 @@
  * automatically retry across a chain of models when one fails.
  */
 
+import { nativeObjectSchema, withNativeOutput } from "./nativeJson";
 import { generateText, generateObject, streamText } from "ai";
 import { MODELS, CHAINS } from "./modelRegistry";
 import { recordLLMUsage } from "@/lib/billing/credits";
@@ -301,7 +302,9 @@ export async function generateObjectWithFallback(tier, options, preferredModel) 
   // over a static `providerOptions`; a null return means "no provider options for this model".
   // `meter` is a router concern, not an AI SDK option — strip before the call.
   // Explicit meter wins; otherwise fall back to the request-scoped ALS meter.
-  const { providerOptionsFor, meter: explicitMeter, unmetered, ...staticOptions } = options;
+  // `native`: ask Claude models through Anthropic's native structured output (nativeJson.js), so the
+  // shape cannot come back wrong; other models in the chain are asked as before.
+  const { providerOptionsFor, meter: explicitMeter, unmetered, native = false, ...staticOptions } = options;
   const meter = explicitMeter ?? getUsageMeter();
   warnIfUnmetered(meter, tier, unmetered);
   const enrichedOptions = {
@@ -317,9 +320,12 @@ export async function generateObjectWithFallback(tier, options, preferredModel) 
   for (const key of attemptOrder) {
     const config = MODELS[key];
     if (!config) continue;
-    const callOptions = providerOptionsFor
+    const picked = providerOptionsFor
       ? { ...enrichedOptions, providerOptions: providerOptionsFor(key) || undefined }
       : enrichedOptions;
+    const callOptions = native && config.provider === "Anthropic"
+      ? { ...picked, schema: nativeObjectSchema(picked.schema), providerOptions: withNativeOutput(picked.providerOptions) }
+      : picked;
     try {
       const result = await generateObject({ ...callOptions, model: config.model });
       await meterRouterUsage(meter, key, result.usage, result.providerMetadata);
