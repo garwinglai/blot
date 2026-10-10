@@ -23,7 +23,7 @@
 import { NextResponse, after } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import {
-  INTRO_KEYS, TASK_IDS, VISIT_KEYS, isGated, normalizeProgress,
+  INTRO_KEYS, TASK_IDS, VISIT_KEYS, canResume, isGated, normalizeProgress,
 } from "@/lib/tutorial/tutorialSteps";
 import { readTutorialEvidence } from "@/lib/tutorial/readTutorialEvidence";
 import { resolveBusinessType } from "@/lib/ads/business/businessType";
@@ -174,9 +174,11 @@ export async function POST(request) {
       done: { ...current.done },
     };
 
-    // The intro's choice. Skipping is allowed from the tutorial at any time;
-    // nothing goes back to the intro once a choice is made.
-    if ((body.mode === "tutorial" && !t.mode) || body.mode === "skipped") {
+    // The intro's choice. Skipping is allowed from the tutorial at any time, and
+    // a skip can be resumed (canResume; the client reads the evidence, this
+    // only refuses a finished or legacy account). Nothing goes back to the intro.
+    const resuming = body.mode === "tutorial" && canResume(t);
+    if ((body.mode === "tutorial" && !t.mode) || resuming || body.mode === "skipped") {
       t.mode = body.mode;
       t.mode_at = now;
     }

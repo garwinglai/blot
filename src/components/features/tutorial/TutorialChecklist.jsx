@@ -9,6 +9,7 @@ import { CHECKLIST_COPY } from "@/lib/tutorial/tutorialScript";
 import { TASKS_LAYOUT_ID } from "./TutorialIntroCard";
 import TutorialChecklistItem from "./TutorialChecklistItem";
 import TutorialChecklistHeader from "./TutorialChecklistHeader";
+import TutorialChecklistResume from "./TutorialChecklistResume";
 
 const EASE = [0.25, 0.1, 0.25, 1];
 
@@ -17,7 +18,8 @@ const EASE = [0.25, 0.1, 0.25, 1];
  *
  * Each row opens the part of Blot it names and ticks on evidence (see CHECKLIST
  * in tutorialSteps), never on the click. "Hide for good" is stored on the
- * account, so it does not come back on another device.
+ * account, so it does not come back on another device. Resume tutorial shows
+ * while a tutorial task is left (canResume).
  *
  * Mounted in the platform layout, inside WorkspaceProvider for openPanel.
  *
@@ -30,7 +32,7 @@ const EASE = [0.25, 0.1, 0.25, 1];
  * size jump to scale (which would squash the text) and simply follows.
  */
 export default function TutorialChecklist() {
-  const { showChecklist, progress, signals, dismissChecklist } = useTutorial();
+  const { showChecklist, progress, signals, dismissChecklist, canResume, resumeTutorial } = useTutorial();
   const { openPanel, triggerNewChat } = useWorkspace();
   const [open, setOpen] = useState(true);
 
@@ -73,6 +75,7 @@ export default function TutorialChecklist() {
               </motion.ul>
             )}
           </AnimatePresence>
+          {canResume && <TutorialChecklistResume onResume={resumeTutorial} />}
         </motion.aside>
       )}
     </AnimatePresence>

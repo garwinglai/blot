@@ -7,6 +7,8 @@ import { usePlan } from "@/hooks/usePlan";
 import { useBrandKit } from "@/hooks/brand";
 import { isVideoFile } from "@/hooks/brand/useAssets";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { useTutorial } from "@/contexts/TutorialContext";
+import { FEATURE } from "@/lib/tutorial/tutorialSteps";
 import { useTutorialConversation } from "@/components/features/tutorial";
 import { useHomeScroll } from "@/components/features/home/useHomeScroll";
 import { isHistoryLoading, isEmptyThread as isThreadEmpty } from "@/hooks/chat/chatColumnState";
@@ -71,6 +73,7 @@ export function useChatOrchestration() {
    * for which chat is open. Does nothing on an account with no tutorial running.
    */
   useTutorialConversation({ currentId, createConversation, navigateToConversation });
+  const { isUnlocked: isTutorialUnlocked } = useTutorial();
 
   // Publish the active conversation id to the workspace so sibling panels (e.g.
   // ResearchPanel) have a reliable identity. currentId is the source of truth —
@@ -340,6 +343,11 @@ export function useChatOrchestration() {
   }, []);
 
   const handleNewChat = useCallback((scopeCampaignId = null) => {
+    /**
+     * ⚠️ Locked during the tutorial (see ALWAYS_OPEN). triggerNewChat checks too,
+     * but a message's own "start a new chat" button arrives here directly.
+     */
+    if (!isTutorialUnlocked(FEATURE.NEW_CHAT)) return;
     setPendingMessage(null);
     setPrefillText(null);
     setShowLibrary(false);
@@ -351,7 +359,7 @@ export function useChatOrchestration() {
     if (typeof scopeCampaignId === "string" && scopeCampaignId) {
       openPanel("campaigns", { campaignId: scopeCampaignId });
     }
-  }, [resetConversation, openPanel]);
+  }, [resetConversation, openPanel, isTutorialUnlocked]);
 
   const handleDeleteConversation = useCallback(async (id) => {
     const isDeletingCurrent = currentId === id;

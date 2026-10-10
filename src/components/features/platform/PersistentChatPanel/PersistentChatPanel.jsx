@@ -45,9 +45,11 @@ export default function PersistentChatPanel() {
    */
   const arrivedRef = useRef(false);
   if (tutorialConvId && o.currentId === tutorialConvId) arrivedRef.current = true;
+  // ⚠️ Never over a task's own chat: useTutorialConversation does not steer out of one, so a reload there would hold forever.
   const holdForTutorial =
     tutorialSettling
-    || (tutorialActive && Boolean(tutorialConvId) && !arrivedRef.current && o.currentId !== tutorialConvId);
+    || (tutorialActive && Boolean(tutorialConvId) && !arrivedRef.current && o.currentId !== tutorialConvId
+      && !taskConversationIds.includes(o.currentId));
 
   /**
    * Two sources, because the row's flag arrives a beat late. The durable answer is

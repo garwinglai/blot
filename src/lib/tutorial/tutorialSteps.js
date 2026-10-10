@@ -47,12 +47,16 @@ export const FEATURE = {
  * and a failed integration connect all land on `?panel=settings`, so locking it
  * can strand someone between an expired trial and the payment screen.
  *
- * ⚠️ CHAT, NEW CHAT AND HISTORY ARE OPEN TOO (owner's call 2026-10-08: "they
- * should be able to actually access Blot"). The tutorial guides, it does not
- * hold the product hostage.
+ * ⚠️ CHAT AND HISTORY ARE OPEN TOO (owner's call 2026-10-08: "they should be
+ * able to actually access Blot"). The tutorial guides, it does not hold the
+ * product hostage.
+ *
+ * ⚠️ NEW CHAT IS NOT (owner's call 2026-10-10). Each task already opens a chat of
+ * its own, so a blank one mid-tutorial only strands the owner outside the task
+ * strip. It opens when the tutorial is finished or skipped.
  */
 export const ALWAYS_OPEN = new Set([
-  FEATURE.SETTINGS, FEATURE.RAIL, FEATURE.CHAT, FEATURE.NEW_CHAT, FEATURE.HISTORY,
+  FEATURE.SETTINGS, FEATURE.RAIL, FEATURE.CHAT, FEATURE.HISTORY,
 ]);
 
 /** Also open while the tutorial is on, because the intro offers Connect Meta. */
@@ -224,6 +228,17 @@ export const OFFER_TYPES = new Set(["local_service", "saas", "app"]);
 export function showsChecklist(progress, signals = {}) {
   if (progress?.mode !== "skipped" || progress?.checklist_dismissed_at) return false;
   return !CHECKLIST.every((item) => item.done(progress, signals));
+}
+
+/**
+ * Can a skipped tutorial be picked back up? Only while a task is left to do.
+ *
+ * ⚠️ NOT FOR A LEGACY ACCOUNT. It was moved to "skipped" from the old tutorial
+ * and never saw this one, so there is nothing of it to resume.
+ */
+export function canResume(progress, signals = {}) {
+  if (progress?.mode !== "skipped" || !progress.started_at || progress.completed_at || progress.legacy) return false;
+  return !allTasksDone(signals, progress);
 }
 
 /**

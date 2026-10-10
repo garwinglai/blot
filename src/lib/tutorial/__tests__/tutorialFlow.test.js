@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "fs";
 import { join } from "path";
 import {
-  ALWAYS_OPEN, CHECKLIST, FEATURE, TASK_IDS, activeTask, allTasksDone, highlightFeatures,
+  ALWAYS_OPEN, CHECKLIST, FEATURE, TASK_IDS, activeTask, allTasksDone, canResume, highlightFeatures,
   isGated, newProgress, normalizeProgress, showsChecklist, tasksDone, unlockedFeatures, visitKeyFor,
 } from "../tutorialSteps";
 import { CHECKLIST_COPY, TUTORIAL_INTRO, TUTORIAL_TASK_COPY, TUTORIAL_STRIP, TUTORIAL_TASKS } from "../tutorialScript";
@@ -135,8 +135,8 @@ describe("the route", () => {
     expect(route).not.toMatch(/tasks_done/);
   });
 
-  it("only lets the tutorial be chosen from the intro, and skipped at any time", () => {
-    expect(route).toContain('(body.mode === "tutorial" && !t.mode) || body.mode === "skipped"');
+  it("lets the tutorial be chosen from the intro or resumed from a skip, and skipped at any time", () => {
+    expect(route).toContain('(body.mode === "tutorial" && !t.mode) || resuming || body.mode === "skipped"');
   });
 });
 
@@ -321,5 +321,48 @@ describe("each task runs in its own chat", () => {
   it("never steers the owner out of a task's chat", () => {
     const hook = read("src/components/features/tutorial/useTutorialConversation.js");
     expect(hook).toContain("if (currentId && taskConversationIds.includes(currentId)) return;");
+  });
+});
+
+describe("new chat waits for the tutorial to end (owner's call 2026-10-10)", () => {
+  it("is locked at the intro and during the tutorial", () => {
+    expect(unlockedFeatures(fresh()).has(FEATURE.NEW_CHAT)).toBe(false);
+    expect(unlockedFeatures(tutorial({ tasks_started: { ad: T0 } })).has(FEATURE.NEW_CHAT)).toBe(false);
+  });
+
+  it("opens once the tutorial is skipped or finished, while history stays open throughout", () => {
+    expect(unlockedFeatures({ ...fresh(), mode: "skipped" })).toBeNull();
+    expect(unlockedFeatures(tutorial({ completed_at: T0 }))).toBeNull();
+    expect(unlockedFeatures(fresh()).has(FEATURE.HISTORY)).toBe(true);
+  });
+
+  it("is checked where a message's own new-chat button lands, not only on the rail", () => {
+    const src = read("src/components/features/platform/PersistentChatPanel/useChatOrchestration.js");
+    expect(src).toMatch(/isTutorialUnlocked\(FEATURE\.NEW_CHAT\)/);
+  });
+});
+
+describe("resuming a skipped tutorial", () => {
+  const skipped = (extra = {}) => ({ ...fresh(), mode: "skipped", ...extra });
+
+  it("is offered while a task is left", () => {
+    expect(canResume(skipped())).toBe(true);
+    expect(canResume(skipped(), { adMade: true, analysisDone: true })).toBe(true);
+  });
+
+  it("is not offered once every task is done or set aside", () => {
+    expect(canResume(skipped(), { adMade: true, analysisDone: true, campaignBuilt: true })).toBe(false);
+    expect(canResume(skipped({ tasks_skipped: { analysis: T0 } }), { adMade: true, campaignBuilt: true })).toBe(false);
+  });
+
+  it("is never offered to a running, finished or legacy account", () => {
+    expect(canResume(tutorial())).toBe(false);
+    expect(canResume(fresh())).toBe(false);
+    expect(canResume(skipped({ completed_at: T0 }))).toBe(false);
+    expect(canResume(normalizeProgress({ started_at: T0, done: {} }))).toBe(false);
+  });
+
+  it("is accepted by the route", () => {
+    expect(read("src/app/api/tutorial/route.js")).toMatch(/body\.mode === "tutorial" && canResume\(t\)/);
   });
 });

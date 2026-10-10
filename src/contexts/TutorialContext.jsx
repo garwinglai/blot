@@ -11,6 +11,7 @@ import { readTutorialHint, writeTutorialHint } from "@/lib/tutorial/tutorialHint
 import {
   activeTask as activeTaskOf,
   allTasksDone,
+  canResume,
   highlightFeatures,
   isGated,
   isTutorialSettling,
@@ -334,6 +335,28 @@ export function TutorialProvider({ children }) {
    */
   const [finaleShown, setFinaleShown] = useState(false);
 
+  /** Ask the chat panel to open a chat. It lives under WorkspaceProvider; see TutorialPanelWatcher. */
+  const openChat = useCallback((conversationId) => {
+    if (conversationId) window.dispatchEvent(new CustomEvent(TUTORIAL_OPEN_CHAT_EVENT, { detail: { conversationId } }));
+  }, []);
+
+  /**
+   * Back into a skipped tutorial, in its own thread, where the task strip lives.
+   *
+   * ⚠️ The thread is opened here, not left to useTutorialConversation. That only
+   * steers on the way in, so an owner who has already been in it this session
+   * would stay in whatever chat they were in, with no strip to resume from.
+   */
+  const resumeTutorial = useCallback(() => {
+    if (!canResume(progress, signals)) return;
+    write({ mode: "tutorial" }, {
+      ...data,
+      active: true,
+      progress: { ...progress, mode: "tutorial", mode_at: new Date().toISOString() },
+    });
+    openChat(progress.conversation_id);
+  }, [data, progress, signals, write, openChat]);
+
   /**
    * Put one of Blot's walkthrough lines in the thread, as a real message.
    *
@@ -344,11 +367,6 @@ export function TutorialProvider({ children }) {
    * ⚠️ Best effort, always. The caller has already recorded the tick or click, so
    * a failed write costs the line in the thread and nothing else.
    */
-  /** Ask the chat panel to open a chat. It lives under WorkspaceProvider; see TutorialPanelWatcher. */
-  const openChat = useCallback((conversationId) => {
-    if (conversationId) window.dispatchEvent(new CustomEvent(TUTORIAL_OPEN_CHAT_EVENT, { detail: { conversationId } }));
-  }, []);
-
   const sayInThread = useCallback((taskId) => {
     const task = taskForChoiceId(taskId);
     if (!task) return;
@@ -641,6 +659,7 @@ export function TutorialProvider({ children }) {
       tasksFinished: tasksFinishedOf(progress, signals),
       currentTask,
       showChecklist: !impersonating && showsChecklist(progress, signals),
+      canResume: !impersonating && canResume(progress, signals),
       conversationId: progress?.conversation_id || null,
       // The chat each task runs in, by task id. See tutorialTaskOf.
       taskConversations,
@@ -662,6 +681,7 @@ export function TutorialProvider({ children }) {
       linkConversation,
       markTask,
       chooseMode,
+      resumeTutorial,
       pickTask,
       skipTask,
       recordAnalysisPick,
@@ -674,7 +694,7 @@ export function TutorialProvider({ children }) {
       active, inTutorial, mode, isLoading, settling, highlight, isUnlocked, progress, signals, tasks, taskConversations, taskConversationIds,
       tasksDone, tasksSkipped, currentTask, impersonating, justUnlocked, jobFailures, noteJobFailure, recheckingProducts,
       metaModals, reportMetaModal, finaleShown, showFinale, freshChoiceIds, markDone,
-      linkConversation, markTask, chooseMode, pickTask, skipTask, recordAnalysisPick, markIntroduced, markVisited, dismissChecklist, mutate,
+      linkConversation, markTask, chooseMode, resumeTutorial, pickTask, skipTask, recordAnalysisPick, markIntroduced, markVisited, dismissChecklist, mutate,
     ],
   );
 
@@ -701,6 +721,7 @@ const OPEN = {
   tasksFinished: {},
   currentTask: null,
   showChecklist: false,
+  canResume: false,
   conversationId: null,
   taskConversations: {},
   taskConversationIds: [],
@@ -720,6 +741,7 @@ const OPEN = {
   linkConversation: () => {},
   markTask: () => {},
   chooseMode: () => {},
+  resumeTutorial: () => {},
   pickTask: () => {},
   skipTask: () => {},
   recordAnalysisPick: () => {},

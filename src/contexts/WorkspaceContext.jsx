@@ -529,9 +529,8 @@ export function WorkspaceProvider({ children }) {
 
   const [newChatSignal, setNewChatSignal] = useState(0);
   /**
-   * ⚠️ Locked during the tutorial. The walkthrough's script is derived from its
-   * conversation being on screen, so a fresh chat mid-tour would strand the owner
-   * in an empty thread with no way back.
+   * ⚠️ Locked during the tutorial, until it is finished or skipped. See
+   * ALWAYS_OPEN in tutorialSteps.
    */
   const triggerNewChat = useCallback(() => {
     if (!isUnlockedRef.current(FEATURE.NEW_CHAT)) return;

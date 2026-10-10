@@ -23,7 +23,9 @@ import TutorialTaskItem from "./TutorialTaskItem";
  * hide the tutorial for good.
  */
 export default function TutorialTasksDock() {
-  const { inTutorial, tasksDone, tasksSkipped, tasksFinished, currentTask, pickTask, chooseMode } = useTutorial();
+  const {
+    inTutorial, tasksDone, tasksSkipped, tasksFinished, currentTask, taskConversations, pickTask, chooseMode,
+  } = useTutorial();
   const [open, setOpen] = useState(true);
   const done = TASK_IDS.filter((id) => tasksFinished?.[id]).length;
 
@@ -67,6 +69,7 @@ export default function TutorialTasksDock() {
                   done={Boolean(tasksDone?.[id])}
                   skipped={!tasksDone?.[id] && Boolean(tasksSkipped?.[id])}
                   current={currentTask === id}
+                  hasChat={Boolean(taskConversations?.[id])}
                   onPick={pickTask}
                 />
               ))}

@@ -100,6 +100,7 @@ export const TUTORIAL_STRIP = {
 export const CHECKLIST_COPY = {
   title: "Get to know Blot",
   hide: "Hide for good",
+  resume: "Resume tutorial",
   items: {
     brandkit: {
       title: "Review your Brand Kit",
