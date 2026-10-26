@@ -559,8 +559,17 @@ export function streamTextWithFallback(tier, options, preferredModel) {
       let yielded = false;
       let triedNext = false;
       let partsSeenBeforeError = [];
+      // ⚠️ "START" IS NOT OUTPUT (2026-10-26). The SDK emits it before the HTTP call returns, and it
+      // used to commit the stream: a model that 404'd right after it could never be swapped, and the
+      // turn came back blank. Held until real output, then passed on; dropped if this model fails.
+      const held = [];
       try {
         for await (const part of candidate.fullStream) {
+          if (!yielded && (part.type === "start" || part.type === "start-step")) {
+            partsSeenBeforeError.push(part.type);
+            held.push(part);
+            continue;
+          }
           // DIAGNOSTIC: log every part type until we either commit or fail.
           // Lets us prove which event carries the 529 (and whether anything
           // else flows ahead of it that would prematurely set yielded=true).
@@ -570,7 +579,8 @@ export function streamTextWithFallback(tier, options, preferredModel) {
           if (part.type === "error") {
             const err = part.error;
             const errMsg = err?.message || (typeof err === "string" ? err : JSON.stringify(err));
-            const retryable = isRetryable(err);
+            // A model that is gone (a 404) says nothing about the next one (isModelUnavailable).
+            const retryable = isRetryable(err) || isModelUnavailable(err);
             console.warn(`[Router:stream] ${key} got error event: msg="${errMsg}" yielded=${yielded} isRetryable=${retryable} parts_before=${JSON.stringify(partsSeenBeforeError)} err_keys=${Object.keys(err || {}).join(",")} statusCode=${err?.statusCode} lastError.statusCode=${err?.lastError?.statusCode}`);
             // Pre-commit retryable error → silently swap to next model. The
             // caller never sees this error event; the next candidate is
@@ -589,6 +599,7 @@ export function streamTextWithFallback(tier, options, preferredModel) {
               resolveUsage(candidate.usage);
               resolveTotalUsage(candidate.totalUsage ?? candidate.usage);
               yielded = true;
+              yield* held;
             }
             yield part;
             continue;
@@ -601,6 +612,7 @@ export function streamTextWithFallback(tier, options, preferredModel) {
             resolveUsage(candidate.usage);
             resolveTotalUsage(candidate.totalUsage ?? candidate.usage);
             yielded = true;
+            yield* held;
             if (key !== firstKey) {
               console.log(`[Router:stream] committed to fallback model ${key} after ${firstKey} failed`);
             }
@@ -615,7 +627,7 @@ export function streamTextWithFallback(tier, options, preferredModel) {
         // Iteration threw (AI SDK rethrew a retry error instead of emitting
         // it as a stream event). Same logic as the in-stream error case.
         const errMsg = err?.message || String(err);
-        const retryable = isRetryable(err);
+        const retryable = isRetryable(err) || isModelUnavailable(err);
         console.warn(`[Router:stream] ${key} caught throw: msg="${errMsg}" yielded=${yielded} isRetryable=${retryable} parts_before=${JSON.stringify(partsSeenBeforeError)} err_keys=${Object.keys(err || {}).join(",")} statusCode=${err?.statusCode} lastError.statusCode=${err?.lastError?.statusCode}`);
         if (!yielded && retryable) {
           lastErr = err;

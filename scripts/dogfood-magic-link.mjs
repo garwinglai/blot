@@ -5,6 +5,7 @@
  * Mint a one-time magic sign-in link for the dogfood account so a headless
  * browser (gstack browse) can authenticate against the LIVE app for QA.
  * Prints the action_link to stdout — nothing else. Single-use, short-lived.
+ * A localhost redirect prints a /auth/dev-login link instead (signs in on the dev server).
  *
  * Usage:
  *   node scripts/dogfood-magic-link.mjs [email] [redirect]
@@ -52,4 +53,13 @@ if (error) {
   process.exit(1);
 }
 
-console.log(data.properties.action_link);
+// A localhost redirect goes through the dev-only /auth/dev-login, which signs in on the server:
+// the action_link signs in through the URL hash, which the local app never reads.
+const target = new URL(redirectTo);
+if (target.hostname === "localhost") {
+  const local = new URL("/auth/dev-login", target.origin);
+  local.searchParams.set("token_hash", data.properties.hashed_token);
+  console.log(local.toString());
+} else {
+  console.log(data.properties.action_link);
+}

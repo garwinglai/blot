@@ -40,6 +40,20 @@ describe("the ad's own words on the canvas", () => {
     expect(missingWordsOnCanvas("Too small\nfor every\nagency.\nBlot", '"Too small for every agency."')).toEqual([]);
     expect(missingWordsOnCanvas("anything", "")).toEqual([]);
   });
+
+  it("never demands a speaker or step label, or reads a quote mark as part of a word (dogfood 2026-10-26)", async () => {
+    const { missingWordsOnCanvas } = await import("../inventedOnCanvas");
+    // Blot's chat ad: "Then:" was demanded and printed on the ad.
+    const blot = 'You: "Why is my cost per lead going up?" Blot: "Your top ad is wearing out. I drafted 3 new angles for you. Approve or deny." Then: "Ask Blot. You approve every change."';
+    const blotShown = "Why is my cost per lead going up?\nYour top ad is wearing out. I drafted 3 new angles for you. Approve or deny.\nApprove\nDeny\nAsk Blot.\nYou approve every change.";
+    expect(missingWordsOnCanvas(blotShown, blot)).toEqual([]);
+    // Northgate's thread: sent back three times for "'hey" and "'your", which were on it.
+    const northgate = "Freelancer: 'Hey, so sorry, need a few more days.' Northgate Studio: 'Your 40 images and 6 videos are ready.'";
+    const northgateShown = "Freelancer\nHey, so sorry, need a few more days.\nNorthgate Studio\nYour 40 images and 6 videos are ready.";
+    expect(missingWordsOnCanvas(northgateShown, northgate)).toEqual([]);
+    // Still catches the real miss: the line itself not drawn.
+    expect(missingWordsOnCanvas("Freelancer\nNorthgate Studio", northgate)[0]).toMatch(/not on it/);
+  });
 });
 
 describe("the brand's name on the canvas (live test 2026-10-02)", () => {

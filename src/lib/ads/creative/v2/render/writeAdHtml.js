@@ -21,7 +21,7 @@ export const pick = (text) => {
 const quoteRule = (quotes) => {
   if (!Array.isArray(quotes)) return "A quote is credited to no one.";
   return quotes.length
-    ? `Only these are a customer's words, and only these may be set as a quote, exactly as written: ${quotes.slice(0, 6).map((q) => `"${q}"`).join(" ")} A quote may be shortened with "...", and it is credited to no one.`
+    ? `Only these are a customer's words, and only these may be set as a quote, exactly as written: ${quotes.slice(0, 6).map((q) => `"${q}"`).join(" ")} A quote may be shortened with "...", and it is credited to no one: no name, initials, dash or line under it, and never the business's own name, which reads as the business praising itself. No stars or rating beside a quote: that would say what this one customer gave, which is not known. The logo signs the ad, apart from the quote.`
     : "Set no words as a customer quote, and credit nothing to a customer.";
 };
 
@@ -54,7 +54,9 @@ export function adHtmlBrief({ ad, brand, width, height, hasLogo, logoTone = null
     // ad stayed inside it, in the experiment too (all 12 Blot ads purple); Northgate, with none on
     // file, got the richest palettes of the test. "Use them as accents" never held.
     brand.color
-      ? `Brand: ${brand.name}. Its color is ${brand.color}, for a touch or two: a pill, a highlighted word, a button inside a depicted screen. Build the rest of the palette from the subject itself, the product, the photograph and the setting, so it looks designed.`
+      // ⚠️ NOT "A PILL, A HIGHLIGHTED WORD" (dogfood 2026-10-26): named as the examples, 5 of 9 ads set
+      // a coloured box behind a word, and the review read one as a tappable button.
+      ? `Brand: ${brand.name}. Its color is ${brand.color}, for a touch or two: a word set in that color, a button or avatar inside a depicted screen. A headline or quote has no highlight box behind any of its words. Build the rest of the palette from the subject itself, the product, the photograph and the setting, so it looks designed.`
       : `Brand: ${brand.name}. Choose a palette that fits the subject, so it looks designed.`,
     brand.fonts?.length ? `The brand's typeface: ${brand.fonts.join(", ")} (Google Fonts). Use it where it suits.` : null,
     ad.label ? `The ad argues: ${ad.label}.${ad.buyer_reason ? ` Why this buyer acts on it: ${ad.buyer_reason}` : ""}` : null,
@@ -87,7 +89,9 @@ export function adHtmlBrief({ ad, brand, width, height, hasLogo, logoTone = null
       ? "The logo is at LOGO_URL and already contains the brand's name, so place it once, small, on its own, without the name set again beside it. Give it a height and let its width follow (object-fit: contain), so it is never cropped. A depicted app's avatar is a plain circle in the brand's color."
       : `There is no logo file. Set "${brand.name}" small in type as the sign-off.`,
     hasLogo && TONE[logoTone] ? TONE[logoTone] : null,
-    "Make it look like a senior designer built it in Figma: one focal point, generous space, large confident type, real-looking interface details with real words. Where the layout shows photos or videos, the photograph fills them. When the photograph already holds a set of shots or both sides of a comparison, show it whole or each side from it, since its shots are the variety and the proof. Never repeat one image across tiles, and never leave a blank or colored tile, which reads as unfinished.",
+    // ⚠️ "GENEROUS SPACE" LEFT HALF THE FRAME EMPTY (A/B 2026-10-26, both models): comparison columns
+    // with two words at the bottom, a quote card blank below its quote, a chat with an empty third.
+    "Make it look like a senior designer built it in Figma: one focal point, large confident type, real-looking interface details with real words, and the whole frame in use, each panel or column sized to what it holds so no part of the ad sits empty. In a comparison, the side with less to say gets less room, or both sides share one photograph. Where the layout shows photos or videos, the photograph fills them. When the photograph already holds a set of shots or both sides of a comparison, show it whole or each side from it, since its shots are the variety and the proof. Never repeat one image across tiles, and never leave a blank or colored tile, which reads as unfinished.",
     "The ad shows about 400px wide on a phone, so set every word at 24px or more, inside a depicted screen too, with strong contrast against what is behind it. Text smaller than that is noise: leave it out.",
     "This is only the picture inside the post. Meta draws the post around it (the page name, Sponsored, the primary text, the headline and the button), so draw none of those, and no button outside a depicted screen.",
     overflow.length ? `The last version had these problems: ${overflow.join("; ")}. Fix every one, keeping every line inside the frame and using only the images named here.` : null,

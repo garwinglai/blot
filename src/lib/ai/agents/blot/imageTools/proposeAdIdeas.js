@@ -16,12 +16,14 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { saveChatAdIdeas, renderAdIdeasDocument } from "@/lib/ads/creative/v2/chatAdIdeas";
-import { resolveAdProduct } from "./resolveAdProduct";
+import { resolveAdProduct, productNotResolved } from "./resolveAdProduct";
 import { writeChatIdeas } from "./makeChatAds";
 import { startImageProgress } from "./imageProgress";
 import { loadDraftAdScope, NO_OPEN_AD } from "../creativePhase/tools/draftAdScope";
 import { planProduct } from "../creativePhase/generation/writeOpenBoxes";
 import { otherAdLines } from "@/lib/ads/creative/v2/reviseAd";
+import { loadCustomerQuotes } from "@/services/brand/businessFacts";
+import { QUOTES_LIVE_WITH_THE_WRITER, quotesOnFile } from "./generateAdSchema";
 
 export const AD_IDEAS_TO_OFFER = 3;
 
@@ -33,7 +35,8 @@ export function createProposeAdIdeasTool(context) {
       + "or said 'you pick' (then call generate_ad). On a campaign draft, use it only when they want ideas to pick from for an ad not built yet "
       + "(first ask_redraw_options asks what they want for it): the ideas are for that ad and a pick builds into it. Also call it again "
       + "when they want different ideas, passing what they said. "
-      + "The ideas print under your message with buttons: write one short line before them and never list them yourself.",
+      + "The ideas print under your message with buttons: write one short line before them and never list them yourself."
+      + QUOTES_LIVE_WITH_THE_WRITER,
     inputSchema: z.object({
       product_ids: z.array(z.string()).optional().describe("Catalog product UUIDs, when the ads are for a catalog product."),
       product_name: z.string().max(120).optional().describe("The product's name, when they named it in prose and you have no id."),
@@ -45,10 +48,13 @@ export function createProposeAdIdeasTool(context) {
       const draft = await loadDraftAdScope(context, { adIndex: ad_index });
       if (draft?.error) return JSON.stringify({ error: draft.error });
       if (draft && draft.adIndex == null) return NO_OPEN_AD;
+      // Resolved before the spinner: no product is a question (resolveAdProduct), not a failure.
+      const product = draft ? { ok: true, ...planProduct(draft.plan) } : await resolveAdProduct(context, { productImageUrls: product_image_urls, productIds: product_ids, productName: product_name })
+        .catch((err) => ({ ok: false, error: "Couldn't look up the product.", suggestion: err?.message || "Try again in a moment." }));
+      if (!product.ok) return JSON.stringify(productNotResolved(product));
       const progress = startImageProgress(context, ["Thinking up ideas"]);
       try {
-        const product = draft ? { ok: true, ...planProduct(draft.plan) } : await resolveAdProduct(context, { productImageUrls: product_image_urls, productIds: product_ids, productName: product_name });
-        if (!product.ok) { progress.clear(); return JSON.stringify({ error: product.error, suggestion: product.suggestion }); }
+        const quotesLoad = loadCustomerQuotes(context.supabase, { userId: context.userId }).then((q) => q.length).catch(() => null);
         const { ideas, checkThese = [] } = await writeChatIdeas(context, {
           product, kind: "ideas", ownerSaid: owner_asked, count: AD_IDEAS_TO_OFFER,
           // Outside a campaign the owner wants pictures, so the ideas carry no copy.
@@ -62,6 +68,7 @@ export function createProposeAdIdeasTool(context) {
         return JSON.stringify({
           offered: ideas.map((idea, i) => `${i + 1}. ${idea.argument}`),
           ...(adNumber && { for_ad: `Ad ${adNumber}` }),
+          ...(await quotesLoad.then((n) => (n === null ? {} : quotesOnFile(n)))),
           ...(checkThese.length && { check_these: checkThese, check_note: "These were still flagged after a rewrite. Tell the owner plainly which line to look at before it runs." }),
           // Live test 2026-10-02: Blot wrote two intro lines, one calling free ideas "angles worth testing".
           do_this_next: "Write ONE short sentence before the ideas and nothing else, plain, like \"Here are three different ads to pick from.\" The ideas print under it; do not list them. "

@@ -157,20 +157,35 @@ export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls 
   // Why each redraw happened, for the render log: the first is for what was measured or what the
   // review saw, the rest for every measured fault so far.
   const redrawsFor = [];
+  // What the review still sees on the draw that ships, said to the owner like a measured fault.
+  let reviewLeft = [];
   for (let redraws = 0; faults.length && redraws < 3; redraws += 1) {
     // A clean draw is already in hand (only the review's redraw broke): it ships as it is.
     if (redraws === 1 && !best.overflow.length) break;
     // Another layout has to fit in what is left, or the best one so far ships.
     if (left() < lastDrawMs) break;
+    const byReview = redraws === 0 && !best.overflow.length;
     const t = Date.now();
-    redrawsFor.push({ by: redraws === 0 && !best.overflow.length ? "review" : "measured", faults: redraws === 0 ? faults : [...new Set(seen)] });
+    redrawsFor.push({ by: byReview ? "review" : "measured", faults: redraws === 0 ? faults : [...new Set(seen)] });
     drawn = await draw(redraws === 0 ? faults : [...new Set(seen)]);
     lastDrawMs = Date.now() - t;
     seen.push(...drawn.overflow);
+    // ⚠️ THE REVIEW'S REDRAW IS LOOKED AT TOO, AND THE BETTER ONE SHIPS (dogfood 2026-10-26). It was
+    // only measured, and a tie went to it unseen: Harbor's review caught one overlapping line, and the
+    // redraw it asked for shipped with a clipped headline and a line over a card. Same rule as a
+    // picture build's fix (drawAd): unseen, or no better, the first ships.
+    if (byReview) {
+      const after = !drawn.overflow.length && left() > REVIEW_MS ? await reviewAd({ png: drawn.png, ad, brand, quotes, meter }) : null;
+      if (after && after.length < faults.length) { best = drawn; reviewLeft = after; } else reviewLeft = faults;
+      break;
+    }
     if (drawn.overflow.length <= best.overflow.length) best = drawn;
     if (!drawn.overflow.length) break;
   }
-  const { html, png, overflow } = best;
+  // A review with no time left to redraw for: the first ships, and what it saw is said.
+  if (!redrawsFor.length && !best.overflow.length) reviewLeft = faults;
+  const { html, png } = best;
+  const overflow = [...best.overflow, ...reviewLeft];
 
   const url = await onceMoreOnReset(() => uploadToFal(new Blob([png], { type: "image/png" })));
   // What made this picture, so the owner can read why it looks the way it does.

@@ -44,8 +44,33 @@ const SAY =
 // ⚠️ OUTSIDE A CAMPAIGN THE ADS ARE IMAGES (owner call 2026-10-02): no copy was written, so none is shown.
 const SAY_IMAGE = "Each picture shows on its own card. Under it, say in one line what the ad argues. There is no copy: the owner asked for the image, so never write a headline, primary text or button for it.";
 
+/**
+ * ⚠️ THE REPLY ONLY RAISES WHAT THE CHECKS RAISED (dogfood 2026-10-26). The reply never sees the
+ * facts, so it guessed: it called a customer quote the owner had saved "invented, a placeholder",
+ * said an ad claimed "6 to 8 weeks" when it did not, and told them to check prices read off their
+ * own site. Every line was already held to their facts before drawing (writeAdIdeas' judge).
+ */
+const CHECKED = "Every claim, number and quote on these was checked against the business's saved facts before drawing, "
+  + "and a customer quote was held to the words on file. Raise only what check_these or still_off lists. "
+  + "When neither is here, say nothing about checking: never call a quote invented, never ask them to confirm a price, offer, trial or number, and never suggest a line is worth double-checking on your own.";
+
+/**
+ * ⚠️ THE CHAT NEVER SEES THE QUOTES, THE WRITER DOES (dogfood 2026-10-26). Asked for "an ad using a
+ * customer quote", Blot told Harbor "I don't have a real quote from one of your customers" and made
+ * none, with one on file: the chat cannot read business_facts and guessed. So the ad tools say
+ * where the quotes live, and their result says how many there are. Pure.
+ */
+export const QUOTES_LIVE_WITH_THE_WRITER = " Blot's ad writer holds the business's saved facts and its customers' real quotes, which you never see: "
+  + "an ad using a quote or review always goes to this tool, and you never decline one or ask for a quote yourself. The result says if none are on file.";
+
+export function quotesOnFile(count) {
+  return count > 0
+    ? { customer_quotes_on_file: count }
+    : { customer_quotes_on_file: 0, quotes_note: "No customer quote is on file, so no ad quotes a customer. If they asked for one, say so in one line and ask them to paste a real one word for word, or offer another angle for that ad." };
+}
+
 /** The tool result: the images for the cards, and each ad's copy for the reply. Pure. */
-export function chatAdResult({ ads, checkThese = [], askAfter = null }) {
+export function chatAdResult({ ads, checkThese = [], askAfter = null, quotes = null }) {
   const drawn = ads.filter((a) => a.entry);
   const hasCopy = ads.some((a) => a.ad?.headline || a.ad?.primary_text);
   if (!drawn.length) return { error: "Couldn't draw that ad.", suggestion: ads[0]?.error || "Try again in a moment." };
@@ -58,7 +83,10 @@ export function chatAdResult({ ads, checkThese = [], askAfter = null }) {
       : { argues: a.idea.argument, failed: a.error })),
     ...(checkThese.length && { check_these: checkThese, check_note: "These were still flagged after a rewrite. Tell the owner plainly which line to look at before it runs." }),
     ...(stillOff.length && { still_off: stillOff, still_off_note: "These pictures still have this after their redraws. Tell the owner in one short plain line what looks off and on which ad, and offer to redraw it." }),
-    say: hasCopy ? SAY : SAY_IMAGE,
+    // The rule rides at the head of `say`, the line the reply follows (a separate `checked` key was
+    // read past: Blot still told the owner to check "Free for 7 days", true on their own site).
+    ...(quotes !== null && quotesOnFile(quotes)),
+    say: `${CHECKED} ${hasCopy ? SAY : SAY_IMAGE}`,
     ...(askAfter && { then: askAfter }),
   };
 }

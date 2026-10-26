@@ -154,10 +154,17 @@ export function addedWordsOnCanvas(shownText, idea) {
  * described another quote and the layout drew the picture. A pick is drawn as offered, so words the
  * owner was shown go back to the layout when they are not on it. Order and line breaks are free. Pure.
  */
+// ⚠️ A SPEAKER OR STEP LABEL IS THE IDEA'S STRUCTURE, NOT WORDS TO SET (dogfood 2026-10-26): "You:",
+// "Blot:", "Then:" opening a line of a chat idea were demanded word for word, and "Then:" was printed
+// on the ad. The layout shows who speaks with the chat itself. A label opens the words or follows a
+// sentence end, a quote mark or a slash, and is at most three words.
+const LABEL = /(^|[\n.!?"“”'/|]\s*)[A-Za-z][A-Za-z']*(?: [A-Za-z][A-Za-z']*){0,2}:(?=\s)/g;
+// A quote mark on a word ('Your) is not part of it: the check read "'your" and never found it.
+const tokens = (t) => flat(t).replace(/\./g, " ").split(" ").map((w) => w.replace(/^'+|'+$/g, "")).filter(Boolean);
 export function missingWordsOnCanvas(shownText, words) {
-  const want = flat(String(words || "").replace(/^["“”']+|["“”']+$/g, "")).replace(/\./g, " ").split(" ").filter(Boolean);
+  const want = tokens(String(words || "").replace(LABEL, "$1"));
   if (!want.length) return [];
-  const shown = new Set(flat(shownText).replace(/\./g, " ").split(" ").filter(Boolean));
+  const shown = new Set(tokens(shownText));
   const missing = want.filter((w) => !shown.has(w));
   return missing.length ? [`The ad's own words, "${String(words).trim()}", are not on it (missing: ${missing.slice(0, 6).join(", ")}). Set them exactly as written; they are the line the owner picked`] : [];
 }

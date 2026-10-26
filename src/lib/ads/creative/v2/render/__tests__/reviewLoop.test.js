@@ -26,12 +26,26 @@ describe("draw, look, redraw once", () => {
     expect(reviewAd).toHaveBeenCalledTimes(1);
   });
 
-  it("redraws once with the review's fixes, and does not look again", async () => {
-    vi.mocked(htmlToPng).mockResolvedValue({ png: Buffer.from("a"), overflow: [] });
+  it("redraws once with the review's fixes, looks at the redraw, and keeps the first when it is no better", async () => {
+    vi.mocked(htmlToPng).mockResolvedValueOnce({ png: Buffer.from("first"), overflow: [] })
+      .mockResolvedValueOnce({ png: Buffer.from("second"), overflow: [] });
     vi.mocked(reviewAd).mockResolvedValue(["the chat text is too small to read on a phone"]);
-    await run();
+    const out = await run();
     expect(draws).toEqual([[], ["the chat text is too small to read on a phone"]]);
-    expect(reviewAd).toHaveBeenCalledTimes(1);
+    expect(reviewAd).toHaveBeenCalledTimes(2);
+    expect(String(vi.mocked(reviewAd).mock.calls[1][0].png)).toBe("second");
+    // Harbor, dogfood 2026-10-26: the unseen redraw shipped worse. A tie keeps the first, said.
+    expect(out.html).toBe("<html>1</html>");
+    expect(out.overflow).toEqual(["the chat text is too small to read on a phone"]);
+  });
+
+  it("ships the review's redraw when its own look finds less wrong", async () => {
+    vi.mocked(htmlToPng).mockResolvedValueOnce({ png: Buffer.from("first"), overflow: [] })
+      .mockResolvedValueOnce({ png: Buffer.from("second"), overflow: [] });
+    vi.mocked(reviewAd).mockResolvedValueOnce(["the bottom line overlaps the third card"]).mockResolvedValueOnce([]);
+    const out = await run();
+    expect(out.html).toBe("<html>2</html>");
+    expect(out.overflow).toEqual([]);
   });
 
   it("sends measured faults straight back without a look, and keeps a clean first draw over a broken redraw", async () => {
@@ -47,7 +61,8 @@ describe("draw, look, redraw once", () => {
     vi.mocked(htmlToPng).mockResolvedValueOnce({ png: Buffer.from("clean"), overflow: [] })
       .mockResolvedValueOnce({ png: Buffer.from("broken"), overflow: ["an image failed to load"] });
     vi.mocked(reviewAd).mockResolvedValue(["crowded"]);
-    expect((await run()).overflow).toEqual([]);
+    // The clean first ships over the broken redraw, and what the review saw on it is said.
+    expect((await run()).overflow).toEqual(["crowded"]);
   });
 
   it("gives a layout that keeps breaking one more redraw, with every fault seen so far", async () => {
@@ -106,7 +121,8 @@ describe("the render log says what each retry was for", () => {
     const out = await run();
     expect(out.log.redraws[0]).toEqual({ by: "review", faults: ["the headline breaks one word onto its own line"] });
     expect(out.log.photo_s).toBeNull();
-    expect(out.log.shipped_with).toBeNull();
+    // The redraw broke, so the first ships with what the review saw on it.
+    expect(out.log.shipped_with).toEqual(["the headline breaks one word onto its own line"]);
   });
 
   it("records what a photo was redone for", async () => {

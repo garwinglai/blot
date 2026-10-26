@@ -351,9 +351,20 @@ export const withoutLayoutShares = (picture) => String(picture || "")
   .replace(/\b(?:the\s+)?(top|bottom|upper|lower|left|right|middle|centre|center)\s+(?:~|about\s+|roughly\s+)?\d+(?:\.\d+)?\s?%(?:\s+of\s+the\s+(?:frame|image|canvas|ad|picture|width|height|space))?/gi, "the $1 part")
   .replace(/(?:~|about\s+|roughly\s+)?\d+(?:\.\d+)?\s?%\s+of\s+the\s+(?:frame|image|canvas|ad|picture|width|height|space)/gi, "part of the frame");
 
+const conceptItems = (concepts) => concepts.map((c) => ({ hook: c.hook, headline: c.draft?.headline, primary_text: c.draft?.primary_text, description: c.draft?.description, picture: withoutLayoutShares(c.design?.picture), photo: c.design?.photo, build: c.design?.build, angle: c.angle }));
+
+/**
+ * The faults about how a picture's photograph is described: the writer's to fix, never a line for the
+ * owner to check (dogfood 2026-10-26: "its picture compares two things, but its photo shows one"
+ * reached Northgate's menu as a note). Pure.
+ */
+export function photoFaults(concepts) {
+  return setWithoutPhoto(conceptItems(concepts), (i) => concepts[i].id || `Concept ${i + 1}`);
+}
+
 export function checkV2Concepts(concepts, research, { offer = null, typed = "" } = {}) {
   const name = (i) => concepts[i].id || `Concept ${i + 1}`;
-  const items = concepts.map((c) => ({ hook: c.hook, headline: c.draft?.headline, primary_text: c.draft?.primary_text, description: c.draft?.description, picture: withoutLayoutShares(c.design?.picture), photo: c.design?.photo, build: c.design?.build, angle: c.angle }));
+  const items = conceptItems(concepts);
   return [
     ...checkLengths(items, { name }), ...machinePunctuation(items, name), ...missedThreshold(items, research, name, VISIBLE_FIELDS), ...speaksAsCustomer(items, name), ...misquoted(items, research, typed, name), ...inventedRate(items, research, { offer, typed }, name, VISIBLE_FIELDS), ...unmarkedQuote(items, research, name), ...setWithoutPhoto(items, name), ...spelledFigures(items, research, { offer, typed }, name, VISIBLE_FIELDS),
     ...usesBannedWords(items, research, name, VISIBLE_FIELDS), ...inventedFigures(items, research, { offer, typed }, name, VISIBLE_FIELDS),

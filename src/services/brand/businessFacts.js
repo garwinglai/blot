@@ -4,6 +4,7 @@
  * ⚠️ A FACT THE OWNER REMOVED STAYS AS A TOMBSTONE (removed_at). The unique index on
  * (business, kind, text) includes removed rows, so the next read of the site cannot put it back.
  */
+import { quoteWords } from "@/lib/ads/creative/quoteWords";
 import { isFactLocked } from "@/lib/brand/lockedFields";
 
 const COLUMNS = "id, product_id, kind, text, source, source_url, edited_by_owner, created_at";
@@ -34,7 +35,7 @@ export async function loadCustomerQuotes(supabase, { userId }) {
     console.warn("[businessFacts] quotes load failed:", error.message);
     return [];
   }
-  return (data || []).map((r) => r.text).filter(Boolean);
+  return (data || []).map((r) => quoteWords(r.text)).filter(Boolean);
 }
 
 /** Adds facts, skipping any the business already has or the owner removed. */

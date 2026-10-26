@@ -26,8 +26,11 @@ export const adIdeaSchema = z.object({
   // ⚠️ PICTURE OR LAYOUT, CHOSEN PER AD, AND AS MANY WORDS AS IT NEEDS (owner call 2026-10-11). The
   // old 8-word cap and "photo or designed" made every ad a busy layout; the chat's middle ground
   // (v3/craft.js) graded best on all five businesses and is now every path's.
-  build: z.string().describe("picture or layout: how this ad is built (point 5)."),
   on_image_words: z.string().describe('The exact words on the image, or "" when the picture says it alone.'),
+  // ⚠️ AFTER THE WORDS, NEVER BEFORE (dogfood 2026-10-26). Chosen first, the build was committed to
+  // "picture" before the words were written: a 16-word customer quote went to the image model, which
+  // dropped "showed up" from it. Key order decides what is thought first (project_analysis_one_verdict).
+  build: z.string().describe("picture or layout, chosen from the words you just wrote (point 5)."),
   image_prompt: z.string().nullable().describe("A picture build's whole ad, for the image model (point 6). Null for a layout."),
   picture: z.string().describe("A layout's brief for the designer, in one or two sentences they could build from, with the real words in any screen or conversation. For a picture build, one sentence on what it shows."),
   photo: z.string().nullable().describe(

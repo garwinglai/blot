@@ -16,7 +16,7 @@ import { researchForAd } from "@/lib/ads/creative/v2/adProfile";
 import { adsAlreadyMade, chatAdSummary } from "@/lib/ads/creative/v2/adsAlreadyMade";
 import { renderV2Creative } from "@/lib/ads/creative/v2/render/renderV2Creative";
 import { menuConcepts } from "@/lib/ads/campaignFlow/angles/menuPicks";
-import { checkV2Concepts } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
+import { checkV2Concepts, photoFaults } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
 import { repeatsAnAd } from "@/lib/ads/creative/v2/repeatsAnAd";
 import { judgeRepeats } from "@/lib/ads/creative/v2/sameBet";
 import { offeredBefore } from "@/lib/ads/creative/v2/offeredBefore";
@@ -119,8 +119,9 @@ export async function writeChatIdeas(context, { product, kind = "chat", ownerSai
   if (firstFaults.length) {
     await recordCheckRejection({ supabase: context.supabase, userId: context.userId, conversationId: context.conversationId, conversation: context.conversation, tool: `ad_writer:${kind}`, errors: firstFaults }).catch(() => {});
   }
-  // A device still in the photo is the drawing's to live with, not a line the owner can check.
-  const forDrawing = new Set(deviceInPhoto(object.ads, screen));
+  // A device still in the photo, or a photo that shows less than its picture, is the drawing's to
+  // live with, not a line the owner can check.
+  const forDrawing = new Set([...deviceInPhoto(object.ads, screen), ...(carousel ? [] : photoFaults(menuConcepts(ideasToOptions(object.ads))))]);
   const ideas = carousel ? object.ads.map(asCarouselAd) : object.ads;
   return { ideas, checkThese: faults.filter((f) => !forDrawing.has(f)), research };
 }

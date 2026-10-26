@@ -162,6 +162,9 @@ const res = await fetch(`${BASE}/api/chat/stream`, {
   body: JSON.stringify({
     conversationId,
     content: MESSAGE,
+    // The app sends "auto" unless the owner picked a model; with none the route falls back to Sonnet
+    // 4.6, so a run without it is not the chat the owner gets (dogfood 2026-10-26).
+    model: opt("model", "auto"),
     ...(PRODUCT ? { mentions: { products: [PRODUCT], assets: [] } } : {}),
     ...(pageContext ? { pageContext } : {}),
     ...(AD_ACCOUNT || BASELINE ? {
