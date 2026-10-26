@@ -16,7 +16,7 @@ const design = { format: "chat_demo", picture: "A founder asks why their cost pe
 const idea = (over = {}) => ({
   who: "solo founder", feel: "I can't tell which ad to kill", awareness: "problem_aware", argument: "Straight answers", why: "They want a call, not a chart.",
   format: "chat demo", why_it_stops: "It answers the question they ask every morning.", picture: design.picture, on_image_words: "",
-  render: "designed", photo: null, headline: "A straight answer, not a dashboard", primary_text: "Ask Blot about your ads and get a plain answer.",
+  build: "layout", image_prompt: null, photo: null, headline: "A straight answer, not a dashboard", primary_text: "Ask Blot about your ads and get a plain answer.",
   description: "Free for 7 days", cta: "SIGN_UP", kind: "chat_demo", hook_type: "question", offer: "none", ...over,
 });
 const concept = (over = {}) => ({
@@ -60,19 +60,22 @@ describe("v2 concept", () => {
     expect(offList.concepts[0].draft.cta).toBeNull();
     expect(offList.concepts[0].design.render).toBe("designed");
     expect(offList.awareness).toBeNull();
+    // A picture build carries its prompt to the renderer; one with no prompt is laid out.
+    expect(ideasToOptions([idea({ build: "picture", image_prompt: "A cup on a porch." })])[0].concepts[0].design).toMatchObject({ build: "picture", render: "picture", image_prompt: "A cup on a porch." });
+    expect(ideasToOptions([idea({ build: "picture", image_prompt: null })])[0].concepts[0].design).toMatchObject({ build: "layout", render: "designed", image_prompt: null });
     expect(ideasToOptions([idea({ cta: "book now" })])[0].concepts[0].draft.cta).toBe("BOOK_NOW");
     const more = ideasToAdditions([idea(), idea({ argument: "New one" })], ["Straight answers"]);
     expect(more.newAngles.map((a) => a.label)).toEqual(["New one"]);
     expect(more.concepts.map((c) => c.angle)).toEqual(["Straight answers", "New one"]);
   });
 
-  it("holds the picture to eight words and the drafts to the truth checks", () => {
+  it("lets the picture carry the words it needs, and holds the drafts to the truth checks (owner call 2026-10-11)", () => {
     const research = { sections: { product: { price: "$79" }, brand: { voice: { words_to_avoid: ["guesswork"] } } } };
     const faults = checkV2Concepts([
       concept({ id: "1", angle: "A", hook: "one two three four five six seven eight nine" }),
       concept({ id: "2", angle: "B", draft: { headline: "No guesswork", primary_text: "Agencies charge $4,000. Not us." } }),
     ], research);
-    expect(faults.some((f) => f.startsWith("1 puts 9 words"))).toBe(true);
+    expect(faults.some((f) => f.startsWith("1 puts 9 words"))).toBe(false);
     expect(faults.some((f) => f.includes("guesswork"))).toBe(true);
     expect(faults.some((f) => f.includes('"$4,000"'))).toBe(true);
   });
@@ -235,7 +238,8 @@ describe("the ad-idea brief", () => {
     const brief = renderAdWriterBrief("menu", { research });
     expect(brief).toMatch(/Make \d+ ads and put them up/);
     expect(brief).toContain("Get inside the buyer's head first.");
-    expect(brief).not.toMatch(/ground|accent/i);
+    // The retired colour menu (a hex ground, an accent), not a layout's "clean designed ground".
+    expect(brief).not.toMatch(/#[0-9a-f]{6}|\baccent\b|ground colou?r/i);
   });
 
   it("has the chat ask for the ads and never write them", () => {

@@ -25,7 +25,7 @@ import {
   angleOptionsInputSchema, angleChoiceInputSchema, moreConceptsInputSchema, MIN_ANGLE_OPTIONS, MORE_CONCEPTS,
 } from "@/lib/ads/campaignFlow/angles/anglePickSchema";
 import { adsRequestSchema, moreAdsRequestSchema, MORE_IDEAS } from "@/lib/ads/creative/v2/ideaSchema";
-import { writeAdsForTool, WRITE_AGAIN } from "./writeAdsForTool";
+import { writeAdsForTool, withNotes } from "./writeAdsForTool";
 import { ideasToOptions, ideasToAdditions } from "@/lib/ads/creative/v2/ideasToMenu";
 import { creativeV2On } from "@/lib/ads/creative/v2/flag";
 import { checkConceptSpread, checkRepeatedLines } from "@/lib/ads/campaignFlow/angles/conceptSpread";
@@ -100,8 +100,8 @@ export function createProposeAngleOptionsTool(ctx) {
       const input = v2
         ? await writeAdsForTool(ctx, {
           kind: "menu", request, research, productId, ownAds,
-          // Never fewer than the budget runs, so the picks it runs all passed.
-          minAds: Math.max(2, adCount(research, 1)),
+          // An ad still at fault leaves the menu while two or more are left; else it stays, said.
+          minAds: 2,
           check: (o) => [...checkAngleOptions(ideasToOptions(o.ads)), ...checkV2Concepts(menuConcepts(ideasToOptions(o.ads)), research, facts)],
         })
         : request;
@@ -109,8 +109,9 @@ export function createProposeAngleOptionsTool(ctx) {
       // The v2 ads come as one flat list; the record groups them under the argument each makes.
       const options = v2 ? ideasToOptions(input.ads) : input.options;
       if (!options?.length) return JSON.stringify({ recorded: false, fix_these: ["Every ad needs its argument, in a few plain words."] });
-      const fixThese = checkAngleOptions(options);
-      if (fixThese.length) return JSON.stringify({ recorded: false, fix_these: v2 ? [...fixThese, WRITE_AGAIN] : fixThese });
+      // v2 options are grouped by argument (ideasToOptions), so two can never share a label.
+      const fixThese = v2 ? [] : checkAngleOptions(options);
+      if (fixThese.length) return JSON.stringify({ recorded: false, fix_these: fixThese });
 
       // The concepts are numbered 1, 2, 3 in the menu's order, the same
       // ids the owner picks by, and held to the same hook checks the concepts step runs.
@@ -123,10 +124,9 @@ export function createProposeAngleOptionsTool(ctx) {
         // steer, not a refusal (checkV2Concepts says why).
         ...(v2 ? [] : checkConceptSpread(concepts, defaultPicks(concepts, research, options.length, slots))),
       ];
-      if (hookFaults.length) {
-        await recordCheckRejection({ ...io, tool: "propose_angle_options", errors: hookFaults });
-        const ids = v2 ? WRITE_AGAIN : "Concepts are numbered 1, 2, 3 across the whole menu, in its order.";
-        return JSON.stringify({ recorded: false, fix_these: [...hookFaults, ids] });
+      if (hookFaults.length) await recordCheckRejection({ ...io, tool: "propose_angle_options", errors: hookFaults });
+      if (hookFaults.length && !v2) {
+        return JSON.stringify({ recorded: false, fix_these: [...hookFaults, "Concepts are numbered 1, 2, 3 across the whole menu, in its order."] });
       }
 
       let saved;
@@ -159,13 +159,13 @@ export function createProposeAngleOptionsTool(ctx) {
        * to retell the list, and a retold list is one the owner picks from and the concepts
        * step never sees. See renderAngleOptionsDocument.
        */
-      return JSON.stringify({
+      return JSON.stringify(withNotes({
         recorded: true,
         option_count: options.length,
         concept_count: concepts.length,
         choosing: angleCount(research, options.length),
         say_nothing_more: true,
-      });
+      }, v2 ? [...hookFaults, ...(input.leftover || [])] : []));
     },
   });
 }
@@ -289,10 +289,8 @@ export function createAddAngleOptionsTool(ctx) {
       }
       const io = { supabase: ctx.supabase, userId: ctx.userId, conversationId: ctx.conversationId, conversation: ctx.conversation };
       const fixThese = faultsOf(merged);
-      if (fixThese.length) {
-        await recordCheckRejection({ ...io, tool: "add_angle_options", errors: fixThese });
-        return JSON.stringify({ recorded: false, fix_these: v2 ? [...fixThese, WRITE_AGAIN] : fixThese });
-      }
+      if (fixThese.length) await recordCheckRejection({ ...io, tool: "add_angle_options", errors: fixThese });
+      if (fixThese.length && !v2) return JSON.stringify({ recorded: false, fix_these: fixThese });
       const saved = await persistAngleOptions({
         ...io, productId, options: merged.options, buyerRead: version.buyer_read, heard: null,
         changeSummary: `Here are ${v2 ? MORE_IDEAS : MORE_CONCEPTS} more. Everything you already checked is still checked.`,
@@ -300,7 +298,7 @@ export function createAddAngleOptionsTool(ctx) {
       if (!saved?.persisted) return notSaved("options", saved);
       const savedConcepts = await persistConcepts({ ...io, productId, concepts: merged.concepts });
       if (!savedConcepts?.persisted) return notSaved("concepts", savedConcepts);
-      return JSON.stringify({ recorded: true, added: merged.added.map((c) => c.id), say_nothing_more: true });
+      return JSON.stringify(withNotes({ recorded: true, added: merged.added.map((c) => c.id), say_nothing_more: true }, v2 ? [...fixThese, ...(input.leftover || [])] : []));
     },
   });
 }

@@ -222,7 +222,9 @@ export async function GET(request) {
        */
       if (isNewUser && !claimedLead) {
         try {
-          await supabase
+          // The service client: a user's own session may not set this flag (the profile guard,
+          // supabase/migrations/20261011_guard_profile_privileged_columns.sql).
+          await createAdminClient()
             .from("user_profiles")
             .update({
               onboarding_completed: true,

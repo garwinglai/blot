@@ -1,0 +1,37 @@
+/**
+ * The one ad the owner described, written by the one writer (writeAdIdeas, kind "described") and
+ * drawn like any other ad: a picture or a layout, chosen by the writer.
+ *
+ * ⚠️ EXACTLY THEIR AD, IN EVERY PATH (owner calls 2026-10-10, 2026-10-11). Plain chat, a live
+ * campaign and a campaign being built all come here. Nothing of Blot's is added, and the only words
+ * on the image are the ones they asked for (askedWords), set back after the writer so they are never
+ * the writer's. Their claims are theirs: what the facts do not support is said, never rewritten, so
+ * the truth judge runs after the writer instead of inside it.
+ */
+import { adWriterPrompt, writeAdIdeas, asJudged } from "@/lib/ads/creative/v2/writeAdIdeas";
+import { chatIdeasSchema } from "@/lib/ads/creative/v2/ideaSchema";
+import { ideasToOptions } from "@/lib/ads/creative/v2/ideasToMenu";
+import { menuConcepts } from "@/lib/ads/campaignFlow/angles/menuPicks";
+import { checkV2Concepts } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
+import { judgeClaims } from "./judgeClaims";
+
+const JUDGE_MS = 45000;
+
+/**
+ * @param {{ research, description: string, words?: string|null, copy?: boolean, offer?: string|null, screen?: boolean, meter? }} args
+ *   words: the text they asked for, null for none, undefined when it could not be read.
+ *   copy: true when the ad runs (a campaign), so it gets a headline and primary text.
+ *   deadline: when the writing must be done, in a chat turn (turnClock.js).
+ * @returns {Promise<{ idea: object, checkThese: string[] }>} idea in the shape writeAdIdeas writes
+ */
+export async function writeDescribedAd({ research, description, words = undefined, copy = false, offer = null, screen = false, meter = null, deadline = null }) {
+  const prompt = adWriterPrompt({ kind: "described", research, productTitle: research?.sections?.product?.title || null, description, words, imageOnly: !copy, screen });
+  const check = (o) => checkV2Concepts(menuConcepts(ideasToOptions(o.ads)), research, { offer, typed: description });
+  const { object, faults } = await writeAdIdeas({ prompt, schema: chatIdeasSchema(1, { copy }), check, meter, repairs: 1, deadline });
+  const idea = { ...object.ads[0], ...(words !== undefined && { on_image_words: words || "" }) };
+  // The judge reads only when it can finish before the drawing's time; otherwise the owner is told.
+  const inTime = !deadline || deadline - Date.now() > JUDGE_MS;
+  const found = research?.sections && inTime ? await judgeClaims({ ads: [asJudged(idea)], research, meter }) : [];
+  const unread = research?.sections && !inTime ? ["There was no time left to check this ad's claims against the business's facts, so read it before it runs."] : [];
+  return { idea, checkThese: [...faults, ...found.flatMap((f) => f.problems), ...unread] };
+}

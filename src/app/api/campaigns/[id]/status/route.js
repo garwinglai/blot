@@ -7,10 +7,11 @@
  * ⚠️ Keyed on the campaign, not the plan. Every surface that shows a campaign has
  * the campaign, but the campaign page often has no plan loaded.
  *
- * ⚠️ Resume activates the whole tree. Push creates ad sets and ads PAUSED, and a
- * failed activation can leave any of them paused, so flipping only the campaign
- * gives an ACTIVE campaign delivering nothing. It activates ads, ad sets and the
- * campaign, the same as going live.
+ * ⚠️ ONLY THE FIRST START ACTIVATES THE WHOLE TREE. Push creates ad sets and ads
+ * PAUSED, so going live for the first time switches on ads, ad sets and the campaign.
+ * After that, pause and resume are campaign-level only (pre-launch audit 2026-10-11):
+ * resume used to switch on every paused ad, including ones the owner turned off or
+ * killed with an approved card, and spent on ads nobody approved.
  */
 
 import { NextResponse } from "next/server";
@@ -18,6 +19,7 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import { setEntityStatus, activateCampaignTree } from "@/services/meta/campaigns/write";
 import { appendAuditEntry } from "@/lib/ads/business/planAudit";
 import { syncAgentsToCampaignStatus } from "@/services/scheduler/campaignAgents";
+import { getMetaIntegration } from "@/lib/utils/getMetaIntegration";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ACTIONS = {
@@ -49,27 +51,22 @@ export async function POST(request, { params }) {
       return NextResponse.json({ error: "This campaign isn't on Meta yet." }, { status: 400 });
     }
 
-    const { data: integrations } = await supabase
-      .from("user_integrations")
-      .select("access_token, ad_account_id")
-      .eq("user_id", user.id).eq("platform", "meta").eq("is_active", true)
-      .not("ad_account_id", "is", null);
-    const token = (integrations || [])[0]?.access_token;
+    // The same account on every request (getMetaIntegration orders them), never whichever row came first.
+    const { integration } = await getMetaIntegration();
+    const token = integration?.access_token;
     if (!token) {
       return NextResponse.json({ error: "Meta account not connected. Reconnect it in Settings." }, { status: 422 });
     }
 
     let childFailures = [];
     try {
-      if (spec.dbStatus === "live") {
-        // Ads and ad sets first, then the campaign — a campaign switched on over
-        // paused children delivers nothing and reads as broken.
+      if (spec.dbStatus === "live" && !campaign.went_live_at) {
+        // The first start: ads and ad sets first, then the campaign, since push made them all PAUSED.
         const tree = await activateCampaignTree(token, campaign.meta_campaign_id);
         childFailures = tree?.failures || [];
       } else {
-        // Stopping is campaign-level on purpose: it halts delivery without
-        // touching what each ad was set to, so resuming restores the same shape.
-        await setEntityStatus(token, campaign.meta_campaign_id, "PAUSED");
+        // Stopping and resuming are campaign-level on purpose: each ad keeps what the owner set it to.
+        await setEntityStatus(token, campaign.meta_campaign_id, spec.dbStatus === "live" ? "ACTIVE" : "PAUSED");
       }
     } catch (e) {
       return NextResponse.json(

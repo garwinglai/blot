@@ -27,6 +27,8 @@ import { fontFamilies } from "@/lib/brand/fontFamilies";
 import { isV2 } from "@/lib/ads/creative/v2/flag";
 import { renderV2Creative } from "@/lib/ads/creative/v2/render/renderV2Creative";
 import { objectiveCta } from "@/lib/ads/creative/objectiveCta";
+import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
+import { buildAdProfile } from "@/lib/ads/creative/v2/adProfile";
 
 /** The same image, signed urls aside (their token rotates on every resolve). Pure. */
 export function sameImage(a, b) {
@@ -81,6 +83,10 @@ async function generateOneCreativeImpl({
   if (!isV2(angle)) return { error: "not_written" };
 
   const resolvedCtx = await ctxPromise;
+  // A picture build's finished ad is looked at against the business's facts (renderV2Creative).
+  const productId = product?.product_id || product?.id || getPlanProduct(plan?.plan_data)?.product_id || null;
+  const research = angle?.design?.build !== "picture" ? null
+    : readResearch(ctx?.conversation, { productId }) || await buildAdProfile({ supabase, userId, brandKit: await buildBrandKit(supabase, userId), productId }).catch(() => null);
   const v2 = await renderV2Creative({
     ad: { ...angle, ...(agreedCopy && { headline: agreedCopy.headline, primary_text: agreedCopy.primary_text, description: agreedCopy.description }) },
     brand: { name: resolvedCtx?.business?.name || null, color: hexes(resolvedCtx?.brand?.visual?.colors)?.[0] || null, fonts: fontFamilies(resolvedCtx?.brand?.visual?.typography) },
@@ -90,6 +96,7 @@ async function generateOneCreativeImpl({
     quotes: await loadCustomerQuotes(supabase, { userId }),
     ctx, aspectRatio, meter: meterFor(ctx, "image"),
     reference: referenceUrl ? { url: referenceUrl, mode: replicateExactly ? "exact" : "like" } : null,
+    research,
   });
   if (v2.overflow?.length) {
     logEvent({ level: "warn", source: "creative_v2", eventType: "layout_overflow", message: "A designed ad still had text outside its box after one rewrite.", context: { adIndex, overflow: v2.overflow }, userId }).catch(() => {});

@@ -106,6 +106,28 @@ export function ownerReallySaid(said, quote) {
 }
 
 /**
+ * What the owner wrote, when the model hands over its retelling of it.
+ *
+ * ⚠️ A RETELLING IS NOT THEIR WORDS (dogfood 2026-10-11). Asked to pass the picture the owner
+ * described "in their own words", the chat passed "a kid in a Halloween costume reaching into a
+ * candy basket on a front porch, grabbing an UNREAL chocolate peanut butter cup" for "a kid in a
+ * costume grabs an unreal from a basket on a porch for halloween", and the product name it added
+ * was drawn as a sign. A quote they really typed is kept. Otherwise it is their own recent message
+ * that the retelling shares the most words with (three at least, so "generate one" never stands
+ * in for a description), and the quote itself when none does.
+ */
+export function theirOwnWords(history, quote) {
+  const text = String(quote || "").trim();
+  if (!text || ownerReallySaid(ownerWords(history), text)) return text;
+  const words = (t) => new Set(normalizeSaid(t).split(" ").filter((w) => w.length > 2));
+  const theirs = words(text);
+  const shared = (t) => [...words(t)].filter((w) => theirs.has(w)).length;
+  const recent = (history || []).filter((m) => m?.role === "user" && typeof m.content === "string").slice(-4);
+  const best = recent.reduce((top, m) => (shared(m.content) > shared(top?.content || "") ? m : top), null);
+  return best && shared(best.content) >= 3 ? best.content.trim() : text;
+}
+
+/**
  * Did the owner just say YES to the question Blot asked?
  *
  * ⚠️ WHY A QUOTE GATE ALONE DEADLOCKS. `ownerReallySaid` needs 8+ characters that

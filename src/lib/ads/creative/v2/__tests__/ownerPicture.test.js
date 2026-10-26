@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { theirWords } from "../drawOwnerPicture";
+import { theirWords } from "@/lib/ads/creative/v3/askedWords";
 import { withOwnerPicture } from "../ownerPicture";
 
 const said = "for 2, i want a split screen so left sdie says Ai that runs your meta ads. Just chat with it. On the right side I want a collage of ad generatted creatives of a product.";
@@ -15,15 +15,14 @@ describe("a described picture", () => {
     expect(theirWords("Your AI media buyer, on call", typed)).toBe(null);
   });
 
-  it("puts their words on the image and only the photograph to the image model", () => {
-    const concept = { id: "o1", hook: "Chat with it like your media buyer", design: { picture: "x", photo: null, render: "designed" } };
-    const drawn = { hook: "Ai that runs your meta ads. Just chat with it.", photo: "A collage of many different ad photos of one product.", render: "designed" };
+  it("draws a concept as the ad its owner described, keeping the concept's copy (owner call 2026-10-11)", () => {
+    const concept = { id: "o1", hook: "Chat with it like your media buyer", draft: { headline: "h" }, design: { picture: "x", photo: null, render: "designed" } };
+    const drawn = { hook: "Ai that runs your meta ads. Just chat with it.", build: "picture", image_prompt: "A split screen...", photo: null, picture: "A split screen." };
     const out = withOwnerPicture(concept, said, drawn);
     expect(out.hook).toBe(drawn.hook);
-    expect(out.design).toMatchObject({ picture: said, photo: drawn.photo, owner_described: true });
-    // Unread, their words are the picture and the photo, and the concept keeps its line.
-    const picked = withOwnerPicture(concept, said, { ...drawn, picks: "The product is a pair of white sneakers." });
-    expect(picked.design.picture).toBe(`${said}\nBlot's pick: The product is a pair of white sneakers.`);
-    expect(withOwnerPicture(concept, said)).toMatchObject({ hook: concept.hook, design: { photo: said } });
+    expect(out.draft).toEqual(concept.draft);
+    expect(out.design).toMatchObject({ build: "picture", image_prompt: drawn.image_prompt, owner_described: true });
+    // Unwritten, their words are the layout's brief and its photograph, and the concept keeps its line.
+    expect(withOwnerPicture(concept, said)).toMatchObject({ hook: concept.hook, design: { picture: said, photo: said, owner_described: true } });
   });
 });

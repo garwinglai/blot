@@ -78,7 +78,7 @@ async function makeAd(spec, shots) {
   const check = (o) => [...checkV2Concepts(menuConcepts(ideasToOptions(o.ads)), research, { offer: null, typed: spec.asked }), ...copiesReference(o.ads, reference?.read)];
   const written = await writeAdIdeas({ prompt, schema: chatIdeasSchema(1, { copy: false }), check, meter, repairs: 1 });
   const idea = written.object.ads[0];
-  const ad = await ideaToAd(idea, { meter });
+  const ad = ideaToAd(idea);
   const facts = [research.sections.product?.price_display].filter(Boolean);
   const quotes = b.facts.customer_words || [];
   const brand = { name: b.name, color: b.color, fonts: b.fonts };

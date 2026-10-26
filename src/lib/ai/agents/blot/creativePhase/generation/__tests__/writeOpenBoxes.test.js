@@ -10,6 +10,10 @@ vi.mock("@/lib/ai/agents/blot/imageTools/makeChatAds", () => ({ writeChatIdeas: 
 vi.mock("../../tools/sharedHelpers", () => ({ updateDraft: async (_s, _u, _p, mutate) => { saved = (await mutate(saved)).creatives; return saved; } }));
 vi.mock("../boxReference", () => ({ boxReference: async () => null, readBoxReference: async () => null, isReferenceBox: (b) => Boolean(b?.provided_image?.use === "like_this") }));
 vi.mock("@/lib/billing/credits", () => ({ meterFor: () => null }));
+const writeDescribedAd = vi.fn();
+vi.mock("@/lib/ads/creative/v3/describedAd", () => ({ writeDescribedAd: (...a) => writeDescribedAd(...a) }));
+vi.mock("@/lib/ads/creative/v3/askedWords", () => ({ wordsTheyAsked: async () => null }));
+vi.mock("@/lib/ads/creative/v2/adProfile", () => ({ researchForAd: async () => ({ sections: {} }) }));
 
 const { writeOpenBoxes } = await import("../writeOpenBoxes");
 const { otherAdLines } = await import("@/lib/ads/creative/v2/reviseAd");
@@ -40,11 +44,13 @@ describe("writeOpenBoxes", () => {
 });
 
 describe("a picture the owner described (item 6)", () => {
-  it("is written around their words and drawn as they said it", async () => {
-    saved = [{ ad_index: 0, angle: { label: "Free returns", picture_direction: "A dog asleep on the box" } }];
+  it("is written as exactly the ad they described, keeping the box's line and angle (owner call 2026-10-11)", async () => {
+    writeDescribedAd.mockReset().mockResolvedValue({ idea: { ...idea(1), build: "picture", image_prompt: "A dog asleep on the box", on_image_words: "Free." }, checkThese: [] });
+    saved = [{ ad_index: 0, angle: { label: "Free returns", hook: "Free.", picture_direction: "A dog asleep on the box" } }];
     await writeOpenBoxes({ supabase: {}, userId: "u", creativePhasePlanId: "p" }, { plan: { id: "p", plan_data: {} }, creatives: saved });
-    expect(writeChatIdeas.mock.calls[0][1].picture).toBe("A dog asleep on the box");
-    expect(saved[0].angle.design).toMatchObject({ picture: "A dog asleep on the box", owner_described: true });
+    expect(writeChatIdeas).not.toHaveBeenCalled();
+    expect(writeDescribedAd.mock.calls[0][0]).toMatchObject({ description: "A dog asleep on the box", words: "Free.", copy: true });
+    expect(saved[0].angle).toMatchObject({ label: "Free returns", design: { build: "picture", image_prompt: "A dog asleep on the box" } });
   });
 });
 

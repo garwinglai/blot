@@ -99,3 +99,27 @@ describe("createCampaign — special ad category country", () => {
     expect(lastBody().special_ad_category_country).toBeUndefined();
   });
 });
+
+describe("activateCampaignTree only switches on a tree that was never on (pre-launch audit 2026-10-11)", () => {
+  const children = (adStatus) => async (path, opts = {}) => {
+    if (opts.method === "POST") return { success: true };
+    if (path.endsWith("/adsets")) return { data: [{ id: "as1", configured_status: adStatus }] };
+    if (path.endsWith("/ads")) return { data: [{ id: "ad1", configured_status: adStatus }, { id: "ad2", configured_status: "PAUSED" }] };
+    return {};
+  };
+  const posted = () => requestMock.mock.calls.filter(([, o]) => o?.method === "POST").map(([p]) => p);
+
+  it("flips only the campaign when the owner already has ads on, leaving their paused ones paused", async () => {
+    requestMock.mockImplementation(children("ACTIVE"));
+    const { activateCampaignTree } = await import("../write");
+    expect((await activateCampaignTree("tok", "c1")).resumed).toBe(true);
+    expect(posted()).toEqual(["/c1"]);
+  });
+
+  it("switches on every ad, ad set and the campaign after a push, when nothing was on", async () => {
+    requestMock.mockImplementation(children("PAUSED"));
+    const { activateCampaignTree } = await import("../write");
+    await activateCampaignTree("tok", "c1");
+    expect(posted().sort()).toEqual(["/ad1", "/ad2", "/as1", "/c1"]);
+  });
+});

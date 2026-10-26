@@ -14,7 +14,8 @@
  */
 import { creativeV2On, isV2 } from "@/lib/ads/creative/v2/flag";
 import { writeOwnerIdeas } from "@/lib/ads/creative/v2/writeOwnerIdea";
-import { drawOwnerPicture } from "@/lib/ads/creative/v2/drawOwnerPicture";
+import { writeDescribedAd } from "@/lib/ads/creative/v3/describedAd";
+import { wordsTheyAsked } from "@/lib/ads/creative/v3/askedWords";
 import { normalizeSaid, lastUserText, ownerSaidGo } from "@/lib/ai/agents/blot/simple/ownerQuote";
 import { mergeConversationKey } from "./mergeConversationKey";
 import { extractIntake } from "./intake/extractIntake";
@@ -444,6 +445,14 @@ async function advanceAdCount({ io, productId, transcript, gatherArgs = {}, mete
  * reader, and a reply covering some concepts is kept while the rest are asked about.
  * Hands back its write, like the offer step, so the two reads can run together.
  */
+/** The ad an owner described for a concept, as the picture fields withOwnerPicture puts on it. */
+async function describedPicture({ research, concept, description, meter }) {
+  const asked = await wordsTheyAsked(description, { meter });
+  const words = asked === null ? concept.hook || null : asked;
+  const { idea } = await writeDescribedAd({ research, description, words, meter });
+  return { hook: idea.on_image_words, build: idea.build, image_prompt: idea.image_prompt, photo: idea.photo, picture: idea.picture };
+}
+
 async function advanceImages({ io, productId, transcript, meter, extractImages, gatherArgs = {}, nowIso }) {
   const concepts = chosenConcepts(readConceptsRecord(io.conversation, { productId }));
   if (!concepts.length) return;
@@ -473,12 +482,15 @@ async function advanceImages({ io, productId, transcript, meter, extractImages, 
     transcript, concepts, shared, references: research?.sections?.creatives?.references || [], meter,
   });
   if (!choices) return;
-  // A described picture is read once here, on the v2 road, into the words they asked for and the
-  // photograph in it (drawOwnerPicture), so the build draws it the way they meant it.
+  // A described picture is written once here as the ad they described (v3/describedAd), so the
+  // build draws it the way they meant it. Their line when they asked for one, else the concept's.
   const read = await Promise.all(choices.map(async (c) => {
     const concept = concepts.find((x) => x.id === c.concept_id);
     if (c.source !== "describe" || !isV2(concept)) return c;
-    const drawn = await drawOwnerPicture(concept, c.description, { meter });
+    const drawn = await describedPicture({ research, concept, description: c.description, meter }).catch((err) => {
+      console.warn("[advanceImages] described picture not written, drawn from their words alone:", err?.message || err);
+      return null;
+    });
     return drawn ? { ...c, drawn } : c;
   }));
   /**

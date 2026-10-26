@@ -32,7 +32,8 @@ export const cardSchema = z.object({
   description: z.string().describe(`${CARD_DESCRIPTION_MAX} characters at most, under the headline, or "" for none.`),
 });
 
-const SHARED = adIdeaSchema.omit({ picture: true, on_image_words: true, render: true, photo: true, headline: true, description: true });
+// A card is always laid out, so a carousel has no picture build (build, image_prompt).
+const SHARED = adIdeaSchema.omit({ picture: true, on_image_words: true, build: true, image_prompt: true, photo: true, headline: true, description: true });
 
 export const carouselIdeaSchema = SHARED.extend({
   cards: z.array(cardSchema).min(MIN_CARDS).max(MAX_CARDS).describe("The cards in swipe order, as many as the argument needs, usually 3 to 5."),

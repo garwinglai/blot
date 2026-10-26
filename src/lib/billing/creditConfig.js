@@ -535,6 +535,8 @@ export const LLM_PRICES = {
   "claude-sonnet": { input: 3, output: 15, cacheRead: 0.3 },
   "claude-opus": { input: 5, output: 25, cacheRead: 0.5 },
   "claude-haiku": { input: 1, output: 5, cacheRead: 0.1 },
+  // Sonnet 5.5: https://platform.claude.com/docs/en/about-claude/pricing (checked 2026-10-11).
+  "claude-sonnet-5": { input: 2, output: 10, cacheRead: 0.1 },
   "gpt-5.2": { input: 1.75, output: 14 },
   "o4-mini": { input: 1.1, output: 4.4 },
   // Google bills cached input at 10% of standard input on every Gemini 2.5+ model

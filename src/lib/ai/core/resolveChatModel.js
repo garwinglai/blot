@@ -38,8 +38,8 @@ import { MODELS, CHAINS, QUALITY } from "./modelRegistry";
  */
 const POLICY = {
   analyze:  { chain: "analysis", minQuality: QUALITY.TOP },
-  plan:     { chain: "chat",     minQuality: QUALITY.HIGH },
-  converse: { chain: "chat",     minQuality: QUALITY.HIGH },
+  plan:     { chain: "chatTurn", minQuality: QUALITY.HIGH },
+  converse: { chain: "chatTurn", minQuality: QUALITY.HIGH },
 };
 const DEFAULT_POLICY = POLICY.converse;
 

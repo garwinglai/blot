@@ -34,6 +34,7 @@ export function createResearchProgress(emitSSE, { now = Date.now } = {}) {
     const i = indexByKey.get(key);
     if (i == null) return;
     rows[i] = { ...rows[i], label: label || rows[i].label, status, ms: now() - rows[i].startedAt };
+    console.log(`[perf] · research ${key} ${rows[i].ms}ms`);
     publish();
   };
 

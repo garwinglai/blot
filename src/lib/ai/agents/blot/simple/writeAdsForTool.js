@@ -10,11 +10,9 @@ import { adWriterPrompt, writeAdIdeas, withoutFaultedAds } from "@/lib/ads/creat
 import { ideasInputSchema, moreIdeasInputSchema, typedIdeasInputSchema } from "@/lib/ads/creative/v2/ideaSchema";
 import { readOfferRecord } from "@/lib/ads/campaignFlow/offer/offerRecord";
 import { meterFor } from "@/lib/billing/credits";
+import { writerDeadline } from "@/lib/ai/agents/blot/imageTools/turnClock";
 import { recordCheckRejection } from "@/lib/ads/campaignFlow/checkRejections";
 import { offeredBefore } from "@/lib/ads/creative/v2/offeredBefore";
-import { promptOnPickedBets } from "@/lib/ads/creative/v2/pickBets";
-import { adsToWrite, menuLines } from "@/lib/ads/campaignFlow/prompt/phaseBrief";
-import { MORE_IDEAS } from "@/lib/ads/creative/v2/ideaSchema";
 
 const SCHEMAS = { menu: ideasInputSchema, more: moreIdeasInputSchema, typed: typedIdeasInputSchema };
 
@@ -30,19 +28,12 @@ export async function writeAdsForTool(ctx, { kind, request = {}, research, produ
     research, productTitle: research?.sections?.product?.title || null,
     offer: readOfferRecord(ctx.conversation, { productId }), ownerAsked: request.owner_asked,
   };
-  // ⚠️ WHEN BLOT CHOOSES THE BETS, THEY ARE PICKED BEFORE ANY AD IS WRITTEN (pickBets.js), knowing what
-  // the owner has already seen: a first menu, and "more" against the menu that is up (2026-10-06).
-  // Typed angles are the owner's own bets, so nothing is picked for them. If the picking fails, the
-  // set is written as before.
-  const choose = kind === "menu" || kind === "more";
-  const offered = choose ? await offeredBefore(ctx, { productId }) : [];
-  const picked = kind === "menu"
-    ? await promptOnPickedBets({ ...base, count: adsToWrite({ ownAds: briefCtx.ownAds, research }).write, offered, forMenu: true }, { meter })
-    : kind === "more"
-      ? await promptOnPickedBets({ ...base, count: MORE_IDEAS, alreadyMade: menuLines(briefCtx.anglePick, briefCtx.concepts), offered }, { meter })
-      : null;
-  const prompt = picked || adWriterPrompt({ kind, ...base, offered, ...briefCtx });
-  const written = await writeAdIdeas({ prompt, schema: SCHEMAS[kind], check, meter });
+  // ⚠️ THE WRITER CHOOSES ITS OWN BETS, KNOWING WHAT THE OWNER HAS SEEN (owner call 2026-10-11). Bets
+  // picked first by a separate call (pickBets, 2026-10-06) drifted software ads off the product; the
+  // graded rounds were one writer. Typed angles are the owner's own bets.
+  const offered = kind === "menu" || kind === "more" ? await offeredBefore(ctx, { productId }) : [];
+  const prompt = adWriterPrompt({ kind, ...base, offered, ...briefCtx });
+  const written = await writeAdIdeas({ prompt, schema: SCHEMAS[kind], check, research, meter, deadline: writerDeadline(ctx) });
   const { firstFaults, faults } = written;
   let { object } = written;
   /**
@@ -64,9 +55,22 @@ export async function writeAdsForTool(ctx, { kind, request = {}, research, produ
   if (firstFaults.length) {
     await recordCheckRejection({ supabase: ctx.supabase, userId: ctx.userId, conversationId: ctx.conversationId, conversation: ctx.conversation, tool: `ad_writer:${kind}`, errors: firstFaults });
   }
+  // What is still wrong on the ads that stay: the checks on what is kept, and the judge's findings
+  // (or that it had no time), which no check repeats. The tool says them; it never refuses.
+  const checked = new Set(check(written.object));
+  const leftover = [...new Set([...check(object), ...faults.filter((f) => !checked.has(f))])];
   // The chat heard the owner; the writer only read what was passed on.
-  return { ...object, heard: request.heard ?? object.heard ?? null };
+  return { ...object, heard: request.heard ?? object.heard ?? null, leftover };
 }
 
-/** Said with a refusal on v2, since the model that reads it no longer writes the ads. */
-export const WRITE_AGAIN = "Call the tool again and a fresh set is written.";
+/**
+ * ⚠️ A WRITTEN SET IS NEVER REFUSED (owner call 2026-10-11). Refusing sent the chat back for a fresh
+ * set from scratch, each one ~150s of Opus with new nits of its own: a 10.7-minute angle step, four
+ * menus written and none shown. What the writer could not fix in its own rounds goes to the owner
+ * as a line to check, beside the set. Pure.
+ */
+export function withNotes(result, notes = []) {
+  const lines = [...new Set(notes)].filter(Boolean);
+  if (!lines.length) return result;
+  return { ...result, say_nothing_more: false, check_these: lines, say: "Under the menu, tell the owner in one short plain line which ad to read closely and why. Nothing else." };
+}

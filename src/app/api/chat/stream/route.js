@@ -80,6 +80,7 @@ const SSE_HEADERS = {
 };
 
 export async function POST(request) {
+  const requestStarted = Date.now();
   try {
     const { user, error: authError, supabase } = await getAuthUser();
     if (authError || !user) {
@@ -436,6 +437,39 @@ export async function POST(request) {
       const buildingBeforePlan = !campaignIdForRouting && !hasPlanInConversation
         && (hasCampaignIntent({ conversation }) || !!conversation?.metadata?.[CAMPAIGN_RESEARCH_KEY]);
 
+      // ⚠️ THE BRAND KIT LOADS WHILE THE CLASSIFIER RUNS (speed audit 2026-10-11). Neither needs the
+      // other, and they ran one after the other before every turn's first token. A turn that ends
+      // early (the new-campaign card) just drops this read.
+      const brandLoad = (async () => {
+        const [kit, metaRes] = await Promise.all([
+          buildBrandKit(supabase, user.id),
+          // Canonical resolver — the same one the campaign-actions execute path uses — so the
+          // chat read and the Meta write target the identical account. ⚠️ Do not swap in a plain
+          // maybeSingle() query here: it returns null when a user has multiple active meta
+          // integrations, silently starving tool-time Meta calls (e.g. set_account_spend_cap).
+          //
+          // ⚠️ THIS CHAT'S ACCOUNT, THEN THE DEFAULT. Every tool's token, account, pixel and
+          // currency come from this one row, while research and the strategist already read
+          // the chat's pick. Reading the default here instead split one turn across two
+          // businesses. A pick that is no longer connected falls back to the default.
+          getMetaIntegration(effectiveAdAccountId).then((res) =>
+            (res?.integration || !effectiveAdAccountId ? res : getMetaIntegration())),
+        ]);
+        const [bpAddr, profile] = await Promise.all([
+          supabase
+            .from("business_profiles")
+            .select("address_line1, city, region, latitude, longitude")
+            .eq("user_id", user.id)
+            .order("last_scraped_at", { ascending: false, nullsFirst: false })
+            .limit(1)
+            .maybeSingle()
+            .then(({ data }) => data, () => null),
+          buildBusinessProfile(supabase, user.id, { brandKit: kit, conversationMetadata: conversation?.metadata || {} }),
+        ]);
+        return { kit, metaRes, bpAddr, profile };
+      })();
+      brandLoad.catch(() => {});
+
       let earlyClassification = null;
       let earlyClassifiedMode;
       /**
@@ -621,20 +655,7 @@ export async function POST(request) {
       // that as "no brand kit on file" rather than as a load that didn't happen.
       {
         progress.step("Pulling up your brand kit...");
-        const [kit, metaRes] = await Promise.all([
-          buildBrandKit(supabase, user.id),
-          // Canonical resolver — the same one the campaign-actions execute path uses — so the
-          // chat read and the Meta write target the identical account. ⚠️ Do not swap in a plain
-          // maybeSingle() query here: it returns null when a user has multiple active meta
-          // integrations, silently starving tool-time Meta calls (e.g. set_account_spend_cap).
-          //
-          // ⚠️ THIS CHAT'S ACCOUNT, THEN THE DEFAULT. Every tool's token, account, pixel and
-          // currency come from this one row, while research and the strategist already read
-          // the chat's pick. Reading the default here instead split one turn across two
-          // businesses. A pick that is no longer connected falls back to the default.
-          getMetaIntegration(effectiveAdAccountId).then((res) =>
-            (res?.integration || !effectiveAdAccountId ? res : getMetaIntegration())),
-        ]);
+        const { kit, metaRes, bpAddr, profile } = await brandLoad;
         brandKit = kit;
         metaIntegration = metaRes?.integration || null;
         brandContextForUnified = formatBrandKitAsContext(kit);
@@ -644,13 +665,6 @@ export async function POST(request) {
         // resolves the address server-side. A one-off address the user confirmed on
         // the card this conversation counts as on-file for the decision.
         try {
-          const { data: bpAddr } = await supabase
-            .from("business_profiles")
-            .select("address_line1, city, region, latitude, longitude")
-            .eq("user_id", user.id)
-            .order("last_scraped_at", { ascending: false, nullsFirst: false })
-            .limit(1)
-            .maybeSingle();
           const convAddr = conversation?.metadata?.campaign_geo_address || null;
           // A REAL address = a street/city line AND coords. Coords alone can be
           // orphaned leftovers from a removed address; treating those as "on file"
@@ -671,10 +685,7 @@ export async function POST(request) {
         } catch {
           /* non-fatal — Blot falls back to its general geo guidance */
         }
-        businessProfile = await buildBusinessProfile(supabase, user.id, {
-          brandKit: kit,
-          conversationMetadata: conversation?.metadata || {},
-        });
+        businessProfile = profile;
       }
 
       if (campaignId) {
@@ -1350,6 +1361,7 @@ export async function POST(request) {
                 }
               }
 
+              dogfoodLog(`[perf] route → runBlot ${Date.now() - requestStarted}ms`);
               await runBlot({
                 controller,
                 encoder,
@@ -1410,6 +1422,7 @@ export async function POST(request) {
                 ledgerItemId: effectiveLedgerItemId,
                 abortSignal,
               });
+              dogfoodLog(`[perf] route runBlot done ${Date.now() - requestStarted}ms`);
             }
 
             // Save title generated concurrently with the stream

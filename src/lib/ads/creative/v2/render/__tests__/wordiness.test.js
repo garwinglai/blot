@@ -20,20 +20,6 @@ describe("words the layout adds", () => {
   });
 });
 
-describe("one line, said once", () => {
-  const concept = (hook, picture) => ({ id: "1", hook, design: { picture, render: "designed", photo: null }, draft: { headline: "Message it like your media buyer.", primary_text: "Ask it to build a campaign and you approve or deny.", description: "You keep control of spend.", cta: "SIGN_UP" } });
-  const research = { sections: {} };
-  const said = 'A clean chat window. Founder types: "Build me a campaign for my new skincare line, $40 a day." Blot replies with a tidy card.';
-
-  it("sends back words on the image that the drawn screen already says", () => {
-    expect(checkV2Concepts([concept('"Build me a campaign."', said)], research).join(" ")).toMatch(/already says it/);
-  });
-
-  it("keeps words on the image that say something the screen does not", () => {
-    expect(checkV2Concepts([concept("You text it. It builds it.", said)], research).join(" ")).not.toMatch(/already says it/);
-  });
-});
-
 describe("a count the ad was never given", () => {
   it("is named", async () => {
     const { inventedOnCanvas } = await import("../inventedOnCanvas");
@@ -63,15 +49,6 @@ describe("the brand's name on the canvas (live test 2026-10-02)", () => {
     expect(brandRepeatedOnCanvas(shown, "Blot")[0]).toMatch(/set 3 times/);
     expect(brandRepeatedOnCanvas("Blot still says yes.\nBlot · online now", "Blot")).toEqual([]);
     expect(brandRepeatedOnCanvas(shown, null)).toEqual([]);
-  });
-});
-
-describe("the picture naming the ad's own words (2026-10-03)", () => {
-  const research = { sections: {} };
-  const concept = (hook, picture) => ({ id: "1", hook, design: { picture, render: "designed", photo: null }, draft: { headline: "h", primary_text: "p", description: "d", cta: "SIGN_UP" } });
-  it("is not a screen saying them twice, while a chat bubble still is", () => {
-    expect(checkV2Concepts([concept("While you slept.", 'A phone chat. At the top of the image the words "While you slept." Minimal.')], research).join(" ")).not.toMatch(/already says it/);
-    expect(checkV2Concepts([concept("While you slept.", 'A phone chat where Blot reads "While you slept." under the time.')], research).join(" ")).toMatch(/already says it/);
   });
 });
 

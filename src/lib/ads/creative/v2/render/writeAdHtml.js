@@ -131,7 +131,7 @@ export async function writeAdHtml(args) {
     // ⚠️ A REDRAW FIXES NAMED FAULTS, SO IT THINKS LESS (dogfood 2026-10-02). At medium effort a redraw
     // ran to 13-18k output tokens and 2-3 minutes, and a build went quiet past its lease mid-ad.
     providerOptions: { anthropic: { thinking: { type: "adaptive" }, effort: args.overflow?.length ? "low" : "medium" } },
-  }, "claude-opus");
+  }, "claude-sonnet-5");
   if (result.finishReason === "length") console.warn("[writeAdHtml] the layout ran out of room before it finished");
   return pick(result.text);
 }

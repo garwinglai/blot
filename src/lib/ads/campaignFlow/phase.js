@@ -225,6 +225,8 @@ export function phaseSettings(phase, { strategy = null, anglePick = null, concep
    * ⚠️ ON v2 THE CHAT DOES NOT WRITE THE MENU (2026-10-02). writeAdIdeas thinks the ideas up in
    * its own Opus call at high effort; the chat only passes what it heard and what the owner
    * asked for, so HIGH here bought thinking about two sentences before the writer could start.
+   * The same goes for the model: Opus here wrote the same short request slower, so the turn
+   * runs on Sonnet 5.5 and the writer keeps its own model (2026-10-11).
    */
   if (phase === PHASES.ANGLE_PICK) {
     const up = Boolean(currentAngleOptions(anglePick));
@@ -233,7 +235,7 @@ export function phaseSettings(phase, { strategy = null, anglePick = null, concep
     return {
       ...base,
       effortTier: up || creativeV2On() ? EFFORT_TIERS.MID : EFFORT_TIERS.HIGH,
-      forcedModel: "claude-opus",
+      forcedModel: "claude-sonnet-5",
       restingStatus: more ? "Coming up with more angles..." : STATUS[PHASES.ANGLE_PICK],
       mustCall: more ? "add_angle_options" : up ? null : "propose_angle_options",
       composes: true,
@@ -257,12 +259,12 @@ export function phaseSettings(phase, { strategy = null, anglePick = null, concep
   if (phase === PHASES.CONFIRM) {
     return { ...base, effortTier: EFFORT_TIERS.BASE, forcedModel: null, restingStatus: STATUS[PHASES.CONFIRM], appendsMatchup: true };
   }
-  /** The concepts are the ads' ideas, so the same model writes them. Short, so MID. */
+  /** The concepts are written by writeAdIdeas, so the chat turn only asks. Short, so MID. */
   if (phase === PHASES.CONCEPTS) {
     return {
       ...base,
       effortTier: EFFORT_TIERS.MID,
-      forcedModel: "claude-opus",
+      forcedModel: "claude-sonnet-5",
       restingStatus: STATUS[PHASES.CONCEPTS],
       mustCall: currentConcepts(concepts) ? null : "propose_concepts",
       composes: true,

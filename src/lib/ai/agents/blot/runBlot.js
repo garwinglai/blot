@@ -442,7 +442,10 @@ async function runBlotImpl(args) {
   // Tools read activeProductId + history off ctx.mentionScope for the
   // disambiguation rule. Prompt block reads the same to render
   // [ACTIVE PRODUCT] / [IN SCOPE] / [AMBIGUITY] in the next pass.
+  // Where the setup's time goes, step by step (speed audit 2026-10-11: 14s with no breakdown).
+  const lap = (() => { let t = Date.now(); return (what) => { dogfoodLog(`[perf] · setup ${what} ${Date.now() - t}ms`); t = Date.now(); }; })();
   const mentionScope = await buildMentionScope(supabase, userId, history, mentions, conversation);
+  lap("mentions");
   const hydratedMentions = mentionScope.current;
 
   // Two prompt surfaces: the CREATIVE phase (building the ads) and the
@@ -542,12 +545,14 @@ async function runBlotImpl(args) {
     ? readFormatCoverage(supabase, userId, activeProductId).catch(() => null)
     : Promise.resolve(null);
 
+  lap("before shared reads");
   const [sharedImages, priorKnowledge, planCreatives, formatCoverage] = await Promise.all([
     sharedImagesPromise,
     priorKnowledgePromise,
     planCreativesPromise,
     formatCoveragePromise,
   ]);
+  lap("shared reads");
 
   // The live plan structure — the authoritative CURRENT setup (ad-set count,
   // targeting, budget, objective) and, on a draft, what it is still short of.
@@ -639,6 +644,7 @@ async function runBlotImpl(args) {
       return {};
     });
     records = mergeCampaignRecords(records, flowStep);
+    lap(`campaign flow (${flowPhase})`);
   }
   const phase = phaseOf();
   const phaseRun = phaseSettings(phase, { ...records, said: userMessageContent });
@@ -964,7 +970,13 @@ async function runBlotImpl(args) {
   // model: Gemini Flash Lite ran a whole gaps step live on 2026-09-15, lost the question it
   // was asking, and narrated drafting ads it had no tool to draft.
   const liftedModel = inCampaignFlow(phase) && (MODELS[model]?.capabilities?.quality ?? QUALITY.TOP) < QUALITY.HIGH ? "auto" : model;
-  const resolvedModel = effectiveMode === "analyze" && hasCampaignContext
+  // The one tool this step exists to call, forced on the first model step. Null on
+  // every turn but the one that opens the ads or the build. See phaseSettings.
+  // ⚠️ A BUTTON PRESS ASKS FIRST (owner call 2026-10-03): the Regenerate drawer, the redraw button
+  // and "Ask Blot to build it" open with the one quick question. Forced, because Blot otherwise
+  // wrote "Generating a new Ad 6 now" before the tool turned it back (buttonRequests.js).
+  const mustCall = phaseRun.mustCall || (simpleCreative && (isButtonRedraw(userMessageContent) || isButtonBuild(userMessageContent)) ? "ask_redraw_options" : null);
+  const pickedModel = effectiveMode === "analyze" && hasCampaignContext
     ? "claude-opus"
     : phaseRun.forcedModel || (liftedModel === "auto"
       ? resolveChatModel({
@@ -980,6 +992,11 @@ async function runBlotImpl(args) {
           hasImages: imageUrls.length > 0 || productImages.length > 0,
         })
       : model);
+  // ⚠️ SONNET 5.5 400s ON ANY FORCED TOOL CALL ("tool_choice: type tool and any are not supported"),
+  // thinking on or off (probe 2026-10-11), and the router does not fall back on it. A turn that
+  // forces a tool runs on Sonnet 4.6 instead; every other turn keeps the faster model.
+  const forcesTool = Boolean(mustCall || phaseRun.thenCall);
+  const resolvedModel = forcesTool && MODELS[pickedModel]?.capabilities?.forcedToolChoice === false ? "claude-sonnet" : pickedModel;
 
   // Partial-persist bookkeeping for the client-disconnect abort path. We
   // accumulate streamed text into streamedSoFar (SEPARATE from fullContent,
@@ -997,6 +1014,7 @@ async function runBlotImpl(args) {
   const imageFilter = createStreamedImageFilter(() => generatedImages || []);
   // After the image filter: the stream shows the punctuation the saved reply has.
   const punctuation = createStreamedPunctuationFilter();
+  lap("the rest");
   dogfoodLog(`[perf] runBlot setup → stream ${Date.now() - runBlotStart}ms (context assembly)`);
   if (promptForChoice) emitSSE({ type: "prompt_for_choice", data: promptForChoice });
   /**
@@ -1071,12 +1089,7 @@ async function runBlotImpl(args) {
       restingStatus: phaseRun.restingStatus,
       progress: phaseRun.writesStrategy ? createStrategyWriteProgress() : null,
       abortSignal,
-      // The one tool this step exists to call, forced on the first model step. Null on
-      // every turn but the one that opens the ads or the build. See phaseSettings.
-      // ⚠️ A BUTTON PRESS ASKS FIRST (owner call 2026-10-03): the Regenerate drawer, the redraw button
-      // and "Ask Blot to build it" open with the one quick question. Forced, because Blot otherwise
-      // wrote "Generating a new Ad 6 now" before the tool turned it back (buttonRequests.js).
-      mustCall: phaseRun.mustCall || (simpleCreative && (isButtonRedraw(userMessageContent) || isButtonBuild(userMessageContent)) ? "ask_redraw_options" : null),
+      mustCall,
       // And the build, made the step after the strategy records. See phaseSettings.
       thenCall: phaseRun.thenCall || null,
     });

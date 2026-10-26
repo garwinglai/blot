@@ -190,3 +190,17 @@ describe("runGeneration — wiring", () => {
     expect(typeof buildCalls[0].canBind).toBe("function");
   });
 });
+
+describe("no ad starts that cannot finish in this invocation (pre-launch audit 2026-10-11)", () => {
+  it("stops starting ads past the invocation's last start, hands over, and posts no Stop message", async () => {
+    const db = makeDb({ creatives: [complete(0), open(1), open(2)] });
+    buildResult.value = async ({ shouldContinue }) => {
+      const cont = await shouldContinue();
+      return { filled: 0, canceled: !cont.ok, abortReason: cont.reason };
+    };
+    const out = await runGeneration({ supabase: db.supabase, userId: "u1", planId: "p1", startedAt: Date.now() - 120000 });
+    expect(out).toMatchObject({ status: "incomplete", incomplete: true, reason: "out_of_time" });
+    expect(messages).toHaveLength(0);
+    expect(db.phase().status).toBe(PHASE_STATUSES.GENERATING);
+  });
+});

@@ -21,14 +21,8 @@ import {
   markSubscriptionCanceled,
   clawbackCredits,
 } from "@/lib/billing/credits";
-import {
-  planForStripePrice,
-  intervalForStripePrice,
-  billingIntervalFromPrice,
-  planById,
-  creditsForTopupUsd,
-  nextCreditCycleEnd,
-} from "@/lib/billing/creditConfig";
+import { planById, creditsForTopupUsd } from "@/lib/billing/creditConfig";
+import { resolvePlanAndInterval, resolveInvoicePlan, invoiceCreditCycle } from "@/lib/billing/invoicePlan";
 import { sendRefundClearedEmail } from "@/services/email";
 
 export const runtime = "nodejs";
@@ -38,58 +32,6 @@ async function userIdForCustomer(admin, customerId) {
   const { data } = await admin
     .from("user_credits").select("user_id").eq("stripe_customer_id", customerId).maybeSingle();
   return data?.user_id || null;
-}
-
-/**
- * PLAN and INTERVAL are resolved independently, each down its own fallback
- * chain. If the branch that recognises the plan also fixed the interval, a null
- * interval lookup would default to monthly before the metadata fallback ran.
- *
- * Interval order: Stripe's own recurring data (authoritative, config-free),
- * then our price-id map, then the metadata checkout stamped on the
- * subscription. Only if all three are silent do we assume monthly.
- */
-function resolvePlanAndInterval(price, metadata) {
-  return {
-    plan: planForStripePrice(price?.id) || metadata?.plan || null,
-    interval:
-      billingIntervalFromPrice(price)
-      || intervalForStripePrice(price?.id)
-      || metadata?.interval
-      || "monthly",
-  };
-}
-
-/**
- * Which plan AND billing interval an invoice is for. A create/renewal invoice has
- * one plan line; a proration invoice (upgrade) carries both the old (credit) and
- * new (charge) price lines, so we fall back to the subscription's CURRENT price,
- * then its metadata. (Only create/cycle actually grant credits, so the value only
- * has to be right there — but this stays correct for all reasons.)
- *
- * The interval matters because it decides how far out the CREDIT cycle runs: a
- * semi-annual invoice's line period is 6 months, and storing that as the credit
- * period would hand the user one grant to cover half a year.
- */
-export async function resolveInvoicePlan(stripe, inv) {
-  const subId = typeof inv.subscription === "string" ? inv.subscription : inv.subscription?.id;
-  if (subId) {
-    try {
-      const sub = await stripe.subscriptions.retrieve(subId);
-      const { plan, interval } = resolvePlanAndInterval(sub.items?.data?.[0]?.price, sub.metadata);
-      if (plan) return { plan, interval };
-    } catch { /* fall through to the line scan */ }
-  }
-  for (const line of inv.lines?.data || []) {
-    // Newer Stripe API versions moved the price off the line item and into
-    // `pricing.price_details`, so read both rather than silently seeing nothing.
-    const price = line.price || (line.pricing?.price_details?.price
-      ? { id: line.pricing.price_details.price }
-      : null);
-    const { plan, interval } = resolvePlanAndInterval(price, null);
-    if (plan) return { plan, interval };
-  }
-  return { plan: "pro", interval: "monthly" };
 }
 
 export async function POST(request) {
@@ -164,19 +106,8 @@ export async function POST(request) {
         const line = inv.lines?.data?.[0];
         const { plan, interval } = await resolveInvoicePlan(stripe, inv);
 
-        // The CREDIT cycle, which is always ~1 month — not the invoice's line
-        // period. For a monthly subscriber the two are the same; for a semi-annual
-        // one the line period spans 6 months, and the remaining five cycles are
-        // granted by the grant-credit-cycles cron. Storing the 6-month end here
-        // would both skip those grants and tell the user their credits "reset" in
-        // half a year.
-        const cycleStart = line?.period?.start ? new Date(line.period.start * 1000) : new Date();
-        const cycleEnd =
-          interval === "semiannual"
-            ? nextCreditCycleEnd(cycleStart)
-            : line?.period?.end
-              ? new Date(line.period.end * 1000)
-              : nextCreditCycleEnd(cycleStart);
+        // The CREDIT cycle, about a month whatever the interval (invoicePlan.js).
+        const cycle = invoiceCreditCycle(line, interval);
 
         await recordSubscriptionInvoice({
           userId,
@@ -184,8 +115,8 @@ export async function POST(request) {
           amountUsd: (inv.amount_paid || 0) / 100,
           plan,
           billingReason: inv.billing_reason,
-          periodStart: cycleStart.toISOString(),
-          periodEnd: cycleEnd ? cycleEnd.toISOString() : null,
+          periodStart: cycle.start.toISOString(),
+          periodEnd: cycle.end ? cycle.end.toISOString() : null,
         });
         break;
       }

@@ -10,7 +10,9 @@
  * Native output decodes against the schema, so the shape cannot miss. It refuses minItems above 1
  * ("minItems [6, ∞] not supported") and any maxItems ("property 'maxItems' is not supported", the
  * carousel schema), so those are taken off what Anthropic sees and kept in the validation: an answer
- * with too few or too many items is still a schema miss, as before.
+ * with too few or too many items is still a schema miss, as before. Number bounds are refused the
+ * same way ("exclusiveMinimum is not supported", "for 'integer' type, maximum, minimum are not
+ * supported", the benchmark estimate) and kept the same way.
  */
 import { jsonSchema, zodSchema } from "ai";
 
@@ -21,6 +23,7 @@ export function relaxForAnthropic(node) {
   const out = Object.fromEntries(Object.entries(node).map(([k, v]) => [k, relaxForAnthropic(v)]));
   if (out.minItems > 1) delete out.minItems;
   delete out.maxItems;
+  for (const bound of ["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"]) delete out[bound];
   return out;
 }
 

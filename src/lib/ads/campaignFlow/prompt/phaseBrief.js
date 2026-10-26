@@ -6,6 +6,7 @@
  */
 import { CONCEPT_CRAFT_V2 } from "@/lib/ads/creative/v2/conceptCraft";
 import { reviseBrief } from "@/lib/ads/creative/v2/reviseBrief";
+import { describedWriterBrief } from "@/lib/ads/creative/v3/brief";
 import { MORE_IDEAS } from "@/lib/ads/creative/v2/ideaSchema";
 import { deriveAdCapacity } from "../angles/adCapacity";
 import { isV2 } from "@/lib/ads/creative/v2/flag";
@@ -460,30 +461,15 @@ function chatIdeasBrief({ count = 3, alreadyMade = [], imageOnly = false, offere
 }
 
 /**
- * Ads for bets the strategist already picked (pickBets.js): which reason each ad argues is decided,
- * how to show it is the writer's. One ad per bet, in the order picked.
- */
-function betsBrief({ picks = [], alreadyMade = [], imageOnly = false, forMenu = false }) {
-  return [
-    CREATIVE_DIRECTOR,
-    alreadyMade.length ? `THE CAMPAIGN'S ADS SO FAR:\n${alreadyMade.join("\n")}\nNo new ad repeats their words or their picture.` : null,
-    `THE BETS, picked for this buyer, strongest first:\n${picks.map((p, i) => `${i + 1}. ${p.bet}${p.why ? ` (${p.why})` : ""}`).join("\n")}`,
-    `Make one finished ad for each bet, in this order. Each ad's argument is its bet, in a few plain words the owner would recognise. How to show it is yours: make each as strong as your best ad.`,
-    imageOnly ? IMAGE_ONLY : null,
-    CONCEPT_CRAFT_V2,
-    forMenu ? "Fill `heard` with one short sentence saying back what they just told you and what you will do with it. It is printed first, and it is the only place an acknowledgement can go." : null,
-  ].filter(Boolean).join("\n\n");
-}
-
-/**
  * What writeAdIdeas sends, by job: "menu" (the first set, word for word what creativeEval graded),
  * "more" (five more under a menu that is up), "typed" (ads for angles the owner named), "ideas"
- * (a few angles to pick from in plain chat) and "chat" (ads made in chat, or a new test on a live campaign).
+ * (a few angles to pick from in plain chat), "chat" (ads made in chat, or a new test on a live campaign)
+ * and "described" (the one ad the owner described, with only their words: v3/brief.js).
  */
 export function renderAdWriterBrief(kind, ctx = {}) {
+  if (kind === "described") return [describedWriterBrief(ctx.description, ctx.words), ctx.imageOnly ? IMAGE_ONLY : null].filter(Boolean).join("\n\n");
   if (kind === "chat") return chatAdBrief(ctx);
   if (kind === "ideas") return chatIdeasBrief(ctx);
-  if (kind === "bets") return betsBrief(ctx);
   if (kind === "revise") return [reviseBrief(ctx), CONCEPT_CRAFT_V2].join("\n\n");
   if (kind === "more") {
     return [

@@ -321,6 +321,7 @@ export async function funnelEstimatorGrounded({
       .slice(0, 8);
   };
   const queries = buildBenchmarkQueries({ product, intent });
+  const searchStarted = Date.now();
   console.log("\n[cpa-debug:funnelEstimatorGrounded] search starting");
   console.dir({ queries, year: currentYear }, { depth: null, colors: true });
   let sources = await fetchAll(queries);
@@ -329,7 +330,7 @@ export async function funnelEstimatorGrounded({
     const seen = new Set(sources.map((x) => x.url));
     for (const x of await fetchAll(prior)) if (!seen.has(x.url)) { sources.push(x); seen.add(x.url); }
   }
-  console.log(`[cpa-debug:funnelEstimatorGrounded] ${sources.length} pages to synthesize from`);
+  console.log(`[cpa-debug:funnelEstimatorGrounded] ${sources.length} pages to synthesize from (search ${Date.now() - searchStarted}ms)`);
 
   // Nothing fetched: decline rather than ask the model to synthesize from nothing.
   if (sources.length === 0) {
@@ -346,16 +347,22 @@ export async function funnelEstimatorGrounded({
   }
 
   // 3. AI synthesis grounded in fetched sources
-  console.log("[cpa-debug:funnelEstimatorGrounded] Invoking AI synthesis (chat tier / Sonnet)");
+  console.log("[cpa-debug:funnelEstimatorGrounded] Invoking AI synthesis (Sonnet 5.5)");
   let aiOutput;
   try {
     const fetchedBlock = formatFetchedSources(sources);
-    const { object } = await generateObjectWithFallback("chat", {
+    const synthStarted = Date.now();
+    // ⚠️ SONNET 5.5, NATIVE (speed audit 2026-10-11): the same fetched pages in 10-11s instead of
+    // 46-47s on Sonnet 4.6, the same sources kept, and ranges inside the spread 4.6 itself gives
+    // run to run. This is the slowest step of the first research turn whenever the cache is cold.
+    const { object } = await generateObjectWithFallback("analysis", {
+      native: true,
       schema: FunnelEstimateResultSchema,
       system: SYSTEM_PROMPT,
       prompt: buildUserPrompt({ product, intent, brand, customer, pixel, fetchedSources: fetchedBlock }),
-      maxTokens: 2500,
-    });
+      maxOutputTokens: 8000,
+    }, "claude-sonnet-5");
+    console.log(`[perf] · benchmark synthesis ${Date.now() - synthStarted}ms`);
     aiOutput = object;
   } catch (err) {
     console.warn("[cpa-debug:funnelEstimatorGrounded] AI call failed:", err.message);

@@ -18,6 +18,17 @@ describe("native structured output for Claude", () => {
     expect(sent.properties.maybe.maxItems).toBeUndefined();
   });
 
+  it("takes off the number bounds Anthropic refuses, and still holds the answer to them", async () => {
+    const rate = z.object({ cpm: z.number().positive(), pct: z.number().int().min(0).max(100) });
+    const sent = relaxForAnthropic(await nativeObjectSchema(rate).jsonSchema);
+    expect(sent.properties.cpm.exclusiveMinimum).toBeUndefined();
+    expect(sent.properties.pct.minimum).toBeUndefined();
+    expect(sent.properties.pct.maximum).toBeUndefined();
+    expect((await nativeObjectSchema(rate).validate({ cpm: 12, pct: 101 })).success).toBe(false);
+    expect((await nativeObjectSchema(rate).validate({ cpm: 0, pct: 5 })).success).toBe(false);
+    expect((await nativeObjectSchema(rate).validate({ cpm: 12, pct: 5 })).success).toBe(true);
+  });
+
   it("still holds an answer to the full schema", async () => {
     const schema = nativeObjectSchema(bets);
     const two = { bets: [{ bet: "a" }, { bet: "b" }], picks: [{ bet: "a" }, { bet: "b" }, { bet: "c" }], maybe: [] };

@@ -13,7 +13,7 @@ import { generateObjectWithFallback } from "@/lib/ai/core/router";
 import { renderResearchBlock, RESEARCH_SCOPES } from "@/lib/ads/campaignFlow/prompt/renderResearchBlock";
 import { renderOfferBlock } from "@/lib/ads/campaignFlow/prompt/renderOfferBlock";
 import { renderAdWriterBrief } from "@/lib/ads/campaignFlow/prompt/phaseBrief";
-import { photoLine } from "./photographed";
+import { judgeClaims } from "@/lib/ads/creative/v3/judgeClaims";
 
 /** The whole prompt, by job ("menu", "more", "typed"; see renderAdWriterBrief). Pure. */
 export function adWriterPrompt({ kind = "menu", research, productTitle = null, offer = null, ownerAsked = null, reference = null, screen = false, carousel = false, ...briefCtx }) {
@@ -26,14 +26,17 @@ export function adWriterPrompt({ kind = "menu", research, productTitle = null, o
     referenceBlock(reference),
     screen ? SCREEN_LINE : null,
     renderAdWriterBrief(kind, { research, ...briefCtx }),
-    // A product or a service is photographed, every ad; only software is set all in type (photographed.js).
-    reference ? null : photoLine(research),
     // A campaign ad made as a carousel: one ad, cards in swipe order (carousel/carouselIdea.js).
     carousel ? CAROUSEL_BRIEF : null,
   ].filter(Boolean).join("\n\n");
 }
 
 const REPAIRS = 2;
+// What the judges take (an Opus read at medium effort), so they start only when they finish in time.
+const JUDGE_MS = 45000;
+// A repair's fixed cost beyond the ads it rewrites (the request, the reading of the set).
+const ROUND_OVERHEAD_MS = 10000;
+const NOT_JUDGED = "There was no time left to check these ads' claims against the business's facts, so read each line before it runs.";
 
 /**
  * The ads a refused set can be fixed by rewriting alone, as positions, or null when the whole set
@@ -53,6 +56,25 @@ export function withoutFaultedAds(object, check) {
   return check(kept).length ? null : kept;
 }
 
+/** An ad idea as the truth judge reads it: its words and what its picture asks for. Pure. */
+export const asJudged = (ad) => ({ on_image: ad.on_image_words, headline: ad.headline, primary_text: ad.primary_text, image_prompt: ad.image_prompt, photo: ad.photo, layout: ad.picture });
+
+/**
+ * The caller's judge and the truth judge, at once, as one list of { index, fault }.
+ * ⚠️ EVERY PATH'S CLAIMS ARE JUDGED, NOT ONLY THE CHAT'S (owner call 2026-10-11). The checks catch
+ * a figure; only a reading catches "VEGAN" on a pack with a whey bar (v3/judgeClaims.js).
+ */
+async function judgeAll(object, { judge, research, meter }) {
+  const [theirs, truth] = await Promise.all([
+    judge ? judge(object) : [],
+    research?.sections ? judgeClaims({ ads: object.ads.map(asJudged), research, meter }) : [],
+  ]);
+  const faults = new Map();
+  for (const { index, fault } of theirs) faults.set(index, [...(faults.get(index) || []), fault]);
+  for (const { n, problems } of truth) if (object.ads[n - 1]) faults.set(n - 1, [...(faults.get(n - 1) || []), ...problems]);
+  return [...faults].map(([index, list]) => ({ index, fault: list.join(" ") }));
+}
+
 /**
  * Writes, checks, and sends a refused set back, twice at most.
  *
@@ -65,13 +87,19 @@ export function withoutFaultedAds(object, check) {
  *   waiting on the drawing too.
  * @returns {Promise<{ object, firstFaults: string[], faults: string[] }>} faults are what is still wrong after the repairs
  */
-export async function writeAdIdeas({ prompt, schema, check, judge = null, meter = null, repairs = REPAIRS }) {
+// research: the business's facts; given, every ad's claims are judged against them (v3/judgeClaims).
+// deadline: when the writing must be done (a chat turn, turnClock.js), or null. A round that would
+// not fit is skipped and what it would have fixed is reported instead, never dropped.
+export async function writeAdIdeas({ prompt, schema, check, judge = null, research = null, meter = null, repairs = REPAIRS, deadline = null }) {
   const call = (messages, shape = schema) => generateObjectWithFallback("analysis", {
     native: true,
     schema: shape, messages, maxOutputTokens: 16000,
-    providerOptions: { anthropic: { thinking: { type: "adaptive" }, effort: "high" } },
+    // ⚠️ SONNET 5.5 AT MEDIUM, NOT OPUS 4.8 AT HIGH (speed audit 2026-10-11): the same menu in
+    // 26-31s instead of 116-127s, with the same bets and as few fact faults on three businesses,
+    // and graded on drawn ads before it shipped (artifact round "Speed").
+    providerOptions: { anthropic: { thinking: { type: "adaptive" }, effort: "medium" } },
     ...(meter ? { meter } : { unmetered: "ad idea writer" }),
-  }, "claude-opus");
+  }, "claude-sonnet-5");
   // Sends the set back once with what was wrong: only the ads at fault when they alone hold it.
   const element = schema?.shape?.ads?.element;
   const resend = async (object, fixThese, bad) => {
@@ -89,35 +117,54 @@ export async function writeAdIdeas({ prompt, schema, check, judge = null, meter 
     bad.forEach((at, k) => { ads[at] = fixed.ads[k]; });
     return { ...object, ads };
   };
-  let { object } = await call([{ role: "user", content: prompt }]);
+  // ⚠️ ONE WRITE, ONE JUDGED REPAIR (owner call 2026-10-11: every step must buy quality). The truth
+  // judge reads the first write, and what it and the checks found goes back in ONE resend of only
+  // the ads at fault, priced by how many it rewrites. It was write, repair, repair, judge, resend,
+  // check resend: up to six Opus calls one after another, each priced as a whole set.
+  const t0 = Date.now();
+  let object = plainPunctuation((await call([{ role: "user", content: prompt }])).object);
+  const perAdMs = (Date.now() - t0) / Math.max(1, object.ads?.length || 1);
+  console.log(`[perf] · ad writer wrote ${object.ads?.length ?? 1} in ${Date.now() - t0}ms`);
+  const fits = (ms) => !deadline || deadline - Date.now() > ms;
+  const fitsFor = (n) => fits(perAdMs * n + ROUND_OVERHEAD_MS);
   const firstFaults = check(object);
+  const tJudge = Date.now();
+  const judged = !element ? [] : fits(JUDGE_MS) ? await judgeAll(object, { judge, research, meter }) : null;
+  console.log(`[perf] · ad writer judged in ${Date.now() - tJudge}ms: ${firstFaults.length} check faults, ${judged?.length ?? "no"} judged at fault`);
+  // What the judge found, said by the ad's argument so it still reads right after a drop.
+  const said = (list) => list.map((j) => `"${object.ads[j.index]?.argument || `Ad ${j.index + 1}`}": ${j.fault}`);
+  const unjudged = judged === null && research?.sections ? [NOT_JUDGED] : [];
+  const atFault = (faults, extra = []) => {
+    const bad = adsAtFault(object, check);
+    const set = faults.length && !bad ? (object.ads || []).map((_, i) => i) : bad || [];
+    return [...new Set([...set, ...extra])].sort((x, y) => x - y);
+  };
   let faults = firstFaults;
-  let before = null;
-  for (let round = 0; faults.length && round < repairs; round += 1) {
-    before = faults;
-    object = await resend(object, faults, adsAtFault(object, check));
+  let leftJudged = judged || [];
+  const whole = !element || !Array.isArray(object.ads);
+  for (let round = 0; round < repairs; round += 1) {
+    const bad = whole ? (faults.length ? [0] : []) : atFault(faults, leftJudged.map((j) => j.index));
+    if (!bad.length || !fitsFor(whole ? 1 : bad.length)) break;
+    const tRepair = Date.now();
+    object = plainPunctuation(await resend(object, [...faults, ...leftJudged.map((j) => j.fault)], whole || bad.length === object.ads.length ? null : bad));
+    console.log(`[perf] · ad writer repaired ${whole ? "the set" : bad.length} in ${Date.now() - tRepair}ms`);
     faults = check(object);
+    leftJudged = [];
   }
-  // ⚠️ A FAULT THE LAST REWRITE MADE GOES BACK ONCE MORE (live carousel 2026-10-05): fixing card 3,
-  // the rewrite set a 43-character customer quote as its headline, and with no round left the owner
-  // was told to tighten it. A fault that was already there and survived is reported, not chased.
-  if (before && faults.some((f) => !before.includes(f))) {
-    object = await resend(object, faults, adsAtFault(object, check));
-    faults = check(object);
-  }
-  // A judgment code cannot make (an idea re-arguing an ad the campaign has: sameBet.js), asked once
-  // after the checks. Only the ads it names go back, the rest stay as written.
-  const judged = judge && element ? await judge(object) : [];
-  if (judged.length) {
-    object = await resend(object, judged.map((j) => j.fault), judged.map((j) => j.index));
-    faults = check(object);
-    // ⚠️ THE JUDGE'S REWRITE IS CHECKED AND SENT BACK ONCE MORE (dogfood 2026-10-05): told its third
-    // idea re-argued Ad 1, the writer swapped in Ad 2's argument, the check caught it, and with no
-    // round left the owner was offered Ad 2 again.
-    if (faults.length) {
-      object = await resend(object, faults, adsAtFault(object, check));
-      faults = check(object);
-    }
-  }
-  return { object, firstFaults, faults };
+  return { object, firstFaults, faults: [...faults, ...said(leftJudged), ...unjudged] };
+}
+
+/**
+ * ⚠️ AN EM DASH OR A SEMICOLON IS FIXED IN CODE, NOT BY A REWRITE (owner call 2026-10-11). The owner's
+ * rule holds (no machine punctuation in copy); a whole Opus round to swap one character was waste.
+ * Copy only, before the owner sees anything. Pure.
+ */
+const COPY_KEYS = ["argument", "on_image_words", "headline", "primary_text", "description"];
+const plain = (text) => String(text)
+  .replace(/\s*[—–]\s*/g, ", ")
+  .replace(/\s*;\s*([a-z])/g, (_, c) => `. ${c.toUpperCase()}`)
+  .replace(/\s*;\s*/g, ". ");
+export function plainPunctuation(object) {
+  if (!Array.isArray(object?.ads)) return object;
+  return { ...object, ads: object.ads.map((ad) => Object.fromEntries(Object.entries(ad).map(([k, v]) => [k, COPY_KEYS.includes(k) && typeof v === "string" ? plain(v) : v]))) };
 }

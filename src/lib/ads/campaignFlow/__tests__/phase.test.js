@@ -187,11 +187,11 @@ describe("phaseSettings", () => {
   it("thinks hardest while the angles are being come up with, unless the v2 writer comes up with them", () => {
     const was = process.env.CREATIVE_V2;
     process.env.CREATIVE_V2 = "off";
-    expect(phaseSettings(PHASES.ANGLE_PICK, {})).toMatchObject({ forcedModel: "claude-opus", effortTier: EFFORT_TIERS.HIGH, composes: true });
+    expect(phaseSettings(PHASES.ANGLE_PICK, {})).toMatchObject({ forcedModel: "claude-sonnet-5", effortTier: EFFORT_TIERS.HIGH, composes: true });
     process.env.CREATIVE_V2 = was ?? "";
-    expect(phaseSettings(PHASES.ANGLE_PICK, {})).toMatchObject({ forcedModel: "claude-opus", effortTier: EFFORT_TIERS.MID, mustCall: "propose_angle_options" });
+    expect(phaseSettings(PHASES.ANGLE_PICK, {})).toMatchObject({ forcedModel: "claude-sonnet-5", effortTier: EFFORT_TIERS.MID, mustCall: "propose_angle_options" });
     expect(phaseSettings(PHASES.ANGLE_PICK, { anglePick: settledAnglePick }).effortTier).toBe(EFFORT_TIERS.MID);
-    expect(phaseSettings(PHASES.CONCEPTS, {})).toMatchObject({ forcedModel: "claude-opus", effortTier: EFFORT_TIERS.MID, composes: true });
+    expect(phaseSettings(PHASES.CONCEPTS, {})).toMatchObject({ forcedModel: "claude-sonnet-5", effortTier: EFFORT_TIERS.MID, composes: true });
   });
 
   // The picture question is the same every time, so its first message needs no model.

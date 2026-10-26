@@ -5,6 +5,7 @@
  * beside "Agency-level Meta AI for $59/mo": each card was fine alone, and the swipe said one thing
  * three times. So two cards whose words or pictures say the same thing are sent back, in code.
  */
+import { MAX_IMAGE_WORDS } from "../designSchema";
 import { checkV2Concepts } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
 import { menuConcepts } from "@/lib/ads/campaignFlow/angles/menuPicks";
 import { ideasToOptions } from "../ideasToMenu";
@@ -33,8 +34,12 @@ export function cardsRepeat(cards = []) {
 const SLACK = 4;
 
 /** Lines too long for a card, where Meta cuts them. Pure. */
+const words = (t) => String(t || "").trim().split(/\s+/).filter(Boolean).length;
+
 export function cardsTooLong(cards = []) {
   return cards.flatMap((c, i) => [
+    // A card is one step of a swipe, so its words stay few (the single ad's cap went 2026-10-11).
+    ...(words(c.on_image_words) > MAX_IMAGE_WORDS ? [`card ${i + 1} puts ${words(c.on_image_words)} words on the picture; keep it to ${MAX_IMAGE_WORDS} and let the card's headline carry the rest`] : []),
     ...(String(c.headline || "").length > CARD_HEADLINE_MAX + SLACK ? [`card ${i + 1}'s headline is ${c.headline.length} characters; keep it to ${CARD_HEADLINE_MAX}`] : []),
     ...(String(c.description || "").length > CARD_DESCRIPTION_MAX + SLACK ? [`card ${i + 1}'s description is ${c.description.length} characters; keep it to ${CARD_DESCRIPTION_MAX} or leave it empty`] : []),
   ]);

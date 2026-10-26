@@ -29,6 +29,7 @@ import { logoTone } from "./inspectRender";
 import { reviewAd } from "./reviewAd";
 import { onceMoreOnReset } from "./onceMoreOnReset";
 import { DEVICE } from "../reference/referenceBrief";
+import { drawAd } from "@/lib/ads/creative/v3/drawAd";
 
 const SIZES = { "1:1": [1080, 1080], "4:5": [1080, 1350], "9:16": [1080, 1920] };
 const PHOTO_TIMEOUT_MS = 120000;
@@ -79,8 +80,14 @@ export async function photoFor({ ad, brand, productUrls, ctx, aspectRatio, meter
 // screenshot, placed inside a drawn phone or screen as the real image (migration item 4).
 // photoIn: a photograph already made for this ad (a carousel makes every card's at once); card and
 // setLook: which card of a carousel this is, and card 1's drawing for the cards after it.
-export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls = [], facts = [], quotes = null, ctx = null, aspectRatio = "4:5", meter = null, budgetMs = RENDER_BUDGET_MS, reference = null, screenUrl = null, person = false, photoIn = null, card = null, setLook = null }) {
+// research: the business's facts, which the look at a picture build checks the finished ad against.
+export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls = [], facts = [], quotes = null, ctx = null, aspectRatio = "4:5", meter = null, budgetMs = RENDER_BUDGET_MS, reference = null, screenUrl = null, person = false, photoIn = null, card = null, setLook = null, research = null }) {
   const { width, height } = sizeFor(aspectRatio);
+  // ⚠️ A PICTURE BUILD IS DRAWN WHOLE BY THE IMAGE MODEL, THE SAME WAY IN EVERY PATH (owner call
+  // 2026-10-11). An ad the owner gave to copy, or a carousel card, is still laid out here.
+  if (ad.design.build === "picture" && ad.design.image_prompt && !reference && !card) {
+    return drawPictureBuild({ ad, brand, logoUrl, productUrls, screenUrl, research, ctx, aspectRatio, meter, budgetMs });
+  }
   // Any ad that shows something real gets a photograph, whether it fills the frame or sits in a
   // layout (a comparison, a before and after). Drawing real things in HTML shipped blank boxes.
   const wantsPhoto = ad.design.render === "photo" || Boolean(ad.design.photo);
@@ -170,6 +177,24 @@ export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls 
   const instruction = [`[creative v2 · ${ad.design.render} · ${ad.design.format}] ${ad.design.picture}`, photo ? `Photo: ${photo.prompt}` : null, html]
     .filter(Boolean).join("\n\n");
   return { imageResult: { ok: true, url, width, height }, instruction, overflow, html, log: renderLog({ photo, photoMs, firstWriteMs, redrawsFor, overflow, totalMs: Date.now() - startedAt }) };
+}
+
+const asDrawn = (ad) => ({ image_prompt: ad.design.image_prompt, on_image: ad.hook || null });
+
+/** A picture build through v3's drawAd: drawn, looked at, fixed once. Same shape as a layout's return. */
+async function drawPictureBuild({ ad, brand, logoUrl, productUrls, screenUrl, research, ctx, aspectRatio, meter, budgetMs }) {
+  const refs = [
+    ...productUrls.map((url) => ({ url, what: "the product" })),
+    ...(screenUrl ? [{ url: screenUrl, what: "a screen the owner gave, to show exactly as it is" }] : []),
+    ...(logoUrl ? [{ url: logoUrl, what: `the ${brand?.name || "brand"} logo` }] : []),
+  ];
+  try {
+    const out = await drawAd({ ad: asDrawn(ad), research: research || { sections: {} }, refs, ctx, aspectRatio, meter, budgetMs });
+    const instruction = `[creative v3 · picture · ${ad.design.format}] ${ad.design.image_prompt}`;
+    return { imageResult: { ok: true, url: out.url, width: out.width, height: out.height }, instruction, overflow: out.still || [], log: { total_s: Object.values(out.seconds).reduce((a, b) => a + b, 0), picture: out.seconds, fixed_for: out.fix || null, kept: out.kept, shipped_with: out.still?.length ? out.still : null } };
+  } catch (err) {
+    return { imageResult: { ok: false, error: err?.message || "The picture didn't render." }, instruction: ad.design.image_prompt, overflow: [] };
+  }
 }
 
 /**

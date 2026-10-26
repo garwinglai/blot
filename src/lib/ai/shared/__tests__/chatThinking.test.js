@@ -14,7 +14,7 @@ import { MODELS } from "@/lib/ai/core/modelRegistry";
  * thinking config was unreachable for every chat turn.
  */
 
-const ANTHROPIC_CHAT = ["claude-sonnet", "claude-opus"];
+const ANTHROPIC_CHAT = ["claude-sonnet-5", "claude-sonnet", "claude-opus"];
 
 async function loadFresh() {
   vi.resetModules();

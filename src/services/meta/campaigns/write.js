@@ -218,6 +218,11 @@ export async function setEntityStatusVerified(accessToken, entityId, status) {
 // children from Meta (authoritative — never trust stale stored ids) and activate
 // ads + ad sets first, then the campaign. Child failures are collected, not
 // thrown, so a single bad ad doesn't strand the rest paused.
+//
+// ⚠️ ONLY A TREE THAT WAS NEVER SWITCHED ON (pre-launch audit 2026-10-11). Push leaves every ad
+// and ad set PAUSED; a campaign that has run has some switched on, and the paused ones are the
+// owner's call (turned off, or killed with an approved card). So when any child is already on,
+// this is a resume and only the campaign flips.
 export async function activateCampaignTree(accessToken, campaignId) {
   const client = createMetaClient(accessToken);
   // Archived children are excluded — going live must not resurrect an ad the user
@@ -225,12 +230,17 @@ export async function activateCampaignTree(accessToken, campaignId) {
   // write and the cost of getting it wrong is a live ad nobody approved.
   const [adsetsRes, adsRes] = await Promise.all([
     client.request(`/${campaignId}/adsets`, {
-      params: { fields: "id", limit: 500, effective_status: JSON.stringify(ADSET_READ_STATUSES) },
+      params: { fields: "id,configured_status", limit: 500, effective_status: JSON.stringify(ADSET_READ_STATUSES) },
     }),
     client.request(`/${campaignId}/ads`, {
-      params: { fields: "id", limit: 500, effective_status: JSON.stringify(AD_READ_STATUSES) },
+      params: { fields: "id,configured_status", limit: 500, effective_status: JSON.stringify(AD_READ_STATUSES) },
     }),
   ]);
+  const children = [...(adsetsRes?.data || []), ...(adsRes?.data || [])];
+  if (children.some((c) => c.configured_status === "ACTIVE")) {
+    await setEntityStatus(accessToken, campaignId, "ACTIVE");
+    return { adsets: 0, ads: 0, failures: [], resumed: true };
+  }
   const adsetIds = (adsetsRes?.data || []).map((a) => a.id).filter(Boolean);
   const adIds = (adsRes?.data || []).map((a) => a.id).filter(Boolean);
 

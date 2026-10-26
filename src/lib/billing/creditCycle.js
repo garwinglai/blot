@@ -62,6 +62,21 @@ export function currentCycleWindow(from, now) {
  *
  * @returns {Promise<{ granted: number, repaired: boolean, reason?: string }>}
  */
+/**
+ * ⚠️ A SUBSCRIPTION STRIPE DOES NOT KNOW IS ASKED ABOUT ONCE AN HOUR, NOT EVERY TURN (speed audit
+ * 2026-10-11). A row whose id belongs to the other Stripe mode (a test subscription read with live
+ * keys, or the reverse) failed the same lookup on every chat turn, 0.3-0.8s each. The row is left as
+ * it is: it may be right for the other mode, and billing state is not this function's to rewrite.
+ */
+const UNKNOWN_SUB_TTL_MS = 60 * 60 * 1000;
+const unknownSubs = new Map();
+const unknownToStripe = (id) => (unknownSubs.get(id) || 0) > Date.now();
+function markUnknownToStripe(err, userId) {
+  const id = String(err?.message || "").match(/'([^']+)'/)?.[1];
+  if (id) unknownSubs.set(id, Date.now() + UNKNOWN_SUB_TTL_MS);
+  console.warn("[creditCycle] subscription unknown to Stripe, not asked again for an hour", { userId, id });
+}
+
 async function dripCreditCycle(row, now) {
   let stripe;
   try {
@@ -185,13 +200,14 @@ export async function settleCreditCycle(userId, supabase) {
       && row.period_end
       && new Date(row.period_end) <= new Date();
 
-    if (due) {
+    if (due && !unknownToStripe(row.stripe_subscription_id)) {
       const { granted } = await dripCreditCycle({ ...row, user_id: userId }, new Date());
       result.granted = granted;
     }
   } catch (err) {
     // Billing maintenance must never be the reason an action fails.
     console.error("[creditCycle] drip failed:", err?.message);
+    if (err?.code === "resource_missing" || /No such subscription/i.test(err?.message || "")) markUnknownToStripe(err, userId);
   }
 
   try {

@@ -16,6 +16,7 @@ import { buildAdProfile } from "@/lib/ads/creative/v2/adProfile";
 import { reviseAd, otherAdLines } from "@/lib/ads/creative/v2/reviseAd";
 import { renderV2Creative } from "@/lib/ads/creative/v2/render/renderV2Creative";
 import { ideaToAd, primaryHex, chatRenderBudget } from "@/lib/ai/agents/blot/imageTools/makeChatAds";
+import { writerDeadline } from "@/lib/ai/agents/blot/imageTools/turnClock";
 import { buildBrandKit } from "@/lib/brand/buildBrandKit";
 import { fontFamilies } from "@/lib/brand/fontFamilies";
 import { getPlanProductForCreative } from "@/lib/ads/plan/planAccessors";
@@ -81,6 +82,7 @@ export async function regenerateV2({ supabase, userId, plan, box, creatives = []
   const { idea, faults } = await reviseAd({
     research, box, copy, words: current, parts: [...(newAngle ? ["angle"] : []), ...(redrawPicture ? ["picture"] : []), ...fields],
     ownerAsked, otherAds: otherAdLines(creatives, box?.ad_index), meter: meter("creative"), reference,
+    deadline: writerDeadline(ctx, { drawing: redrawPicture }),
   });
   const ad = await ideaToAd(idea);
   const values = Object.fromEntries(fields.map((f) => [f, f === "cta" ? ad.cta : idea[f]]).filter(([, v]) => v != null));
@@ -97,7 +99,7 @@ export async function regenerateV2({ supabase, userId, plan, box, creatives = []
   const out = await renderV2Creative({
     ad: { ...ad, hook }, brand: { name: brandKit?.business_name || null, color: primaryHex(brandKit?.colors), fonts: fontFamilies(brandKit?.typography) },
     logoUrl, productUrls, facts: [price].filter(Boolean), quotes, ctx: { ...(ctx || {}), userId, supabase }, aspectRatio: "4:5",
-    meter: meter("image"), budgetMs: chatRenderBudget(ctx), reference: reference && { url: reference.url, mode: reference.mode },
+    meter: meter("image"), budgetMs: chatRenderBudget(ctx), reference: reference && { url: reference.url, mode: reference.mode }, research,
   });
   if (!out.imageResult?.ok || !out.imageResult.url) {
     return { copyResult: fields.length ? { values } : null, mediaResult: { error: out.imageResult?.error || "image_generation_failed", message: "The image didn't come back this time, so nothing changed. Try again." }, faults };

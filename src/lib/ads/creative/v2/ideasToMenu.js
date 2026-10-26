@@ -6,10 +6,10 @@
  * (creative_experiments.angle_id) and how a chosen concept finds its angle (adsFromConcepts),
  * so ads that make one argument share one option.
  */
+import { RENDERS } from "./designSchema";
 import { FORMATS, HOOK_TYPES, OFFER_KINDS } from "@/lib/ads/creative/creativeTags";
 import { AWARENESS_STAGES } from "@/lib/ai/agents/blot/creativePhase/generation/frameworks";
 import { META_CTAS } from "@/lib/ai/agents/blot/creativePhase/generation/singleAdSchema";
-import { RENDERS } from "./designSchema";
 
 const norm = (v) => String(v || "").trim().toLowerCase().replace(/\s+/g, " ");
 /** A sorting label snapped onto its list: "Chat Demo" is chat_demo, anything else is the fallback. */
@@ -20,11 +20,13 @@ const snap = (v, list, fallback) => {
 };
 
 export function ideaToConcept(ad) {
+  // A picture build is drawn whole by the image model; anything else is laid out (renderV2Creative).
+  const drawn = ad.build === "picture" && Boolean(ad.image_prompt);
   return {
     hook: String(ad.on_image_words || "").trim(),
     idea: ad.why_it_stops || ad.feel || "",
     // A campaign ad the writer marked as a carousel (ideaSchema menuAdSchema); its cards come at the build.
-    design: { format: ad.format, picture: ad.picture, render: snap(ad.render, RENDERS, ad.photo ? "photo" : "designed"), photo: ad.photo ?? null, ...(ad.carousel === true && { carousel: true }) },
+    design: { format: ad.format, picture: ad.picture, build: drawn ? "picture" : "layout", render: drawn ? "picture" : snap(ad.render, RENDERS, "designed"), image_prompt: drawn ? ad.image_prompt : null, photo: ad.photo ?? null, ...(ad.carousel === true && { carousel: true }) },
     // An off-list button is left null, so the build falls back to the objective's (ctaFor).
     draft: { headline: ad.headline, primary_text: ad.primary_text, description: ad.description, cta: snap(ad.cta, META_CTAS, null) },
     tags: {

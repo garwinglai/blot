@@ -5,7 +5,7 @@ vi.mock("@/services/stripe", () => ({ getStripe: () => ({}) }));
 vi.mock("@/lib/billing/credits", () => ({}));
 vi.mock("@/services/email", () => ({}));
 
-const { resolveInvoicePlan } = await import("../route");
+const { resolveInvoicePlan } = await import("@/lib/billing/invoicePlan");
 
 /**
  * A semi-annual subscription resolved as "monthly" gets a six-month credit cycle.
@@ -58,5 +58,20 @@ describe("resolveInvoicePlan", () => {
   it("assumes monthly only when nothing at all says otherwise", async () => {
     const r = await resolveInvoicePlan(stripeWith({ id: "price_x" }, { plan: "light" }), invoice);
     expect(r).toEqual({ plan: "light", interval: "monthly" });
+  });
+});
+
+describe("the credit cycle an invoice starts (pre-launch audit 2026-10-11)", async () => {
+  const { invoiceCreditCycle } = await import("@/lib/billing/invoicePlan");
+  const jan15 = Date.UTC(2026, 0, 15, 12) / 1000;
+  const jul15 = Date.UTC(2026, 6, 15, 12) / 1000;
+  const feb15 = Date.UTC(2026, 1, 15, 12) / 1000;
+  it("runs a semi-annual invoice's credits one month, never the six-month line", () => {
+    const { start, end } = invoiceCreditCycle({ period: { start: jan15, end: jul15 } }, "semiannual");
+    expect(start.toISOString()).toBe("2026-01-15T12:00:00.000Z");
+    expect(end.toISOString()).toBe("2026-02-15T12:00:00.000Z");
+  });
+  it("keeps a monthly invoice's own period", () => {
+    expect(invoiceCreditCycle({ period: { start: jan15, end: feb15 } }, "monthly").end.toISOString()).toBe("2026-02-15T12:00:00.000Z");
   });
 });

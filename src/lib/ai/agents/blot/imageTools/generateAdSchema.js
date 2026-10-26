@@ -45,7 +45,7 @@ const SAY =
 const SAY_IMAGE = "Each picture shows on its own card. Under it, say in one line what the ad argues. There is no copy: the owner asked for the image, so never write a headline, primary text or button for it.";
 
 /** The tool result: the images for the cards, and each ad's copy for the reply. Pure. */
-export function chatAdResult({ ads, checkThese = [] }) {
+export function chatAdResult({ ads, checkThese = [], askAfter = null }) {
   const drawn = ads.filter((a) => a.entry);
   const hasCopy = ads.some((a) => a.ad?.headline || a.ad?.primary_text);
   if (!drawn.length) return { error: "Couldn't draw that ad.", suggestion: ads[0]?.error || "Try again in a moment." };
@@ -59,5 +59,6 @@ export function chatAdResult({ ads, checkThese = [] }) {
     ...(checkThese.length && { check_these: checkThese, check_note: "These were still flagged after a rewrite. Tell the owner plainly which line to look at before it runs." }),
     ...(stillOff.length && { still_off: stillOff, still_off_note: "These pictures still have this after their redraws. Tell the owner in one short plain line what looks off and on which ad, and offer to redraw it." }),
     say: hasCopy ? SAY : SAY_IMAGE,
+    ...(askAfter && { then: askAfter }),
   };
 }

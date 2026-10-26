@@ -58,7 +58,8 @@ export function otherAdLines(creatives, adIndex) {
  * @returns {Promise<{ idea: object, faults: string[] }>}
  */
 // reference: an ad the owner gave to redo this one from ({ url, mode, read }), migration item 4.
-export async function reviseAd({ research, box, copy = {}, words = null, parts, ownerAsked = null, otherAds = [], meter = null, reference = null }) {
+// deadline: when the writing must be done, in a chat turn (turnClock.js).
+export async function reviseAd({ research, box, copy = {}, words = null, parts, ownerAsked = null, otherAds = [], meter = null, reference = null, deadline = null }) {
   const old = !isV2(box?.angle);
   const current = currentAdLines({
     argument: box?.angle?.label, words, picture: box?.angle?.design?.picture,
@@ -67,12 +68,12 @@ export async function reviseAd({ research, box, copy = {}, words = null, parts, 
   const prompt = adWriterPrompt({ kind: "revise", research, ownerAsked, current, parts, otherAds, old, ownerSaid: Boolean(String(ownerAsked || "").trim()), reference });
   const before = box?.angle?.design?.picture || "";
   const check = (o) => [
-    ...checkV2Concepts(menuConcepts(ideasToOptions(o.ads)), research, { typed: ownerAsked || "", photoOptional: Boolean(reference) || !parts.some((p) => p === "picture" || p === "angle") }),
+    ...checkV2Concepts(menuConcepts(ideasToOptions(o.ads)), research, { typed: ownerAsked || "" }),
     ...(parts.includes("picture") ? samePicture(before, o.ads?.[0]?.picture) : []),
     ...copiesReference(o.ads, reference?.read),
   ];
   // The entire ad's new argument must be a new bet; a reworded repeat takes judgment (sameBet.js).
   const judge = parts.includes("angle") && otherAds.length ? (o) => judgeRepeats(o.ads, otherAds, { meter }) : null;
-  const { object, faults } = await writeAdIdeas({ prompt, schema: chatIdeasSchema(1), check, judge, meter, repairs: 1 });
+  const { object, faults } = await writeAdIdeas({ prompt, schema: chatIdeasSchema(1), check, judge, research, meter, repairs: 1, deadline });
   return { idea: object.ads[0], faults };
 }

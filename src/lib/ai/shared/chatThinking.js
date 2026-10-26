@@ -97,7 +97,7 @@ const EFFORT_BY_TIER = {
 // The Anthropic chat models. Everything else keeps its registry providerOptions:
 // haiku has no thinking, and gpt-5.2 / o4-mini carry openrouter.reasoning, which
 // must survive untouched (it is also where OpenRouter cost accounting lives).
-const ANTHROPIC_CHAT_MODELS = new Set(["claude-sonnet", "claude-opus"]);
+const ANTHROPIC_CHAT_MODELS = new Set(["claude-sonnet-5", "claude-sonnet", "claude-opus"]);
 
 /**
  * Which tier this turn earns.

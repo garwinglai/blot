@@ -16,7 +16,7 @@ import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
 import { makeBlankCreative, deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { loadDraft, writeDraft, patchPhaseState } from "@/lib/ai/agents/blot/creativePhase/tools/sharedHelpers";
 import { PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhase/phaseState";
-import { buildCohortCreatives } from "@/lib/ai/agents/blot/creativePhase/generation/buildCohortCreatives";
+import { runGeneration } from "@/lib/ai/agents/blot/creativePhase/generation/runGeneration";
 import { spendGate } from "@/lib/billing/creditGate";
 
 export const runtime = "nodejs";
@@ -110,20 +110,17 @@ export async function POST(request, { params }) {
       started_at: new Date().toISOString(),
     },
   });
+  // ⚠️ THROUGH THE ONE OWNER OF A BUILD (pre-launch audit 2026-10-11). Built inline here with no
+  // lease, a draft panel open at the same time saw GENERATING with no live lease and started a
+  // second build over the same ads, each drawn and paid for twice, and this route's settle then
+  // flipped the draft to ready mid-build. runGeneration takes the lease, hands over between runs
+  // and settles the draft itself.
   try {
-    const result = await buildCohortCreatives({
-      ctx: { imageModel: null, userId: user.id, supabase },
-      supabase,
-      userId: user.id,
-      planId,
-      plan,
-    });
-    console.info(`[chat:flow] build-ad-set-creatives DONE result=${JSON.stringify(result)}`);
+    const result = await runGeneration({ supabase, userId: user.id, planId });
+    console.info(`[chat:flow] build-ad-set-creatives ran result=${JSON.stringify(result)}`);
     return json({ ok: true, requested: newBoxes.length, ...result });
   } catch (err) {
     console.error("[chat:flow] build-ad-set-creatives generation_failed", err);
     return json({ error: err?.message || "generation_failed" }, 500);
-  } finally {
-    await patchPhaseState(supabase, user.id, planId, { status: PHASE_STATUSES.READY_FOR_EDIT });
   }
 }

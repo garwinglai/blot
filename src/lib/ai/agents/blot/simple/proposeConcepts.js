@@ -16,7 +16,7 @@ import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
 import { readOfferRecord, offerText } from "@/lib/ads/campaignFlow/offer/offerRecord";
 import { checkHooks, checkV2Concepts } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
 import { adsRequestSchema } from "@/lib/ads/creative/v2/ideaSchema";
-import { writeAdsForTool, WRITE_AGAIN } from "./writeAdsForTool";
+import { writeAdsForTool, withNotes } from "./writeAdsForTool";
 import { ideaToConcept } from "@/lib/ads/creative/v2/ideasToMenu";
 import { creativeV2On } from "@/lib/ads/creative/v2/flag";
 import { checkConceptSpread } from "@/lib/ads/campaignFlow/angles/conceptSpread";
@@ -65,14 +65,12 @@ export function createProposeConceptsTool(ctx) {
       if (bare.length) return refuse(`Every chosen angle needs concepts. None for: ${bare.map((a) => `"${a}"`).join(", ")}.`);
 
       const fixThese = faultsOf(numbered);
-      if (fixThese.length) {
-        await recordCheckRejection({ ...io(ctx), tool: "propose_concepts", errors: fixThese });
-        return JSON.stringify({ recorded: false, fix_these: v2 ? [...fixThese, WRITE_AGAIN] : fixThese });
-      }
+      if (fixThese.length) await recordCheckRejection({ ...io(ctx), tool: "propose_concepts", errors: fixThese });
+      if (fixThese.length && !v2) return JSON.stringify({ recorded: false, fix_these: fixThese });
 
       const saved = await persistConcepts({ ...io(ctx), productId, concepts: numbered, heard, changeSummary });
       if (!saved?.persisted) return notSaved("concepts", saved);
-      return JSON.stringify({ recorded: true, concept_count: numbered.length, say_nothing_more: true });
+      return JSON.stringify(withNotes({ recorded: true, concept_count: numbered.length, say_nothing_more: true }, v2 ? [...fixThese, ...(input.leftover || [])] : []));
     },
   });
 }

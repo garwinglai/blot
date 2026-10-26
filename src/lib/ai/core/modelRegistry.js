@@ -87,6 +87,24 @@ export const MODELS = {
     tier: "flagship",
   },
 
+  // ⚠️ THE CURRENT SONNET, FOR SPEED (speed audit 2026-10-11). Same 10-ad angle menu, same brief:
+  // Opus 4.8 at high 116-127s, this at medium 26-31s, with the same bets and as few fact faults
+  // (Blot, UNREAL, Northgate). @ai-sdk/anthropic 3.0.38 does not know this id, so structured
+  // calls pass `native: true` (reference_sdk_unknown_model_structured_output).
+  "claude-sonnet-5": {
+    model: anthropic("claude-sonnet-5-5"),
+    label: "Claude Sonnet 5.5",
+    provider: "Anthropic",
+    providerOptions: {
+      anthropic: { thinking: { type: "adaptive" }, effort: "medium" },
+    },
+    reasoningStreams: true,
+    // forcedToolChoice: a forced tool call ("tool" or "any") 400s on this model, thinking or not.
+    capabilities: { vision: true, video: false, tools: "strong", quality: QUALITY.TOP, forcedToolChoice: false },
+    billedBy: "Anthropic",
+    tier: "flagship",
+  },
+
   "claude-haiku": {
     model: anthropic("claude-haiku-4-5-20251001"),
     label: "Claude Haiku 4.5",
@@ -180,6 +198,10 @@ export const CHAINS = {
   // native output_format path, which the per-model thinking dialect rides on).
   analysis: ["claude-opus", "claude-sonnet"],
   chat:    ["claude-sonnet", "gpt-5.2", "gemini-3.5-flash"],
+  // The chat turn itself (Auto's pick). Sonnet 5.5 ends a tool turn in ~5s against 9-12s on 4.6
+  // (probe 2026-10-11). Its own chain, NOT `chat`: a structured call on `chat` without
+  // `native: true` 400s on 5.x ("tool_choice ... not supported") and does not fall back.
+  chatTurn: ["claude-sonnet-5", "claude-sonnet", "gpt-5.2", "gemini-3.5-flash"],
   fast:    ["o4-mini", "gemini-3.1-flash-lite", "claude-haiku"],
   vision:  ["gpt-5.2", "gemini-3.5-flash", "claude-sonnet"],
   // VIDEO understanding — Gemini only. Anthropic and OpenAI take images and PDFs,

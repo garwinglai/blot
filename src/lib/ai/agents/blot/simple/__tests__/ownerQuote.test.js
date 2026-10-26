@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  withCurrentUserMessage, ownerJustAffirmed, ownerReallySaid, ownerWords, lastUserText, ownerSaidGo,
+  withCurrentUserMessage, ownerJustAffirmed, ownerReallySaid, ownerWords, lastUserText, ownerSaidGo, theirOwnWords,
 } from "../ownerQuote";
 
 /**
@@ -93,5 +93,28 @@ describe("ownerSaidGo", () => {
 
   it("does not take a long message that happens to open with yes", () => {
     expect(ownerSaidGo(after(plan, "yes the buyer section is really spot on for us"))).toBe(false);
+  });
+});
+
+describe("theirOwnWords: the owner's description, not the model's retelling of it", () => {
+  const said = "create an ad where a kid in a costume grabs an unreal from a basket on a porch for halloween";
+  const history = [
+    { role: "user", content: "Generate an ad for my product @Dark Chocolate Peanut Butter Cups" },
+    { role: "assistant", content: "Here are three different directions to pick from." },
+    { role: "user", content: said },
+  ];
+
+  it("swaps a retelling for what they typed", () => {
+    const retold = "a kid in a Halloween costume reaching into a candy basket on a front porch, grabbing an UNREAL chocolate peanut butter cup";
+    expect(theirOwnWords(history, retold)).toBe(said);
+  });
+
+  it("keeps a quote they really typed, even a part of their message", () => {
+    expect(theirOwnWords(history, "a kid in a costume grabs an unreal from a basket")).toBe("a kid in a costume grabs an unreal from a basket");
+  });
+
+  it("never lets a short reply stand in for a description", () => {
+    const later = [...history.slice(0, 2), { role: "user", content: "generate one" }];
+    expect(theirOwnWords(later, "a red bike on a beach at dawn")).toBe("a red bike on a beach at dawn");
   });
 });

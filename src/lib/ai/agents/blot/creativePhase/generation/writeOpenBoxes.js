@@ -8,11 +8,13 @@
  * and copy the owner already agreed stays as agreed.
  *
  * A box built from an ad the owner gave to copy is written from that ad's read (migration item 4).
- * A picture the owner described is drawn from their words, exactly (withOwnerPicture, item 6).
+ * A picture the owner described is that ad, exactly as they described it (v3/describedAd).
  */
 import { isV2 } from "@/lib/ads/creative/v2/flag";
 import { withIdea } from "@/lib/ads/creative/v2/ideaToBox";
-import { withOwnerPicture } from "@/lib/ads/creative/v2/ownerPicture";
+import { writeDescribedAd } from "@/lib/ads/creative/v3/describedAd";
+import { wordsTheyAsked } from "@/lib/ads/creative/v3/askedWords";
+import { researchForAd } from "@/lib/ads/creative/v2/adProfile";
 import { otherAdLines } from "@/lib/ads/creative/v2/reviseAd";
 import { getPlanProductForCreative } from "@/lib/ads/plan/planAccessors";
 import { deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
@@ -33,6 +35,19 @@ export function needsWriting(box) {
   return deriveStatus(box) !== "complete" && !isV2(box?.angle) && use !== "drop_in";
 }
 
+/**
+ * A box whose picture the owner described: that ad, with the words they asked for, or the box's own
+ * line when they asked for none (they picked the ad for it).
+ */
+async function describedBox(ctx, box, product) {
+  const meter = meterFor(ctx, "creative");
+  const description = box.angle.picture_direction;
+  const [research, asked] = await Promise.all([researchForAd(ctx, product.productId), wordsTheyAsked(description, { meter })]);
+  const words = asked === null ? box.angle?.hook || null : asked;
+  const { idea } = await writeDescribedAd({ research, description, words, copy: true, meter });
+  return { ideas: [{ ...idea, argument: box.angle?.label || idea.argument }] };
+}
+
 /** @returns {Promise<object[]>} the draft's creatives after the write (unchanged when nothing needed it) */
 export async function writeOpenBoxes(ctx, { plan, creatives = [], boxes = null }) {
   const toWrite = (boxes || creatives).filter(needsWriting);
@@ -51,13 +66,12 @@ export async function writeOpenBoxes(ctx, { plan, creatives = [], boxes = null }
         return [];
       })
     : Promise.resolve([]);
-  const each = Promise.all(own.map(async (box) => writeChatIdeas(ctx, {
+  const each = Promise.all(own.map(async (box) => (box.angle?.picture_direction ? describedBox(ctx, box, product) : writeChatIdeas(ctx, {
     product, kind: "chat", count: 1,
     ownerSaid: box.angle?.label ? `This ad argues: ${box.angle.label}${box.angle.hook ? `. Its line: "${box.angle.hook}"` : ""}` : null,
-    picture: box.angle?.picture_direction || null,
     alreadyMade: otherAdLines(creatives, box.ad_index),
     reference: await readBoxReference(await boxReference(ctx.supabase, ctx.userId, box).catch(() => null), { meter: meterFor(ctx, "creative") }),
-  }).then((r) => [box.ad_index, r.ideas?.[0] || null]).catch((err) => {
+  })).then((r) => [box.ad_index, r.ideas?.[0] || null]).catch((err) => {
     console.warn("[writeOpenBoxes] write failed, the box builds as it is", { ad_index: box.ad_index, err: err?.message });
     return [box.ad_index, null];
   })));
@@ -69,9 +83,7 @@ export async function writeOpenBoxes(ctx, { plan, creatives = [], boxes = null }
     creatives: current.map((c) => {
       const idea = ideas.get(c?.ad_index);
       if (!idea || !needsWriting(c)) return c;
-      const withAd = withIdea(c, idea);
-      const described = c.angle?.picture_direction;
-      const filled = described ? { ...withAd, angle: withOwnerPicture(withAd.angle, described) } : withAd;
+      const filled = withIdea(c, idea);
       return c.agreed_copy ? { ...filled, agreed_copy: c.agreed_copy } : filled;
     }),
   }));

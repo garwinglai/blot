@@ -13,7 +13,8 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import { createAdminClient } from "@/services/database/admin";
 import { getStripe } from "@/services/stripe";
 import { recordTopupPayment, recordSubscriptionInvoice } from "@/lib/billing/credits";
-import { planForStripePrice, creditsForTopupUsd } from "@/lib/billing/creditConfig";
+import { creditsForTopupUsd } from "@/lib/billing/creditConfig";
+import { resolveInvoicePlan, invoiceCreditCycle } from "@/lib/billing/invoicePlan";
 
 export const runtime = "nodejs";
 
@@ -68,19 +69,20 @@ export async function POST(request) {
         .update({ stripe_subscription_id: idOf(sub), subscription_status: "active", updated_at: new Date().toISOString() })
         .eq("user_id", user.id);
 
+      // The same plan, interval and credit cycle the webhook writes (invoicePlan.js), so a
+      // semi-annual buyer gets a monthly cycle whichever of the two lands first.
       const line = inv.lines?.data?.[0];
-      // Resolve which plan was bought so a Light checkout grants Light's credits
-      // (not the Pro default). The session's stamped metadata is the primary
-      // source; the invoice line's price is the fallback.
-      const plan = session.metadata?.plan || planForStripePrice(line?.price?.id) || "pro";
+      const resolved = await resolveInvoicePlan(stripe, inv);
+      const plan = session.metadata?.plan || resolved.plan;
+      const cycle = invoiceCreditCycle(line, resolved.interval);
       await recordSubscriptionInvoice({
         userId: user.id,
         invoiceId: inv.id,
         amountUsd: (inv.amount_paid || 0) / 100,
         plan,
         billingReason: inv.billing_reason || "subscription_create",
-        periodStart: line?.period?.start ? new Date(line.period.start * 1000).toISOString() : null,
-        periodEnd: line?.period?.end ? new Date(line.period.end * 1000).toISOString() : null,
+        periodStart: cycle.start.toISOString(),
+        periodEnd: cycle.end ? cycle.end.toISOString() : null,
       });
     }
   }

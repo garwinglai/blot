@@ -36,10 +36,20 @@ import { logEvent } from "@/lib/utils/eventLog";
 import { getPlanProductForCreative } from "@/lib/ads/plan/planAccessors";
 
 /**
+ * ⚠️ NO AD STARTS THAT CANNOT FINISH IN THIS INVOCATION (pre-launch audit 2026-10-11). Vercel stops a
+ * function at 300s; an ad still drawing then is lost after its credits were reserved, and its lease
+ * hangs until stale. An ad gets up to RENDER_BUDGET_MS (190s) to draw, so none starts past
+ * LAST_START_MS into the invocation: the run hands over as `incomplete` and the next one carries on.
+ */
+const LAST_START_MS = 90000;
+
+/**
+ * @param {{ startedAt?: number }} args startedAt: when the function invocation began (a cron runs
+ *   more than one build per invocation), so the clock is the function's, not this build's.
  * @returns {Promise<{status: string, filled?: number, incomplete?: boolean, reason?: string}>}
  *   status is one of: idle | held | exhausted | canceled | preempted | done | incomplete
  */
-export async function runGeneration({ supabase, userId, planId, ownerId = null }) {
+export async function runGeneration({ supabase, userId, planId, ownerId = null, startedAt = Date.now() }) {
   const owner = ownerId || `run_${crypto.randomUUID()}`;
 
   const { locked_state } = await loadDraft(supabase, userId, planId);
@@ -87,7 +97,9 @@ export async function runGeneration({ supabase, userId, planId, ownerId = null }
       plan,
       product: getPlanProductForCreative(plan?.plan_data),
       onlyAdIndexes: phase.generation_only_ad_indexes,
-      shouldContinue: () => heartbeat({ supabase, userId, planId, ownerId: owner }),
+      shouldContinue: async () => (Date.now() - startedAt > LAST_START_MS
+        ? { ok: false, reason: "out_of_time" }
+        : heartbeat({ supabase, userId, planId, ownerId: owner })),
       canBind: () => holdsLease({ supabase, userId, planId, ownerId: owner }),
     });
 
@@ -97,7 +109,11 @@ export async function runGeneration({ supabase, userId, planId, ownerId = null }
 
     // The owner pressed Stop. The cancel route already chose and wrote the
     // settled status; announcing is all that's left.
-    if (res?.canceled) {
+    // Out of this invocation's time (LAST_START_MS): what it built is saved, the lease is released
+    // below, and the next run builds the rest. Not a Stop, so no message; counted for progress
+    // like any pass, so a run that keeps building nothing still settles.
+    const outOfTime = res?.abortReason === "out_of_time";
+    if (res?.canceled && !outOfTime) {
       // Same whole-campaign count as the settled path below: an owner who stops a
       // build on its third pass has more ads than that pass filled, and telling them
       // otherwise makes a Stop look like a loss.
@@ -129,7 +145,7 @@ export async function runGeneration({ supabase, userId, planId, ownerId = null }
     // More to build, credits permitting, and this run is still making headway.
     // Leave the draft generating and let the caller come back for another pass.
     if (stillOpen > 0 && !res?.outOfCredits && barren < MAX_BARREN_ATTEMPTS) {
-      return { status: "incomplete", incomplete: true, filled: res?.filled || 0, remaining: stillOpen };
+      return { status: "incomplete", incomplete: true, filled: res?.filled || 0, remaining: stillOpen, ...(outOfTime && { reason: "out_of_time" }) };
     }
 
     await patchPhaseState(supabase, userId, planId, {

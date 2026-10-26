@@ -77,7 +77,7 @@ export function adsFromConcepts({ concepts = [], angles = [], images = null, wri
         buyer_reason: angle?.buyer_reason ?? null,
         awareness: angle?.awareness ?? null,
         // A v2 picture with no words is a chosen outcome: falling back to the headline would print it.
-        // The words a described picture asked for replace the concept's own (drawOwnerPicture).
+        // The words a described picture asked for replace the concept's own (v3/describedAd).
         hook: isV2(c) ? drawn.hook || "" : idea?.hook || c.hook || copy.headline,
         primary_text: copy.primary_text,
         headline: copy.headline,

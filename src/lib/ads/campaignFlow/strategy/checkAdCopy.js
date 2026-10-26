@@ -14,10 +14,7 @@
 import { adLabel } from "@/lib/ads/creative/adNumbering";
 import { META_LIMITS } from "@/lib/ai/agents/blot/creativePhase/generation/metaLimits";
 import { figuresIn, figureValue, countsIn, measuresIn, MEASURE } from "@/lib/ads/creative/figures";
-import { meaningWords } from "@/lib/ads/creative/v2/repeatsAnAd";
-import { MAX_IMAGE_WORDS } from "@/lib/ads/creative/v2/designSchema";
 import { isV2 } from "@/lib/ads/creative/v2/flag";
-import { withoutPhotograph } from "@/lib/ads/creative/v2/photographed";
 import { borrowedProof } from "@/lib/ads/creative/v2/borrowedProof";
 
 const COPY_FIELDS = [["hook", "hook"], ["primary_text", "primary text"], ["headline", "headline"], ["description", "description"]];
@@ -198,46 +195,10 @@ export function inventedMeasures(items, research, typed, name) {
   });
 }
 
-/**
- * The headline saying what the words on the image already say (live test 2026-10-02: "Soft enough
- * to skip socks" under "Soft enough to wear sockless."). Meta sets the headline right under the
- * image, so the reader reads one point twice. Most of the shorter line's meaning words in the
- * other, a word and its longer form counted as one ("sock", "sockless"). Pure.
- */
-export function headlineRepeatsImage(items, name) {
-  const near = (x, y) => x === y || (x.length >= 4 && y.length >= 4 && (x.startsWith(y) || y.startsWith(x)));
-  return items.flatMap((item, i) => {
-    const a = [...meaningWords(item?.headline)];
-    const b = [...meaningWords(String(item?.hook || "").replace(/^["“”']+|["“”']+$/g, ""))];
-    if (a.length < 2 || b.length < 2) return [];
-    const [small, big] = a.length <= b.length ? [a, b] : [b, a];
-    const shared = small.filter((w) => big.some((v) => near(w, v))).length;
-    return shared / small.length >= 0.6
-      ? [`${name(i)}'s headline "${String(item.headline).trim()}" says what the words on the image already say ("${String(item.hook).trim()}"). The headline sits right under the image, so give it something the image does not say.`]
-      : [];
-  });
-}
-
-/**
- * A headline in Title Case ("Your Creative Wore Out. Ship It."), which reads as a slogan, not a
- * sentence. Most words after the first start with a capital, and at least three do. The product's
- * and the business's own names are capitals by right, so their words never count. Pure.
- */
-export function titleCased(items, name, research = null) {
-  const s = research?.sections || {};
-  const own = new Set(`${s.product?.title || ""} ${s.brand?.business?.name || ""}`.toLowerCase().match(/[a-z][a-z']*/g) || []);
-  return items.flatMap((item, i) => {
-    const words = String(item?.headline || "").match(/[A-Za-z][A-Za-z']*/g) || [];
-    const rest = words.slice(1).filter((w) => !own.has(w.toLowerCase()));
-    const caps = rest.filter((w) => /^[A-Z]/.test(w)).length;
-    return caps >= 3 && caps / rest.length >= 0.75
-      ? [`${name(i)}'s headline is in Title Case ("${String(item.headline).trim()}"). Write it as a sentence: a capital at the start and on names only.`]
-      : [];
-  });
-}
-
 function setWithoutPhoto(items, name) {
   return items.flatMap((item, i) => {
+    // A picture build is drawn whole by the image model, with no layout to fill.
+    if (item?.build === "picture") return [];
     const picture = item?.picture || ""; const photo = item?.photo;
     // ⚠️ A BOARD OF SHOTS WITH NO PHOTO AT ALL (dogfood 2026-10-02): the layout filled the 20 tiles
     // with words ("10 min", "different angle"). A board, wall or grid of ads or shots needs one.
@@ -321,38 +282,6 @@ function inventedFigures(items, research, { offer = null, typed = "" }, name, fi
  * The hook is set as the largest thing on a 4:5 picture a phone shows about 400px wide.
  * Past about two lines it cannot be read at a glance. Loose on purpose: clarity over brevity.
  */
-/**
- * ⚠️ ONE LINE, SAID ONCE (dogfood 2026-10-02): the words on the image were "Build me a campaign."
- * and the chat drawn in the picture already said "Build me a campaign for my new skincare line",
- * so the ad read the same line twice. Words on the image are compared with the words the picture
- * quotes (its screens and messages), case and punctuation aside.
- */
-// ⚠️ THE PICTURE NAMING THE AD'S OWN WORDS IS NOT A SCREEN (2026-10-03): "At the top, the words
-// "While you slept."" quotes the line to say where it goes, and was sent back as said twice.
-// The cue can sit a long way back ("a headline in very large, heavy rounded sans-serif reading "…""),
-// so the window runs to the last quote mark before it, up to a sentence's length.
-const NAMES_THE_WORDS = /\b(?:words?|headline|title|text|caption|tagline)\b[^"“.]{0,90}$/i;
-
-// ⚠️ NO SCREEN, NOTHING SAID TWICE (production 2026-10-10): three product photos whose pictures read
-// "Large type across the shot reads: '89 OF 104…'" were each sent back as "the screen already says
-// it", a whole rewrite of the set for a fault that was not there. The words a picture quotes are a
-// second saying only when something in it shows words of its own.
-const SHOWS_WORDS = /\b(?:screens?|phones?|chats?|messages?|texts?|thread|dms?|notifications?|apps?|laptops?|monitors?|dashboards?|inbox|emails?|reviews? card|post|tweet|comment|bubble|receipt|label|sign|poster|whiteboard|note)\b/i;
-
-function repeatsTheScreen(items, name) {
-  return items.flatMap((item, i) => {
-    const line = asWords(item.hook);
-    if (line.split(" ").length < 2) return [];
-    const picture = String(item.picture || "");
-    if (!SHOWS_WORDS.test(picture)) return [];
-    const onScreen = quotedInPicture(picture).split("\n")
-      .filter((q) => !(asWords(q) === line && NAMES_THE_WORDS.test(picture.slice(0, Math.max(0, picture.indexOf(q) - 1)).slice(-100))));
-    return asWords(onScreen.join("\n")).includes(line)
-      ? [`${name(i)} sets "${String(item.hook).trim()}" on the image, and the screen in its picture already says it. Say it once: the words on the image say what the screen does not.`]
-      : [];
-  });
-}
-
 const HOOK_DRAWABLE_MAX = 90;
 
 function hookFitsThePicture(items, name) {
@@ -400,7 +329,6 @@ export function checkHooks(concepts, research, { offer = null, typed = "" } = {}
   ];
 }
 
-const wordCount = (text) => String(text || "").trim().split(/\s+/).filter(Boolean).length;
 
 /**
  * A v2 concept (creative/v2), held to facts only: the owner's ceiling on words drawn into the
@@ -423,17 +351,13 @@ export const withoutLayoutShares = (picture) => String(picture || "")
   .replace(/\b(?:the\s+)?(top|bottom|upper|lower|left|right|middle|centre|center)\s+(?:~|about\s+|roughly\s+)?\d+(?:\.\d+)?\s?%(?:\s+of\s+the\s+(?:frame|image|canvas|ad|picture|width|height|space))?/gi, "the $1 part")
   .replace(/(?:~|about\s+|roughly\s+)?\d+(?:\.\d+)?\s?%\s+of\s+the\s+(?:frame|image|canvas|ad|picture|width|height|space)/gi, "part of the frame");
 
-// photoOptional: the picture is the owner's reference to follow, or is not being redrawn, so it is not sent back for a photograph.
-export function checkV2Concepts(concepts, research, { offer = null, typed = "", photoOptional = false } = {}) {
+export function checkV2Concepts(concepts, research, { offer = null, typed = "" } = {}) {
   const name = (i) => concepts[i].id || `Concept ${i + 1}`;
-  const items = concepts.map((c) => ({ hook: c.hook, headline: c.draft?.headline, primary_text: c.draft?.primary_text, description: c.draft?.description, picture: withoutLayoutShares(c.design?.picture), photo: c.design?.photo, angle: c.angle }));
-  const tooMany = items.flatMap((item, i) => (wordCount(item.hook) <= MAX_IMAGE_WORDS ? [] : [
-    `${name(i)} puts ${wordCount(item.hook)} words on the picture. Keep it to ${MAX_IMAGE_WORDS} or fewer and let the headline and primary text carry the rest.`,
-  ]));
+  const items = concepts.map((c) => ({ hook: c.hook, headline: c.draft?.headline, primary_text: c.draft?.primary_text, description: c.draft?.description, picture: withoutLayoutShares(c.design?.picture), photo: c.design?.photo, build: c.design?.build, angle: c.angle }));
   return [
-    ...tooMany, ...checkLengths(items, { name }), ...machinePunctuation(items, name), ...missedThreshold(items, research, name, VISIBLE_FIELDS), ...speaksAsCustomer(items, name), ...misquoted(items, research, typed, name), ...inventedRate(items, research, { offer, typed }, name, VISIBLE_FIELDS), ...unmarkedQuote(items, research, name), ...setWithoutPhoto(items, name), ...(photoOptional ? [] : withoutPhotograph(items, research, name)), ...spelledFigures(items, research, { offer, typed }, name, VISIBLE_FIELDS),
-    ...usesBannedWords(items, research, name, VISIBLE_FIELDS), ...inventedFigures(items, research, { offer, typed }, name, VISIBLE_FIELDS), ...repeatsTheScreen(items, name),
-    ...titleCased(items, name, research), ...inventedCounts(items, research, typed, name), ...borrowedProof(items, research, name), ...inventedMeasures(items, research, typed, name), ...headlineRepeatsImage(items, name),
+    ...checkLengths(items, { name }), ...machinePunctuation(items, name), ...missedThreshold(items, research, name, VISIBLE_FIELDS), ...speaksAsCustomer(items, name), ...misquoted(items, research, typed, name), ...inventedRate(items, research, { offer, typed }, name, VISIBLE_FIELDS), ...unmarkedQuote(items, research, name), ...setWithoutPhoto(items, name), ...spelledFigures(items, research, { offer, typed }, name, VISIBLE_FIELDS),
+    ...usesBannedWords(items, research, name, VISIBLE_FIELDS), ...inventedFigures(items, research, { offer, typed }, name, VISIBLE_FIELDS),
+    ...inventedCounts(items, research, typed, name), ...borrowedProof(items, research, name), ...inventedMeasures(items, research, typed, name),
   ];
 }
 

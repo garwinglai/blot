@@ -33,8 +33,8 @@ import { getPhaseState, PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhas
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
-// Each build can take minutes. Two per run keeps the worst case inside the
-// function budget while still draining a backlog across the 10-minute cadence.
+// Each build can take minutes. Two per run drains a backlog across the 10-minute cadence; each
+// build starts no ad past runGeneration's LAST_START_MS on THIS invocation's clock (startedAt).
 const MAX_DRAFTS_PER_RUN = 2;
 // Stop STARTING new builds past this point, so the one in flight can finish
 // inside the 300s ceiling instead of being killed halfway.
@@ -77,6 +77,7 @@ export async function GET(request) {
           supabase,
           userId: row.user_id,
           planId: row.plan_id,
+          startedAt,
         });
         processed++;
         console.info("[cron:resume-creative-builds] ran", {
