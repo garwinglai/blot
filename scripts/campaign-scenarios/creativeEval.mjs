@@ -36,6 +36,8 @@ import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
 import { fontFamilies } from "@/lib/brand/fontFamilies";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { meterFor } from "@/lib/billing/credits";
+import { findAngles } from "@/lib/ads/creative/v2/findAngles";
+import { adsToWrite } from "@/lib/ads/campaignFlow/prompt/phaseBrief";
 
 loadEnv({ path: ".env.local" });
 const { admin } = clients(process.env);
@@ -79,7 +81,11 @@ async function runBrandMetered(key, b, user, meter) {
   const research = await buildAdProfile({ supabase: admin, userId: user.id, brandKit: kit, productId: row?.id || null, intake: { goal: b.goal, daily_budget_cents: arg("budget") ? Number(arg("budget")) * 100 : b.budget, currency: "USD" } });
   // ⚠️ THE CHAT'S OWN WRITER (writeAdIdeas, 2026-10-02): the same prompt and the same one rewrite
   // propose_angle_options runs, so a round here is what a real campaign gets.
-  const prompt = adWriterPrompt({ kind: "menu", research, productTitle: row?.title });
+  // --angles: find the angles from the buyer before the writer reads the facts (findAngles.js).
+  const tA = Date.now();
+  const angles = process.argv.includes("--angles") && !process.argv.includes("--dry") ? await findAngles({ research, count: adsToWrite({ research }).write, meter }) : null;
+  if (angles) console.log(`[perf] · ${key} angles found in ${Date.now() - tA}ms`);
+  const prompt = adWriterPrompt({ kind: "menu", research, productTitle: row?.title, angles });
   fs.writeFileSync(`${dir}/prompt.txt`, prompt);
   // --dry: write the prompt and stop, before anything is paid for.
   if (process.argv.includes("--dry")) return { brand: key, dry: true, words: prompt.split(/\s+/).length };

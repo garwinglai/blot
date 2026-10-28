@@ -13,6 +13,9 @@ import { meterFor } from "@/lib/billing/credits";
 import { writerDeadline } from "@/lib/ai/agents/blot/imageTools/turnClock";
 import { recordCheckRejection } from "@/lib/ads/campaignFlow/checkRejections";
 import { offeredBefore } from "@/lib/ads/creative/v2/offeredBefore";
+import { findAngles } from "@/lib/ads/creative/v2/findAngles";
+import { adsToWrite, menuLines } from "@/lib/ads/campaignFlow/prompt/phaseBrief";
+import { MORE_IDEAS } from "@/lib/ads/creative/v2/ideaSchema";
 
 const SCHEMAS = { menu: ideasInputSchema, more: moreIdeasInputSchema, typed: typedIdeasInputSchema };
 
@@ -28,11 +31,16 @@ export async function writeAdsForTool(ctx, { kind, request = {}, research, produ
     research, productTitle: research?.sections?.product?.title || null,
     offer: readOfferRecord(ctx.conversation, { productId }), ownerAsked: request.owner_asked,
   };
-  // ⚠️ THE WRITER CHOOSES ITS OWN BETS, KNOWING WHAT THE OWNER HAS SEEN (owner call 2026-10-11). Bets
-  // picked first by a separate call (pickBets, 2026-10-06) drifted software ads off the product; the
-  // graded rounds were one writer. Typed angles are the owner's own bets.
-  const offered = kind === "menu" || kind === "more" ? await offeredBefore(ctx, { productId }) : [];
-  const prompt = adWriterPrompt({ kind, ...base, offered, ...briefCtx });
+  // ⚠️ THE ANGLES ARE FOUND BEFORE THE FACTS ARE READ (owner call 2026-10-26, findAngles.js): with
+  // Business Context in view, 93% of angles were its lines said back. Typed angles are the owner's own.
+  const fresh = kind === "menu" || kind === "more";
+  const offered = fresh ? await offeredBefore(ctx, { productId }) : [];
+  const angles = fresh ? await findAngles({
+    research, ownerAsked: request.owner_asked, offered, meter,
+    count: kind === "more" ? MORE_IDEAS : adsToWrite({ ownAds: briefCtx.ownAds, research }).write,
+    alreadyMade: kind === "more" ? menuLines(briefCtx.anglePick, briefCtx.concepts) : [],
+  }) : null;
+  const prompt = adWriterPrompt({ kind, ...base, offered, angles, ...briefCtx });
   const written = await writeAdIdeas({ prompt, schema: SCHEMAS[kind], check, research, meter, deadline: writerDeadline(ctx) });
   const { firstFaults, faults } = written;
   let { object } = written;

@@ -14,9 +14,10 @@ import { renderResearchBlock, RESEARCH_SCOPES } from "@/lib/ads/campaignFlow/pro
 import { renderOfferBlock } from "@/lib/ads/campaignFlow/prompt/renderOfferBlock";
 import { renderAdWriterBrief } from "@/lib/ads/campaignFlow/prompt/phaseBrief";
 import { judgeClaims } from "@/lib/ads/creative/v3/judgeClaims";
+import { anglesBlock } from "./findAngles";
 
 /** The whole prompt, by job ("menu", "more", "typed"; see renderAdWriterBrief). Pure. */
-export function adWriterPrompt({ kind = "menu", research, productTitle = null, offer = null, ownerAsked = null, reference = null, screen = false, carousel = false, ...briefCtx }) {
+export function adWriterPrompt({ kind = "menu", research, productTitle = null, offer = null, ownerAsked = null, reference = null, screen = false, carousel = false, angles = null, ...briefCtx }) {
   const asked = String(ownerAsked || "").trim();
   return [
     renderResearchBlock(research, { productTitle, scope: RESEARCH_SCOPES.CREATIVE, creativeV2: true }),
@@ -28,6 +29,8 @@ export function adWriterPrompt({ kind = "menu", research, productTitle = null, o
     renderAdWriterBrief(kind, { research, ...briefCtx }),
     // A campaign ad made as a carousel: one ad, cards in swipe order (carousel/carouselIdea.js).
     carousel ? CAROUSEL_BRIEF : null,
+    // The angles found before the facts were read (findAngles.js).
+    anglesBlock(angles),
   ].filter(Boolean).join("\n\n");
 }
 
@@ -64,10 +67,10 @@ export const asJudged = (ad) => ({ on_image: ad.on_image_words, headline: ad.hea
  * ⚠️ EVERY PATH'S CLAIMS ARE JUDGED, NOT ONLY THE CHAT'S (owner call 2026-10-11). The checks catch
  * a figure; only a reading catches "VEGAN" on a pack with a whey bar (v3/judgeClaims.js).
  */
-async function judgeAll(object, { judge, research, meter }) {
+async function judgeAll(object, { judge, research, ownerSaid = null, meter }) {
   const [theirs, truth] = await Promise.all([
     judge ? judge(object) : [],
-    research?.sections ? judgeClaims({ ads: object.ads.map(asJudged), research, meter }) : [],
+    research?.sections ? judgeClaims({ ads: object.ads.map(asJudged), research, ownerSaid, meter }) : [],
   ]);
   const faults = new Map();
   for (const { index, fault } of theirs) faults.set(index, [...(faults.get(index) || []), fault]);
@@ -90,7 +93,7 @@ async function judgeAll(object, { judge, research, meter }) {
 // research: the business's facts; given, every ad's claims are judged against them (v3/judgeClaims).
 // deadline: when the writing must be done (a chat turn, turnClock.js), or null. A round that would
 // not fit is skipped and what it would have fixed is reported instead, never dropped.
-export async function writeAdIdeas({ prompt, schema, check, judge = null, research = null, meter = null, repairs = REPAIRS, deadline = null }) {
+export async function writeAdIdeas({ prompt, schema, check, judge = null, research = null, ownerSaid = null, meter = null, repairs = REPAIRS, deadline = null }) {
   const call = (messages, shape = schema) => generateObjectWithFallback("analysis", {
     native: true,
     schema: shape, messages, maxOutputTokens: 16000,
@@ -129,7 +132,7 @@ export async function writeAdIdeas({ prompt, schema, check, judge = null, resear
   const fitsFor = (n) => fits(perAdMs * n + ROUND_OVERHEAD_MS);
   const firstFaults = check(object);
   const tJudge = Date.now();
-  const judged = !element ? [] : fits(JUDGE_MS) ? await judgeAll(object, { judge, research, meter }) : null;
+  const judged = !element ? [] : fits(JUDGE_MS) ? await judgeAll(object, { judge, research, ownerSaid, meter }) : null;
   console.log(`[perf] · ad writer judged in ${Date.now() - tJudge}ms: ${firstFaults.length} check faults, ${judged?.length ?? "no"} judged at fault`);
   // What the judge found, said by the ad's argument so it still reads right after a drop.
   const said = (list) => list.map((j) => `"${object.ads[j.index]?.argument || `Ad ${j.index + 1}`}": ${j.fault}`);

@@ -20,6 +20,7 @@ import { checkV2Concepts, photoFaults } from "@/lib/ads/campaignFlow/strategy/ch
 import { repeatsAnAd } from "@/lib/ads/creative/v2/repeatsAnAd";
 import { judgeRepeats } from "@/lib/ads/creative/v2/sameBet";
 import { offeredBefore } from "@/lib/ads/creative/v2/offeredBefore";
+import { findAngles } from "@/lib/ads/creative/v2/findAngles";
 import { saysTheSame } from "@/lib/ads/creative/v2/repeatsAnAd";
 import { samePicture } from "@/lib/ads/creative/v2/reviseAd";
 import { copiesReference, deviceInPhoto } from "@/lib/ads/creative/v2/reference/referenceBrief";
@@ -95,9 +96,11 @@ export async function writeChatIdeas(context, { product, kind = "chat", ownerSai
   const typed = ownerSaid || "";
   const productTitle = research?.sections?.product?.title || product.title;
   const meter = meterOf(context)("creative");
+  // Fresh bets are found from the buyer before the writer reads the facts (findAngles.js).
+  const angles = fresh ? await findAngles({ research, count, ownerAsked: typed, offered, alreadyMade, resultsSay, meter }) : null;
   const prompt = adWriterPrompt({
     kind, research, productTitle,
-    offer, ownerAsked: typed, count, alreadyMade, resultsSay, imageOnly: !copy, reference, screen, carousel, offered,
+    offer, ownerAsked: typed, count, alreadyMade, resultsSay, imageOnly: !copy, reference, screen, carousel, offered, angles,
   });
   // A carousel is one ad with cards: each card gets one ad's checks, and the set is held together.
   const check = carousel ? (o) => [...checkCarousels(o.ads, research, { offer: offer?.offer?.text || null, typed }), ...repeatsAnAd(o.ads, alreadyMade)] : (o) => [
