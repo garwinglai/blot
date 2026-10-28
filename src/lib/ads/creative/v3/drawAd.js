@@ -8,6 +8,7 @@ import { z } from "zod";
 import { renderCreative } from "@/lib/ads/creative/renderCreative";
 import { generateObjectWithFallback } from "@/lib/ai/core/router";
 import { lookPrompt } from "./brief";
+import { isVectorUrl, rasterizeVectorUrl } from "@/services/fal/rasterizeForModel";
 
 const lookSchema = z.object({
   broken: z.array(z.string()).describe("What is broken, each in a few words. Empty when nothing is."),
@@ -20,8 +21,21 @@ function draw({ prompt, imageUrls, aspectRatio, ctx, timeoutMs }) {
   return renderCreative({ intent: "ad", approvedPrompt: prompt, imageUrls, aspectRatio, needsText: true, ctx, ...(timeoutMs && { timeoutMs }) });
 }
 
+/**
+ * The references as the look can read them: a vector (an SVG logo) rendered to PNG, or left out.
+ * ⚠️ AN SVG LOGO SILENCED EVERY LOOK (dogfood 2026-10-28, Allbirds): the model API refuses SVG
+ * ("The file format is invalid or unsupported") in under a second, the error was swallowed, and
+ * every picture ad on that account shipped unseen, a pasted-on headline band included.
+ */
+export async function refsForTheLook(refs = [], { rasterize = rasterizeVectorUrl } = {}) {
+  const read = await Promise.all(refs.map(async (r) => (isVectorUrl(r.url) ? { ...r, url: await rasterize(r.url) } : r)));
+  return read.filter((r) => r.url);
+}
+
+const asImage = (u) => ({ type: "image", image: String(u).startsWith("data:") ? u : new URL(u) });
+
 async function look({ ad, url, research, refs, meter, abortSignal }) {
-  const images = [url, ...refs.map((r) => r.url)].map((u) => ({ type: "image", image: new URL(u) }));
+  const images = [url, ...refs.map((r) => r.url)].map(asImage);
   const { object } = await generateObjectWithFallback("analysis", {
     native: true,
     schema: lookSchema,
@@ -48,14 +62,26 @@ async function look({ ad, url, research, refs, meter, abortSignal }) {
  */
 // What a look takes (Opus, medium effort, with images) and the shortest a picture may be given.
 const LOOK_MS = 35000;
+const UNSEEN = "This picture could not be checked after drawing, so look it over before it runs.";
 const MIN_DRAW_MS = 30000;
 
 export async function drawAd({ ad, research, refs, ctx, aspectRatio = "4:5", meter = null, budgetMs = null }) {
   const t0 = Date.now();
   const left = () => (budgetMs ? budgetMs - (Date.now() - t0) : Infinity);
   const refUrls = refs.map((r) => r.url);
-  const seeing = (url) => (left() < LOOK_MS ? Promise.resolve({ broken: [], fix: "" })
-    : look({ ad, url, research, refs, meter, abortSignal: budgetMs ? AbortSignal.timeout(left()) : undefined }).catch(() => ({ broken: [], fix: "" })));
+  const lookRefs = await refsForTheLook(refs);
+  // A look that fails is said and tried once more on the ad alone, never read as "nothing broken".
+  const lookOnce = (url, withRefs) => look({ ad, url, research, refs: withRefs, meter, abortSignal: budgetMs ? AbortSignal.timeout(left()) : undefined });
+  const seeing = async (url) => {
+    if (left() < LOOK_MS) return { broken: [], fix: "", unseen: true };
+    try { return await lookOnce(url, lookRefs); } catch (err) {
+      console.warn("[drawAd] look failed, trying the ad alone:", err?.message || err);
+      try { return await lookOnce(url, []); } catch (again) {
+        console.warn("[drawAd] look failed again, shipping unchecked:", again?.message || again);
+        return { broken: [], fix: "", unseen: true };
+      }
+    }
+  };
   const first = await draw({ prompt: ad.image_prompt, imageUrls: refUrls, aspectRatio, ctx, timeoutMs: budgetMs ? Math.max(MIN_DRAW_MS, left() - LOOK_MS) : null });
   if (!first.ok) throw new Error(first.error);
   const t1 = Date.now();
@@ -66,12 +92,13 @@ export async function drawAd({ ad, research, refs, ctx, aspectRatio = "4:5", met
   const fixFits = left() > (t1 - t0) + LOOK_MS;
   const fixed = seen.fix && fixFits ? await draw({ ...again, aspectRatio, ctx, timeoutMs: budgetMs ? Math.max(MIN_DRAW_MS, left() - LOOK_MS) : null }) : null;
   const seenFixed = fixed?.ok && left() >= LOOK_MS ? await seeing(fixed.url) : null;
-  const better = seenFixed && seenFixed.broken.length < seen.broken.length;
+  // An unchecked fix shows nothing broken because nothing looked; it never wins (the swoosh, above).
+  const better = seenFixed && !seenFixed.unseen && seenFixed.broken.length < seen.broken.length;
   const shipped = better ? fixed : first;
   const seconds = { draw: Math.round((t1 - t0) / 1000), look: Math.round((t2 - t1) / 1000), fix: fixed ? Math.round((Date.now() - t2) / 1000) : 0 };
   return {
     url: shipped.url, width: shipped.width || null, height: shipped.height || null, first_url: first.url,
     broken: seen.broken, fix: seen.fix, redrawn: Boolean(seen.fix && seen.in_the_words), kept: better ? "fix" : "first",
-    still: (better ? seenFixed : seen).broken, seconds,
+    still: [...(better ? seenFixed : seen).broken, ...(seen.unseen ? [UNSEEN] : [])], seconds,
   };
 }
