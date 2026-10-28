@@ -20,6 +20,7 @@ import { refreshMetaStatuses } from "@/services/meta/campaigns/refreshStatuses";
 import { recordMetaDrift } from "@/services/meta/campaigns/recordMetaDrift";
 import { syncAgentsToCampaignStatus } from "./campaignAgents";
 import { pauseSchedule } from "./pauseSchedule";
+import { nudgeWaitingAgent } from "./launchNudge";
 import { sendAgentExpiredEmail } from "@/services/email/agentExpired";
 import { hasExpired, isDueForCheck } from "@/lib/scheduler/waitingAgents";
 import { AUTO_PAUSED_REASON, NEVER_LAUNCHED_REASON, MAX_WAIT_DAYS } from "@/lib/scheduler/agentDefaults";
@@ -30,10 +31,10 @@ const MAX_OWNERS_PER_SWEEP = 25;
 /**
  * @param {object} admin - service-role client
  * @param {{ now?: Date, maxOwners?: number }} [opts]
- * @returns {Promise<{ checked: number, armed: number, expired: number }>}
+ * @returns {Promise<{ checked: number, armed: number, expired: number, nudged: number }>}
  */
 export async function armWaitingAgents(admin, { now = new Date(), maxOwners = MAX_OWNERS_PER_SWEEP } = {}) {
-  const tally = { checked: 0, armed: 0, expired: 0 };
+  const tally = { checked: 0, armed: 0, expired: 0, nudged: 0 };
 
   const { data: rows, error } = await admin
     .from("campaign_schedules")
@@ -77,8 +78,14 @@ export async function armWaitingAgents(admin, { now = new Date(), maxOwners = MA
       // genuinely is an event, so this half stays keyed on `changes`.
       for (const c of changes || []) await recordMetaDrift(admin, { userId, change: c });
 
-      const waitingFor = live.filter((r) => r.user_id === userId).map((r) => r.campaigns.id);
-      tally.armed += await armFromCurrentState(admin, userId, waitingFor);
+      const mine = live.filter((r) => r.user_id === userId);
+      const { armed, notLive } = await armFromCurrentState(admin, userId, mine.map((r) => r.campaigns.id));
+      tally.armed += armed;
+
+      // Only after a fresh read, so nobody is told to launch a campaign they launched last night.
+      for (const row of mine.filter((r) => notLive.has(r.campaigns.id))) {
+        if (await nudgeWaitingAgent(admin, row, now).catch(() => false)) tally.nudged += 1;
+      }
     } catch (err) {
       console.warn(`[scheduler] arm check failed for ${userId}:`, err?.message);
     }
@@ -107,7 +114,8 @@ export async function armWaitingAgents(admin, { now = new Date(), maxOwners = MA
  * carrying the marker, so calling it on an already-armed agent does nothing.
  */
 async function armFromCurrentState(admin, userId, entityIds) {
-  if (!entityIds.length) return 0;
+  const notLive = new Set();
+  if (!entityIds.length) return { armed: 0, notLive };
 
   const { data: campaigns } = await admin
     .from("campaigns")
@@ -117,7 +125,10 @@ async function armFromCurrentState(admin, userId, entityIds) {
 
   let armed = 0;
   for (const c of campaigns || []) {
-    if (c.status !== "live") continue;
+    if (c.status !== "live") {
+      notLive.add(c.id);
+      continue;
+    }
     const { resumed } = await syncAgentsToCampaignStatus(admin, {
       userId,
       campaignEntityId: c.id,
@@ -127,7 +138,7 @@ async function armFromCurrentState(admin, userId, entityIds) {
     });
     armed += resumed;
   }
-  return armed;
+  return { armed, notLive };
 }
 
 /**
@@ -141,12 +152,14 @@ async function expire(admin, row) {
   const campaign = row.campaigns;
   // pauseSchedule reads meta_campaign_id off the row to point the notification at the campaign,
   // and the joined select carries it one level down.
-  await pauseSchedule(
+  const { paused, error } = await pauseSchedule(
     admin,
     { ...row, meta_campaign_id: campaign.meta_campaign_id },
     NEVER_LAUNCHED_REASON,
     campaign.name,
   );
+  // The row is unchanged, so the next tick finds it again. Emailing now would repeat every tick.
+  if (!paused) throw new Error(error || "pause not saved");
 
   if (!row.notify_email) return;
   const { data: authUser } = await admin.auth.admin.getUserById(row.user_id);

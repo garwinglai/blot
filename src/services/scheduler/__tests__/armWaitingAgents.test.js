@@ -10,12 +10,14 @@ const recordMetaDrift = vi.fn().mockResolvedValue(undefined);
 const syncAgentsToCampaignStatus = vi.fn().mockResolvedValue({ paused: 0, resumed: 1 });
 const pauseSchedule = vi.fn().mockResolvedValue({ paused: true });
 const sendAgentExpiredEmail = vi.fn().mockResolvedValue({ success: true });
+const nudgeWaitingAgent = vi.fn().mockResolvedValue(true);
 
 vi.mock("@/services/meta/campaigns/refreshStatuses", () => ({ refreshMetaStatuses }));
 vi.mock("@/services/meta/campaigns/recordMetaDrift", () => ({ recordMetaDrift }));
 vi.mock("../campaignAgents", () => ({ syncAgentsToCampaignStatus }));
 vi.mock("../pauseSchedule", () => ({ pauseSchedule }));
 vi.mock("@/services/email/agentExpired", () => ({ sendAgentExpiredEmail }));
+vi.mock("../launchNudge", () => ({ nudgeWaitingAgent }));
 
 const { armWaitingAgents } = await import("../armWaitingAgents");
 const { NEVER_LAUNCHED_REASON, MAX_WAIT_DAYS } = await import("@/lib/scheduler/agentDefaults");
@@ -122,6 +124,20 @@ describe("armWaitingAgents", () => {
     expect(out.armed).toBe(1);
   });
 
+  it("reminds the owner only about campaigns still not live", async () => {
+    const rows = [
+      agent({ ...PARKED, id: "s1", campaigns: { id: "c1", meta_campaign_id: "1", pushed_at: ago(2) } }),
+      agent({ ...PARKED, id: "s2", campaigns: { id: "c2", meta_campaign_id: "2", pushed_at: ago(2) } }),
+    ];
+    const out = await armWaitingAgents(client(rows, [
+      { id: "c1", name: "A", status: "paused", meta_campaign_id: "1" },
+      { id: "c2", name: "B", status: "live", meta_campaign_id: "2" },
+    ]), { now: NOW });
+    expect(nudgeWaitingAgent).toHaveBeenCalledTimes(1);
+    expect(nudgeWaitingAgent.mock.calls[0][1].id).toBe("s1");
+    expect(out.nudged).toBe(1);
+  });
+
   it("arms nothing while the campaign really is still paused", async () => {
     refreshMetaStatuses.mockResolvedValue({ changes: [] });
     const out = await armWaitingAgents(client([agent(PARKED)]), { now: NOW });
@@ -164,6 +180,19 @@ describe("armWaitingAgents", () => {
     expect(pauseSchedule).toHaveBeenCalledWith(expect.anything(), expect.anything(), NEVER_LAUNCHED_REASON, "Acme");
     expect(refreshMetaStatuses).not.toHaveBeenCalled();
     expect(out).toMatchObject({ expired: 1, checked: 0 });
+  });
+
+  // ⚠️ The table refused `never_launched`, the row stayed waiting, and every tick re-sent it.
+  it("sends no expiry email when the pause was not saved", async () => {
+    pauseSchedule.mockResolvedValueOnce({ paused: false, error: "violates check constraint" });
+    const stale = agent({
+      ...PARKED,
+      updated_at: ago(MAX_WAIT_DAYS + 1),
+      campaigns: { id: "c1", name: "Acme", meta_campaign_id: "120000", pushed_at: ago(MAX_WAIT_DAYS + 1) },
+    });
+    const out = await armWaitingAgents(client([stale]), { now: NOW });
+    expect(sendAgentExpiredEmail).not.toHaveBeenCalled();
+    expect(out.expired).toBe(0);
   });
 
   it("emails the expiry only when the agent's email switch is on", async () => {

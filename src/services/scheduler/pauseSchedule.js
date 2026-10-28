@@ -52,12 +52,15 @@ const REASONS = {
  * @param {boolean} [opts.stillLive] - the campaign is live on Meta, so ads keep spending while
  *   nobody watches. Out of credits and Meta unreachable also email in that case (a trial that
  *   ended has its own email, services/trialEnded).
- * @returns {Promise<{ paused: true, reason: string }>}
+ * @returns {Promise<{ paused: boolean, reason: string, error?: string }>}
  */
 export async function pauseSchedule(admin, schedule, reason, campaignName = null, { stillLive = false } = {}) {
   const copy = REASONS[reason];
 
-  await admin
+  // ⚠️ NO WORD WITHOUT THE WRITE. A refused update leaves the row exactly as it was, so the
+  // same sweep finds it again on its next tick and says it again. `never_launched` was refused
+  // by the table's CHECK list and emailed one owner three times a morning for three weeks.
+  const { error } = await admin
     .from("campaign_schedules")
     .update({
       is_active: false,
@@ -69,6 +72,10 @@ export async function pauseSchedule(admin, schedule, reason, campaignName = null
       ...clearRun({ status: "skipped", error: reason }),
     })
     .eq("id", schedule.id);
+  if (error) {
+    console.warn(`[scheduler] pause ${reason} not saved:`, error.message);
+    return { paused: false, reason, error: error.message };
+  }
 
   // Before the bell note, so the once-a-day check doesn't find the note it is about to write.
   await emailStoppedWatching(admin, { userId: schedule.user_id, reason, campaignName, stillLive });

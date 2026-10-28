@@ -12,7 +12,7 @@
  */
 
 import { nextRunAt } from "./nextRunAt";
-import { MAX_WAIT_DAYS } from "./agentDefaults";
+import { MAX_WAIT_DAYS, LAUNCH_NUDGE_DAYS } from "./agentDefaults";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -80,4 +80,15 @@ export function isDueForCheck(schedule, now = new Date()) {
   if (!run) return false;
   const delta = run.getTime() - now.getTime();
   return delta > 0 && delta <= CHECK_WINDOW_MS;
+}
+
+/**
+ * Which reminder this wait has reached: the latest day in LAUNCH_NUDGE_DAYS it is past, or null.
+ * Only the latest, so a wait first seen on day 8 sends the day-7 word and never the day-1 one.
+ */
+export function nudgeStage(schedule, campaign, now = new Date()) {
+  const since = waitingSince(schedule, campaign);
+  if (!since) return null;
+  const days = (now.getTime() - since.getTime()) / DAY_MS;
+  return [...LAUNCH_NUDGE_DAYS].reverse().find((d) => days >= d) ?? null;
 }

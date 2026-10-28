@@ -39,7 +39,7 @@ export async function sendAgentExpiredEmail({ to, scheduleName, campaignName, ca
 
   const appUrl = getAppUrl();
   const link = `${appUrl}/home?panel=campaigns&cid=${encodeURIComponent(campaignEntityId)}`;
-  const line = `${campaignName} has been sitting in Meta for ${days} days without going live. Blot checks every morning and there has been nothing to report, so it turned the check off.`;
+  const line = `${campaignName} has been on Meta for ${days} days without going live, so Blot stopped checking it. This is the last email about it.`;
 
   const { data, error } = await resend.emails.send({
     from: process.env.RESEND_FROM_EMAIL || "Blot <onboarding@resend.dev>",

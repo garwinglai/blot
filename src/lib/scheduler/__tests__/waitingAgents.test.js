@@ -5,7 +5,7 @@
  * sized by feel turns three calls a day into twelve.
  */
 import { describe, it, expect } from "vitest";
-import { waitingSince, hasExpired, isDueForCheck, CHECK_WINDOW_MS } from "../waitingAgents";
+import { waitingSince, hasExpired, isDueForCheck, nudgeStage, CHECK_WINDOW_MS } from "../waitingAgents";
 import { MAX_WAIT_DAYS } from "../agentDefaults";
 
 const NOW = new Date("2026-09-23T05:50:00Z");
@@ -72,5 +72,24 @@ describe("isDueForCheck", () => {
 
   it("is not due when the cadence cannot be resolved", () => {
     expect(isDueForCheck({ ...DAILY_8AM, timezone: "Mars/Olympus" }, NOW)).toBe(false);
+  });
+});
+
+describe("nudgeStage", () => {
+  const at = (days) => [{ updated_at: ago(days) }, { pushed_at: ago(days) }, NOW];
+
+  it("says nothing on the day of the push", () => {
+    expect(nudgeStage(...at(0.5))).toBe(null);
+  });
+
+  it("reaches day 1, then day 7, and stays there", () => {
+    expect(nudgeStage(...at(1.1))).toBe(1);
+    expect(nudgeStage(...at(6.9))).toBe(1);
+    expect(nudgeStage(...at(7.1))).toBe(7);
+    expect(nudgeStage(...at(13))).toBe(7);
+  });
+
+  it("never nudges a wait it cannot date", () => {
+    expect(nudgeStage({ updated_at: null }, { pushed_at: null }, NOW)).toBe(null);
   });
 });

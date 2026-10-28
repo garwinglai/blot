@@ -76,3 +76,13 @@ export const NEVER_LAUNCHED_REASON = "never_launched";
  * stop accumulating. The clock restarts if the owner switches the agent back on.
  */
 export const MAX_WAIT_DAYS = 14;
+
+/**
+ * The days, counted from the start of a wait, on which Blot reminds the owner the campaign is
+ * still not live. The third and last word is the MAX_WAIT_DAYS expiry itself.
+ *
+ * ⚠️ ONE EMAIL EACH, NEVER A DAILY NAG. A paused campaign spends nothing, so there is nothing
+ * urgent to warn about, and repeat mail to the same inbox teaches Gmail to file Blot as spam,
+ * which buries the alerts that matter (a rejected ad, a campaign over budget).
+ */
+export const LAUNCH_NUDGE_DAYS = [1, 7];

@@ -72,7 +72,7 @@ export async function GET(request) {
   const errors = [];
   const outcomes = { ok: 0, skipped: 0, paused: 0, failed: 0 };
   let processed = 0;
-  let waiting = { checked: 0, armed: 0, expired: 0 };
+  let waiting = { checked: 0, armed: 0, expired: 0, nudged: 0 };
 
   /**
    * ⚠️ BEFORE THE CLAIM, DELIBERATELY. An owner who took their campaign live in Ads Manager at
@@ -136,7 +136,7 @@ export async function GET(request) {
     processed,
     // Arming is work even when no report ran, so a tick that only woke somebody's agent is
     // not an idle one. Without this the heartbeat would call a productive sweep quiet.
-    idle: processed === 0 && waiting.armed === 0 && waiting.expired === 0,
+    idle: processed === 0 && waiting.armed === 0 && waiting.expired === 0 && waiting.nudged === 0,
     errors,
     details: { ...outcomes, waiting },
   });
