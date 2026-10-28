@@ -4,11 +4,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import DatePresetFilter from "../DatePresetFilter";
 
 const TABS = [
-  { id: "campaign", label: "Meta's Data" },
   { id: "report", label: "Blot's Analysis" },
+  { id: "campaign", label: "Meta's Data" },
   // How the campaign is CONFIGURED, read live from Meta. Last because it is the one you
-  // open deliberately — the numbers and the read are what an owner comes here for.
-  { id: "setup", label: "Setup" },
+  // open deliberately — the read and the numbers are what an owner comes here for.
+  { id: "setup", label: "Campaign Setup" },
 ];
 
 export default function CampaignTabs({

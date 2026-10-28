@@ -1,5 +1,5 @@
 /**
- * The board is a list of rows, not a grid of cards.
+ * The board is a single column of cards, one per move, never a grid.
  *
  * It had no render coverage at all, which is how it kept its two-column card grid through a
  * layout decision that replaced it. Renders with `react-dom/server` (no jsdom here); JSX is
@@ -40,15 +40,14 @@ describe("the recommendation board", () => {
   });
 
   /**
-   * ⚠️ ONE FRAME, NOT ONE PER MOVE. Each move used to carry its own border, radius and padding,
-   * two to a line, so eight of them read as eight objects to weigh instead of one list to work
-   * down — and pushed the figures the report is built on most of a screen below the fold.
+   * ⚠️ ONE CARD PER MOVE, IN ONE COLUMN. The owner asked for separate cards (2026-10-28), the
+   * same shape as Completed. Never two to a line: a grid reads as options, not a ranked list.
    */
-  it("draws one frame around the whole list rather than a box per move", () => {
+  it("draws one card per move, stacked in a single column", () => {
     const html = render({ executable });
-    const frames = (html.match(/rounded-xl border border-slate\/12/g) || []).length;
-    expect(frames).toBe(1);
-    expect(html).not.toContain("@min-[640px]:grid-cols-2");
+    const cards = (html.match(/rounded-xl border border-slate\/12/g) || []).length;
+    expect(cards).toBe(2);
+    expect(html).not.toContain("grid-cols-2");
   });
 
   /**

@@ -39,6 +39,8 @@ import LaunchReviewView from "./LaunchReviewView";
 import LaunchProgressModal from "./LaunchProgressModal";
 import { INITIAL_STAGES, applyStage, successStages, consumeLaunchStream } from "./LaunchProgressModal/launchSteps";
 import LinkProductModal from "./LinkProductModal";
+import MovesDrawer from "./MovesDrawer";
+import { deriveMoves } from "./ReportTab/reportMoveData";
 import { Modal, Button, Toast, SkeletonBar, SkeletonRows } from "@/components/ui";
 import { resolveCampaignFetchTarget } from "@/lib/ads/business/resolveCampaignFetchTarget";
 import { summarizeAdReview } from "@/lib/ads/adReviewStatus";
@@ -85,7 +87,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
     // wins over the URL so we land on the requested tab immediately.
     if (VALID_TABS.includes(initialTab)) return initialTab;
     const t = searchParams?.get("tab");
-    return VALID_TABS.includes(t) ? t : "campaign";
+    return VALID_TABS.includes(t) ? t : "report";
   });
   const [activeView, setActiveView] = useState(() => {
     const v = searchParams?.get("view");
@@ -181,6 +183,19 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
     onRefresh: refreshHealth,
     enabled: reportActive,
   });
+  // The moves drawer rides under every tab, so the split between moves and the read's alerts
+  // is made here, once, for both of them.
+  const reportStreaming = !!(report.running && report.stream);
+  const moveData = deriveMoves({ streaming: reportStreaming, diagnoses, actions, dismissed, ledger, ledgerDismissed, completed, ledgerCompleted });
+  function handlePlatformCta(cta) {
+    if (cta?.type === "link_product") setLinkProductOpen(true);
+    // A tech fix (a pixel recording the wrong thing) is not a button we can press for
+    // the owner — it lives in THEIR Events Manager. So hand them to Blot with the
+    // question already typed. useChatOrchestration listens for `blot:chat-prefill`.
+    if (cta?.type === "ask_blot" && cta.prompt) {
+      window.dispatchEvent(new CustomEvent("blot:chat-prefill", { detail: { text: cta.prompt } }));
+    }
+  }
 
   // When a chat tool (record_analysis_outcome) saves a ledger outcome, it fires a
   // blot:campaign-health-dirty event over the live stream. Refetch health right then so the
@@ -1235,23 +1250,13 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
             the read, the recommended moves, then the numbers as collapsed evidence. */}
         {activeTab === "report" && !isDraft && (
           <ReportTab
-            campaignId={metaIdForFetch}
             scrollRef={scrollRef}
             health={readHealth}
             analyzedAt={health?.computed_at}
             readLoading={viewingHistory && historicalLoading}
             historicalAt={selectedAnalysisAt}
             onBackToLatest={() => setSelectedAnalysisId(null)}
-            diagnoses={diagnoses}
-            actions={actions}
-            dismissed={dismissed}
-            ledger={ledger}
-            ledgerDismissed={ledgerDismissed}
-            completed={completed}
-            ledgerCompleted={ledgerCompleted}
-            refreshing={healthRefreshing}
-            onRefresh={refreshHealth}
-            onLinkProduct={() => setLinkProductOpen(true)}
+            moveData={moveData}
             report={report}
           />
         )}
@@ -1275,6 +1280,19 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
           />
         )}
       </div>
+      {/* Inside the boundary, under the scroller: it stays put while the tab scrolls, and a
+          drawer opened from a tab (Setup's ad preview) still covers it. */}
+      {!showBrief && !isDraft && (
+        <MovesDrawer
+          data={moveData}
+          streaming={reportStreaming}
+          refreshing={healthRefreshing}
+          analyzedAt={health?.computed_at}
+          campaignId={metaIdForFetch}
+          onRefresh={refreshHealth}
+          onPlatformCta={handlePlatformCta}
+        />
+      )}
       </DrawerBoundary>
       {/* The way back to the plan this campaign was built from, and the agent watching it.
           ⚠️ THE AGENT BELONGS ON THIS SIDE TOO, not only in the draft builder. A campaign

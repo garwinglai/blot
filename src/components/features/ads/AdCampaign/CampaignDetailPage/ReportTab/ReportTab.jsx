@@ -8,7 +8,6 @@ import ReportMoney from "./ReportMoney";
 import ReportTrend from "./ReportTrend";
 import ReportSignals from "./ReportSignals";
 import PriorKnowledge from "../PriorKnowledge";
-import ReportMoves from "./ReportMoves";
 import MorningCheckNote from "./MorningCheckNote";
 import ReportAlerts from "./ReportAlerts";
 import ReportLandingPage from "./ReportLandingPage";
@@ -89,7 +88,8 @@ function ReportVerdict({ grade, analyzedAt }) {
 }
 
 /**
- * Report tab — ONE column: what to do next, then the read.
+ * Report tab — ONE column: the verdict, then the read. What to do next lives in the moves
+ * drawer under every tab (MovesDrawer), so it is there wherever the owner acts on it.
  *
  * ⚠️ IT WAS TWO COLUMNS AND THE SIDEBAR WAS A FIXED 300px, which is most of a narrow panel.
  * At a 760px panel the read got 436px, too little for the funnel table and the money bars
@@ -99,24 +99,14 @@ function ReportVerdict({ grade, analyzedAt }) {
  * only case and drops the leftover.
  *
  * Operational criticals stay with the analysis since they invalidate the read; platform CTAs
- * (link product) live in the moves block as an action.
+ * (link product) live in the drawer as an action. `moveData` is that split (reportMoveData).
  */
-export default function ReportTab({ campaignId, scrollRef, health, analyzedAt = null, readLoading = false, historicalAt = null, onBackToLatest, diagnoses = [], actions = [], dismissed = [], ledger = [], ledgerDismissed = [], completed = [], ledgerCompleted = [], refreshing = false, onRefresh, onLinkProduct, report }) {
+export default function ReportTab({ scrollRef, health, analyzedAt = null, readLoading = false, historicalAt = null, onBackToLatest, moveData, report }) {
   const { running, error, stream, cooldown = null, dismissCooldown = () => {} } = report;
 
   // Follow the analysis to the bottom as it streams, yielding the moment the user scrolls up.
   // The panel owns the scroll container, so the follow works at every width.
   useStreamAutoScroll(scrollRef, running, stream?.body);
-
-  function handlePlatformCta(cta) {
-    if (cta?.type === "link_product") onLinkProduct?.();
-    // A tech fix (a pixel recording the wrong thing) is not a button we can press for
-    // the owner — it lives in THEIR Events Manager. So hand them to Blot with the
-    // question already typed. useChatOrchestration listens for `blot:chat-prefill`.
-    if (cta?.type === "ask_blot" && cta.prompt) {
-      window.dispatchEvent(new CustomEvent("blot:chat-prefill", { detail: { text: cta.prompt } }));
-    }
-  }
 
   if (!health && !running && !readLoading) return <ReportEmpty error={error} />;
 
@@ -125,25 +115,8 @@ export default function ReportTab({ campaignId, scrollRef, health, analyzedAt = 
 
   const view = deriveView({ health, stream });
 
-  // Operational criticals (pixel/delivery broken) stay with the analysis — they invalidate
-  // the read, they are not "moves". Platform CTAs (link product) go into the moves sidebar.
-  // The account spend-cap-reached check is the one operational block Blot can fix itself, so
-  // it leaves the col-1 alerts and becomes a dedicated, clickable action card in the moves column.
-  const accountCap = streaming ? null : diagnoses.find((d) => d.signal_data?.key === "account_spend_cap_reached") || null;
-  // A platform finding carries its own action card in the moves column, so it must not
-  // also render here — one problem, one card, wherever its button is.
-  const isAlert = (d) => (d.severity === "critical" || d.signal_data?.operational) && !d.signal_data?.platform_cta;
-  const alerts = streaming ? [] : diagnoses.filter(isAlert).filter((d) => d.signal_data?.key !== "account_spend_cap_reached");
-  const platformFindings = streaming ? [] : diagnoses.filter((d) => d.signal_data?.platform_cta);
-  const recs = streaming ? [] : actions || [];
-  // The ledger (checks, questions, manual tasks). Open
-  // items are live moves; recently-resolved ones show as complete (green check); dismissed
-  // ones live in the collapsed Dismissed section.
-  const ledgerItems = streaming ? [] : ledger || [];
-  const ledgerDismissedItems = streaming ? [] : ledgerDismissed || [];
-  const completedItems = streaming ? [] : completed || [];
-  const ledgerCompletedItems = streaming ? [] : ledgerCompleted || [];
-  const nothingToShow = !view.body && !recs.length && !ledgerItems.length && !platformFindings.length && !alerts.length && !accountCap;
+  const alerts = moveData?.alerts || [];
+  const nothingToShow = !view.body && !moveData?.liveCount && !alerts.length;
 
   return (
     // ⚠️ NO SCROLLER OF ITS OWN — THE PANEL'S IS THE ONLY ONE. This tab used to open a second
@@ -175,23 +148,6 @@ export default function ReportTab({ campaignId, scrollRef, health, analyzedAt = 
       )}
       {/* A quiet morning writes no new read, so today's check rides above the read it checked. */}
       {!readLoading && !streaming && !historicalAt && <MorningCheckNote checks={health?.morningChecks} />}
-
-      <ReportMoves
-        streaming={!!streaming}
-        refreshing={refreshing}
-        accountCap={accountCap}
-        platform={platformFindings}
-        executable={recs}
-        ledger={ledgerItems}
-        dismissed={streaming ? [] : dismissed}
-        ledgerDismissed={ledgerDismissedItems}
-        completed={completedItems}
-        ledgerCompleted={ledgerCompletedItems}
-        analyzedAt={analyzedAt}
-        campaignId={campaignId}
-        onRefresh={onRefresh}
-        onPlatformCta={handlePlatformCta}
-      />
 
       <div className="mt-8 min-w-0">
         {historicalAt && (

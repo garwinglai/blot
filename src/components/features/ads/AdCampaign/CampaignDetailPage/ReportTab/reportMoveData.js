@@ -1,0 +1,36 @@
+import { groupMoves } from "./ReportMoves";
+
+/**
+ * Split the campaign's findings into what the moves drawer shows and what stays with the read.
+ *
+ * ⚠️ ONE SPLIT FOR BOTH SURFACES. The drawer rides under every tab while the alerts stay in the
+ * analysis, and a finding has to land in exactly one of them: one problem, one card.
+ *
+ * Operational criticals (pixel or delivery broken) stay with the read, since they invalidate it.
+ * The account spend cap is the one block Blot can fix itself, so it becomes an action card, and
+ * a platform finding carries its own button, so it is a move too. While the analysis streams
+ * nothing is ready yet, so every list is empty.
+ */
+export function deriveMoves({ streaming, diagnoses = [], actions = [], dismissed = [], ledger = [], ledgerDismissed = [], completed = [], ledgerCompleted = [] }) {
+  const live = (list) => (streaming ? [] : list || []);
+  const found = live(diagnoses);
+  const accountCap = found.find((d) => d.signal_data?.key === "account_spend_cap_reached") || null;
+  const isAlert = (d) => (d.severity === "critical" || d.signal_data?.operational) && !d.signal_data?.platform_cta;
+  const moves = {
+    accountCap,
+    platform: found.filter((d) => d.signal_data?.platform_cta),
+    executable: live(actions),
+    ledger: live(ledger),
+    dismissed: live(dismissed),
+    ledgerDismissed: live(ledgerDismissed),
+    completed: live(completed),
+    ledgerCompleted: live(ledgerCompleted),
+  };
+  return {
+    moves,
+    alerts: found.filter(isAlert).filter((d) => d.signal_data?.key !== "account_spend_cap_reached"),
+    // Linked moves count once, the way the board lists them.
+    liveCount: (accountCap ? 1 : 0) + moves.platform.length + groupMoves(moves.executable).length + moves.ledger.length,
+    historyCount: moves.dismissed.length + moves.ledgerDismissed.length + moves.completed.length + moves.ledgerCompleted.length,
+  };
+}

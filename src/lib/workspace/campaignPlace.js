@@ -38,7 +38,7 @@ const LIVE_VIEW_LABELS = {
 // tab that has sub-views, so it is labelled by whichever of those is open.
 const TAB_LABELS = {
   report: "Report",
-  setup: "Setup",
+  setup: "Campaign Setup",
 };
 
 // A rail index from the URL. Anything that is not a whole, non-negative number

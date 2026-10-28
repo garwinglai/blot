@@ -15,7 +15,7 @@ describe("campaignView — a live campaign", () => {
 
   it("names the tab when it is not the Campaign tab, and drops the sub-view", () => {
     expect(at({ tab: "report", view: "adsets" })).toEqual({ tab: "report", label: "Report" });
-    expect(at({ tab: "setup", view: "ads" })).toEqual({ tab: "setup", label: "Setup" });
+    expect(at({ tab: "setup", view: "ads" })).toEqual({ tab: "setup", label: "Campaign Setup" });
   });
 
   it("falls back to the Campaign tab's own view for anything unknown", () => {

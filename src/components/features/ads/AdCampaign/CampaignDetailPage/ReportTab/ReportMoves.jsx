@@ -13,31 +13,18 @@ import ReportHistorySection from "./ReportHistorySection";
 
 const HEADER = "text-[11px] font-semibold uppercase tracking-[0.08em] text-slate";
 
-// Sits directly above "Blot's report", so the two headings read as a pair down one column.
-const Title = () => <h2 className="mb-5 text-[18px] font-semibold text-ink tracking-tight">Blot&apos;s advice</h2>;
-
 function Card({ children }) {
-  return <div className="rounded-xl border border-slate/12 bg-paper px-3.5 py-3">{children}</div>;
+  return <div className="rounded-xl border border-slate/12 bg-card px-3.5 py-3">{children}</div>;
 }
 
 /**
- * The ranked list, as one framed list of rows.
+ * The ranked list: one card per move, stacked in one column, the same shape as Completed below.
  *
- * ⚠️ IT WAS A GRID OF BORDERED CARDS AND THAT IS WHY IT PUSHED THE READ OFF THE PAGE. Each move
- * carried its own border, radius and padding, two to a line — so eight of them read as eight
- * objects to weigh rather than one list to work down, and the numbers the report is built on
- * started most of a screen below. One frame, one divider per row, one column: the order is the
- * ranking, and a row costs a line instead of a box.
+ * ⚠️ ONE COLUMN, NEVER A GRID. The board was once two cards to a line, which read as options to
+ * weigh rather than a list to work down. It was then one frame of divided rows; the owner asked
+ * for separate cards again (2026-10-28) once it moved into its own drawer, where it no longer
+ * pushes the read down. The order is still the ranking.
  */
-function MoveList({ children }) {
-  return (
-    <div className="overflow-hidden rounded-xl border border-slate/12 bg-paper">
-      {children}
-    </div>
-  );
-}
-
-const ROW = "border-b border-slate/10 px-3.5 py-3 last:border-b-0";
 
 // The board is one ranked list: Blot rates every card's importance each analysis, so the owner
 // always sees what to handle first. "Newest" falls back to when the card was raised. Priority is
@@ -99,7 +86,8 @@ function SortMenu({ value, onChange }) {
         onClick={() => setOpen((o) => !o)}
         className="flex items-center gap-1 text-[11px] font-medium text-slate transition-colors hover:text-ink"
       >
-        {current.label}
+        Sort by:
+        <span className="text-ink">{current.label}</span>
         <ChevronDownIcon className={`w-3 h-3 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
       </button>
       {open && (
@@ -121,7 +109,8 @@ function SortMenu({ value, onChange }) {
 }
 
 /**
- * What to do next — every step the owner can take, as compact cards, at the TOP of the report.
+ * What to do next — every step the owner can take, as compact rows, in the moves drawer that
+ * rides under every campaign tab (see MovesDrawer).
  * Operational blockers (account cap) and platform nudges (link product) pin above the rest;
  * below them the LIVE worklist — executable moves and advisory checks merged into ONE list,
  * ranked by the importance Blot assigned this run (sortable to Newest). Completed and Dismissed
@@ -135,18 +124,14 @@ function SortMenu({ value, onChange }) {
  */
 export default function ReportMoves({ streaming, refreshing = false, accountCap = null, platform = [], executable = [], ledger = [], dismissed = [], ledgerDismissed = [], completed = [], ledgerCompleted = [], analyzedAt = null, campaignId, onRefresh, onPlatformCta }) {
   const [sort, setSort] = useState("important");
-  // The live board is expanded by default; Completed + Dismissed stay collapsed. The owner can
-  // fold this away to focus on the read, but a fresh analysis re-opens it (below).
-  const [expanded, setExpanded] = useState(true);
-  // Every fresh analysis (new computed_at) re-expands the board and snaps the sort back to
-  // most-important — so a reanalyze always returns to the full priority view, even if the owner
-  // had collapsed it or switched to Newest last run.
-  useEffect(() => { setSort("important"); setExpanded(true); }, [analyzedAt]);
+  // Every fresh analysis (new computed_at) snaps the sort back to most-important, so a reanalyze
+  // always returns to the full priority view even if the owner switched to Newest last run.
+  // The drawer this sits in re-opens on the same signal.
+  useEffect(() => { setSort("important"); }, [analyzedAt]);
 
   if (streaming) {
     return (
       <div>
-        <Title />
         <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-slate/12 bg-slate/[0.02] px-4 py-12 text-center">
           <BlotMascot className="w-11 h-11" />
           <p className="text-[12px] text-slate">Blot is working out your moves…</p>
@@ -171,21 +156,10 @@ export default function ReportMoves({ streaming, refreshing = false, accountCap 
 
   return (
     <div>
-      <Title />
       {total > 0 && (
-        <>
+        <div data-section="recommended">
           <div className="mb-4 flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => setExpanded((e) => !e)}
-              className={`flex items-center gap-2 transition-colors hover:text-ink ${HEADER}`}
-            >
-              <ChevronDownIcon className={`w-3.5 h-3.5 transition-transform ${expanded ? "rotate-180" : ""}`} aria-hidden="true" />
-              Recommended
-              <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-slate/10 px-1.5 text-[11px] font-semibold tabular-nums text-slate">
-                {total}
-              </span>
-            </button>
+            <h3 className={HEADER}>Recommended</h3>
             <div className="flex items-center gap-3">
               {refreshing && (
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate">
@@ -196,34 +170,28 @@ export default function ReportMoves({ streaming, refreshing = false, accountCap 
               <SortMenu value={sort} onChange={setSort} />
             </div>
           </div>
-          {expanded && (
-            <div className="space-y-3">
-              {accountCap && <ReportAccountCapItem finding={accountCap} campaignId={campaignId} />}
-              {platform.map((p) => (
-                <Card key={p.id}>
-                  <ReportPlatformItem finding={p} onAction={onPlatformCta} />
-                </Card>
-              ))}
-              {board.length > 0 && (
-                <MoveList>
-                  {board.map((entry, i) => (
-                    <div key={entry._type === "linked" ? `g:${entry.id}` : entry.data.id} className={ROW}>
-                      {entry._type === "move" ? (
-                        <ReportActionItem action={entry.data} campaignId={campaignId} onStatusChange={onRefresh} ordinal={i + 1} />
-                      ) : entry._type === "linked" ? (
-                        <ReportLinkedMove actions={entry.members} campaignId={campaignId} onStatusChange={onRefresh} ordinal={i + 1} />
-                      ) : (
-                        <ReportLedgerItem item={entry.data} campaignId={campaignId} onStatusChange={onRefresh} ordinal={i + 1} />
-                      )}
-                    </div>
-                  ))}
-                </MoveList>
-              )}
-            </div>
-          )}
-        </>
+          <div className="space-y-3">
+            {accountCap && <ReportAccountCapItem finding={accountCap} campaignId={campaignId} />}
+            {platform.map((p) => (
+              <Card key={p.id}>
+                <ReportPlatformItem finding={p} onAction={onPlatformCta} />
+              </Card>
+            ))}
+            {board.map((entry, i) => (
+              <Card key={entry._type === "linked" ? `g:${entry.id}` : entry.data.id}>
+                {entry._type === "move" ? (
+                  <ReportActionItem action={entry.data} campaignId={campaignId} onStatusChange={onRefresh} ordinal={i + 1} />
+                ) : entry._type === "linked" ? (
+                  <ReportLinkedMove actions={entry.members} campaignId={campaignId} onStatusChange={onRefresh} ordinal={i + 1} />
+                ) : (
+                  <ReportLedgerItem item={entry.data} campaignId={campaignId} onStatusChange={onRefresh} ordinal={i + 1} />
+                )}
+              </Card>
+            ))}
+          </div>
+        </div>
       )}
-      <ReportHistorySection title="Completed" moves={completed} ledgerItems={ledgerCompleted} campaignId={campaignId} />
+      <ReportHistorySection title="Completed" section="completed" moves={completed} ledgerItems={ledgerCompleted} campaignId={campaignId} fixed />
       <ReportHistorySection title="Dismissed" moves={dismissed} ledgerItems={ledgerDismissed} campaignId={campaignId} />
     </div>
   );
