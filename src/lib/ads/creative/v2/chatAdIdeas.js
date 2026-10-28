@@ -45,10 +45,15 @@ export function renderAdIdeasDocument(ideas, { adNumber = null } = {}) {
     const words = String(idea.on_image_words || "").trim().replace(/^["“”']+|["“”']+$/g, "");
     const parts = [words ? `On the image: "${words}"` : "No words on the image", String(idea.format || "").trim()].filter(Boolean);
     const argument = String(idea.argument || "").trim();
-    return `${i + 1}. **${argument.charAt(0).toUpperCase()}${argument.slice(1)}** · ${parts.join(" · ")}`;
+    // ⚠️ THE WHY IS SHOWN (owner call 2026-10-26): the list read as a template because the reasoning
+    // behind each idea stayed in the record. A nested bullet, since a bare line break folds (above).
+    const why = String(idea.why || "").trim();
+    return `${i + 1}. **${argument.charAt(0).toUpperCase()}${argument.slice(1)}** · ${parts.join(" · ")}${why ? `\n   - Why: ${why}` : ""}`;
   });
   // ⚠️ NO BUTTONS (owner calls 2026-10-02, plain chat then drafts): the owner talks the ideas over
   // with Blot and picks, mixes or redirects in their own words.
-  const ask = adNumber ? `Tell me which to build for Ad ${adNumber}, what to change, or describe the ad you want.` : "Tell me which to make, what to mix or change, or describe the ad you want.";
+  const ask = adNumber
+    ? `Tell me which to build for Ad ${adNumber}, mix two into one, change one, or tell me your own idea and we'll shape it.`
+    : "Tell me which to make, mix two into one, change one, or tell me your own idea and we'll shape it.";
   return [lines.join("\n\n"), ask].join("\n\n");
 }

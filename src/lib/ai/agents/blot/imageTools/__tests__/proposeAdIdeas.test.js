@@ -15,7 +15,7 @@ const { createProposeAdIdeasTool, AD_IDEAS_TO_OFFER } = await import("../propose
 const { renderAdIdeasDocument, pickIdeas } = await import("@/lib/ads/creative/v2/chatAdIdeas");
 
 const ideas = [
-  { argument: "Wool, not plastic", on_image_words: "Wool. Not plastic.", format: "street photo, feet mid-stride" },
+  { argument: "Wool, not plastic", on_image_words: "Wool. Not plastic.", format: "street photo, feet mid-stride", who: "eco shoppers", why: "They want shoes without the plastic guilt.", why_it_stops: "A familiar shoe, an unexpected material.", awareness: "problem aware" },
   { argument: "One pair, whole trip", on_image_words: "", format: "packed carry-on" },
   { argument: "Into the wash", on_image_words: "Yes, in the machine.", format: "shoe going into a washer" },
 ];
@@ -32,7 +32,11 @@ describe("propose_ad_ideas", () => {
     expect(writeChatIdeas.mock.calls[0][1]).toMatchObject({ kind: "ideas", ownerSaid: "something for travelers", count: AD_IDEAS_TO_OFFER });
     expect(saveChatAdIdeas.mock.calls[0][1]).toEqual({ productId: "p1", planId: null, adIndex: null, ideas });
     expect(ctx.adIdeasDocument).toMatch(/1\. \*\*Wool, not plastic\*\*/);
-    expect(out.do_this_next).toMatch(/do not list them/);
+    // Blot talks about the ideas from their reasons, and the list stays in code (owner call 2026-10-26).
+    expect(out.ideas[0]).toEqual({ n: 1, argues: "Wool, not plastic", for: "eco shoppers", why: "They want shoes without the plastic guilt.", stops_the_scroll: "A familiar shoe, an unexpected material.", they_know: "problem aware" });
+    expect(out.do_this_next).toMatch(/which one you would make first and why/);
+    expect(out.do_this_next).toMatch(/Never list them/);
+    expect(out.do_this_next).toMatch(/combine: true/);
   });
 });
 
@@ -47,13 +51,18 @@ describe("the ideas list", () => {
 
   it("has no buttons in plain chat: the owner answers in words (owner call 2026-10-02)", () => {
     expect(doc).not.toContain("/action/say");
-    expect(doc).toMatch(/Tell me which to make, what to mix or change/);
+    expect(doc).toMatch(/Tell me which to make, mix two into one, change one, or tell me your own idea/);
   });
 
   it("has no buttons on a draft's ad either, and names the ad (owner call 2026-10-02)", () => {
     const draftDoc = renderAdIdeasDocument(ideas, { adNumber: 4 });
     expect(draftDoc).not.toContain("/action/say");
     expect(draftDoc).toMatch(/Tell me which to build for Ad 4/);
+  });
+
+  it("shows why under an idea that has one, as a nested bullet so it never folds into the line", () => {
+    expect(doc).toContain("1. **Wool, not plastic** · On the image: \"Wool. Not plastic.\" · street photo, feet mid-stride\n   - Why: They want shoes without the plastic guilt.");
+    expect(doc).not.toMatch(/2\. \*\*One pair, whole trip\*\*[^\n]*\n   - Why/);
   });
 
   it("prints nothing for no ideas", () => {

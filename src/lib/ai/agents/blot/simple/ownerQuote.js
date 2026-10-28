@@ -106,6 +106,23 @@ export function ownerReallySaid(said, quote) {
 }
 
 /**
+ * An idea Blot shaped with the owner: every line in quotes is one Blot put in front of them in a
+ * recent reply, so the version they said go to is theirs.
+ *
+ * ⚠️ AN AGREED LINE WAS DROPPED (live 2026-10-26): Blot proposed "Airport to dinner. Same shoes."
+ * and a split, the owner said go, and theirOwnWords swapped the agreed picture for the owner's
+ * first message, so the ad came back one scene with no words. Evidence, not assertion: a line
+ * Blot never showed them does not pass, and a description with no quoted line falls through. Pure.
+ */
+export function shapedWithBlot(history, text) {
+  const lines = [...String(text || "").matchAll(/["“]([^"”]{3,})["”]/g)].map((m) => normalizeSaid(m[1])).filter(Boolean);
+  if (!lines.length) return false;
+  const shown = (history || []).filter((m) => m?.role === "assistant" && typeof m.content === "string").slice(-4)
+    .map((m) => normalizeSaid(m.content)).join(" ");
+  return lines.every((line) => shown.includes(line));
+}
+
+/**
  * What the owner wrote, when the model hands over its retelling of it.
  *
  * ⚠️ A RETELLING IS NOT THEIR WORDS (dogfood 2026-10-11). Asked to pass the picture the owner
@@ -118,7 +135,7 @@ export function ownerReallySaid(said, quote) {
  */
 export function theirOwnWords(history, quote) {
   const text = String(quote || "").trim();
-  if (!text || ownerReallySaid(ownerWords(history), text)) return text;
+  if (!text || ownerReallySaid(ownerWords(history), text) || shapedWithBlot(history, text)) return text;
   const words = (t) => new Set(normalizeSaid(t).split(" ").filter((w) => w.length > 2));
   const theirs = words(text);
   const shared = (t) => [...words(t)].filter((w) => theirs.has(w)).length;

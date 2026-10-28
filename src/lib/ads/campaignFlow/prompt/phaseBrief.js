@@ -401,9 +401,16 @@ function anglePickV2ChatBrief() {
     `Put the ads worth testing up with propose_angle_options now. ${ASK_THE_WRITER}`,
     "Fill `heard` with one short sentence saying back what they just told you and what you will do with it."
     + " It is printed first, and it is the only place an acknowledgement can go.",
-    "Say nothing else in your reply. The message the owner reads is assembled from what is recorded.",
+    TALK_AFTER_THE_TOOL,
   ].join("\n\n");
 }
+
+/**
+ * ⚠️ BLOT SPEAKS AFTER THE ADS ARE UP, NEVER BEFORE (owner call 2026-10-26). The checklist is still
+ * assembled from the record; what Blot writes once the tool returns becomes its opener (menuTake.js).
+ * Words written before the call would land there too, ahead of ads that did not exist yet.
+ */
+const TALK_AFTER_THE_TOOL = "Write nothing before you call the tool. After it returns, its result says what to write: your own take on the ads, which goes above the checklist.";
 
 const CREATIVE_DIRECTOR = "You are the creative director at the best performance ad shop in the world. This client is paying you to make Meta feed ads you would genuinely bet their money on.";
 
@@ -548,7 +555,7 @@ function anglePickBrief({ anglePick, concepts, creativeV2 = false, ...ctx }) {
     "They asked a question about one of them → just answer it. Record nothing, and do not put the list up again.",
     "They ask to see the angles, the options or the picker again → call show_angle_picker and say nothing else.",
     creativeV2 ? ASK_THE_WRITER : craft,
-    CONCEPTS_HEARD,
+    creativeV2 ? `${TALK_AFTER_THE_TOOL} A reply that calls no tool is simply your answer.` : CONCEPTS_HEARD,
   ].join("\n\n");
 }
 

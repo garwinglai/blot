@@ -37,14 +37,14 @@ const bullet = (option, i) => `${i + 1}. **${String(option?.label || "").trim()}
  * Returns "" when nothing is on record, so the caller falls back to what Blot actually
  * said rather than printing an empty menu.
  */
-export function renderAngleOptionsDocument({ anglePick, concepts = null, research = null, ownAds = null, again = false } = {}) {
+export function renderAngleOptionsDocument({ anglePick, concepts = null, research = null, ownAds = null, again = false, take = null } = {}) {
   const version = anglePick?.versions?.length
     ? anglePick.versions.find((v) => v.n === anglePick.current) || anglePick.versions.at(-1)
     : null;
   const options = version?.options || [];
   if (!options.length) return "";
   const onMenu = conceptsOnMenu(anglePick, concepts);
-  if (onMenu.length) return renderPickMenu({ version, options, concepts: onMenu, research, plan: creativePlan({ ownAds, research }), again });
+  if (onMenu.length) return renderPickMenu({ version, options, concepts: onMenu, research, plan: creativePlan({ ownAds, research }), again, take });
 
   const n = angleCount(research, options.length);
   const buyerRead = String(version.buyer_read || "").trim();
@@ -117,7 +117,7 @@ export function renderAngleOptionsDocument({ anglePick, concepts = null, researc
  * When the owner's own ads already fill part of the budget, the count is what is missing and
  * the message says so.
  */
-function renderPickMenu({ version, options, concepts, research, plan, again = false }) {
+function renderPickMenu({ version, options, concepts, research, plan, again = false, take = null }) {
   const fill = plan?.own > 0 && plan.slots > 0;
   const n = fill ? plan.slots : adCount(research, options.length);
   const picked = defaultPicks(concepts, research, options.length, fill ? plan.slots : null);
@@ -135,10 +135,16 @@ function renderPickMenu({ version, options, concepts, research, plan, again = fa
     : `${measured ? "With your budget, we can reliably test" : "I'd start by testing"} **${ads(n)}**. Select ${angles} you'd like to test. I've checked my recommendations already.`;
   // Said back so they can correct who the ads are for before choosing (anglePickSchema buyer_read).
   const buyerRead = again ? "" : String(version.buyer_read || "").trim();
+  /**
+   * ⚠️ BLOT'S OWN TAKE, WHEN IT GAVE ONE (owner call 2026-10-26): the fixed headline and the buyer
+   * paragraph made every menu read the same. After the ads are written the chat reads why each one
+   * exists and says which it would run and why; that replaces both. The checklist stays in code.
+   */
+  const said = again ? "" : String(take || "").trim();
   return [
     opener,
-    buyerRead ? `Who I wrote these for:\n\n> ${buyerRead.replace(/\n+/g, " ").replace(/\s*[—;]\s*/g, ", ")}` : null,
-    "**How would you like to advertise?** Here are some directions I recommend.",
+    said || (buyerRead ? `Who I wrote these for:\n\n> ${buyerRead.replace(/\n+/g, " ").replace(/\s*[—;]\s*/g, ", ")}` : null),
+    said ? null : "**How would you like to advertise?** Here are some directions I recommend.",
     count,
     pickBlock({ concepts, picked, max: n, flat: true }),
   ].filter(Boolean).join("\n\n");

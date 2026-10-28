@@ -14,6 +14,9 @@ export const GENERATE_AD_INPUT = {
   idea_numbers: z.array(z.number().int().min(1)).optional().describe(
     "The ideas the owner picked from the ones propose_ad_ideas offered, by number ('the second one' is [2], 'all of them' is every number). Each is drawn exactly as offered, unless they changed it (change). Leave off for anything else.",
   ),
+  combine: z.boolean().optional().describe(
+    "True when they want the picked ideas mixed into ONE ad ('combine 1 and 3', 'the first with the third's picture'). Put what to take from each in change when they said. Leave off to make one ad per idea.",
+  ),
   change: z.string().max(400).optional().describe(
     "When they picked an idea AND changed it ('the third one, but early morning with coffee'), what they changed, in their words. The idea is rewritten with it. Leave off for a plain pick.",
   ),
@@ -21,7 +24,7 @@ export const GENERATE_AD_INPUT = {
     "What the OWNER said about this ad, quoted: their request ('make an ad about how fast it ships') or their reply to your one question ('just make it'). REQUIRED. Quote them, never write it yourself.",
   ),
   picture: z.string().max(600).optional().describe(
-    "The picture the owner described, in their own words, only when they described one ('a split screen, left side says...'). Never your own idea of a picture: the writer makes the picture.",
+    "The picture the owner described, in their own words ('a split screen, left side says...'), or the version of their idea you shaped with them and they agreed to, with any agreed line for the image in quotes. Never a picture of your own they did not agree to: the writer makes the picture.",
   ),
   results_say: z.string().max(300).optional().describe(
     "On a live campaign only: what the results say this new ad should try, in one or two plain sentences ('the two price ads are tiring; nothing has tested the buyer's morning'). Leave it off in plain chat.",

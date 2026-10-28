@@ -27,6 +27,21 @@ import { QUOTES_LIVE_WITH_THE_WRITER, quotesOnFile } from "./generateAdSchema";
 
 export const AD_IDEAS_TO_OFFER = 3;
 
+/**
+ * ⚠️ BLOT TALKS ABOUT THE IDEAS, CODE PRINTS THEM (owner call 2026-10-26). It used to get only
+ * "1. argument" and one sentence to say, so every set read the same. It now gets why each idea
+ * exists and gives its own read, while the list (and its numbers) stays in code.
+ */
+export const TALK_ABOUT_THEM = "The ideas print under your message with their numbers and a closing question. Above them, talk to the owner the way "
+  + "their creative strategist would, in 2 or 3 short plain sentences: who these are for, which one you would make first and why, "
+  + "and which is the riskier bet. Use the reasons in `ideas` and call them by number. Never list them, retell them one by one, "
+  + "or renumber them, and end without a question of your own.";
+
+/** Each idea as the chat talks about it: its number, and why it exists. Pure. */
+export const ideasForTheChat = (ideas) => ideas.map((idea, i) => ({
+  n: i + 1, argues: idea.argument, for: idea.who, why: idea.why, stops_the_scroll: idea.why_it_stops, they_know: idea.awareness,
+}));
+
 export function createProposeAdIdeasTool(context) {
   return tool({
     description:
@@ -35,7 +50,7 @@ export function createProposeAdIdeasTool(context) {
       + "or said 'you pick' (then call generate_ad). On a campaign draft, use it only when they want ideas to pick from for an ad not built yet "
       + "(first ask_redraw_options asks what they want for it): the ideas are for that ad and a pick builds into it. Also call it again "
       + "when they want different ideas, passing what they said. "
-      + "The ideas print under your message with buttons: write one short line before them and never list them yourself."
+      + "The ideas print under your message: you talk about them (the result says how), and never list them yourself."
       + QUOTES_LIVE_WITH_THE_WRITER,
     inputSchema: z.object({
       product_ids: z.array(z.string()).optional().describe("Catalog product UUIDs, when the ads are for a catalog product."),
@@ -66,16 +81,16 @@ export function createProposeAdIdeasTool(context) {
         context.adIdeasDocument = renderAdIdeasDocument(ideas, { adNumber });
         progress.finish();
         return JSON.stringify({
-          offered: ideas.map((idea, i) => `${i + 1}. ${idea.argument}`),
+          ideas: ideasForTheChat(ideas),
           ...(adNumber && { for_ad: `Ad ${adNumber}` }),
           ...(await quotesLoad.then((n) => (n === null ? {} : quotesOnFile(n)))),
           ...(checkThese.length && { check_these: checkThese, check_note: "These were still flagged after a rewrite. Tell the owner plainly which line to look at before it runs." }),
-          // Live test 2026-10-02: Blot wrote two intro lines, one calling free ideas "angles worth testing".
-          do_this_next: "Write ONE short sentence before the ideas and nothing else, plain, like \"Here are three different ads to pick from.\" The ideas print under it; do not list them. "
-            + (draft ? "" : "They are ads to make, not angles to test, so never call them tests or angles. ")
+          do_this_next: TALK_ABOUT_THEM
+            // Live test 2026-10-02: Blot called free ideas "angles worth testing".
+            + (draft ? " " : " They are ads to make, not tests, so never call them tests. ")
             + (draft
-              ? `They answer in their own words. A pick ('the second one') is build_ad_from_idea with idea_number (it builds Ad ${adNumber} in the editor), plus owner_said when they change it ('2 but warmer'). 'You pick' is build_ad_from_idea without idea_number. Talking it over or wanting other directions is a reply, or propose_ad_ideas again with what they said.`
-              : "They answer in their own words. A pick ('the second one', 'make 1 and 3') is generate_ad with idea_numbers, plus change when they change it ('2 but warmer'). 'You pick' is generate_ad without idea_numbers. Talking it over or wanting other directions is a reply, or propose_ad_ideas again with what they said."),
+              ? `They answer in their own words. A pick ('the second one') is build_ad_from_idea with idea_number (it builds Ad ${adNumber} in the editor), plus owner_said when they change it ('2 but warmer'). Mixing two ('1 and 3 together') is build_ad_from_idea with the first number and owner_said saying what to take from the other. 'You pick' is build_ad_from_idea without idea_number. Talking it over or wanting other directions is a reply, or propose_ad_ideas again with what they said.`
+              : "They answer in their own words. A pick ('the second one', 'make 1 and 3') is generate_ad with idea_numbers, plus change when they change it ('2 but warmer'). Mixing them into ONE ad ('combine 1 and 3') is generate_ad with idea_numbers and combine: true. 'You pick' is generate_ad without idea_numbers. Talking it over or wanting other directions is a reply, or propose_ad_ideas again with what they said."),
         });
       } catch (err) {
         progress.clear();

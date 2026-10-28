@@ -19,6 +19,7 @@
  * else — the wording, the order, whether an argument is any good — is what the owner is
  * being shown the list to judge.
  */
+import { menuTake } from "./menuTake";
 import { tool } from "ai";
 import { z } from "zod";
 import {
@@ -164,7 +165,8 @@ export function createProposeAngleOptionsTool(ctx) {
         option_count: options.length,
         concept_count: concepts.length,
         choosing: angleCount(research, options.length),
-        say_nothing_more: true,
+        // On v2 Blot talks about the ads it just put up (menuTake.js); the old road stays silent.
+        ...(v2 ? menuTake(input.ads) : { say_nothing_more: true }),
       }, v2 ? [...hookFaults, ...(input.leftover || [])] : []));
     },
   });
@@ -298,7 +300,7 @@ export function createAddAngleOptionsTool(ctx) {
       if (!saved?.persisted) return notSaved("options", saved);
       const savedConcepts = await persistConcepts({ ...io, productId, concepts: merged.concepts });
       if (!savedConcepts?.persisted) return notSaved("concepts", savedConcepts);
-      return JSON.stringify(withNotes({ recorded: true, added: merged.added.map((c) => c.id), say_nothing_more: true }, v2 ? [...fixThese, ...(input.leftover || [])] : []));
+      return JSON.stringify(withNotes({ recorded: true, added: merged.added.map((c) => c.id), ...(v2 ? menuTake(input.ads) : { say_nothing_more: true }) }, v2 ? [...fixThese, ...(input.leftover || [])] : []));
     },
   });
 }

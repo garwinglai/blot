@@ -34,7 +34,7 @@ export const stepSnapshot = (records) => ({
   conceptsChosen: conceptsSettled(records?.concepts),
 });
 
-export async function composeStepDocument({ io, productId, before, assembles = false, phase = null, reshow = false }) {
+export async function composeStepDocument({ io, productId, before, assembles = false, phase = null, reshow = false, take = null }) {
   const now = readCampaignRecords(io.conversation, { productId });
 
   /**
@@ -69,7 +69,7 @@ export async function composeStepDocument({ io, productId, before, assembles = f
   // moved; the menu is the message that holds them. Concepts alone moved only after an
   // owner's own angle, when they are put up on their own.
   if ((now.anglePick?.current || 0) > before.anglePick) {
-    return renderAngleOptionsDocument({ anglePick: now.anglePick, concepts: now.concepts, research: now.research, ownAds: now.ownAds });
+    return renderAngleOptionsDocument({ anglePick: now.anglePick, concepts: now.concepts, research: now.research, ownAds: now.ownAds, take });
   }
   if ((now.concepts?.current || 0) > before.concepts) {
     return renderConceptsDocument({ concepts: now.concepts, research: now.research });
