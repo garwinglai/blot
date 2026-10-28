@@ -6,6 +6,7 @@
  * Same ctx contract as buildBlotTools, so it drops into runBlot unchanged.
  */
 
+import { withOneBlot } from "../oneBlot/oneBlotTools";
 import { createMathTools } from "@/lib/ai/agents/strategist/tools/mathTools";
 import { createDrilldownTools } from "@/lib/ai/agents/strategist/tools/drilldownTools";
 import { createConsultProductCatalogTool } from "@/lib/ai/agents/converse/tools/consultProductCatalog";
@@ -175,7 +176,7 @@ export function buildSimpleTools(ctx = {}) {
   // back a redirect instead of running: build_campaign owns a campaign's
   // creatives, and an ad hand-made in chat is bound to nothing. See
   // holdStudioToolsDuringBuild for the turn it cost.
-  const images = holdStudioToolsDuringBuild(buildImageTools(ctx), ctx);
+  const images = withOneBlot(holdStudioToolsDuringBuild(buildImageTools(ctx), ctx), ctx);
   // Analyst: list_campaigns, plus action tools (pause / scale / resume /
   // duplicate / archive) when a campaign is in scope, else the picker. Mutations
   // all surface as approval cards (human-in-the-loop). Analysis itself is NOT a

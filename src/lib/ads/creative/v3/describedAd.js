@@ -24,14 +24,14 @@ const JUDGE_MS = 45000;
  *   deadline: when the writing must be done, in a chat turn (turnClock.js).
  * @returns {Promise<{ idea: object, checkThese: string[] }>} idea in the shape writeAdIdeas writes
  */
-export async function writeDescribedAd({ research, description, words = undefined, copy = false, offer = null, screen = false, meter = null, deadline = null }) {
+export async function writeDescribedAd({ research, description, words = undefined, copy = false, offer = null, screen = false, ownerSaid = null, meter = null, deadline = null }) {
   const prompt = adWriterPrompt({ kind: "described", research, productTitle: research?.sections?.product?.title || null, description, words, imageOnly: !copy, screen });
   const check = (o) => checkV2Concepts(menuConcepts(ideasToOptions(o.ads)), research, { offer, typed: description });
   const { object, faults } = await writeAdIdeas({ prompt, schema: chatIdeasSchema(1, { copy }), check, meter, repairs: 1, deadline });
   const idea = { ...object.ads[0], ...(words !== undefined && { on_image_words: words || "" }) };
   // The judge reads only when it can finish before the drawing's time; otherwise the owner is told.
   const inTime = !deadline || deadline - Date.now() > JUDGE_MS;
-  const found = research?.sections && inTime ? await judgeClaims({ ads: [asJudged(idea)], research, meter }) : [];
+  const found = research?.sections && inTime ? await judgeClaims({ ads: [asJudged(idea)], research, ownerSaid, meter }) : [];
   const unread = research?.sections && !inTime ? ["There was no time left to check this ad's claims against the business's facts, so read it before it runs."] : [];
   return { idea, checkThese: [...faults, ...found.flatMap((f) => f.problems), ...unread] };
 }

@@ -22,6 +22,7 @@ import { logEvent } from "@/lib/utils/eventLog";
 import { debitLLM } from "@/lib/billing/credits";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { buildSimplePromptParts } from "./simple/buildSimplePrompt";
+import { oneBlotOn, oneBlotBlock } from "./oneBlot/oneBlot";
 import { resolveMarket } from "@/lib/ads/business/marketProfile";
 import { renderPlanStructure } from "@/lib/ads/plan/renderPlanStructure";
 import { renderPlanPromise } from "@/lib/ads/plan/renderPlanPromise";
@@ -679,9 +680,14 @@ async function runBlotImpl(args) {
   // Built as { stable, volatile } so chatStreamUnified can put the cache
   // breakpoint on the half that does not change between turns. The creative-phase
   // prompt is a plain string; chatStreamUnified accepts either.
+  // ONE BLOT (prototype, oneBlot.js): plain chat with no campaign in play, behind ONE_BLOT.
+  const oneBlot = !simpleCreative && oneBlotOn(userId) && !activePlan && !hasCampaignContext && !campaignIntent && !activeCampaignId;
+  // Its facts are [BUSINESS CONTEXT], which every turn now carries (businessContext.js).
+  const oneBlotPrompt = oneBlot ? oneBlotBlock() : null;
   const systemPrompt = simpleCreative
     ? buildSimpleCreativePrompt({ creativePhase, businessContext, timeZone, priorResearch })
     : buildSimplePromptParts({
+        oneBlot: oneBlotPrompt,
         businessContext,
         // Where this business advertises and in what currency, plus the two
         // market answers Blot has to ask for rather than assume. Renders
@@ -754,6 +760,8 @@ async function runBlotImpl(args) {
   const imageManifestBlock = renderImageManifest(imageManifest);
 
   const ctx = {
+    // ONE BLOT: make_ads in place of propose_ad_ideas and generate_ad (buildSimpleTools).
+    oneBlot,
     turnStartedAt,
     // The named list every image-resolving tool reads (generate_creative's
     // use_images, replicate_ad's reference_image_name).
@@ -1014,6 +1022,11 @@ async function runBlotImpl(args) {
   const imageFilter = createStreamedImageFilter(() => generatedImages || []);
   // After the image filter: the stream shows the punctuation the saved reply has.
   const punctuation = createStreamedPunctuationFilter();
+  // The model's own words for a composed step, cleaned the way streamed text is, on their own filter.
+  const plainTake = (text) => {
+    const filter = createStreamedPunctuationFilter();
+    return stripXmlFromContent(filter.feed(String(text || "")) + filter.flush()).trim() || null;
+  };
   lap("the rest");
   dogfoodLog(`[perf] runBlot setup → stream ${Date.now() - runBlotStart}ms (context assembly)`);
   if (promptForChoice) emitSSE({ type: "prompt_for_choice", data: promptForChoice });
@@ -1290,6 +1303,8 @@ async function runBlotImpl(args) {
   const adsDocument = composes
     ? await composeStepDocument({
       io: { supabase, userId, conversationId, conversation }, productId: activeProductId, before: stepBefore, assembles, phase, reshow: Boolean(ctx.reshowPicker),
+      // What Blot said about the ads it just put up: the menu's opener (renderAngleOptionsDocument).
+      take: streamThrew ? null : plainTake(streamedSoFar),
     }).catch((err) => { console.error("[runBlot] step document failed:", err?.message || err); return ""; })
     : "";
   if (composes) {

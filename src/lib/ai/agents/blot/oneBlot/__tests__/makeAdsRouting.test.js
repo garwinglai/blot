@@ -1,0 +1,32 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const writeDescribedAd = vi.fn();
+const writeAdIdeas = vi.fn();
+const wordsTheyAsked = vi.fn();
+vi.mock("@/lib/ads/creative/v3/describedAd", () => ({ writeDescribedAd: (...a) => writeDescribedAd(...a) }));
+vi.mock("@/lib/ads/creative/v3/askedWords", () => ({ wordsTheyAsked: (...a) => wordsTheyAsked(...a) }));
+vi.mock("@/lib/ads/creative/v2/writeAdIdeas", async (orig) => ({ ...(await orig()), writeAdIdeas: (...a) => writeAdIdeas(...a) }));
+vi.mock("@/lib/ads/creative/v2/adProfile", () => ({ researchForAd: async () => ({ sections: {} }) }));
+vi.mock("../../imageTools/resolveAdProduct", () => ({ resolveAdProduct: async () => ({ ok: true, productId: "p1" }), productNotResolved: (x) => x }));
+vi.mock("../../imageTools/makeChatAds", () => ({ drawChatAds: async (_c, { ideas }) => ideas.map((idea, i) => ({ entry: { id: `img${i}` }, idea, ad: { hook: idea.on_image_words } })) }));
+vi.mock("../../imageTools/chatAdProgress", () => ({ chatAdProgress: () => ({ next() {}, settle() {}, fail() {} }) }));
+vi.mock("@/lib/billing/credits", () => ({ meterFor: () => null }));
+const { createMakeAdsTool } = await import("../makeAds");
+
+beforeEach(() => {
+  writeDescribedAd.mockReset().mockResolvedValue({ idea: { argument: "theirs", on_image_words: "AI that runs your meta ads" }, checkThese: [] });
+  writeAdIdeas.mockReset().mockResolvedValue({ object: { ads: [{ argument: "blot's", on_image_words: "x" }] }, faults: [] });
+  wordsTheyAsked.mockReset().mockResolvedValue("AI that runs your meta ads");
+});
+
+describe("make_ads sends each ad to the right writer (dogfood 2026-10-28)", () => {
+  it("an ad the owner described is made exactly, its words read off their quotes; Blot's idea gets the craft writer", async () => {
+    const theirs = 'Left side says "AI that runs your meta ads", right side a jewelry shot';
+    await createMakeAdsTool({ history: [], userMessage: "make it" }).execute({ ads: [{ angle: "their split ad", picture: theirs, exact: true }, { angle: "Founders turned away by agencies" }] });
+    expect(writeDescribedAd).toHaveBeenCalledTimes(1);
+    expect(writeDescribedAd.mock.calls[0][0]).toMatchObject({ description: theirs, words: "AI that runs your meta ads" });
+    expect(wordsTheyAsked.mock.calls[0][0]).toBe(theirs);
+    expect(writeAdIdeas).toHaveBeenCalledTimes(1);
+    expect(writeAdIdeas.mock.calls[0][0].prompt).toMatch(/Founders turned away by agencies/);
+  });
+});

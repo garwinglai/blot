@@ -25,23 +25,27 @@ const verdictSchema = z.object({
  * caught, false alarms 5 of 7 down to 2. A notes field before `problems` was tried and made it
  * lenient (8-9 of 11), so it is not there.
  */
-export function judgePrompt({ ads, research }) {
+export function judgePrompt({ ads, research, ownerSaid = null }) {
   const line = (label, v) => (v ? `${label}: "${v}"` : null);
   const listed = ads.map((a, i) => [`Ad ${i + 1}`, line("On the image", a.on_image), line("Headline", a.headline), line("Primary text", a.primary_text), `Picture: ${[a.image_prompt, a.photo, a.layout].filter(Boolean).join(" / ")}`].filter(Boolean).join("\n")).join("\n\n");
+  const said = String(ownerSaid || "").trim();
   return [
     renderClientBlock(research.sections),
+    // ⚠️ WHAT THE OWNER SAID IS THEIRS TO CLAIM (dogfood 2026-10-26): "Halloween ads, turn around in
+    // 1 day" was judged untrue against the saved 7-day delivery and rewritten to "7 days".
+    said ? `WHAT THE OWNER SAID IN THIS CHAT, in their words. A claim they made here is theirs to make, so it is supported:\n"${said}"` : null,
     listed,
     "You check these ads before they run, for the owner, who has to stand behind every word. Read each ad's words and the writing its picture prompt asks for, and list every claim [THE CLIENT] does not support as written. That covers a fact moved to a product it is not about, a number or word whose meaning changed, one customer's result stated as what anyone gets, words set as a customer's quote that are not their words, and anything with nothing behind it (a count, a time, a price, \"thousands\"). Scenes, people, feelings and plain selling are the writer's to invent and are fine. The bar for a problem: a customer who checked would catch the owner saying something untrue. An offer without its fine print, a quote cut short with its words intact, and a claim you would call minor or roughly supported all pass, so leave them out.",
-  ].join("\n\n");
+  ].filter(Boolean).join("\n\n");
 }
 
 /** @returns {Promise<Array<{ n: number, problems: string[] }>>} the ads with problems, [] when all are true or the judge could not run */
-export async function judgeClaims({ ads, research, meter = null }) {
+export async function judgeClaims({ ads, research, ownerSaid = null, meter = null }) {
   try {
     const { object } = await generateObjectWithFallback("analysis", {
       native: true,
       schema: verdictSchema,
-      messages: [{ role: "user", content: judgePrompt({ ads, research }) }],
+      messages: [{ role: "user", content: judgePrompt({ ads, research, ownerSaid }) }],
       maxOutputTokens: 8000,
       // ⚠️ SONNET 5.5, NOT OPUS 4.8 (speed audit 2026-10-11): on 12 seeded ads across three
       // businesses both caught all 8 false claims, and Sonnet 5.5 also caught "Made from wool. Not

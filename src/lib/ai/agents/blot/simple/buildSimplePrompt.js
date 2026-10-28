@@ -308,6 +308,9 @@ export function buildSimplePromptParts({
   // Has anyone asked for a campaign in this conversation (hasCampaignIntent: artifacts
   // only, never the classifier). Decides the fork below and whether the campaign block ships.
   campaignIntent = false,
+  // ONE BLOT (oneBlot.js): in plain chat, Blot's own job and the business's facts, in place of the
+  // ideas-tool fork. Null on every other turn.
+  oneBlot = null,
 } = {}) {
   const parts = [
     BLOT_VOICE,
@@ -333,7 +336,7 @@ export function buildSimplePromptParts({
   const buildingCampaign = campaignIntent && !plan && !hasCampaignContext;
   parts.push(
     buildTodayLine(timeZone),
-    ...(mode !== "analyze" ? [buildAdScopeBlock(campaignInPlay)] : []),
+    ...(mode !== "analyze" ? [oneBlot && !campaignInPlay ? oneBlot : buildAdScopeBlock(campaignInPlay)] : []),
     WEBSITE_BLOCK,
   );
   // A draft the owner fills in by hand gets the copilot block; a campaign Blot is
