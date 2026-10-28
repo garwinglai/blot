@@ -12,7 +12,7 @@ import { settleCreditCycle } from "@/lib/billing/creditCycle";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { TOPUP_PER_CREDIT_USD } from "@/lib/billing/creditConfig";
 import { generateTitle } from "@/lib/ai";
-import { formatBrandKitAsContext } from "@/services/data-context";
+import { loadBusinessContext } from "@/services/brand/businessContext";
 import { assembleCampaignContext } from "@/services/analysis/buildCampaignContext";
 import { assemblePanelContext } from "@/services/analysis/assemblePanelContext";
 import { assembleLandingContext } from "@/services/analysis/assembleLandingContext";
@@ -658,7 +658,8 @@ export async function POST(request) {
         const { kit, metaRes, bpAddr, profile } = await brandLoad;
         brandKit = kit;
         metaIntegration = metaRes?.integration || null;
-        brandContextForUnified = formatBrandKitAsContext(kit);
+        // One source: Business Context, the facts the ad writer reads too (businessContext.js).
+        brandContextForUnified = await loadBusinessContext({ supabase, kit });
         // Surface whether a geocoded business address is on file, so Blot can DECIDE
         // geo (local radius vs national) and know whether it must ask for one via
         // the address card. Blot passes the geo decision to the plan; the plan

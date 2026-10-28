@@ -5,16 +5,15 @@
 
 import { tool } from "ai";
 import { z } from "zod";
-import { formatBrandKitAsContext } from "@/services/data-context";
+import { loadBusinessContext } from "@/services/brand/businessContext";
 
 export function createConsultBrandContextTool(context) {
-  const { brandKit } = context;
+  const { brandKit, supabase } = context;
 
   return tool({
     description:
-      "Get the user's full brand kit: business name, industry, description, " +
-      "target audience, brand voice, value props, colors, typography, " +
-      "visual style, logo, and assets.",
+      "Get what is on file about the business: what it is, what is true about it (Business Context), " +
+      "the buyer, the voice, words to avoid, off-limits topics, the website, logo, brand color and shared images.",
     inputSchema: z.object({
       include_assets: z.boolean().default(true)
         .describe("Include asset URLs. Set false if only need brand identity."),
@@ -29,7 +28,7 @@ export function createConsultBrandContextTool(context) {
         }
 
         const kit = include_assets ? brandKit : { ...brandKit, assets: [] };
-        const brandContext = formatBrandKitAsContext(kit);
+        const brandContext = await loadBusinessContext({ supabase, kit });
 
         if (!brandContext) {
           return JSON.stringify({
