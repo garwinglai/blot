@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ArrowRightIcon } from "@heroicons/react/24/outline";
+import MoveChange from "./MoveChange";
 import { MoveIcon, MoveOrdinal, AskBlotButton, ResolvedFooter, DismissMoveModal, CardAge, resolvedAtOf, sendToBlot, withTopic } from "./reportMoveParts";
 
 // The card is just the directive + the decision. Title = the model's short imperative
@@ -14,6 +15,7 @@ const ACTION_LABELS = {
   scale_budget: "Increase the budget",
   reduce_budget: "Reduce the budget",
   refresh_creative: "Refresh the creative",
+  test_new_angle: "Test a new angle in its own ad set",
 };
 
 export default function ReportActionItem({ action, campaignId, onStatusChange, ordinal = null }) {
@@ -100,6 +102,7 @@ export default function ReportActionItem({ action, campaignId, onStatusChange, o
       {ordinal && state === "open" ? <MoveOrdinal n={ordinal} /> : <MoveIcon state={state} />}
       <div className="min-w-[12rem] flex-1">
         <p className={`text-[13px] font-semibold leading-snug ${isHistory ? "text-ink/70" : "text-ink"}`}>{title}</p>
+        <MoveChange action={action} />
         {action.signal_data?.goal && !isHistory && <p className="mt-1 text-[12px] text-ink/55 leading-relaxed">{action.signal_data.goal}</p>}
         {isCleared && action.resolution_reason && <p className="mt-1 text-[12px] text-ink/55 leading-relaxed">Cleared: {action.resolution_reason}</p>}
         {error && <p className="text-[11px] text-apricot mt-1.5">{error}</p>}

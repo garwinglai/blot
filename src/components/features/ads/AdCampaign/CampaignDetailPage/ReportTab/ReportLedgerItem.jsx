@@ -4,11 +4,14 @@ import { useState } from "react";
 import { ArrowRightIcon } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { MoveIcon, AskBlotButton, ResolvedFooter, DismissMoveModal, CardAge, resolvedAtOf, sendToBlot, withTopic, MoveOrdinal } from "./reportMoveParts";
+import { patchLedger } from "./ledgerApi";
 
 // A ledger item is a non-executable next-step Blot surfaced — a check to confirm, a question it
 // needs answered, or a manual task to do. Unlike the executable action cards, nothing fires on
-// Meta: the owner resolves it in chat (Blot records it with record_analysis_outcome and feeds it
-// into the next analysis). The card shows only the directive + its state; reasoning rides into chat.
+// Meta: the owner ticks it off or resolves it in chat (Blot records it with record_analysis_outcome
+// and feeds it into the next analysis). The card shows only the directive + its state; reasoning
+// rides into chat. An OPEN question renders as ReportQuestionItem instead, which answers in place.
+// This card still draws a question once it is answered or passed on.
 
 // What the owner's message bubble reads: a short question plus the card title (see withTopic).
 // The card sends ledgerItemId, so the route already hands Blot the title, detail and signal data.
@@ -74,14 +77,7 @@ export default function ReportLedgerItem({ item, campaignId, onStatusChange, ord
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/analysis-ledger", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ itemId: item.id, status: next }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed");
-      return data;
+      return await patchLedger({ itemId: item.id, status: next });
     } finally {
       setLoading(false);
     }
@@ -100,17 +96,14 @@ export default function ReportLedgerItem({ item, campaignId, onStatusChange, ord
 
   /**
    * Tick it off, or untick it. No confirm, because the same click puts it back.
-   * The reanalyze nudge fires for the same reason record_analysis_outcome raises it: a finished
-   * task changes the read once Meta's numbers catch up.
+   * patchLedger raises the reanalyze nudge for the same reason record_analysis_outcome does: a
+   * finished task changes the read once Meta's numbers catch up.
    */
   async function handleToggleDone() {
     const next = resolved ? "open" : "completed";
     setTickedLocal(next === "completed"); // optimistic: the row is the source of truth on the refetch
     try {
-      const data = await patchStatus(next);
-      if (data?.suggests_reanalysis && typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("blot:campaign-health-dirty", { detail: { suggests_reanalysis: true } }));
-      }
+      await patchStatus(next);
       onStatusChange?.();
     } catch (err) {
       setTickedLocal(null); // the write failed, so the row still rules — put the check back

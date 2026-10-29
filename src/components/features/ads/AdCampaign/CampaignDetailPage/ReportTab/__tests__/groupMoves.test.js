@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { groupMoves } from "../ReportMoves";
+import { groupMoves } from "../moveSort";
 
 const move = (id, group, rank) => ({ id, priority_rank: rank, signal_data: group ? { group_id: group } : {} });
 

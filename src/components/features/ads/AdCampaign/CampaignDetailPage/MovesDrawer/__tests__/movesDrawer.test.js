@@ -16,11 +16,12 @@ const render = (data, props = {}) => renderToStaticMarkup(h(MovesDrawer, { data,
 const prose = (html) => html.replace(/&[#\w]+;/g, "'").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
 
 describe("the moves drawer", () => {
-  it("opens with the moves showing and their count in the header", () => {
+  it("opens with the moves showing under a plain title, no count", () => {
     const data = deriveMoves({ actions: [move("a", "Raise your budget", 1), move("b", "Build a second ad", 2)] });
     const html = render(data);
     expect(html).toContain('aria-expanded="true"');
-    expect(prose(html)).toContain("Recommended actions 2");
+    expect(prose(html)).toContain("Recommendations");
+    expect(prose(html)).not.toContain("Recommendations 2");
     expect(prose(html)).toContain("Raise your budget");
   });
 
@@ -28,14 +29,31 @@ describe("the moves drawer", () => {
     const done = { ...move("d", "Paused the weak ad", 3), status: "completed" };
     const data = deriveMoves({ actions: [move("a", "Raise your budget", 1)], completed: [done] });
     const text = prose(render(data));
-    expect(text).toContain("Recommended (1)");
+    expect(text).toContain("Actions (1)");
     expect(text).toContain("Completed (1)");
     expect(text).toContain("Sort by: Most important");
+  });
+
+  it("puts Blot's questions in their own section, answered on the card", () => {
+    const q = { id: "q", kind: "question", title: "What share of leads become customers?", status: "open", signal_data: { answer_kind: "ratio" } };
+    const check = { id: "k", kind: "advisory", title: "Check the form works", status: "open" };
+    const data = deriveMoves({ actions: [move("a", "Raise your budget", 1)], ledger: [q, check] });
+    expect(data.actionCount).toBe(2);
+    expect(data.questionCount).toBe(1);
+    const html = render(data);
+    const text = prose(html);
+    expect(text).toContain("Actions (2)");
+    expect(text).toContain("Questions (1)");
+    expect(html).toContain('placeholder="For example, 25%"');
+    expect(text).toContain("Submit");
+    // The question is in the Questions block, after the Actions block.
+    expect(text.indexOf("What share of leads")).toBeGreaterThan(text.indexOf("Check the form works"));
   });
 
   it("leaves a section with nothing in it out of the nav", () => {
     const text = prose(render(deriveMoves({ actions: [move("a", "Raise your budget", 1)] })));
     expect(text).not.toContain("Completed (");
+    expect(text).not.toContain("Questions (");
   });
 
   it("renders nothing when there is no move and no history", () => {

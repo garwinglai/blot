@@ -4,12 +4,12 @@
  * The drawer's left rail: one jump per section, with how many items it holds.
  * The section in view is the one marked, so the rail also says where you are.
  *
- * Sized to its longest label, not a fixed width: "Recommended (12)" has to stay on one line.
+ * Sized to its longest label, not a fixed width: "Questions (12)" has to stay on one line.
  * One weight for every item, so the column does not twitch wider as the marked one moves.
  */
 export default function MovesNav({ items, active, onPick }) {
   return (
-    <nav aria-label="Recommended actions sections" className="min-w-36 shrink-0 border-r border-slate/12 py-4 pl-4 pr-3">
+    <nav aria-label="Recommendations sections" className="min-w-36 shrink-0 border-r border-slate/12 py-4 pl-4 pr-3">
       <ul className="space-y-1">
         {items.map((item) => {
           const on = item.key === active;

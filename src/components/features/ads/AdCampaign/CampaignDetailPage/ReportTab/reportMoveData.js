@@ -1,4 +1,4 @@
-import { groupMoves } from "./ReportMoves";
+import { groupMoves } from "./moveSort";
 
 /**
  * Split the campaign's findings into what the moves drawer shows and what stays with the read.
@@ -10,27 +10,35 @@ import { groupMoves } from "./ReportMoves";
  * The account spend cap is the one block Blot can fix itself, so it becomes an action card, and
  * a platform finding carries its own button, so it is a move too. While the analysis streams
  * nothing is ready yet, so every list is empty.
+ *
+ * Open questions get their own list. Blot is asking the owner something rather than proposing a
+ * change, and the card answers in place (ReportQuestionItem) instead of opening chat.
  */
 export function deriveMoves({ streaming, diagnoses = [], actions = [], dismissed = [], ledger = [], ledgerDismissed = [], completed = [], ledgerCompleted = [] }) {
   const live = (list) => (streaming ? [] : list || []);
   const found = live(diagnoses);
   const accountCap = found.find((d) => d.signal_data?.key === "account_spend_cap_reached") || null;
+  const openLedger = live(ledger);
   const isAlert = (d) => (d.severity === "critical" || d.signal_data?.operational) && !d.signal_data?.platform_cta;
   const moves = {
     accountCap,
     platform: found.filter((d) => d.signal_data?.platform_cta),
     executable: live(actions),
-    ledger: live(ledger),
+    ledger: openLedger.filter((l) => l.kind !== "question"),
+    questions: openLedger.filter((l) => l.kind === "question"),
     dismissed: live(dismissed),
     ledgerDismissed: live(ledgerDismissed),
     completed: live(completed),
     ledgerCompleted: live(ledgerCompleted),
   };
+  // Linked moves count once, the way the board lists them.
+  const actionCount = (accountCap ? 1 : 0) + moves.platform.length + groupMoves(moves.executable).length + moves.ledger.length;
   return {
     moves,
     alerts: found.filter(isAlert).filter((d) => d.signal_data?.key !== "account_spend_cap_reached"),
-    // Linked moves count once, the way the board lists them.
-    liveCount: (accountCap ? 1 : 0) + moves.platform.length + groupMoves(moves.executable).length + moves.ledger.length,
+    actionCount,
+    questionCount: moves.questions.length,
+    liveCount: actionCount + moves.questions.length,
     historyCount: moves.dismissed.length + moves.ledgerDismissed.length + moves.completed.length + moves.ledgerCompleted.length,
   };
 }

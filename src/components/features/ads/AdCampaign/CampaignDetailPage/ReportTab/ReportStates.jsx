@@ -1,41 +1,43 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Image from "next/image";
 import { CheckIcon } from "@heroicons/react/24/solid";
+import useElapsedSeconds from "../useElapsedSeconds";
+import { formatElapsed } from "../generatingEta";
+import { analysisEtaLine } from "./analysisEta";
 
-// The real, ordered steps Blot runs during a report. Each line maps to an actual
-// pipeline stage (fetch → diagnose → see creatives → compare trends → write), so the
-// checklist tracks what is genuinely happening, not a cosmetic animation.
+// The stages a report runs, in order, each keyed to the `step` event the server sends as that
+// stage actually starts (analyzeCampaign). The checklist follows the run, so it never shows a
+// step done before it is, and never sits on "Writing" while Blot is still reading a page.
 const ANALYSIS_STEPS = [
-  "Pulling this campaign's latest numbers from Meta",
-  "Reading the funnel and benchmarking it",
-  "Looking at your ad creatives",
-  "Comparing recent performance to its lifetime",
-  "Writing your analysis",
+  { key: "numbers", label: "Pulling this campaign's latest numbers from Meta" },
+  { key: "creatives", label: "Looking at your ads and what has run before" },
+  { key: "pages", label: "Checking your landing page" },
+  { key: "writing", label: "Writing your analysis" },
 ];
 
-// When each step flips to done (ms). Estimated cadence — the report is one request,
-// so we don't get true per-step events. The LAST step has NO timer: it stays in
-// progress until the response lands (this component unmounts when the report
-// renders), so we never show "done" while Blot is still working.
-const STEP_DONE_AT = [1200, 4000, 8000, 12500];
+/** How many steps are done, given the one the run is on now. Before the first event: none. */
+export function stepsDone(step) {
+  const at = ANALYSIS_STEPS.findIndex((s) => s.key === step);
+  return at < 0 ? 0 : at;
+}
 
-export function AnalysisThinker() {
-  const [done, setDone] = useState(0); // count of completed steps
-  useEffect(() => {
-    const timers = STEP_DONE_AT.map((d, i) => setTimeout(() => setDone((v) => Math.max(v, i + 1)), d));
-    return () => timers.forEach(clearTimeout);
-  }, []);
-
+/**
+ * The checklist plus a clock. The clock counts from when this mounts, which is the click (the
+ * report swaps to it while the billing gates run), and stays mounted into the run, so it never
+ * restarts. The line beside it says how long a read usually takes, measured, not promised.
+ */
+export function AnalysisThinker({ step = null, freshPages = false }) {
+  const done = stepsDone(step);
+  const elapsed = useElapsedSeconds(null);
   return (
     <div className="max-w-sm mx-auto py-16" aria-busy="true" aria-live="polite">
       <ul className="space-y-3.5">
-        {ANALYSIS_STEPS.map((label, i) => {
+        {ANALYSIS_STEPS.map(({ key, label }, i) => {
           const isDone = i < done;
           const isActive = i === done; // the step currently running
           return (
-            <li key={label} className="flex items-center gap-3">
+            <li key={key} className="flex items-center gap-3">
               <span className="flex-shrink-0 w-5 h-5 flex items-center justify-center">
                 {isDone ? (
                   <CheckIcon className="w-[18px] h-[18px] text-sage-deep" />
@@ -52,7 +54,11 @@ export function AnalysisThinker() {
           );
         })}
       </ul>
-      <p className="text-[11px] text-slate mt-5 pl-8">Blot reads everything before it speaks.</p>
+      <p className="mt-5 pl-8 text-[12px] text-slate">
+        <span className="tabular-nums text-ink">{formatElapsed(elapsed)}</span>
+        <span aria-hidden="true"> · </span>
+        {analysisEtaLine(elapsed, { freshPages })}
+      </p>
     </div>
   );
 }

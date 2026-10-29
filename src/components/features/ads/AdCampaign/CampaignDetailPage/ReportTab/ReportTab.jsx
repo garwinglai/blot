@@ -40,10 +40,10 @@ function deriveView({ health, stream }) {
   if (stream) {
     // No landing pages while streaming: they are stamped on the health row when the run finishes,
     // and a button that opens a read the analysis has not stored yet opens nothing.
-    // ⚠️ NO FACTS WHILE STREAMING, SO THE DRAWN BLOCKS HOLD BACK. The fact sheet is stamped on
-    // the health row when the run finishes, and the tab reloads the persisted view straight
-    // after, so they appear a moment later rather than half-drawn from a partial stream.
-    return { compositeHealth: stream.composite_health, headline: stream.headline, body: stream.body, visuals: stream.visuals || null, priorLearnings: stream.prior_learnings || null, landingPages: [], facts: null };
+    // The drawn blocks render from the `facts` event once the read starts printing (they are held
+    // back during the checklist, see ReportTab). It is the same sheet the run persists, so the
+    // numbers do not shift when the tab reloads the stored view after.
+    return { compositeHealth: stream.composite_health, headline: stream.headline, body: stream.body, visuals: stream.visuals || null, priorLearnings: stream.prior_learnings || null, landingPages: [], facts: stream.facts || null };
   }
   const s = health?.signals || {};
   const econ = s.break_even || {};
@@ -101,17 +101,30 @@ function ReportVerdict({ grade, analyzedAt }) {
  * Operational criticals stay with the analysis since they invalidate the read; platform CTAs
  * (link product) live in the drawer as an action. `moveData` is that split (reportMoveData).
  */
-export default function ReportTab({ scrollRef, health, analyzedAt = null, readLoading = false, historicalAt = null, onBackToLatest, moveData, report }) {
-  const { running, error, stream, cooldown = null, dismissCooldown = () => {} } = report;
+// What the report shows from the click until the stream opens: a run with nothing in it yet.
+const STARTING_STREAM = { headline: null, body: "", composite_health: null, visuals: null, facts: null, step: null };
+
+export default function ReportTab({ scrollRef, health, analyzedAt = null, readLoading = false, historicalAt = null, onBackToLatest, moveData, report, starting = false }) {
+  const { running, error, cooldown = null, dismissCooldown = () => {} } = report;
+  /**
+   * ⚠️ THE LOADING STATE STARTS ON THE CLICK, NOT WHEN THE STREAM OPENS. The billing gates run
+   * first, and through them the old report sat unchanged under a button reading "Analyzing...".
+   * `starting` covers that gap; if a gate stops the run, it clears and the report comes back.
+   */
+  const stream = report.stream || (starting ? STARTING_STREAM : null);
+  const live = running || starting;
 
   // Follow the analysis to the bottom as it streams, yielding the moment the user scrolls up.
   // The panel owns the scroll container, so the follow works at every width.
   useStreamAutoScroll(scrollRef, running, stream?.body);
 
-  if (!health && !running && !readLoading) return <ReportEmpty error={error} />;
+  if (!health && !live && !readLoading) return <ReportEmpty error={error} />;
 
-  const streaming = running && stream;
+  const streaming = live && stream;
   const hasStreamRead = streaming && (stream.headline || stream.body);
+  // Until the read starts printing, the checklist stands alone: no numbers, no old verdict.
+  // The owner's call (2026-10-28): the report prints out whole once Blot has done its reading.
+  const waiting = streaming && !hasStreamRead;
 
   const view = deriveView({ health, stream });
 
@@ -167,9 +180,9 @@ export default function ReportTab({ scrollRef, health, analyzedAt = null, readLo
           </div>
         ) : (
           <>
-            {streaming && !hasStreamRead ? (
+            {waiting ? (
               <div className="mt-6">
-                <AnalysisThinker />
+                <AnalysisThinker step={stream.step} freshPages={!!stream.refreshPages} />
               </div>
             ) : (
               <div className="mt-7">
@@ -208,7 +221,7 @@ export default function ReportTab({ scrollRef, health, analyzedAt = null, readLo
                     The auto-scroll keeps it in view unless the owner has scrolled up to read
                     something — and then it is where they left it, still saying more is coming. */}
                 {hasStreamRead && <AnalysisWriting />}
-                {nothingToShow && <p className="text-[13px] text-ink/70">Running as expected. Nothing to flag right now.</p>}
+                {nothingToShow && !streaming && <p className="text-[13px] text-ink/70">Running as expected. Nothing to flag right now.</p>}
               </div>
             )}
           </>

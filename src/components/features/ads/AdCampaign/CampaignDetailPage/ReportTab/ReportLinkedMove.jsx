@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useMoney } from "@/contexts/CurrencyContext";
+import { doneLine } from "./MoveChange";
 import { ArrowRightIcon } from "@heroicons/react/24/outline";
 import { MoveIcon, AskBlotButton, ResolvedFooter, DismissMoveModal, CardAge, resolvedAtOf, sendToBlot, withTopic, MoveOrdinal } from "./reportMoveParts";
 
@@ -15,6 +17,7 @@ import { MoveIcon, AskBlotButton, ResolvedFooter, DismissMoveModal, CardAge, res
  * "Next" hands Blot the entire group.
  */
 export default function ReportLinkedMove({ actions, campaignId, onStatusChange, ordinal = null }) {
+  const { money } = useMoney();
   const [loading, setLoading] = useState(false);
   const [dismissed, setDismissed] = useState(actions.every((a) => a.status === "dismissed"));
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -77,7 +80,8 @@ export default function ReportLinkedMove({ actions, campaignId, onStatusChange, 
             <li key={a.id} className="flex gap-1.5 text-[12px] leading-relaxed">
               <span className="tabular-nums text-slate">{i + 1}.</span>
               <span className={a.status === "executed" ? "text-slate line-through" : "text-ink/70"}>
-                {a.signal_data?.title || a.action_type}
+                {/* The step's exact change, or what was actually done once it ran. */}
+                {(a.status === "executed" && a.signal_data?.executed && doneLine(a.signal_data.executed, money)) || a.proposed_value?.summary || a.signal_data?.title || a.action_type}
               </span>
             </li>
           ))}

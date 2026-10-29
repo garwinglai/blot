@@ -41,6 +41,8 @@ import { INITIAL_STAGES, applyStage, successStages, consumeLaunchStream } from "
 import LinkProductModal from "./LinkProductModal";
 import MovesDrawer from "./MovesDrawer";
 import { deriveMoves } from "./ReportTab/reportMoveData";
+import PageChangedModal from "./ReportTab/PageChangedModal";
+import { pageReadToConfirm } from "@/lib/ads/report/pageReadToConfirm";
 import { Modal, Button, Toast, SkeletonBar, SkeletonRows } from "@/components/ui";
 import { resolveCampaignFetchTarget } from "@/lib/ads/business/resolveCampaignFetchTarget";
 import { summarizeAdReview } from "@/lib/ads/adReviewStatus";
@@ -183,9 +185,20 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
     onRefresh: refreshHealth,
     enabled: reportActive,
   });
+  /**
+   * True from the click until the run is actually running.
+   *
+   * ⚠️ Two gate round trips happen before `report.running` goes true. Without
+   * this the button looks untouched and a second click starts a second analysis.
+   * Shared with the post-link confirm modal below. The report and the moves drawer
+   * both switch to their loading state on it, so the click is answered at once.
+   */
+  const [startingReanalyze, setStartingReanalyze] = useState(false);
+  // Asked before Reanalyze when a recent landing-page read would be reused (PageChangedModal).
+  const [pageConfirm, setPageConfirm] = useState(null);
   // The moves drawer rides under every tab, so the split between moves and the read's alerts
   // is made here, once, for both of them.
-  const reportStreaming = !!(report.running && report.stream);
+  const reportStreaming = !!(report.running && report.stream) || startingReanalyze;
   const moveData = deriveMoves({ streaming: reportStreaming, diagnoses, actions, dismissed, ledger, ledgerDismissed, completed, ledgerCompleted });
   function handlePlatformCta(cta) {
     if (cta?.type === "link_product") setLinkProductOpen(true);
@@ -223,18 +236,12 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
   useEffect(() => {
     if (report.running) setReanalyzeNudge(false);
   }, [report.running]);
-  /**
-   * True from the click until the run is actually running.
-   *
-   * ⚠️ Two gate round trips happen before `report.running` goes true. Without
-   * this the button looks untouched and a second click starts a second analysis.
-   * Shared with the post-link confirm modal below.
-   */
-  const [startingReanalyze, setStartingReanalyze] = useState(false);
-  const handleReanalyze = useCallback(async () => {
+  const startReanalyze = useCallback(async ({ refreshPages = false } = {}) => {
     if (startingReanalyze || report.running) return;
-    // Set before the first await, so the button changes on the click frame.
+    // Set before the first await, so the button AND the report change on the click frame: the
+    // report shows its loading checklist from here (ReportTab `starting`), back at the top.
     setStartingReanalyze(true);
+    scrollRef.current?.scrollTo?.({ top: 0 });
     // Cleared here too — the cue has been acted on, whatever the gates decide.
     setReanalyzeNudge(false);
     setSelectedAnalysisId(null); // a new run always shows the fresh read, not a history view
@@ -243,11 +250,18 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
       // (add-credits modal). Sequential on purpose: run in parallel, a free user who is ALSO out of
       // credits fails both and gets two modals stacked on each other.
       if (!(await gateCreditsOrSignal())) return;
-      await report.runReport?.();
+      await report.runReport?.({ refreshPages });
     } finally {
       setStartingReanalyze(false);
     }
   }, [report, startingReanalyze]);
+  // A recent page read would stand in for a fresh one, so ask first whether the site changed.
+  const handleReanalyze = useCallback(() => {
+    if (startingReanalyze || report.running) return;
+    const ask = pageReadToConfirm(health?.signals?.break_even?.landing_pages);
+    if (ask) setPageConfirm(ask);
+    else startReanalyze();
+  }, [health, report.running, startingReanalyze, startReanalyze]);
 
   // Resolve the read the report renders. The lightweight history list gives the picked run's id +
   // timestamp; its full read (headline/body/charts) is fetched on demand — only when browsing a
@@ -1258,6 +1272,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
             onBackToLatest={() => setSelectedAnalysisId(null)}
             moveData={moveData}
             report={report}
+            starting={startingReanalyze}
           />
         )}
         {/* !showBrief, not !isDraft: under planView `campaign` is the DB row, and Setup
@@ -1282,6 +1297,11 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
       </div>
       {/* Inside the boundary, under the scroller: it stays put while the tab scrolls, and a
           drawer opened from a tab (Setup's ad preview) still covers it. */}
+      <PageChangedModal
+        since={pageConfirm?.since || null}
+        onClose={() => setPageConfirm(null)}
+        onAnswer={(refreshPages) => { setPageConfirm(null); startReanalyze({ refreshPages }); }}
+      />
       {!showBrief && !isDraft && (
         <MovesDrawer
           data={moveData}

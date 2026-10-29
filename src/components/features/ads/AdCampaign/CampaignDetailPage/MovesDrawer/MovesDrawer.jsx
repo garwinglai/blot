@@ -29,18 +29,23 @@ import { useDragHeight } from "./useDragHeight";
  */
 export default function MovesDrawer({ data, streaming, refreshing, analyzedAt, campaignId, onRefresh, onPlatformCta }) {
   const [open, setOpen] = useState(true);
-  const { ref, active, onScroll, scrollTo } = useSectionScroll("recommended");
+  const { ref, active, onScroll, scrollTo } = useSectionScroll("actions");
   const drag = useDragHeight();
   useEffect(() => { setOpen(true); }, [analyzedAt]);
+  // A run starting opens it too, so its loading state is seen on the click, not just the result.
+  useEffect(() => { if (streaming) setOpen(true); }, [streaming]);
 
-  const { moves, liveCount, historyCount } = data;
+  const { moves, liveCount, actionCount, questionCount, historyCount } = data;
   if (!streaming && liveCount === 0 && historyCount === 0) return null;
 
   const completedCount = moves.completed.length + moves.ledgerCompleted.length;
   const nav = streaming ? [] : [
-    liveCount > 0 && { key: "recommended", label: "Recommended", count: liveCount },
+    actionCount > 0 && { key: "actions", label: "Actions", count: actionCount },
+    questionCount > 0 && { key: "questions", label: "Questions", count: questionCount },
     completedCount > 0 && { key: "completed", label: "Completed", count: completedCount },
   ].filter(Boolean);
+  // A section that is not on the board (no actions this run) cannot be the marked one.
+  const current = nav.some((n) => n.key === active) ? active : nav[0]?.key;
 
   return (
     <section className={`relative shrink-0 rounded-t-2xl border border-b-0 border-slate/20 bg-sand shadow-[0_-10px_30px_-12px_rgba(0,0,0,0.22)] ${drag.dragging ? "select-none" : ""}`}>
@@ -53,7 +58,7 @@ export default function MovesDrawer({ data, streaming, refreshing, analyzedAt, c
         <div
           role="separator"
           aria-orientation="horizontal"
-          aria-label="Resize recommended actions"
+          aria-label="Resize recommendations"
           tabIndex={0}
           onPointerDown={drag.onPointerDown}
           onKeyDown={drag.onKeyDown}
@@ -68,14 +73,7 @@ export default function MovesDrawer({ data, streaming, refreshing, analyzedAt, c
         aria-expanded={open}
         className="flex w-full items-center justify-between gap-3 py-3 pl-6 pr-4 text-left sm:pr-10"
       >
-        <span className="flex items-center gap-2 text-[13px] font-semibold text-ink">
-          Recommended actions
-          {!streaming && liveCount > 0 && (
-            <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-slate/10 px-1.5 text-[11px] font-semibold tabular-nums text-slate">
-              {liveCount}
-            </span>
-          )}
-        </span>
+        <span className="text-[13px] font-semibold text-ink">Recommendations</span>
         <ChevronDownIcon className={`h-4 w-4 shrink-0 text-slate transition-transform duration-200 motion-reduce:transition-none ${open ? "" : "rotate-180"}`} aria-hidden="true" />
       </button>
       <div
@@ -88,7 +86,7 @@ export default function MovesDrawer({ data, streaming, refreshing, analyzedAt, c
             style={drag.height ? { height: drag.height } : undefined}
             className={`flex border-t border-slate/12 ${drag.height ? "" : "max-h-[45vh]"}`}
           >
-            {nav.length > 0 && <MovesNav items={nav} active={active} onPick={scrollTo} />}
+            {nav.length > 0 && <MovesNav items={nav} active={current} onPick={scrollTo} />}
             <div ref={ref} onScroll={onScroll} className="relative min-w-0 flex-1 overflow-y-auto pb-5 pl-5 pr-4 pt-4 sm:pr-10">
               <ReportMoves
                 streaming={streaming}

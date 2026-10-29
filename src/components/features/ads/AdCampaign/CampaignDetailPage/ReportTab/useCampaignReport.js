@@ -26,17 +26,18 @@ export function useCampaignReport({ campaignId, health, onRefresh, enabled }) {
   const [scopeEmpty, setScopeEmpty] = useState(false); // window had no delivery
   const [scopeError, setScopeError] = useState(null); // a real failure (not "no data")
 
-  async function runReport() {
+  // refreshPages: the owner said their website changed since Blot last read it (PageChangedModal).
+  async function runReport({ refreshPages = false } = {}) {
     if (!campaignId) return;
     setRunning(true);
     setError(null);
     setCooldown(null);
-    setStream({ headline: null, body: "", composite_health: null, visuals: null });
+    setStream({ headline: null, body: "", composite_health: null, visuals: null, facts: null, step: null, refreshPages });
     try {
       const res = await fetch(`/api/campaigns/${campaignId}/report`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ timeZone: getUserTimeZone() }),
+        body: JSON.stringify({ timeZone: getUserTimeZone(), refreshPages }),
       });
       if (!res.ok || !res.body) {
         const data = await res.json().catch(() => ({}));
@@ -56,7 +57,8 @@ export function useCampaignReport({ campaignId, health, onRefresh, enabled }) {
         }
         throw new Error(data.error || "Analysis failed");
       }
-      // Read the NDJSON event stream: `context` (visuals) → repeated `analysis`
+      // Read the NDJSON event stream: `step` (the stage the run is actually on), `facts` (the
+      // numbers, drawn while Blot keeps reading), `context` (visuals) → repeated `analysis`
       // (verdict + body filling in as Blot writes) → `done`. Each line is one JSON event.
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
@@ -75,7 +77,11 @@ export function useCampaignReport({ campaignId, health, onRefresh, enabled }) {
           } catch {
             continue;
           }
-          if (evt.type === "context") {
+          if (evt.type === "step") {
+            setStream((s) => ({ ...s, step: evt.step }));
+          } else if (evt.type === "facts") {
+            setStream((s) => ({ ...s, facts: evt.facts || null }));
+          } else if (evt.type === "context") {
             setStream((s) => ({ ...s, visuals: evt.visuals, prior_learnings: evt.prior_learnings || null }));
           } else if (evt.type === "analysis") {
             setStream((s) => ({
