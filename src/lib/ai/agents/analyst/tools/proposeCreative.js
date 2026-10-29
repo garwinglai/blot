@@ -1,5 +1,5 @@
 /**
- * propose_creative tool — the COMMIT step of a creative refresh.
+ * propose_creative tool — the COMMIT step of a creative refresh, or of a new angle in its own ad set.
  *
  * Generation is separate and universal (generate_ad / edit_image, the normal save-to-library image
  * card). This tool does NOT generate. Once the owner has okayed a generated creative, call this with
@@ -7,6 +7,11 @@
  * card (CampaignActionApprovalCard renders the add_creative case). Approve → execute route →
  * addCreativeToAdSet. Keeping commit separate from generation removes the "which card?" ambiguity in
  * a universal chat — the approval card only appears when the owner explicitly commits.
+ *
+ * With `new_ad_set_name` the same card starts a new ad set instead (add_adset_with_creative):
+ * a copy of ad_set_id's audience and settings, with this ad as its first. The card stays
+ * anchored to that source ad set, which is what the execute route checks ownership against
+ * and what completes the test_new_angle card.
  *
  * The image is referenced by its short envelope id (resolved to a URL server-side), so the model
  * never echoes a long signed URL (the tool_use 400 trap). Per feedback_no_hard_blocks the
@@ -42,6 +47,32 @@ async function resolveGeneratedImageUrl(supabase, userId, conversationId, imageI
     if (hit?.url) return hit.url;
   }
   return null;
+}
+
+const NEW_AD_SET_WARNINGS = [
+  {
+    headline: "The new ad set starts Meta's learning phase from zero.",
+    text: "It needs about 50 results over 7 days to settle, and delivery is uneven until then. Your other ad sets keep their learning.",
+    source: "meta_documented",
+    sources_cited: ["Meta Help Center — Learning phase"],
+  },
+];
+
+/** The new ad set's part of the payload, or null when the ad joins the ad set itself. */
+const age = (v) => (Number.isFinite(v) && v >= 13 && v <= 65 ? Math.round(v) : null);
+
+export function newAdSetFields(name, dailyBudgetDollars, { ageMin, ageMax } = {}) {
+  const clean = typeof name === "string" ? name.trim() : "";
+  if (!clean) return null;
+  const cents = Number.isFinite(dailyBudgetDollars) && dailyBudgetDollars > 0 ? Math.round(dailyBudgetDollars * 100) : null;
+  const min = age(ageMin);
+  const max = age(ageMax);
+  return {
+    new_adset_name: clean,
+    ...(cents ? { new_daily_budget_cents: cents } : {}),
+    ...(min ? { new_age_min: min } : {}),
+    ...(max && (!min || max >= min) ? { new_age_max: max } : {}),
+  };
 }
 
 export function createProposeCreativeTool(context) {
@@ -96,13 +127,20 @@ export function createProposeCreativeTool(context) {
         .string()
         .describe("The hook this creative leads with — the actual line or visual idea that stops the scroll, in your words. Recorded alongside the angle."),
       reason: z.string().min(10).describe("Why this creative, grounded in what's fatiguing or winning"),
+      // A new angle in its own ad set (test_new_angle). ad_set_id/ad_set_name are then the ad set
+      // it copies, and the ad becomes the new ad set's first.
+      new_ad_set_name: z.string().optional().describe("Only for a new angle in its OWN ad set (a test_new_angle card): the new ad set's name. ad_set_id and ad_set_name are then the ad set whose audience and settings it copies. Omit to add the ad to ad_set_id itself."),
+      new_ad_set_daily_budget: z.number().optional().describe("With new_ad_set_name, when the campaign sets budgets per ad set: the new ad set's daily budget in DOLLARS (50 for $50). Omit when the campaign holds the budget."),
+      new_ad_set_age_min: z.number().optional().describe("With new_ad_set_name: the new ad set's minimum age, when the card (or the owner) changes it. Omit to keep the copied ad set's."),
+      new_ad_set_age_max: z.number().optional().describe("With new_ad_set_name: the new ad set's maximum age, when the card (or the owner) changes it. Omit to keep the copied ad set's."),
     }),
-    execute: async ({ ad_set_id, ad_set_name, image_id, video_asset_id, headline, cards, message, description, cta_type, link, angle, hook, reason }) => {
+    execute: async ({ ad_set_id, ad_set_name, image_id, video_asset_id, headline, cards, message, description, cta_type, link, angle, hook, reason, new_ad_set_name, new_ad_set_daily_budget, new_ad_set_age_min, new_ad_set_age_max }) => {
       if (!hasCampaignContext) {
         return JSON.stringify({ error: "Open one of your campaigns first and I can add a creative to it." });
       }
 
-      const warnings = [
+      const newAdSet = newAdSetFields(new_ad_set_name, new_ad_set_daily_budget, { ageMin: new_ad_set_age_min, ageMax: new_ad_set_age_max });
+      const warnings = newAdSet ? NEW_AD_SET_WARNINGS : [
         {
           headline: "This restarts Meta's learning phase.",
           text: "Adding a fresh ad to a live ad set is a significant edit, so the ad set re-learns — it must re-earn about 50 conversions over 7 days, and delivery is rougher until it does. Worth it when the current creative is fatiguing.",
@@ -112,7 +150,8 @@ export function createProposeCreativeTool(context) {
       ];
 
       const basePayload = {
-        action_type: "add_creative",
+        ...newAdSet,
+        action_type: newAdSet ? "add_adset_with_creative" : "add_creative",
         entity_type: "adset",
         entity_id: ad_set_id,
         entity_name: ad_set_name,

@@ -42,6 +42,7 @@ const VERB_COPY = {
   edit_adset: "Change where this ad set runs",
   set_account_spend_cap: "Change account spend limit",
   add_creative: "Add a new creative",
+  add_adset_with_creative: "Test a new angle in its own ad set",
 };
 
 // The button says what the click does. "Approve" is right for a change to something
@@ -49,6 +50,7 @@ const VERB_COPY = {
 // read that on the button before it happens, not after.
 const APPROVE_LABEL = {
   add_creative: "Push to Meta",
+  add_adset_with_creative: "Push to Meta",
 };
 
 // Meta platform codes → plain label, with the all-four = Advantage+ shorthand.
@@ -257,7 +259,7 @@ export default function CampaignActionApprovalCard({
     <Shell action_type={action_type} entity_name={entity_name}>
       {/* A refresh has no plan page behind it — this card is the only place the owner
           sees the whole ad before it exists on Meta, so it shows the whole ad. */}
-      {action_type === "add_creative" && <AdSpecPreview payload={payload} />}
+      {(action_type === "add_creative" || action_type === "add_adset_with_creative") && <AdSpecPreview payload={payload} />}
 
       {terse && <p className="text-[13px] text-ink/85 leading-snug">{terse}</p>}
 
@@ -482,6 +484,13 @@ function buildTersePrimary(p, money) {
   }
   if (t === "edit_adset") return `${p.change_summary || `Run on ${humanizePlatforms(p.publisher_platforms)}`}. Restarts Meta's learning phase.`;
   if (t === "add_creative") return `Adds this as a new ad in ${p.entity_name || "the ad set"}, running alongside your current ads.`;
+  if (t === "add_adset_with_creative") {
+    const spend = p.new_daily_budget_cents
+      ? `${money(p.new_daily_budget_cents, { precision: "whole" })}/day of new spend`
+      : "sharing your campaign budget";
+    const ages = p.new_age_min || p.new_age_max ? ` but ages ${p.new_age_min || "same"} to ${p.new_age_max || "same"}` : "";
+    return `Starts "${p.new_adset_name}", a new ad set with the same audience and settings as ${p.entity_name || "the ad set"}${ages}, ${spend}, with this ad as its first.`;
+  }
   if (t === "archive") return "I'll stop managing it. Your data stays in Meta.";
   if (t === "pause") return "Ads stop delivering. Resume anytime.";
   if (t === "resume") return "Ads start delivering again.";
@@ -537,6 +546,7 @@ function buildResultSummary(action_type, payload, data, money) {
   if (action_type === "archive") return `Archived ${ent} on Meta. This is permanent.`;
   if (action_type === "edit_adset") return `Now running on ${humanizePlatforms(data?.result?.publisher_platforms || payload.publisher_platforms)}. Meta is re-learning.`;
   if (action_type === "add_creative") return `Added to ${payload.entity_name || "the ad set"}. Meta is reviewing it now and it starts delivering once that clears.`;
+  if (action_type === "add_adset_with_creative") return `Started "${payload.new_adset_name}" with this ad. Meta is reviewing it now and it starts delivering once that clears.`;
   if (action_type === "scale") {
     return `Scaled to ${money(payload.new_budget_cents, { precision: "whole" })}. I'll keep an eye on your cost per result for the next couple of days.`;
   }

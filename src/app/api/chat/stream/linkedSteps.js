@@ -13,9 +13,10 @@
  * marked, is code and is asserted in __tests__/linkedSteps.test.js.
  */
 
-/** A step's human title, falling back to the raw verb when the model gave none. */
+/** A step's exact change, else its title, falling back to the raw verb when the model gave none. */
 function stepTitle(step) {
-  return step?.signal_data?.title || step?.action_type || "step";
+  // The exact change the analysis decided for this step, when it wrote one.
+  return step?.proposed_value?.summary || step?.signal_data?.title || step?.action_type || "step";
 }
 
 /** "kill_adset on adset 123" — what the step does and to what. */

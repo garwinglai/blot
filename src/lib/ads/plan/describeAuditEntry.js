@@ -66,6 +66,7 @@ const TITLE_OF_ACTION = {
   duplicate: "Duplicated",
   edit_adset: "Ad set edited",
   add_creative: "Creative added",
+  add_adset_with_creative: "New ad set started",
   set_account_spend_cap: "Account spend cap changed",
 };
 

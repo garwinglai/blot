@@ -24,6 +24,8 @@ import { updateCampaign, copyCampaign, archiveCampaign, setAccountSpendCap } fro
 import { getAdAccountSpendingStatus, getParentCampaignId } from "@/services/meta/campaigns/read";
 import { syncAgentsToCampaignStatus } from "@/services/scheduler/campaignAgents";
 import { updateAdSet, archiveAdSet } from "@/services/meta/adsets/write";
+import { createAdSetLike } from "@/services/meta/adsets/createAdSetLike";
+import { fulfillRecommendations } from "@/services/campaign/fulfillRecommendations";
 import { bulkUpdateAds, archiveAd, addCreativeToAdSet, addCarouselToAdSet, addVideoToAdSet } from "@/services/meta/ads/write";
 import { fetchPageId, fetchInstagramUserId } from "@/services/meta/campaigns/push";
 import { fetchLiveAdSetIdentity } from "@/services/meta/identity/liveAdSetIdentity";
@@ -37,21 +39,8 @@ import { buildAdName } from "@/lib/ads/plan/naming";
 // read-back confirmation, and this route is the auth + ledger shell around them.
 import { executeEditCampaign, executeEditAdSet, executeEditAd } from "@/services/meta/liveEdits";
 
-const VALID_ACTIONS = new Set(["pause", "resume", "scale", "duplicate", "revert", "archive", "edit_campaign", "edit_adset", "edit_ad", "add_creative", "set_account_spend_cap", "dismissed"]);
+const VALID_ACTIONS = new Set(["pause", "resume", "scale", "duplicate", "revert", "archive", "edit_campaign", "edit_adset", "edit_ad", "add_creative", "add_adset_with_creative", "set_account_spend_cap", "dismissed"]);
 const VALID_ENTITY_TYPES = new Set(["campaign", "adset", "ad", "account"]);
-
-// Which report-recommendation action_types a given executed action fulfills. When the action
-// lands on Meta, its campaign's matching pending recommendation card(s) get marked executed so
-// the report shows them complete (checkmark) instead of still-actionable — closing the loop.
-const FULFILLS_RECOMMENDATIONS = {
-  scale: ["scale_budget", "reduce_budget", "budget_change_under_20pct", "budget_change_over_20pct"],
-  pause: ["kill_ad", "kill_adset", "pause_campaign"],
-  resume: ["unpause_campaign"],
-  archive: ["kill_ad", "kill_adset"],
-  edit_adset: ["placement_edit"],
-  edit_campaign: ["bid_strategy_change"],
-  add_creative: ["refresh_creative"],
-};
 
 export async function POST(request) {
   const startedAt = new Date().toISOString();
@@ -207,6 +196,14 @@ export async function POST(request) {
         });
         break;
 
+      case "add_adset_with_creative":
+        result = await executeAddAdSetWithCreative({
+          accessToken, adAccountId, entity_id, actionParams: enrichedParams,
+          timeZone: typeof timeZone === "string" ? timeZone : null,
+          integrationMetadata: integration.metadata || null,
+        });
+        break;
+
       case "set_account_spend_cap":
         // Always the user's OWN account (adAccountId from their integration), never entity_id.
         result = await executeSetSpendCap({ accessToken, adAccountId, actionParams: enrichedParams });
@@ -247,7 +244,7 @@ export async function POST(request) {
   // against its Meta id. The analyzer's live-ad → angle/hook join (fetchCreativeAngles)
   // can then attribute the result to its angle. Best-effort: the ad is already live, so
   // a bookkeeping failure must never surface as a failed push.
-  if (!errorMessage && action_type === "add_creative" && result?.adId) {
+  if (!errorMessage && (action_type === "add_creative" || action_type === "add_adset_with_creative") && result?.adId) {
     try {
       await recordRefreshCreative({
         supabase, userId: user.id, result,
@@ -277,23 +274,12 @@ export async function POST(request) {
   }
 
   // Close the recommendation loop: a successful action fulfills its campaign's matching pending
-  // recommendation card(s). Mark them executed so the report renders them complete (checkmark,
-  // Ask-Blot only) instead of still offering Next. Best-effort — never blocks the response.
-  const fulfilledTypes = FULFILLS_RECOMMENDATIONS[action_type];
-  if (!errorMessage && parentMetaCampaignId && fulfilledTypes?.length) {
-    let markQuery = supabase
-      .from("lifecycle_actions")
-      .update({ status: "executed", executed_at: startedAt })
-      .eq("user_id", user.id)
-      .eq("campaign_id", parentMetaCampaignId)
-      .eq("status", "pending")
-      .in("action_type", fulfilledTypes);
-    // Scope to the exact entity acted on, so pausing one fatigued ad doesn't mark every kill_ad
-    // card in the campaign done. Campaign-level budget recs store entity_id == campaign, so this
-    // still matches them; it only narrows the multi-card (per-ad / per-ad-set) case.
-    if (entity_id) markQuery = markQuery.eq("entity_id", entity_id);
-    const { error: markErr } = await markQuery;
-    if (markErr) console.warn("[campaign-actions] mark recommendation executed failed:", markErr.message);
+  // card(s), which then render complete, with what was done beside what Blot recommended.
+  if (!errorMessage && parentMetaCampaignId) {
+    await fulfillRecommendations({
+      supabase, userId: user.id, campaignId: parentMetaCampaignId,
+      actionType: action_type, entityId: entity_id, params: enrichedParams, at: startedAt,
+    });
   }
 
   if (errorMessage) {
@@ -531,8 +517,38 @@ async function pageBackedIdentity({ accessToken, pageId, integrationMetadata }) 
   return pbia.id || null;
 }
 
+/**
+ * A new angle in its own ad set: an ad set set up like `entity_id` (createAdSetLike), this ad as
+ * its first, then switched on.
+ *
+ * ⚠️ NEVER LEAVE AN EMPTY AD SET BEHIND. It is created paused and only switched on once its ad
+ * exists. If the ad fails, the new ad set is archived, so a failed push does not leave a stray
+ * ad set in the owner's account that a later read would misread as a choice they made.
+ */
+async function executeAddAdSetWithCreative({ accessToken, adAccountId, entity_id, actionParams, timeZone, integrationMetadata }) {
+  const adSet = await createAdSetLike(accessToken, adAccountId, {
+    sourceAdSetId: entity_id,
+    name: actionParams.new_adset_name,
+    dailyBudgetCents: actionParams.new_daily_budget_cents || null,
+    ageMin: actionParams.new_age_min || null,
+    ageMax: actionParams.new_age_max || null,
+  });
+  try {
+    // The new ad set has no ads yet, so its Page and Instagram account come from the one it copies.
+    const ad = await executeAddCreative({
+      accessToken, adAccountId, entity_id: adSet.id, identityAdSetId: entity_id,
+      actionParams, timeZone, integrationMetadata,
+    });
+    await updateAdSet(accessToken, adSet.id, { status: "ACTIVE" });
+    return { ...ad, newAdSetId: adSet.id, campaignHoldsBudget: adSet.campaignHoldsBudget };
+  } catch (err) {
+    await archiveAdSet(accessToken, adSet.id).catch((e) => console.warn("[campaign-actions] archive of empty ad set failed:", e.message));
+    throw err;
+  }
+}
+
 async function executeAddCreative({
-  accessToken, adAccountId, entity_id, actionParams, timeZone = null, integrationMetadata = null,
+  accessToken, adAccountId, entity_id, actionParams, timeZone = null, integrationMetadata = null, identityAdSetId = entity_id,
 }) {
   const { media_type, cards, image_url, video_url, thumbnail_url, message, headline, description, link, cta_type, page_id, instagram_user_id, name, status, angle } = actionParams;
   // {Angle} | {Format} | {Launch date}, the name every Blot ad carries. A refresh has the
@@ -542,7 +558,7 @@ async function executeAddCreative({
     { timeZone },
   );
 
-  const live = await fetchLiveAdSetIdentity(accessToken, entity_id);
+  const live = await fetchLiveAdSetIdentity(accessToken, identityAdSetId);
   const pageId = page_id || live.pageId || (await fetchPageId(accessToken, adAccountId));
   if (!pageId) throw new Error("Couldn't resolve a Facebook Page to run the ad under. Connect a page in Settings.");
 

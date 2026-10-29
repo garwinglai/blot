@@ -45,6 +45,7 @@ import { inferBusinessModel } from "@/playbooks/businessModelMap";
 import { relativeTime } from "@/lib/utils/dateFormat";
 import { getLever } from "@/lib/ads/actions/registry";
 import { buildLinkedStepsDirective, collectGroupSteps } from "./linkedSteps";
+import { decidedChangeLines } from "./decidedChange";
 import { parseFocusIntent, focusIntentLine } from "./focusIntent";
 import { rememberDefaultAdAccount } from "@/lib/ads/meta/resolveAdAccount";
 
@@ -778,7 +779,7 @@ export async function POST(request) {
       if (focus_recommendation_id && /^[0-9a-f-]{36}$/i.test(focus_recommendation_id)) {
         const { data: rec } = await supabase
           .from("lifecycle_actions")
-          .select("action_type, entity_type, entity_id, reasoning, signal_data, status, executed_at, campaign_id, priority_rank")
+          .select("action_type, entity_type, entity_id, reasoning, signal_data, proposed_value, status, executed_at, campaign_id, priority_rank")
           .eq("id", focus_recommendation_id)
           .eq("user_id", user.id)
           .maybeSingle();
@@ -801,7 +802,7 @@ export async function POST(request) {
           if (sd.group_id) {
             const { data: siblings } = await supabase
               .from("lifecycle_actions")
-              .select("action_type, entity_type, entity_id, reasoning, signal_data, status, priority_rank")
+              .select("action_type, entity_type, entity_id, reasoning, signal_data, proposed_value, status, priority_rank")
               .eq("user_id", user.id)
               .eq("campaign_id", rec.campaign_id)
               .in("status", ["pending", "executed"])
@@ -863,9 +864,10 @@ export async function POST(request) {
             // exec directive below is unchanged: it still describes HOW a lever runs in chat,
             // which is per-step, and each step still surfaces its own approval card.
             const groupLine = buildLinkedStepsDirective(groupSteps);
-            // The move is sound but never named an ad set, and this campaign has several. The
-            // guard keeps it at campaign level and requires the missing fact to be settled HERE
-            // — so the "never ask which entity" rule below has to be lifted for exactly this one fact.
+            // LEGACY CARDS ONLY. Analyses before 2026-10-28 kept a creative move that named no ad set
+            // at campaign level with this flag. New ones always name it (placeCreative), but a
+            // flagged card can still be open on a board, so the "never ask which entity" rule
+            // below is lifted for exactly this one fact on those.
             const adSetChoiceLine = sd.needs_adset_choice
               ? `\n⚠️ This move does not name an ad set yet, and this campaign has more than one. That single fact is the only thing missing, so settle it before you build: say which ad set you would put it in and why, from the campaign data above, and let them confirm or pick another. Do NOT ask which campaign — it is this one — and do NOT guess the ad set silently.`
               : "";
@@ -874,6 +876,7 @@ export async function POST(request) {
               + `The owner opened this chat by clicking a specific recommendation on the campaign report. Work THIS move with them:\n`
               + groupLine
               + `- Move: ${move} (${rec.action_type})\n`
+              + decidedChangeLines(rec.proposed_value, rec.action_type)
               + `- Applies to: ${rec.entity_type}${rec.entity_id ? ` (${rec.entity_id})` : ""}${adSetChoiceLine}\n`
               + `- Why, from your own analysis: ${rec.reasoning || "see the analysis above"}`
               + (sd.goal ? `\n- Goal: ${sd.goal}` : "")
