@@ -6,6 +6,7 @@
  */
 
 import { NextResponse } from "next/server";
+import { loadDraftRow } from "@/lib/ads/cohortDraft/draftStore";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { spendGate } from "@/lib/billing/creditGate";
 import { appendAuditEntry, buildStrategicSnapshot } from "@/lib/ads/business/planAudit";
@@ -212,12 +213,7 @@ export async function POST(request, { params }) {
     // ── Every ad Meta sends to a page has a link ──
     // The same gate the Review step shows. A stale client or a direct call would otherwise reach
     // Meta with a link-less sales ad and fail mid-create; nothing stands in for a missing link.
-    const { data: linkCohort } = await supabase
-      .from("creative_cohort_drafts")
-      .select("creatives")
-      .eq("plan_id", id)
-      .eq("user_id", user.id)
-      .maybeSingle();
+    const linkCohort = await loadDraftRow(supabase, user.id, id);
     const destination = checkDestination({ planData: plan.plan_data, creatives: linkCohort?.creatives || [] });
     if (!destination.ok) {
       log("blocked_destination", { missing: destination.meta?.missing_ad_indexes || [] });
@@ -582,6 +578,7 @@ export async function POST(request, { params }) {
             campaignResults: result.campaignResults,
             entityIdFor,
             generatedAds,
+            creativeIds: prepared.creativeIds,
           });
           log("ads_recorded", recorded);
 

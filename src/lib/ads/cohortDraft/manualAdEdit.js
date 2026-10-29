@@ -5,7 +5,7 @@
  * (each ad needs enough daily spend to deliver), so one more ad changes the
  * math. So a single call does all three writes that keep the plan honest:
  *
- *   1. the box            → creative_cohort_drafts.creatives
+ *   1. the box            → its own ad_creatives row (draftStore)
  *   2. the plan's count   → plan_data.test_structure.ad_count (+/- 1)
  *   3. the edit ledger    → conversations.metadata.edit_ledger
  *
@@ -20,9 +20,10 @@
 
 import {
   makeBlankCreative,
-  reconcileStatuses,
   isCreativeStarted,
 } from "@/lib/ads/cohortDraft/cohortDraftShape";
+import { loadDraftRow as loadDraft } from "@/lib/ads/cohortDraft/draftStore";
+import { saveCreatives, isAdIndexTaken } from "@/lib/ads/cohortDraft/draftSave";
 import {
   buildTestStructureUpdate,
   deepMergePlanData,
@@ -34,8 +35,6 @@ import { getPlanLandingUrl } from "@/lib/ads/plan/planAccessors";
 import { mergeLedger } from "@/lib/ads/business/editLedger";
 import { hasStrategicEdit } from "@/lib/ads/business/restrategizeDiff";
 
-const DRAFT_COLUMNS = "id, plan_id, user_id, creatives, locked_state, created_at, updated_at";
-
 async function loadPlan(supabase, userId, planId) {
   const { data } = await supabase
     .from("campaign_plans")
@@ -46,32 +45,9 @@ async function loadPlan(supabase, userId, planId) {
   return data || null;
 }
 
-async function loadDraft(supabase, userId, planId) {
-  const { data } = await supabase
-    .from("creative_cohort_drafts")
-    .select(DRAFT_COLUMNS)
-    .eq("plan_id", planId)
-    .eq("user_id", userId)
-    .maybeSingle();
-  return data || null;
-}
-
-async function saveCreatives(supabase, userId, planId, creatives, lockedState) {
-  const { data, error } = await supabase
-    .from("creative_cohort_drafts")
-    .upsert(
-      {
-        plan_id: planId,
-        user_id: userId,
-        creatives: reconcileStatuses(creatives),
-        locked_state: lockedState && typeof lockedState === "object" ? lockedState : {},
-      },
-      { onConflict: "plan_id" },
-    )
-    .select(DRAFT_COLUMNS)
-    .single();
-  if (error) throw new Error(error.message);
-  return data;
+/** The plan's ads, writing only the ones that changed from `base` (draftSave). */
+function saveAds(supabase, userId, planId, next, base) {
+  return saveCreatives(supabase, userId, planId, next, { base });
 }
 
 /**
@@ -157,25 +133,39 @@ export async function addAdToPlan({ supabase, userId, planId, adSetIndex = 0 }) 
   const maxSet = Math.max(0, adSets.length - 1);
   const targetSet = Math.min(Math.max(Number(adSetIndex) || 0, 0), maxSet);
 
-  const draft = await loadDraft(supabase, userId, planId);
-  const creatives = Array.isArray(draft?.creatives) ? draft.creatives : [];
   // max+1 fills gaps in the MIDDLE (deleting ad 2 of 4 leaves 0,1,3 and the next
   // add is 4), but it DOES hand back the top index: delete the last ad and the
   // next one takes its number. Anything keyed on ad_index therefore has to treat
   // an index as "whichever box holds it right now", never as a durable id for a
-  // particular ad — see the prune in CreativeStagedView.
-  const adIndex = creatives.reduce((m, c) => Math.max(m, c?.ad_index ?? -1), -1) + 1;
+  // particular ad — see the prune in CreativeStagedView. A launched ad is joined by
+  // its own row id (meta_ad_versions), never by this number.
+  //
+  // ⚠️ Two adds at once both compute the same max+1. The table allows one current ad
+  // per number, so the second insert is refused; it re-reads and takes the next one.
+  let draft = null;
+  let creatives = [];
+  let adIndex = null;
+  let next = [];
+  let savedDraft = null;
+  for (let attempt = 0; attempt < 3 && !savedDraft; attempt++) {
+    draft = await loadDraft(supabase, userId, planId);
+    creatives = Array.isArray(draft?.creatives) ? draft.creatives : [];
+    adIndex = creatives.reduce((m, c) => Math.max(m, c?.ad_index ?? -1), -1) + 1;
+    next = [
+      ...creatives,
+      makeBlankCreative({
+        ad_index: adIndex,
+        ad_set_index: targetSet,
+        landing_url: getPlanLandingUrl(plan.plan_data),
+      }),
+    ];
+    try {
+      savedDraft = await saveAds(supabase, userId, planId, next, creatives);
+    } catch (err) {
+      if (!isAdIndexTaken(err) || attempt === 2) throw err;
+    }
+  }
 
-  const next = [
-    ...creatives,
-    makeBlankCreative({
-      ad_index: adIndex,
-      ad_set_index: targetSet,
-      landing_url: getPlanLandingUrl(plan.plan_data),
-    }),
-  ];
-
-  const savedDraft = await saveCreatives(supabase, userId, planId, next, draft?.locked_state);
   const persisted = (savedDraft?.creatives || []).some((c) => c?.ad_index === adIndex);
   console.info("[plan/ads] add", {
     plan_id: planId,
@@ -259,7 +249,7 @@ export async function removeAdsFromPlan({
   }
 
   const next = creatives.filter((c) => !removed.includes(c?.ad_index));
-  const savedDraft = await saveCreatives(supabase, userId, planId, next, draft?.locked_state);
+  const savedDraft = await saveAds(supabase, userId, planId, next, creatives);
   const { plan: updatedPlan, editLedger, synced } = await syncPlanCount(
     supabase,
     userId,
@@ -282,8 +272,8 @@ export async function removeAdsFromPlan({
  * Remove an ad set AND the ads inside it.
  *
  * ⚠️ An ad set is the box its ads live in: deleting it must delete them too.
- * `buildRemoveAdSet` only ever edits plan_data; the ad boxes live on a different
- * row (creative_cohort_drafts) keyed by `ad_set_index`, so leaving them alone
+ * `buildRemoveAdSet` only ever edits plan_data; the ad boxes live in their own rows
+ * (ad_creatives) keyed by `ad_set_index`, so leaving them alone
  * strands them pointing at an index that no longer exists, and
  * `getCreativeAdSetIndex`'s clamp silently re-homes them into the surviving set.
  *
@@ -358,7 +348,7 @@ export async function removeAdSetFromPlan({ supabase, userId, planId, adSetIndex
   // surviving box's ad_set_index, and those have to persist with the removal.
   let savedDraft = draft;
   if (creatives.length > 0) {
-    savedDraft = await saveCreatives(supabase, userId, planId, nextCreatives, draft?.locked_state);
+    savedDraft = await saveAds(supabase, userId, planId, nextCreatives, creatives);
   }
 
   console.info("[plan/ad-sets] remove", {
@@ -416,7 +406,7 @@ export async function moveAdToAdSet({ supabase, userId, planId, adIndex, adSetIn
   }
 
   const next = creatives.map((c) => (c?.ad_index === adIndex ? { ...c, ad_set_index: adSetIndex } : c));
-  const savedDraft = await saveCreatives(supabase, userId, planId, next, draft?.locked_state);
+  const savedDraft = await saveAds(supabase, userId, planId, next, creatives);
   console.info("[plan/ads] move", { plan_id: planId, ad_index: adIndex, from_ad_set: from, to_ad_set: adSetIndex });
 
   return { ok: true, adIndex, adSetIndex, moved: from !== adSetIndex, draft: savedDraft };

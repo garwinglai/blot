@@ -10,6 +10,7 @@
  */
 
 import { fetchCampaignHealthData } from "./fetchCampaignHealthData";
+import { syncAdVersions } from "@/services/metaAds/syncAdVersions";
 import { formatWordingResults } from "@/lib/ads/creative/wordingResults";
 import { fetchFreshCampaignData } from "./fetchFreshData";
 import { buildPlanSummary } from "./onDemand/planSummary";
@@ -292,6 +293,9 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
     // never pushed. The block below it covers only what Meta still returns, which
     // silently forgets an idea the moment its ad is killed — and a killed ad is
     // exactly the one whose angle must not be re-pitched.
+    // Record any ad changed in Ads Manager since Blot last looked, BEFORE reading the history,
+    // so the history credits each ad's results to the words it is actually showing.
+    if (freshData?.adCreatives?.length) await syncAdVersions(supabase, userId, freshData.adCreatives);
     const creativeLedger = await fetchCreativeLedger(supabase, userId, campaignId);
     if (creativeLedger.length) {
       const liveById = Object.fromEntries(

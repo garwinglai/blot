@@ -14,7 +14,8 @@
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
 import { makeBlankCreative, deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
-import { loadDraft, writeDraft, patchPhaseState } from "@/lib/ai/agents/blot/creativePhase/tools/sharedHelpers";
+import { updateDraft, patchPhaseState } from "@/lib/ai/agents/blot/creativePhase/tools/sharedHelpers";
+import { isAdIndexTaken } from "@/lib/ads/cohortDraft/draftSave";
 import { PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhase/phaseState";
 import { runGeneration } from "@/lib/ai/agents/blot/creativePhase/generation/runGeneration";
 import { spendGate } from "@/lib/billing/creditGate";
@@ -66,27 +67,43 @@ export async function POST(request, { params }) {
   const adSetRole = role === "retargeting" || role === "retention" ? "retargeting" : "cold";
 
   // Append one box per requested ad, bound to the new set. ad_index is unique
-  // across the whole cohort (the bridge keys binds by it).
-  const { creatives, locked_state } = await loadDraft(supabase, user.id, planId);
-  let nextIndex = (creatives || []).reduce((m, c) => Math.max(m, c?.ad_index ?? -1), -1) + 1;
-  const newBoxes = ads.slice(0, 10).map((a) => {
-    const box = makeBlankCreative({ ad_index: nextIndex++, ad_set_role: adSetRole, ad_set_index: adSetIndex });
-    const angleText = typeof a?.angle === "string" ? a.angle.trim() : "";
-    box.angle = angleText ? { label: angleText.slice(0, 80), description: angleText } : null;
-    if (a?.seed_asset_id) {
-      // How to use the user's shared image — drop_in = run it AS-IS (no image gen,
-      // just write copy), replicate = keep that ad's exact layout and swap in the
-      // product + words, like_this = recreate its look around the product, seed =
-      // generate a new ad from it. Blot sets this from the [SHARED IMAGES] read;
-      // default drop_in so a shared image the user wants USED isn't regenerated.
-      // `replicate` MUST stay in this list: falling back to drop_in would run the
-      // reference ad's own pixels as the user's ad, product and all.
-      const use = ["drop_in", "replicate", "like_this", "seed"].includes(a?.seed_use) ? a.seed_use : "drop_in";
-      box.provided_image = { asset_id: String(a.seed_asset_id), use };
+  // across the whole cohort (the launch keys each Meta ad's draft by it). Only the
+  // appended boxes are written; if another add took the same numbers first, the
+  // table refuses this one and it re-reads and numbers again.
+  const boxesFor = (creatives) => {
+    let nextIndex = (creatives || []).reduce((m, c) => Math.max(m, c?.ad_index ?? -1), -1) + 1;
+    return ads.slice(0, 10).map((a) => {
+      const box = makeBlankCreative({ ad_index: nextIndex++, ad_set_role: adSetRole, ad_set_index: adSetIndex });
+      const angleText = typeof a?.angle === "string" ? a.angle.trim() : "";
+      box.angle = angleText ? { label: angleText.slice(0, 80), description: angleText } : null;
+      if (a?.seed_asset_id) {
+        // How to use the user's shared image — drop_in = run it AS-IS (no image gen,
+        // just write copy), replicate = keep that ad's exact layout and swap in the
+        // product + words, like_this = recreate its look around the product, seed =
+        // generate a new ad from it. Blot sets this from the [SHARED IMAGES] read;
+        // default drop_in so a shared image the user wants USED isn't regenerated.
+        // `replicate` MUST stay in this list: falling back to drop_in would run the
+        // reference ad's own pixels as the user's ad, product and all.
+        const use = ["drop_in", "replicate", "like_this", "seed"].includes(a?.seed_use) ? a.seed_use : "drop_in";
+        box.provided_image = { asset_id: String(a.seed_asset_id), use };
+      }
+      return box;
+    });
+  };
+  let newBoxes = [];
+  let creatives = [];
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      await updateDraft(supabase, user.id, planId, (current) => {
+        creatives = current || [];
+        newBoxes = boxesFor(creatives);
+        return { creatives: [...creatives, ...newBoxes] };
+      });
+      break;
+    } catch (err) {
+      if (!isAdIndexTaken(err) || attempt === 2) throw err;
     }
-    return box;
-  });
-  await writeDraft(supabase, user.id, planId, [...(creatives || []), ...newBoxes], locked_state);
+  }
   console.info(
     `[chat:flow] build-ad-set-creatives wrote ${newBoxes.length} box(es) modes=`
     + JSON.stringify(newBoxes.map((b) => b.provided_image?.use || "generate")),

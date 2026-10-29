@@ -11,8 +11,10 @@ vi.mock("../sharedHelpers", () => ({
 vi.mock("../../generation/regenerateV2", () => ({ resolveAdMediaType: async (_s, _u, box) => box.media || "image" }));
 
 const { createAskRedrawOptionsTool } = await import("../askRedrawOptions");
-const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: { creatives } }) };
-const run = (input) => createAskRedrawOptionsTool({ supabase: { from: () => query }, userId: "u1" }).execute(input).then(JSON.parse);
+const { fakeDraftDb } = await import("@/lib/ads/cohortDraft/__tests__/fakeDraftDb");
+// The draft store over the current `creatives`, rebuilt per query so each test's ads apply.
+const supabase = { from: (table) => fakeDraftDb({ drafts: [{ plan_id: "plan1", user_id: "u1", creatives }] }).from(table) };
+const run = (input) => createAskRedrawOptionsTool({ supabase, userId: "u1" }).execute(input).then(JSON.parse);
 const built = (i, label, over = {}) => ({ ad_index: i, asset_id: `a${i}`, angle: { label }, cta: "SHOP_NOW", copy: { primary_texts: [{ text: "p" }], headlines: [{ text: "h" }] }, ...over });
 
 describe("ask_redraw_options", () => {

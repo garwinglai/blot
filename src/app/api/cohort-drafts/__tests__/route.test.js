@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-// Mock auth + supabase BEFORE importing the route.
+// Mock auth + supabase BEFORE importing the route. The store is real (draftStore over
+// fakeDraftDb); only the plan-ownership lookup is stubbed.
 const mockState = {
   user: { id: "user-1" },
   authError: null,
@@ -8,20 +9,20 @@ const mockState = {
   plan: { id: "11111111-1111-1111-1111-111111111111" },
   planError: null,
   draft: null,
-  draftError: null,
-  upsertResult: { data: null, error: null },
-  deleteError: null,
-  patchUpdateResult: { data: null, error: null },
+  failOn: null,
+  launched: [],
 };
 
 const VALID_PLAN_ID = "11111111-1111-1111-1111-111111111111";
+let db = null;
 
 vi.mock("@/lib/utils/withAuth", () => ({
-  getAuthUser: async () => ({
-    user: mockState.user,
-    error: mockState.authError,
-    supabase: {
-      from(table) {
+  getAuthUser: async () => {
+    db = fakeDraftDb({
+      drafts: mockState.draft ? [{ plan_id: VALID_PLAN_ID, user_id: "user-1", ...mockState.draft }] : [],
+      failOn: mockState.failOn,
+      launched: mockState.launched,
+      other: (table) => {
         if (table === "campaign_plans") {
           return {
             select: () => ({
@@ -33,40 +34,14 @@ vi.mock("@/lib/utils/withAuth", () => ({
             }),
           };
         }
-        if (table === "creative_cohort_drafts") {
-          return {
-            select: () => ({
-              eq: () => ({
-                eq: () => ({
-                  maybeSingle: async () => ({ data: mockState.draft, error: mockState.draftError }),
-                }),
-              }),
-            }),
-            upsert: () => ({
-              select: () => ({
-                single: async () => mockState.upsertResult,
-              }),
-            }),
-            update: () => ({
-              eq: () => ({
-                select: () => ({
-                  single: async () => mockState.patchUpdateResult,
-                }),
-              }),
-            }),
-            delete: () => ({
-              eq: () => ({
-                eq: async () => ({ error: mockState.deleteError }),
-              }),
-            }),
-          };
-        }
         return null;
       },
-    },
-  }),
+    });
+    return { user: mockState.user, error: mockState.authError, supabase: db };
+  },
 }));
 
+const { fakeDraftDb } = await import("@/lib/ads/cohortDraft/__tests__/fakeDraftDb");
 import { GET, PUT, DELETE } from "../[planId]/route";
 import { PATCH } from "../[planId]/rows/[adIndex]/route";
 
@@ -86,16 +61,8 @@ beforeEach(() => {
   mockState.plan = { id: VALID_PLAN_ID };
   mockState.planError = null;
   mockState.draft = null;
-  mockState.draftError = null;
-  mockState.upsertResult = {
-    data: { id: "d1", plan_id: VALID_PLAN_ID, user_id: "user-1", creatives: [], locked_state: {} },
-    error: null,
-  };
-  mockState.deleteError = null;
-  mockState.patchUpdateResult = {
-    data: { id: "d1", plan_id: VALID_PLAN_ID, user_id: "user-1", creatives: [], locked_state: {} },
-    error: null,
-  };
+  mockState.failOn = null;
+  mockState.launched = [];
 });
 
 afterEach(() => {
@@ -127,16 +94,16 @@ describe("GET /api/cohort-drafts/[planId]", () => {
 
   it("returns existing draft", async () => {
     mockState.draft = {
-      id: "d1", plan_id: VALID_PLAN_ID, user_id: "user-1",
       creatives: [{ ad_index: 0, ad_set_role: "cold", status: "empty" }],
       locked_state: {},
-      created_at: "2026-05-22", updated_at: "2026-05-22",
     };
     const res = await GET(makeReq(), { params: Promise.resolve({ planId: VALID_PLAN_ID }) });
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.draft.id).toBe("d1");
+    expect(body.draft.plan_id).toBe(VALID_PLAN_ID);
     expect(body.draft.creatives).toHaveLength(1);
+    // Each ad's own row id travels with it, so the launch can record which version ran.
+    expect(Object.keys(body.draft.creative_ids)).toEqual(["0"]);
   });
 });
 
@@ -186,6 +153,21 @@ describe("PUT /api/cohort-drafts/[planId]", () => {
     const body = await res.json();
     expect(body.draft).toBeDefined();
     expect(body.draft.plan_id).toBe(VALID_PLAN_ID);
+    expect(db.ads(VALID_PLAN_ID)).toEqual([expect.objectContaining({ ad_index: 0, ad_set_role: "cold" })]);
+    expect(db.session(VALID_PLAN_ID).locked_state).toEqual({ "0": { angle: true } });
+  });
+
+  // An ad that ran is what Meta showed; rewriting it here would credit new words with old spend.
+  it("refuses with 409 to change an ad that is live on Meta", async () => {
+    mockState.draft = { creatives: [{ ad_index: 0, ad_set_role: "cold" }] };
+    mockState.launched = [0];
+    const res = await PUT(
+      makeReq("PUT", { creatives: [{ ad_index: 0, ad_set_role: "retargeting" }] }),
+      { params: Promise.resolve({ planId: VALID_PLAN_ID }) },
+    );
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("creative_launched");
+    expect(db.ads(VALID_PLAN_ID)[0].ad_set_role).toBe("cold");
   });
 });
 
@@ -207,7 +189,7 @@ describe("DELETE /api/cohort-drafts/[planId]", () => {
   });
 
   it("returns 500 on DB error", async () => {
-    mockState.deleteError = { message: "rls violation" };
+    mockState.failOn = { table: "creative_cohort_drafts", kind: "delete", message: "rls violation" };
     const res = await DELETE(makeReq("DELETE"), { params: Promise.resolve({ planId: VALID_PLAN_ID }) });
     expect(res.status).toBe(500);
   });
@@ -262,11 +244,7 @@ describe("PATCH /api/cohort-drafts/[planId]/rows/[adIndex]", () => {
   });
 
   it("returns 404 when ad_index is not in the draft", async () => {
-    mockState.draft = {
-      id: "d1", plan_id: VALID_PLAN_ID, user_id: "user-1",
-      creatives: [{ ad_index: 5, ad_set_role: "cold" }],
-      locked_state: {},
-    };
+    mockState.draft = { creatives: [{ ad_index: 5, ad_set_role: "cold" }], locked_state: {} };
     const res = await PATCH(patchReq({ row_key: "landing_url", value: "https://example.com" }), {
       params: Promise.resolve({ planId: VALID_PLAN_ID, adIndex: "0" }),
     });
@@ -274,24 +252,14 @@ describe("PATCH /api/cohort-drafts/[planId]/rows/[adIndex]", () => {
   });
 
   it("updates a row and returns the updated draft", async () => {
-    mockState.draft = {
-      id: "d1", plan_id: VALID_PLAN_ID, user_id: "user-1",
-      creatives: [{ ad_index: 0, ad_set_role: "cold" }],
-      locked_state: {},
-    };
-    mockState.patchUpdateResult = {
-      data: {
-        id: "d1", plan_id: VALID_PLAN_ID, user_id: "user-1",
-        creatives: [{ ad_index: 0, ad_set_role: "cold", landing_url: "https://updated.example.com", status: "in_progress" }],
-        locked_state: {},
-      },
-      error: null,
-    };
+    mockState.draft = { creatives: [{ ad_index: 0, ad_set_role: "cold" }, { ad_index: 1, ad_set_role: "cold" }], locked_state: {} };
     const res = await PATCH(patchReq({ row_key: "landing_url", value: "https://updated.example.com" }), {
       params: Promise.resolve({ planId: VALID_PLAN_ID, adIndex: "0" }),
     });
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.draft.creatives[0].landing_url).toBe("https://updated.example.com");
+    // Only the edited ad is written.
+    expect(db.writes.filter((w) => w.table === "ad_creatives")).toEqual([{ table: "ad_creatives", kind: "update" }]);
   });
 });

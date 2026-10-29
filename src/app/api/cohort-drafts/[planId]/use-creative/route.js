@@ -20,6 +20,8 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { loadDraftRow } from "@/lib/ads/cohortDraft/draftStore";
+import { saveCreatives, CreativeLaunchedError } from "@/lib/ads/cohortDraft/draftSave";
 import { spendGate } from "@/lib/billing/creditGate";
 import { editImage } from "@/services/fal";
 import { meterFor } from "@/lib/billing/credits";
@@ -209,15 +211,7 @@ export async function POST(request, { params }) {
     }
 
     // ── 3. Load the draft, resolve the target box, bind the full set.
-    const { data: draft, error: loadErr } = await supabase
-      .from("creative_cohort_drafts")
-      .select("id, plan_id, user_id, creatives, locked_state, created_at, updated_at")
-      .eq("plan_id", planId)
-      .eq("user_id", user.id)
-      .maybeSingle();
-    if (loadErr) {
-      return NextResponse.json({ error: loadErr.message }, { status: 500 });
-    }
+    const draft = await loadDraftRow(supabase, user.id, planId);
     if (!draft) {
       return NextResponse.json({ error: "Draft not found. Create it first with PUT." }, { status: 404 });
     }
@@ -249,14 +243,13 @@ export async function POST(request, { params }) {
     const updatedCreatives = [...draft.creatives];
     updatedCreatives[idx] = boundCreative;
 
-    const { data: saved, error: saveDraftErr } = await supabase
-      .from("creative_cohort_drafts")
-      .update({ creatives: updatedCreatives })
-      .eq("id", draft.id)
-      .select("id, plan_id, user_id, creatives, locked_state, created_at, updated_at")
-      .single();
-    if (saveDraftErr) {
-      return NextResponse.json({ error: saveDraftErr.message }, { status: 500 });
+    // Only this ad is written (base = what was loaded), so another ad changed meanwhile is left alone.
+    let saved;
+    try {
+      saved = await saveCreatives(supabase, user.id, planId, updatedCreatives, { base: draft.creatives });
+    } catch (saveDraftErr) {
+      const status = saveDraftErr instanceof CreativeLaunchedError ? 409 : 500;
+      return NextResponse.json({ error: saveDraftErr.message, code: saveDraftErr.code }, { status });
     }
 
     console.log("[use-creative] bound multi-ratio creative", {

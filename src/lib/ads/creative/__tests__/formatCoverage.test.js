@@ -1,23 +1,35 @@
 import { describe, it, expect, vi } from "vitest";
 import { readFormatCoverage, renderFormatCoverageBlock } from "../formatCoverage";
+import { fakeDraftDb } from "@/lib/ads/cohortDraft/__tests__/fakeDraftDb";
 
 const PRODUCT = "30c30257-8733-4b3d-8b51-0d28a0e91558";
 
 /**
  * Supabase double shaped like the REAL data: plans carry the product under
- * plan_data.product_focus.product_id, and creatives live in a separate
- * creative_cohort_drafts table keyed by plan_id (there is no FK between them, so
- * the production code has to run two queries — see the header in formatCoverage).
+ * plan_data.product_focus.product_id, and each plan's ads live in the draft store
+ * (fakeDraftDb), so the production code runs two reads — see the header in formatCoverage.
  */
 function sb({ plans = [], cohorts = [], plansError = null } = {}) {
-  const calls = { tables: [], inIds: null };
+  const calls = { inIds: null };
+  const db = fakeDraftDb({
+    drafts: cohorts.map((c) => ({ user_id: "u1", ...c })),
+    other: (table) => {
+      if (table !== "campaign_plans") throw new Error(`unexpected table ${table}`);
+      const q = {
+        select: () => q, eq: () => q, order: () => q,
+        limit: () => Promise.resolve({ data: plans, error: plansError }),
+      };
+      return q;
+    },
+  });
   const api = {
-    from(table) { calls.tables.push(table); api._t = table; return api; },
-    select() { return api; },
-    eq() { return api; },
-    order() { return api; },
-    limit() { return Promise.resolve({ data: plans, error: plansError }); },
-    in(_col, ids) { calls.inIds = ids; return Promise.resolve({ data: cohorts, error: null }); },
+    from(table) {
+      const q = db.from(table);
+      if (table !== "ad_creatives") return q;
+      const inner = q.in.bind(q);
+      q.in = (col, ids) => { if (col === "plan_id") calls.inIds = ids; return inner(col, ids); };
+      return q;
+    },
   };
   return { api, calls };
 }

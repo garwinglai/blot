@@ -42,7 +42,7 @@ export function toPreviewProps(ad, brand) {
  * does. `planData` is the tab's live plan shape, which the Identity and Tracking
  * rows read.
  */
-export default function SetupAdPane({ ad, ordinal = 1, adSetIndex = 0, planData = null, planId = null, adSetName, onReplace, onChanged }) {
+export default function SetupAdPane({ ad, ordinal = 1, adSetIndex = 0, planData = null, planId = null, adSetName, adSetAdCount = null, onReplace, onChanged }) {
   const [previewOpen, setPreviewOpen] = useState(false);
   // The placement a clicked picture runs in, so the 9:16 opens on Stories. Null keeps the last one.
   const [previewPlacement, setPreviewPlacement] = useState(null);
@@ -81,7 +81,7 @@ export default function SetupAdPane({ ad, ordinal = 1, adSetIndex = 0, planData 
         }}
         context={adSetName ? `in ${adSetName}` : null}
       />
-      <AdFormSourceProvider value={liveAdSource({ ad, confirm, onChanged, onReplace })}>
+      <AdFormSourceProvider value={liveAdSource({ ad, confirm, onChanged, onReplace, adSetName, adCount: adSetAdCount })}>
         <CreativeEditableFields
           creative={creative}
           // Only read: it names the ad account whose pixels Tracking lists. The live

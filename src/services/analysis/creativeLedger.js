@@ -7,7 +7,7 @@
  * Blot's memory — and one that was generated but never pushed was never in it.
  *
  * TWO HOMES, ONE ENTRY PER CREATIVE:
- *   - creative_cohort_drafts — every creative built for the campaign's plans.
+ *   - the plans' drafts (draftStore) — every creative built for the campaign.
  *   - meta_ads — what each one became on Meta (loadLaunchedAds). A creative that
  *     launched into two ad sets is ONE entry with two Meta ads.
  *
@@ -29,6 +29,7 @@
 
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { loadLaunchedAds } from "@/services/metaAds/loadLaunchedAds";
+import { loadDraftsForPlans } from "@/lib/ads/cohortDraft/draftStore";
 
 const MAX_CREATIVES = 40;
 
@@ -74,15 +75,9 @@ export async function fetchCreativeLedger(supabase, userId, campaignId) {
           && p.campaign_entity_ids.map(String).includes(String(entityId))))
       .map((p) => p.id);
 
-    const { data: drafts } = planIds.length
-      ? await supabase
-          .from("creative_cohort_drafts")
-          .select("plan_id, creatives, updated_at")
-          .eq("user_id", userId)
-          .in("plan_id", planIds)
-      : { data: [] };
+    const drafts = planIds.length ? await loadDraftsForPlans(supabase, userId, planIds) : [];
     const launched = await loadLaunchedAds(supabase, userId, { campaignId: entityId });
-    const ledger = ledgerEntries({ drafts: drafts || [], launched });
+    const ledger = ledgerEntries({ drafts, launched });
     if (!ledger.length) {
       // An empty ledger and a campaign with genuinely no history are the same
       // silence downstream, and Blot reads that silence as "nothing tested". Say
@@ -100,20 +95,25 @@ export async function fetchCreativeLedger(supabase, userId, campaignId) {
 }
 
 /**
- * One entry per creative, pure. A built draft is launched when meta_ads names it; a Meta ad
- * with no draft behind it (added from chat, or its draft is gone) is its own entry.
- * Launched first — they carry the money, and an idea with real spend behind it is the more
- * useful thing to read at the top of the list.
+ * One entry per creative, pure. A built draft is launched when a Meta ad showed it: matched
+ * by the creative's own row id (any of the ad's versions), else — for an ad recorded before
+ * versions existed — by plan and ad number. A Meta ad with no draft behind it (added from
+ * chat, or its draft is gone) is its own entry. Launched first — they carry the money, and
+ * an idea with real spend behind it is the more useful thing to read at the top of the list.
  */
 export function ledgerEntries({ drafts = [], launched = [] }) {
   const byKey = new Map();
+  const keyOfId = new Map();
   for (const d of drafts) {
     for (const c of Array.isArray(d.creatives) ? d.creatives : []) {
       // A box only counts as BUILT once something is bound to it. A seeded box
       // with an angle and no picture is a slot, not a creative, and listing it
       // as tested would be the same lie the old block told in reverse.
       if (!(c?.asset_id || (c?.cards || []).length)) continue;
-      byKey.set(`${d.plan_id}:${c.ad_index}`, {
+      const key = `${d.plan_id}:${c.ad_index}`;
+      const id = d.creative_ids?.[c.ad_index];
+      if (id) keyOfId.set(id, key);
+      byKey.set(key, {
         ad_ids: [],
         angle: c?.angle?.label || null,
         hook: c?.angle?.hook || null,
@@ -126,7 +126,8 @@ export function ledgerEntries({ drafts = [], launched = [] }) {
   }
   const unmatched = [];
   for (const ad of launched) {
-    const entry = byKey.get(`${ad.plan_id}:${ad.ad_index}`);
+    const viaVersion = (ad.versions || []).map((v) => keyOfId.get(v.creative_id)).find(Boolean);
+    const entry = byKey.get(viaVersion || (ad.versions?.length ? null : `${ad.plan_id}:${ad.ad_index}`));
     if (entry) {
       entry.ad_ids.push(ad.meta_ad_id);
       entry.pushed = true;

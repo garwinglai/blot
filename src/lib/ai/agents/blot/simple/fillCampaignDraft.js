@@ -23,6 +23,7 @@
  */
 
 import { tool } from "ai";
+import { loadDraftRow } from "@/lib/ads/cohortDraft/draftStore";
 import { z } from "zod";
 import { buildPlanEditPayload } from "@/lib/ads/business/applyPlanEdit";
 import { deepMergePlanData } from "@/lib/ads/plan/planEditTransforms";
@@ -181,12 +182,7 @@ export function createFillCampaignDraftTool(ctx) {
       // even when it has three. One indexed read; best-effort.
       let creatives = [];
       try {
-        const { data: cohort } = await supabase
-          .from("creative_cohort_drafts")
-          .select("creatives")
-          .eq("user_id", userId)
-          .eq("plan_id", planId)
-          .maybeSingle();
+        const cohort = await loadDraftRow(supabase, userId, planId);
         creatives = Array.isArray(cohort?.creatives) ? cohort.creatives : [];
       } catch {}
       const remaining = describeMissing(buildCompleteness({ planData: merged, creatives }));

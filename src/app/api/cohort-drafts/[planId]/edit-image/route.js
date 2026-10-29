@@ -31,6 +31,8 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { loadDraftRow } from "@/lib/ads/cohortDraft/draftStore";
+import { saveCreatives, CreativeLaunchedError } from "@/lib/ads/cohortDraft/draftSave";
 import { applyRowUpdate } from "@/lib/ads/cohortDraft/cohortDraftShape";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -98,16 +100,7 @@ export async function POST(request, { params }) {
 
     // ── Load the draft (and confirm the ad exists) BEFORE spending a storage
     // write, so a bad ad_index fails cheaply.
-    const { data: draft, error: loadErr } = await supabase
-      .from("creative_cohort_drafts")
-      .select("id, plan_id, user_id, creatives, locked_state, created_at, updated_at")
-      .eq("plan_id", planId)
-      .eq("user_id", user.id)
-      .maybeSingle();
-    if (loadErr) {
-      console.error("[edit-image load]", loadErr.message);
-      return NextResponse.json({ error: loadErr.message }, { status: 500 });
-    }
+    const draft = await loadDraftRow(supabase, user.id, planId);
     if (!draft) {
       return NextResponse.json({ error: "Draft not found" }, { status: 404 });
     }
@@ -195,13 +188,19 @@ export async function POST(request, { params }) {
       updatedCreatives[idx] = applyRowUpdate(draft.creatives[idx], "asset", asset.id);
     }
 
-    const { data: saved, error: saveErr } = await supabase
-      .from("creative_cohort_drafts")
-      .update({ creatives: updatedCreatives })
-      .eq("id", draft.id)
-      .select("id, plan_id, user_id, creatives, locked_state, created_at, updated_at")
-      .single();
+    // Only this ad is written (base = what was loaded), so another ad changed while the
+    // picture was being made is left alone.
+    let saved = null;
+    let saveErr = null;
+    try {
+      saved = await saveCreatives(supabase, user.id, planId, updatedCreatives, { base: draft.creatives });
+    } catch (err) {
+      saveErr = err;
+    }
     if (saveErr) {
+      if (saveErr instanceof CreativeLaunchedError) {
+        return NextResponse.json({ error: saveErr.message, code: saveErr.code }, { status: 409 });
+      }
       // The asset is already saved to the library; only the bind failed. Surface
       // the error but leave the new asset in place (the user can re-pick it).
       console.error("[edit-image bind]", saveErr.message);

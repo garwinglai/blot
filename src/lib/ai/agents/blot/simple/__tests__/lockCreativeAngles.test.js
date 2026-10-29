@@ -1,30 +1,20 @@
 import { describe, it, expect } from "vitest";
 import { createLockCreativeAnglesTool } from "../generateCreativeSet";
+import { fakeDraftDb } from "@/lib/ads/cohortDraft/__tests__/fakeDraftDb";
 
-// Mock supabase covering the chains lock_creative_angles touches:
-//   campaign_plans  select…maybeSingle (verifyPlan) + update…eq…eq (syncPlanCounts)
-//   creative_cohort_drafts  select…maybeSingle (loadDraft) + upsert (writeDraft)
+// Mock supabase covering what lock_creative_angles touches: campaign_plans (verifyPlan +
+// syncPlanCounts) stubbed, and the plan's ads + build session through the real draft store
+// (fakeDraftDb). `cohortUpserts` lists each saved build session, newest last.
 function buildSupabaseMock({ plan, draftCreatives = [], draftState = {} }) {
   const planUpdates = [];
-  const cohortUpserts = [];
-  const supabase = {
-    from(table) {
+  const db = fakeDraftDb({
+    drafts: [{ plan_id: PLAN_ID, user_id: USER_ID, creatives: draftCreatives, locked_state: draftState }],
+    other: (table) => {
       const chain = {
-        _table: table,
         select() { return this; },
         eq() { return this; },
         in() { return this; },
-        maybeSingle: async () => {
-          if (table === "campaign_plans") return { data: plan, error: null };
-          if (table === "creative_cohort_drafts") {
-            return { data: { creatives: draftCreatives, locked_state: draftState }, error: null };
-          }
-          return { data: null, error: null };
-        },
-        upsert: async (payload) => {
-          cohortUpserts.push(payload);
-          return { error: null };
-        },
+        maybeSingle: async () => ({ data: table === "campaign_plans" ? plan : null, error: null }),
         update(payload) {
           planUpdates.push(payload);
           const u = { eq() { return u; }, then(res) { res({ error: null }); } };
@@ -33,8 +23,11 @@ function buildSupabaseMock({ plan, draftCreatives = [], draftState = {} }) {
       };
       return chain;
     },
+  });
+  const cohortUpserts = {
+    at: () => ({ locked_state: db.session(PLAN_ID).locked_state }),
   };
-  return { supabase, planUpdates, cohortUpserts };
+  return { supabase: db, planUpdates, cohortUpserts };
 }
 
 const PLAN_ID = "11111111-1111-1111-1111-111111111111";

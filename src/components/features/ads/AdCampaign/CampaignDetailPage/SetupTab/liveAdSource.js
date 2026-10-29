@@ -64,10 +64,12 @@ export function liveChange(rowKey, value, ad) {
  * The form's save source for a live ad (see adFormSource). Each change is one
  * confirmed editAd call. A cancel rejects, which puts the field back.
  *
- * ⚠️ THE CONFIRM SAYS WHAT META DOES. Meta does not edit a creative, it swaps one:
- * the ad keeps its id, comments and reactions, and goes back into review.
+ * ⚠️ THE CONFIRM SAYS WHAT META DOES. Meta does not edit a creative, it swaps one: the ad
+ * keeps its id and its results so far, goes back into review, and the whole ad set restarts
+ * learning. ⚠️ It used to promise the ad keeps its comments and reactions. Meta's help says
+ * the opposite (they "may not be visible" after an edit), so the card says that instead.
  */
-export function liveAdSource({ ad, confirm, onChanged, onReplace }) {
+export function liveAdSource({ ad, confirm, onChanged, onReplace, adSetName = null, adCount = null }) {
   return {
     live: true,
     locks: adLocks(ad),
@@ -77,9 +79,15 @@ export function liveAdSource({ ad, confirm, onChanged, onReplace }) {
       const change = liveChange(rowKey, value, ad);
       if (!change) return Promise.resolve({});
       return new Promise((resolve, reject) => confirm({
-        title: `Change this ad's ${LABELS[change.field]}?`,
-        summary: "Meta builds a new version of this ad's creative and points the same ad at it, so the ad keeps its id, its comments and its reactions. It goes back into review first.",
-        relearns: true,
+        title: `Change this live ad's ${LABELS[change.field]} on Meta?`,
+        summary: "This changes the ad that is running now. It stays the same ad with its results so far, but:",
+        relearns: {
+          scope: "ad",
+          campaignId: ad?.campaignId || ad?.campaign_id || null,
+          adSetId: ad?.adsetId || ad?.adset_id || null,
+          adSetName,
+          adCount,
+        },
         run: async () => {
           await editAd(ad.id, { edit: "copy", field: change.field, value: change.value });
           onChanged?.();

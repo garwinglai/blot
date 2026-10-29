@@ -7,66 +7,36 @@
  * charged, and saved to `assets` — only the pointer to it was lost, and the run
  * still reported every ad built while the editor showed an empty box.
  *
- * These tests drive updateDraft against a store with a DELIBERATELY slow read so
- * the interleave is guaranteed, not incidental.
+ * These tests drive updateDraft against the draft store (fakeDraftDb) with a
+ * DELIBERATELY slow read so the interleave is guaranteed, not incidental.
  */
 
 import { describe, it, expect, vi } from "vitest";
 
-vi.mock("../../phaseState", () => ({ getPhaseState: vi.fn(), setPhaseState: vi.fn() }));
+vi.mock("../../phaseState", () => ({
+  getPhaseState: (ls) => ls?.phase_state || {},
+  setPhaseState: (ls, patch) => ({ ...(ls || {}), phase_state: { ...(ls?.phase_state || {}), ...patch } }),
+}));
 vi.mock("@/lib/ads/cohortDraft/cohortDraftShape", () => ({
   reconcileStatuses: (creatives) => creatives,
 }));
 
-const { updateDraft, loadDraft, writeDraft } = await import("../sharedHelpers");
-
-/**
- * Minimal supabase double: one draft row, with a settable read latency.
- *
- * The snapshot is taken when the read is ISSUED and returned `readDelayMs`
- * later — not read fresh after the delay. That ordering is the whole point: a
- * real query sees the row as of when it hit the database, so two concurrent
- * readers get the same stale copy. A double that reads after the wait quietly
- * serializes the callers and reports the race as fixed when it isn't.
- */
-function makeSupabase({ creatives, readDelayMs = 0 }) {
-  const row = { creatives, locked_state: {} };
-  let writes = 0;
-  return {
-    writeCount: () => writes,
-    row: () => row,
-    from() {
-      return {
-        select() {
-          return {
-            eq() {
-              return {
-                eq() {
-                  return {
-                    async maybeSingle() {
-                      const snapshot = JSON.parse(JSON.stringify(row));
-                      if (readDelayMs) await new Promise((r) => setTimeout(r, readDelayMs));
-                      return { data: snapshot };
-                    },
-                  };
-                },
-              };
-            },
-          };
-        },
-        async upsert(next) {
-          writes++;
-          row.creatives = next.creatives;
-          row.locked_state = next.locked_state;
-          return { error: null };
-        },
-      };
-    },
-  };
-}
+const { updateDraft, loadDraft, writeDraft, patchPhaseState } = await import("../sharedHelpers");
+const { saveCreatives } = await import("@/lib/ads/cohortDraft/draftSave");
+const { fakeDraftDb } = await import("@/lib/ads/cohortDraft/__tests__/fakeDraftDb");
 
 const PLAN = "11111111-2222-3333-4444-555555555555";
 const USER = "user-1";
+
+/**
+ * One plan's draft, with a settable read latency. A read is snapshotted when it is ISSUED
+ * and returned later, the way a real query sees the row as of when it hit the database —
+ * a double that reads after the wait quietly serializes the callers and reports the race
+ * as fixed when it isn't.
+ */
+const makeSupabase = ({ creatives, readDelayMs = 0, lockedState = {} }) =>
+  fakeDraftDb({ drafts: [{ plan_id: PLAN, user_id: USER, creatives, locked_state: lockedState }], readDelayMs });
+const adWrites = (db) => db.writes.filter((w) => w.table === "ad_creatives").length;
 
 describe("updateDraft", () => {
   it("does not lose a bind when two boxes finish at the same time", async () => {
@@ -112,11 +82,56 @@ describe("updateDraft", () => {
     }
   });
 
+  // The chain only orders ONE process's writes. Two requests (the owner editing a field
+  // while a build binds a picture) each hold their own stale copy of every ad. Writing only
+  // what each one changed is what keeps both.
+  it("keeps both changes when two separate requests edit different ads from the same copy", async () => {
+    const supabase = makeSupabase({ creatives: [{ ad_index: 0 }, { ad_index: 1 }] });
+    const { creatives: copyA } = await loadDraft(supabase, USER, PLAN);
+    const { creatives: copyB } = await loadDraft(supabase, USER, PLAN);
+    await saveCreatives(supabase, USER, PLAN, copyA.map((c) => (c.ad_index === 0 ? { ...c, cta: "SHOP_NOW" } : c)), { base: copyA });
+    await saveCreatives(supabase, USER, PLAN, copyB.map((c) => (c.ad_index === 1 ? { ...c, asset_id: "pic" } : c)), { base: copyB });
+    expect(supabase.ads(PLAN)).toEqual([{ ad_index: 0, cta: "SHOP_NOW" }, { ad_index: 1, asset_id: "pic" }]);
+  });
+
+  it("writes only the ad that changed", async () => {
+    const supabase = makeSupabase({ creatives: [{ ad_index: 0 }, { ad_index: 1 }, { ad_index: 2 }] });
+    await updateDraft(supabase, USER, PLAN, (cur) => ({ creatives: cur.map((c) => (c.ad_index === 2 ? { ...c, cta: "GO" } : c)) }));
+    expect(adWrites(supabase)).toBe(1);
+  });
+
+  // Live 2026-10: every progress tick rewrote every ad, so a picture that landed between the
+  // tick's read and its write was erased.
+  it("saving build progress never touches an ad", async () => {
+    const supabase = makeSupabase({ creatives: [{ ad_index: 0 }], readDelayMs: 10 });
+    const tick = patchPhaseState(supabase, USER, PLAN, { generation_progress: { completed: 1 } });
+    await updateDraft(supabase, USER, PLAN, (cur) => ({ creatives: [{ ...cur[0], asset_id: "landed" }] }));
+    await tick;
+    expect(supabase.ads(PLAN)[0].asset_id).toBe("landed");
+    expect(supabase.session(PLAN).locked_state.phase_state.generation_progress).toEqual({ completed: 1 });
+  });
+
+  // A mutate that does not hand back a session must not write its stale copy of one: that
+  // rolled back a Stop pressed while the box was building.
+  it("leaves the build session alone unless the mutate returns one", async () => {
+    const supabase = makeSupabase({ creatives: [{ ad_index: 0 }], readDelayMs: 10 });
+    const bind = updateDraft(supabase, USER, PLAN, (cur) => ({ creatives: [{ ...cur[0], asset_id: "a" }] }));
+    await patchPhaseState(supabase, USER, PLAN, { canceled_at: "stop" });
+    await bind;
+    expect(supabase.session(PLAN).locked_state.phase_state.canceled_at).toBe("stop");
+  });
+
+  it("clears a removed ad's locks, so the next ad given its number does not inherit them", async () => {
+    const supabase = makeSupabase({ creatives: [{ ad_index: 0 }, { ad_index: 1 }], lockedState: { 1: { copy: true }, 0: { cta: true } } });
+    await updateDraft(supabase, USER, PLAN, (cur) => ({ creatives: cur.filter((c) => c.ad_index !== 1) }));
+    expect(supabase.session(PLAN).locked_state).toEqual({ 0: { cta: true } });
+  });
+
   it("skips the write when the mutator returns null, and reports it to the caller", async () => {
     const supabase = makeSupabase({ creatives: [{ ad_index: 0 }] });
     const result = await updateDraft(supabase, USER, PLAN, () => null);
     expect(result).toBeNull();
-    expect(supabase.writeCount()).toBe(0);
+    expect(supabase.writes).toHaveLength(0);
   });
 
   it("returns the written creatives so the caller can count from the truth", async () => {
@@ -146,9 +161,9 @@ describe("updateDraft", () => {
   });
 
   it("serializes per plan, so two different plans are not held up by each other", async () => {
-    const a = makeSupabase({ creatives: [{ ad_index: 0 }], readDelayMs: 30 });
-    const b = makeSupabase({ creatives: [{ ad_index: 0 }] });
     const other = "99999999-2222-3333-4444-555555555555";
+    const a = makeSupabase({ creatives: [{ ad_index: 0 }], readDelayMs: 30 });
+    const b = fakeDraftDb({ drafts: [{ plan_id: other, user_id: USER, creatives: [{ ad_index: 0 }] }] });
 
     let bDone = false;
     const slow = updateDraft(a, USER, PLAN, (cur) => ({ creatives: cur }));
@@ -163,9 +178,12 @@ describe("updateDraft", () => {
   });
 
   it("writeDraft still surfaces a database error rather than swallowing it", async () => {
-    const supabase = {
-      from: () => ({ upsert: async () => ({ error: { message: "row level security" } }) }),
-    };
+    const supabase = fakeDraftDb({
+      other: () => { throw new Error("unexpected"); },
+    });
+    supabase.from = (table) => (table === "ad_creatives"
+      ? { select: () => ({ in: () => ({ is: () => ({ eq: () => ({ order: async () => ({ data: null, error: { message: "row level security" } }) }) }) }) }) }
+      : fakeDraftDb().from(table));
     await expect(writeDraft(supabase, USER, PLAN, [], {})).rejects.toThrow("row level security");
   });
 });

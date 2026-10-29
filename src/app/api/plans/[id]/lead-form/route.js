@@ -13,6 +13,8 @@
  */
 
 import { NextResponse } from "next/server";
+import { loadDraftRow } from "@/lib/ads/cohortDraft/draftStore";
+import { saveCreatives } from "@/lib/ads/cohortDraft/draftSave";
 import { normalizePrivacyUrl } from "@/lib/ads/leadForm/normalizePrivacyUrl";
 import {
   getPlanLeadDestination, getPlanLeadFormSpec, getPlanLeadFormId,
@@ -118,10 +120,7 @@ export async function POST(request, { params }) {
  * for the editor's status line. Best-effort — a missing draft is a no-op.
  */
 async function mergeSpecIntoCreatives(supabase, planId, userId, adIndices, changesRaw, currentAdIndex) {
-  const { data: draft } = await supabase
-    .from("creative_cohort_drafts")
-    .select("id, creatives")
-    .eq("plan_id", planId).eq("user_id", userId).maybeSingle();
+  const draft = await loadDraftRow(supabase, userId, planId);
   if (!draft?.creatives?.length) return { needsPrivacy: true };
 
   const idxSet = new Set(adIndices);
@@ -135,6 +134,9 @@ async function mergeSpecIntoCreatives(supabase, planId, userId, adIndices, chang
     if (c.ad_index === currentAdIndex) currentNeedsPrivacy = !url;
     return { ...c, lead_form_spec: stored, lead_form_id: null, lead_form_name: null };
   });
-  await supabase.from("creative_cohort_drafts").update({ creatives: nextCreatives }).eq("id", draft.id);
+  // Only the ads whose form changed are written. A failed write is logged rather than
+  // thrown: the plan-level form spec already saved, and this is the per-ad copy of it.
+  await saveCreatives(supabase, userId, planId, nextCreatives, { base: draft.creatives })
+    .catch((err) => console.error("[lead-form] per-ad form spec not saved:", err.message));
   return { needsPrivacy: currentNeedsPrivacy };
 }

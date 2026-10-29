@@ -35,7 +35,8 @@
  */
 
 import { getPhaseState } from "../phaseState";
-import { loadDraft, patchPhaseState } from "../tools/sharedHelpers";
+import { patchPhaseState } from "../tools/sharedHelpers";
+import { loadLockedState } from "@/lib/ads/cohortDraft/draftStore";
 import { isLeaseStale, LEASE_TTL_MS } from "./leaseFreshness";
 
 // Re-exported so callers reach for one module. The predicate itself lives in a
@@ -58,7 +59,7 @@ export const MAX_BARREN_ATTEMPTS = 3;
  * failed too many times without producing anything ("exhausted").
  */
 export async function acquireLease({ supabase, userId, planId, ownerId }) {
-  const { locked_state } = await loadDraft(supabase, userId, planId);
+  const locked_state = await loadLockedState(supabase, userId, planId);
   const phase = getPhaseState(locked_state);
   const current = phase.generation_lease;
 
@@ -95,7 +96,7 @@ export async function acquireLease({ supabase, userId, planId, ownerId }) {
  * to a takeover and is no longer the one responsible for finishing.
  */
 export async function heartbeat({ supabase, userId, planId, ownerId }) {
-  const { locked_state } = await loadDraft(supabase, userId, planId);
+  const locked_state = await loadLockedState(supabase, userId, planId);
   const phase = getPhaseState(locked_state);
 
   if (phase.canceled_at) return { ok: false, reason: "canceled" };
@@ -115,12 +116,12 @@ export async function heartbeat({ supabase, userId, planId, ownerId }) {
  * away instead of clobbering the current owner's.
  */
 export async function holdsLease({ supabase, userId, planId, ownerId }) {
-  const { locked_state } = await loadDraft(supabase, userId, planId);
+  const locked_state = await loadLockedState(supabase, userId, planId);
   return getPhaseState(locked_state).generation_lease?.owner_id === ownerId;
 }
 
 export async function releaseLease({ supabase, userId, planId, ownerId }) {
-  const { locked_state } = await loadDraft(supabase, userId, planId);
+  const locked_state = await loadLockedState(supabase, userId, planId);
   const phase = getPhaseState(locked_state);
   // Don't release someone else's lease — a slow run that already lost the lease
   // would otherwise hand a live owner's build to the next trigger.
@@ -137,7 +138,7 @@ export async function releaseLease({ supabase, userId, planId, ownerId }) {
  * "this build cannot make progress and should stop asking".
  */
 export async function recordRunOutcome({ supabase, userId, planId, filled }) {
-  const { locked_state } = await loadDraft(supabase, userId, planId);
+  const locked_state = await loadLockedState(supabase, userId, planId);
   const phase = getPhaseState(locked_state);
   const next = filled > 0 ? 0 : (phase.barren_attempts || 0) + 1;
   await patchPhaseState(supabase, userId, planId, { barren_attempts: next });

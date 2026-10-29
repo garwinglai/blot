@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import { removeAdSetFromPlan } from "../manualAdEdit";
+import { fakeDraftDb } from "./fakeDraftDb";
 
 // Removing an ad set must also remove its ads on the cohort row and shift the
 // remaining ads' ad_set_index down, or getCreativeAdSetIndex's clamp re-homes
@@ -39,10 +40,10 @@ const ad = (ad_index, ad_set_index) => ({
  * whatever is written so the assertions read the real payload.
  */
 function mockSupabase({ plan, creatives, planUpdateFails = false }) {
-  const writes = { plan: null, creatives: null };
-  return {
-    writes,
-    from(table) {
+  let planWrite = null;
+  const db = fakeDraftDb({
+    drafts: [{ plan_id: "p1", user_id: "u1", creatives }],
+    other: (table) => {
       if (table === "campaign_plans") {
         return {
           select: () => ({
@@ -54,26 +55,11 @@ function mockSupabase({ plan, creatives, planUpdateFails = false }) {
                 select: () => ({
                   single: async () => {
                     if (planUpdateFails) return { data: null, error: { message: "boom" } };
-                    writes.plan = payload.plan_data;
+                    planWrite = payload.plan_data;
                     return { data: { id: plan.id, plan_data: payload.plan_data }, error: null };
                   },
                 }),
               }),
-            }),
-          }),
-        };
-      }
-      if (table === "creative_cohort_drafts") {
-        return {
-          select: () => ({
-            eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { creatives } }) }) }),
-          }),
-          upsert: (payload) => ({
-            select: () => ({
-              single: async () => {
-                writes.creatives = payload.creatives;
-                return { data: { creatives: payload.creatives }, error: null };
-              },
             }),
           }),
         };
@@ -84,7 +70,13 @@ function mockSupabase({ plan, creatives, planUpdateFails = false }) {
         update: () => ({ eq: async () => ({ data: null, error: null }) }),
       };
     },
+  });
+  // The plan's ads after the call, or null when no ad was written at all.
+  const writes = {
+    get plan() { return planWrite; },
+    get creatives() { return db.writes.some((w) => w.table === "ad_creatives") ? db.ads("p1") : null; },
   };
+  return { ...db, from: db.from, writes };
 }
 
 const base = { userId: "u1", planId: "p1" };

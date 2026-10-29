@@ -16,21 +16,16 @@ vi.mock("../cohortDraftShape", async (orig) => {
 });
 
 import { loadPushCreatives } from "../loadPushCreatives";
+import { fakeDraftDb } from "./fakeDraftDb";
 import { buildPushRows } from "../pushRows";
 
-/** A supabase whose draft read returns `creatives` and whose plan read returns no plan_data. */
+/** The store, holding `creatives` for plan "p", with a plan read that returns no plan_data. */
 function mockSupabase(creatives) {
-  const calls = { writes: 0 };
-  const read = (data) => ({
-    select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data }) }) }) }),
-    insert: () => { calls.writes++; }, update: () => { calls.writes++; }, delete: () => { calls.writes++; },
+  const db = fakeDraftDb({
+    drafts: creatives?.length ? [{ plan_id: "p", user_id: "u", creatives }] : [],
+    other: () => ({ select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) }) }),
   });
-  return {
-    from: (table) => (table === "creative_cohort_drafts"
-      ? read(creatives == null ? null : { creatives })
-      : read(null)),
-    _calls: calls,
-  };
+  return { ...db, from: db.from, _calls: { get writes() { return db.writes.length; } } };
 }
 
 describe("loadPushCreatives", () => {
@@ -76,7 +71,9 @@ describe("loadPushCreatives", () => {
     const supabase = mockSupabase(creatives);
     const res = await loadPushCreatives({ supabase, userId: "u", planId: "p" });
     expect(res).toMatchObject({ ok: true, httpStatus: 200, ...rows });
-    expect(res.creatives).toBe(creatives);
+    expect(res.creatives).toEqual(creatives);
+    // Each ad's own row id, so the launch records which version every Meta ad shows.
+    expect(Object.keys(res.creativeIds)).toEqual(["0", "1"]);
     expect(buildPushRows).toHaveBeenCalledWith({
       creatives, planData: null, mediaById: { "asset-1": { url: "https://cdn/1.jpg" } },
     });

@@ -26,7 +26,9 @@ import { syncAgentsToCampaignStatus } from "@/services/scheduler/campaignAgents"
 import { updateAdSet, archiveAdSet } from "@/services/meta/adsets/write";
 import { createAdSetLike } from "@/services/meta/adsets/createAdSetLike";
 import { fulfillRecommendations } from "@/services/campaign/fulfillRecommendations";
-import { bulkUpdateAds, archiveAd, addCreativeToAdSet, addCarouselToAdSet, addVideoToAdSet } from "@/services/meta/ads/write";
+import { bulkUpdateAds, archiveAd, addCreativeToAdSet, addCarouselToAdSet, addVideoToAdSet, getAdCreative } from "@/services/meta/ads/write";
+import { recordAddedAd } from "@/services/metaAds/recordAddedAd";
+import { syncAdVersions } from "@/services/metaAds/syncAdVersions";
 import { fetchPageId, fetchInstagramUserId } from "@/services/meta/campaigns/push";
 import { fetchLiveAdSetIdentity } from "@/services/meta/identity/liveAdSetIdentity";
 import { resolvePageAccessToken } from "@/services/meta/pages";
@@ -240,18 +242,30 @@ export async function POST(request) {
     executed_at: errorMessage ? null : startedAt,
   });
 
-  // Creative memory: a refresh ad added from chat has no generated_ads row, so record it
-  // against its Meta id. The analyzer's live-ad → angle/hook join (fetchCreativeAngles)
-  // can then attribute the result to its angle. Best-effort: the ad is already live, so
-  // a bookkeeping failure must never surface as a failed push.
+  // Creative memory: an ad added from chat is recorded against its Meta id (recordAddedAd), so
+  // the analyzer's live-ad → angle/hook read can attribute its result to its angle. A live
+  // copy edit records the new version Meta now shows (syncAdVersions), so its results from
+  // today are credited to the new words. Best-effort: the change is already live, so a
+  // bookkeeping failure must never surface as a failed push.
   if (!errorMessage && (action_type === "add_creative" || action_type === "add_adset_with_creative") && result?.adId) {
     try {
-      await recordRefreshCreative({
+      const rec = await recordAddedAd({
         supabase, userId: user.id, result,
         actionParams: enrichedParams, parentMetaCampaignId,
       });
+      if (!rec.recorded) console.warn("[campaign-actions] added ad not recorded:", rec.reason);
     } catch (recErr) {
       console.warn("[campaign-actions] creative record failed:", recErr.message);
+    }
+  }
+  if (!errorMessage && action_type === "edit_ad" && result?.creative_id) {
+    try {
+      const creative = await getAdCreative(accessToken, entity_id);
+      if (creative?.id) {
+        await syncAdVersions(supabase, user.id, [{ id: entity_id, creativeId: creative.id, creative }], { changedBy: "blot" });
+      }
+    } catch (recErr) {
+      console.warn("[campaign-actions] edit version not recorded:", recErr.message);
     }
   }
 
@@ -621,50 +635,6 @@ async function executeAddCreative({
     status: status || "ACTIVE",
   });
   return { adId, creativeId, adSetId: entity_id };
-}
-
-// ── Creative memory ──────────────────────────────────────────────────────────
-// One generated_ads row per creative Blot adds to a live ad set, keyed by the Meta ad
-// id it became. That id is the join every downstream read already uses:
-//   - the analyzer's creative genome (live ad → angle / hook / image)
-//   - per-ad trajectory, which can say WHICH idea is fatiguing, not just which ad
-// The angle/hook come from propose_creative (Blot names them when it commits), so the
-// record carries strategy, not just pixels. Everything but meta_ad_id rides in metadata
-// JSONB. ⚠️ There is no `angle` column in the live database, so readers must not select
-// one: PostgREST fails the WHOLE query on an unknown column.
-
-async function recordRefreshCreative({ supabase, userId, result, actionParams, parentMetaCampaignId }) {
-  const p = actionParams || {};
-  const isCarousel = p.media_type === "carousel" && Array.isArray(p.cards);
-  const imageUrl = isCarousel ? p.cards[0]?.image_url || null : p.image_url || p.thumbnail_url || null;
-
-  await supabase.from("generated_ads").insert({
-    user_id: userId,
-    meta_ad_id: result.adId,
-    image_url: imageUrl,
-    status: "exported",
-    // Not a prompt-generated record — the image was chosen in chat, so the "prompt"
-    // that matters is the strategic direction Blot committed to.
-    original_prompt: p.hook || p.angle || p.headline || "Creative refresh",
-    title: p.headline || p.entity_name || "Creative refresh",
-    metadata: {
-      source: "creative_refresh",
-      media_type: p.media_type || "image",
-      angle: p.angle || null,
-      hook: p.hook || null,
-      headline: p.headline || null,
-      message: p.message || null,
-      description: p.description || null,
-      cta_type: p.cta_type || null,
-      link: p.link || null,
-      meta_adset_id: result.adSetId || null,
-      meta_creative_id: result.creativeId || null,
-      meta_campaign_id: parentMetaCampaignId || null,
-      reason: p.reason || null,
-      ...(isCarousel && { card_count: p.cards.length }),
-      ...(p.media_type === "video" && p.video_url && { video_url: p.video_url }),
-    },
-  });
 }
 
 // ── Account spend cap ────────────────────────────────────────────────────────

@@ -1,12 +1,13 @@
 /**
  * Shared helpers for creative-phase tools.
  *
- * Mirrors the cohort-editing pattern (verifyPlan, loadDraft, writeDraft) but
- * preserves the phase_state slot on locked_state through every write so the
- * state machine survives concurrent tool calls.
+ * Mirrors the cohort-editing pattern (verifyPlan, loadDraft, writeDraft) over the
+ * draft store (lib/ads/cohortDraft/draftStore + draftSave), which keeps a plan's ads
+ * as one row each and its build session apart from them.
  */
 
-import { reconcileStatuses } from "@/lib/ads/cohortDraft/cohortDraftShape";
+import { loadDraft as loadStoredDraft, loadLockedState } from "@/lib/ads/cohortDraft/draftStore";
+import { saveCreatives, saveLockedState } from "@/lib/ads/cohortDraft/draftSave";
 import { getPhaseState, setPhaseState } from "../phaseState";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -52,48 +53,43 @@ export async function verifyPlan(supabase, userId, planId) {
 }
 
 export async function loadDraft(supabase, userId, planId) {
-  const { data } = await supabase
-    .from("creative_cohort_drafts")
-    .select("creatives, locked_state")
-    .eq("plan_id", planId)
-    .eq("user_id", userId)
-    .maybeSingle();
-  return {
-    creatives: Array.isArray(data?.creatives) ? data.creatives : [],
-    locked_state: data?.locked_state || {},
-  };
+  return loadStoredDraft(supabase, userId, planId);
 }
 
 /**
- * Serialized read-modify-write on one plan's draft.
+ * Serialized read-modify-write on one plan's ads.
  *
- * `writeDraft` blind-upserts the WHOLE creatives array, so a load → mutate →
- * write pair is only safe if nothing else writes in between. The fan-out build
- * (buildCohortCreatives) runs several boxes concurrently and each one binds its
- * result with exactly that pair — re-loading immediately before writing narrows
- * the window but does not close it. Two ads that finished 107ms apart is enough:
- * both loaded the same all-empty snapshot, both wrote, and the second write
- * silently erased the first ad's bind. The image was generated, paid for, and
- * saved to `assets`; only the pointer to it was lost, so the box came back empty
- * with no error anywhere and the run still reported every ad built.
+ * The fan-out build (buildCohortCreatives) runs several boxes concurrently and each one
+ * binds its result with a load → mutate → write pair. Two ads that finished 107ms apart
+ * once both loaded the same all-empty snapshot, and the second write erased the first
+ * ad's bind: the image was generated, paid for and saved, and only the pointer was lost.
  *
- * The chain makes those pairs atomic with respect to each OTHER, which is the
- * case that actually bit. It's per-process, so it does NOT protect against a
- * concurrent write from a different request (a user editing a field mid-build) —
- * that needs a version column on the row, which is a schema change.
+ * The store now writes only the ads a mutate CHANGED (draftSave, with `base`), which is
+ * what protects against a write from another request. The per-process chain still orders
+ * this process's own pairs, so a box that rewrites a sibling it read stays consistent.
  *
- * `mutate(creatives, lockedState)` returns `{ creatives, lockedState? }` to
- * write, or null/undefined to skip the write entirely.
+ * `mutate(creatives, lockedState)` returns `{ creatives, lockedState? }` to write, or
+ * null/undefined to skip. ⚠️ lockedState is written ONLY when the mutate returns one —
+ * rewriting the snapshot it read used to roll back a Stop or a lease takeover that landed
+ * in between.
  */
 const draftWriteChains = new Map();
 
 export async function updateDraft(supabase, userId, planId, mutate) {
   const prev = draftWriteChains.get(planId) || Promise.resolve();
   const run = prev.catch(() => {}).then(async () => {
-    const { creatives, locked_state } = await loadDraft(supabase, userId, planId);
+    const { creatives, locked_state } = await loadStoredDraft(supabase, userId, planId);
+    // ⚠️ SNAPSHOT BEFORE THE MUTATE. Callers edit the array they are handed in place
+    // (`cur[i] = {...}`), so a base that is the same array would match the result exactly
+    // and the save would find nothing to write.
+    const base = structuredClone(creatives);
     const next = await mutate(creatives, locked_state);
     if (!next?.creatives) return null;
-    return writeDraft(supabase, userId, planId, next.creatives, next.lockedState ?? locked_state);
+    const saved = await saveCreatives(supabase, userId, planId, next.creatives, {
+      base,
+      ...(next.lockedState !== undefined ? { lockedState: next.lockedState } : {}),
+    });
+    return saved.creatives;
   });
   draftWriteChains.set(planId, run);
   const settle = () => {
@@ -103,22 +99,16 @@ export async function updateDraft(supabase, userId, planId, mutate) {
   return run;
 }
 
+/**
+ * Replace the plan's ads with `creatives`. For seeding a plan; to change some ads, use
+ * updateDraft so untouched ads are left alone. The session is written only when
+ * `lockedState` is passed (buildCampaign passes {} on purpose to start a fresh build).
+ */
 export async function writeDraft(supabase, userId, planId, creatives, lockedState) {
-  const normalized = reconcileStatuses(creatives);
-  const { error } = await supabase
-    .from("creative_cohort_drafts")
-    .upsert(
-      {
-        plan_id: planId,
-        user_id: userId,
-        creatives: normalized,
-        locked_state: lockedState || {},
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "plan_id" },
-    );
-  if (error) throw new Error(error.message);
-  return normalized;
+  const saved = await saveCreatives(supabase, userId, planId, creatives, {
+    ...(lockedState !== undefined ? { lockedState: lockedState || {} } : {}),
+  });
+  return saved.creatives;
 }
 
 /**
@@ -126,18 +116,19 @@ export async function writeDraft(supabase, userId, planId, creatives, lockedStat
  * (propose, regenerate-check) want this without paying for the full draft.
  */
 export async function readPhaseStateOnly(supabase, userId, planId) {
-  const { locked_state } = await loadDraft(supabase, userId, planId);
+  const locked_state = await loadLockedState(supabase, userId, planId);
   return { locked_state, phase: getPhaseState(locked_state) };
 }
 
 /**
- * Patch phase_state and write back. Preserves the rest of locked_state
- * (per-ad lock booleans). Returns the new phase state.
+ * Patch phase_state and write back. Preserves the rest of locked_state (per-ad lock
+ * booleans). Writes the session ONLY — it used to rewrite every ad too, so each progress
+ * tick could undo a picture that had just landed. Returns the new phase state.
  */
 export async function patchPhaseState(supabase, userId, planId, patch) {
-  const { creatives, locked_state } = await loadDraft(supabase, userId, planId);
+  const locked_state = await loadLockedState(supabase, userId, planId);
   const nextLocks = setPhaseState(locked_state, patch);
-  await writeDraft(supabase, userId, planId, creatives, nextLocks);
+  await saveLockedState(supabase, userId, planId, nextLocks);
   return getPhaseState(nextLocks);
 }
 

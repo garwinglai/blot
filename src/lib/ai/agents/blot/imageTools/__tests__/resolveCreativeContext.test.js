@@ -1,23 +1,24 @@
 import { describe, it, expect } from "vitest";
 import { resolveImageCreativeContext } from "../resolveCreativeContext";
+import { fakeDraftDb } from "@/lib/ads/cohortDraft/__tests__/fakeDraftDb";
 
-// Minimal chainable Supabase mock. chat_messages queries end in .limit();
-// creative_cohort_drafts queries (loadDraft) end in .maybeSingle().
+// chat_messages queries end in .limit(); the plan's ads come through the draft store
+// (fakeDraftDb), rebuilt per query from `creatives`.
 function makeSupabase({ messages = [], creatives = [] }) {
   return {
     from(table) {
-      const result =
-        table === "chat_messages"
-          ? { data: messages, error: null }
-          : { data: { creatives, locked_state: {} }, error: null };
-      const builder = {
-        select: () => builder,
-        eq: () => builder,
-        order: () => builder,
-        limit: () => Promise.resolve(result),
-        maybeSingle: () => Promise.resolve(result),
-      };
-      return builder;
+      if (table === "chat_messages") {
+        const result = { data: messages, error: null };
+        const builder = {
+          select: () => builder,
+          eq: () => builder,
+          order: () => builder,
+          limit: () => Promise.resolve(result),
+          maybeSingle: () => Promise.resolve(result),
+        };
+        return builder;
+      }
+      return fakeDraftDb({ drafts: [{ plan_id: "P", user_id: "U", creatives }] }).from(table);
     },
   };
 }

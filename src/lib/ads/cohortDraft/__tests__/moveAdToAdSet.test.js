@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import { moveAdToAdSet } from "../manualAdEdit";
+import { fakeDraftDb } from "./fakeDraftDb";
 
 // Moving an ad changes only its box. The plan's ad count is a campaign total, so the
 // plan must not be written at all.
@@ -13,24 +14,24 @@ const plan = (adSets = 2, status = "draft") => ({
 const ad = (ad_index, ad_set_index) => ({ ad_index, ad_set_index, angle: { text: `angle ${ad_index}` }, status: "complete" });
 
 function mockSupabase({ planRow, creatives }) {
-  const writes = { plan: null, creatives: null };
-  return {
-    writes,
-    from(table) {
+  let planWrite = null;
+  const db = fakeDraftDb({
+    drafts: [{ plan_id: "plan-1", user_id: "u", creatives }],
+    other: (table) => {
       if (table === "campaign_plans") {
         return {
           select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: planRow }) }) }) }),
-          update: (payload) => { writes.plan = payload; throw new Error("a move must not write the plan"); },
+          update: (payload) => { planWrite = payload; throw new Error("a move must not write the plan"); },
         };
       }
-      return {
-        select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { creatives } }) }) }) }),
-        upsert: (payload) => ({
-          select: () => ({ single: async () => { writes.creatives = payload.creatives; return { data: { creatives: payload.creatives }, error: null }; } }),
-        }),
-      };
+      return null;
     },
+  });
+  const writes = {
+    get plan() { return planWrite; },
+    get creatives() { return db.writes.some((w) => w.table === "ad_creatives") ? db.ads("plan-1") : null; },
   };
+  return { ...db, from: db.from, writes };
 }
 
 describe("moveAdToAdSet", () => {

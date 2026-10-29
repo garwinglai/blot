@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { recordLaunchedAds, launchedAdRows } from "../recordLaunchedAds";
+import { recordLaunchedAds, launchedAdRows, firstVersions } from "../recordLaunchedAds";
 
 const generatedAds = [
   { id: "ad:0", metadata: { ad_index: 0 }, strategy: { angle_label: "Automation" } },
@@ -50,5 +50,18 @@ describe("recordLaunchedAds", () => {
     const res = await recordLaunchedAds({ supabase: { from: () => ({ insert }) }, userId: "u", planId: "p", campaignResults, entityIdFor, generatedAds });
     expect(res).toEqual({ recorded: 0, skipped: 3, error: "permission denied" });
     spy.mockRestore();
+  });
+});
+
+describe("firstVersions", () => {
+  // The version is what links a Meta ad to its words; the picture Meta was given is what
+  // later tells a picture swap in Ads Manager from a words-only edit.
+  it("links each launched Meta ad to the draft version it showed, with its picture", () => {
+    const rows = launchedAdRows({ userId: "u", planId: "p", campaignResults, entityIdFor, generatedAds });
+    const versions = firstVersions(rows, { 0: "cre-0", 1: "cre-1" }, { 0: "hash-0" });
+    expect(versions.map((v) => [v.meta_ad_id, v.creative_id, v.meta_media_key, v.changed_by])).toEqual([
+      ["111", "cre-0", "hash-0", "blot"], ["112", "cre-0", "hash-0", "blot"], ["113", "cre-1", null, "blot"],
+    ]);
+    expect(versions[0].shown_from).toBe(rows[0].launched_at);
   });
 });

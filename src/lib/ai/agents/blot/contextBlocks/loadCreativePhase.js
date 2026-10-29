@@ -16,6 +16,7 @@ Shares the getAdAndAngleCounts helper so the system-prompt block and the
  */
 
 import { findApplicableRules, rulesBySeverity } from "@/playbooks/compliancePolicy";
+import { loadDraftRow } from "@/lib/ads/cohortDraft/draftStore";
 import { getIndustryByLabel } from "@/playbooks/industriesMeta";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 import { getPhaseState, hasStartedCreativePhase } from "@/lib/ai/agents/blot/creativePhase/phaseState";
@@ -292,13 +293,7 @@ function summariseCohortRow(data) {
 }
 
 async function fetchCohortRow(supabase, userId, planId) {
-  const { data } = await supabase
-    .from("creative_cohort_drafts")
-    .select("creatives, locked_state")
-    .eq("plan_id", planId)
-    .eq("user_id", userId)
-    .maybeSingle();
-  return data || null;
+  return loadDraftRow(supabase, userId, planId);
 }
 
 /**

@@ -3,8 +3,10 @@
  * live ad?".
  *
  * meta_ads holds the Meta facts (which ad, which ad set, when, the bet stamped at launch).
- * The ad's words, picture and angle stay on the draft creative it came from (plan_id +
- * ad_index), so they are read from there rather than copied.
+ * meta_ad_versions says which content each ad showed from when — a change in Ads Manager
+ * or a live edit from Blot adds one. The content itself is an ad_creatives row. So an ad's
+ * words are the version it is showing NOW, and `versions` is the whole history, which is
+ * what lets results be split before and after an edit.
  *
  * ⚠️ ONE READER ON PURPOSE. The ledger, the creative history, the genome and the learnings
  * each used to rebuild this join their own way from the launch photocopy, and each got a
@@ -15,13 +17,15 @@
  */
 
 import { deriveAngleId } from "@/lib/ads/cohortDraft/pushRows";
+import { loadCreativesById, loadDraftsForPlans } from "@/lib/ads/cohortDraft/draftStore";
 
 /**
  * @param {Object} supabase
  * @param {string} userId
  * @param {{ metaAdIds?: string[], planIds?: string[], campaignId?: string }} scope — at least one
  * @returns {Promise<Array<{ meta_ad_id, meta_adset_id, campaign_id, plan_id, ad_index, source,
- *   name, launched_at, strategy, creative: object|null }>>}
+ *   name, launched_at, strategy, creative_id: string|null, creative: object|null,
+ *   versions: Array<{ creative_id, meta_creative_id, shown_from, changed_by }> }>>}
  */
 export async function loadLaunchedAds(supabase, userId, { metaAdIds, planIds, campaignId } = {}) {
   if (!supabase || !userId) return [];
@@ -43,29 +47,46 @@ export async function loadLaunchedAds(supabase, userId, { metaAdIds, planIds, ca
   }
   if (!rows?.length) return [];
 
-  const creativeAt = await draftCreativesFor(supabase, userId, rows.map((r) => r.plan_id));
-  return rows.map((r) => ({
-    ...r,
-    creative: r.plan_id != null && r.ad_index != null
-      ? creativeFacts(creativeAt.get(`${r.plan_id}:${r.ad_index}`))
-      : null,
-  }));
+  const versionsByAd = await versionsFor(supabase, userId, rows.map((r) => r.meta_ad_id));
+  const currentIds = rows.map((r) => versionsByAd.get(r.meta_ad_id)?.at(-1)?.creative_id).filter(Boolean);
+  const [byId, slotCreative] = await Promise.all([
+    loadCreativesById(supabase, userId, currentIds),
+    // An ad with no version yet (recorded before versions existed) reads its draft slot.
+    slotCreativesFor(supabase, userId, rows.filter((r) => !versionsByAd.get(r.meta_ad_id)?.length)),
+  ]);
+  return rows.map((r) => {
+    const versions = versionsByAd.get(r.meta_ad_id) || [];
+    const currentId = versions.at(-1)?.creative_id || null;
+    const body = currentId ? byId.get(currentId)?.body : slotCreative.get(`${r.plan_id}:${r.ad_index}`);
+    return { ...r, versions, creative_id: currentId, creative: creativeFacts(body || null) };
+  });
 }
 
-/** plan_id:ad_index → the draft creative, for every plan named. */
-async function draftCreativesFor(supabase, userId, planIds) {
-  const plans = [...new Set(planIds.filter(Boolean))];
+/** meta_ad_id → its versions, oldest first. */
+async function versionsFor(supabase, userId, metaAdIds) {
   const out = new Map();
-  if (!plans.length) return out;
-  const { data: drafts } = await supabase
-    .from("creative_cohort_drafts")
-    .select("plan_id, creatives")
-    .eq("user_id", userId)
-    .in("plan_id", plans);
-  for (const d of drafts || []) {
-    for (const c of Array.isArray(d.creatives) ? d.creatives : []) {
-      if (c?.ad_index != null) out.set(`${d.plan_id}:${c.ad_index}`, c);
-    }
+  if (!metaAdIds.length) return out;
+  const { data, error } = await supabase.from("meta_ad_versions")
+    .select("meta_ad_id, creative_id, meta_creative_id, shown_from, changed_by")
+    .eq("user_id", userId).in("meta_ad_id", metaAdIds).order("shown_from", { ascending: true });
+  if (error) {
+    console.error("[loadLaunchedAds] meta_ad_versions read failed:", error.message);
+    return out;
+  }
+  for (const v of data || []) {
+    if (!out.has(v.meta_ad_id)) out.set(v.meta_ad_id, []);
+    out.get(v.meta_ad_id).push(v);
+  }
+  return out;
+}
+
+/** plan_id:ad_index → the current draft creative, for ads with no recorded version. */
+async function slotCreativesFor(supabase, userId, rows) {
+  const out = new Map();
+  const planIds = rows.map((r) => r.plan_id).filter(Boolean);
+  if (!planIds.length) return out;
+  for (const d of await loadDraftsForPlans(supabase, userId, planIds)) {
+    for (const c of d.creatives) out.set(`${d.plan_id}:${c.ad_index}`, c);
   }
   return out;
 }

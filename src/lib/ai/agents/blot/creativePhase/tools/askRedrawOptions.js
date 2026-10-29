@@ -11,6 +11,7 @@
  */
 
 import { tool } from "ai";
+import { loadDraftRow } from "@/lib/ads/cohortDraft/draftStore";
 import { z } from "zod";
 import { resolveAdIndex } from "./resolveAdIndex";
 import { resolveAdMediaType } from "../generation/regenerateV2";
@@ -43,8 +44,7 @@ export function createAskRedrawOptionsTool(ctx) {
         if (!auth.ok) return JSON.stringify({ error: auth.error });
         const adIndex = resolveAdIndex({ explicit: ad_index, ctxActive: activeAdIndex, userMessage: ctx?.userMessage ?? null });
         if (adIndex == null) return JSON.stringify({ error: "no_focused_ad", hint: "Ask the user which ad they mean." });
-        const { data: draft } = await supabase.from("creative_cohort_drafts").select("creatives")
-          .eq("plan_id", resolved.planId).eq("user_id", userId).maybeSingle();
+        const draft = await loadDraftRow(supabase, userId, resolved.planId);
         const box = (draft?.creatives || []).find((c) => c?.ad_index === adIndex);
         if (!box) return JSON.stringify({ error: "ad_index_not_found", ad_index: adIndex });
         const currentAngle = box?.angle?.label || null;

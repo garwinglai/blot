@@ -21,6 +21,7 @@ vi.mock("../../tools/generateRemainingCreatives", () => ({
 vi.mock("@/lib/utils/eventLog", () => ({ logEvent: async () => {} }));
 
 const { runGeneration } = await import("../runGeneration");
+const { fakeDraftDb } = await import("@/lib/ads/cohortDraft/__tests__/fakeDraftDb");
 
 const complete = (i) => ({
   ad_index: i,
@@ -32,24 +33,19 @@ const complete = (i) => ({
 const open = (i) => ({ ad_index: i, angle: { label: `A${i}` } });
 
 function makeDb({ status = PHASE_STATUSES.GENERATING, creatives = [], phase = {}, plan = { id: "p1" } } = {}) {
-  const row = { creatives, locked_state: { [PHASE_STATE_KEY]: { status, ...phase } } };
-  const supabase = {
-    from(table) {
-      if (table === "creative_cohort_drafts") {
-        return {
-          select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: row }) }) }) }),
-          upsert: async (next) => {
-            row.creatives = next.creatives;
-            row.locked_state = next.locked_state;
-            return { error: null };
-          },
-        };
-      }
+  const supabase = fakeDraftDb({
+    drafts: [{ plan_id: "p1", user_id: "u1", creatives, locked_state: { [PHASE_STATE_KEY]: { status, ...phase } } }],
+    other: (table) => {
       if (table === "campaign_plans") {
         return { select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: plan }) }) }) }) };
       }
       throw new Error(`unexpected table ${table}`);
     },
+  });
+  const row = {
+    get locked_state() { return supabase.session("p1").locked_state; },
+    get creatives() { return supabase.ads("p1"); },
+    set creatives(next) { supabase.setAds("p1", next); },
   };
   return { supabase, row, phase: () => getPhaseState(row.locked_state) };
 }

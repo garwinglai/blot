@@ -30,6 +30,7 @@
  */
 
 import { NextResponse } from "next/server";
+import { loadDraftRow } from "@/lib/ads/cohortDraft/draftStore";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { spendGate } from "@/lib/billing/creditGate";
 import {
@@ -169,12 +170,7 @@ export async function GET(_request, { params }) {
     // plan that isn't an Instant Form leads plan. The form is per-ad (attaches to
     // the creative), so we load the cohort rows and check EACH ad's own form —
     // the gate reports exactly which ads still need a privacy policy.
-    const { data: cohort } = await supabase
-      .from("creative_cohort_drafts")
-      .select("creatives")
-      .eq("plan_id", planId)
-      .eq("user_id", user.id)
-      .maybeSingle();
+    const cohort = await loadDraftRow(supabase, user.id, planId);
     const leadForm = checkLeadForm({ planData: plan.plan_data, creatives: cohort?.creatives || null });
     // Every ad that Meta sends to a page has a link in its Destination. Nothing stands in for an empty one.
     const destination = checkDestination({ planData: plan.plan_data, creatives: cohort?.creatives || [] });

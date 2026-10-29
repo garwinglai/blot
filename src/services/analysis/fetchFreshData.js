@@ -169,6 +169,11 @@ export async function fetchFreshCampaignData(accessToken, metaCampaignId, option
       accountStatus,
       adSetSummaries: adSetsResult?.length ? summarizeAdSets(adSetsResult) : null,
       adSummaries: adsResult?.length ? summarizeAds(adsResult) : null,
+      // Each ad's full creative as Meta holds it now, for syncAdVersions — the summary cuts the
+      // text to 80 characters and keeps one wording, which is not enough to record a version.
+      adCreatives: (adsResult || []).map((a) => ({
+        id: a.id || null, creativeId: a.creativeId || null, creative: a.creative || null, updatedTime: a.updatedTime || null,
+      })),
       dailyTrend: summarizeDailyTrend(dailyResult?.data || [], lastActivityDate),
       // Raw per-day campaign insight rows (each with dateStart + full metrics),
       // kept alongside the summarized trend so the caller can persist them into

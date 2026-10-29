@@ -7,6 +7,7 @@
  * the owner's own event mapping, never raw event names.
  */
 import { resolveAdAccount } from "@/lib/ads/meta/resolveAdAccount";
+import { loadDraftsForPlans } from "@/lib/ads/cohortDraft/draftStore";
 import { resolvePixelChoiceForUser, PIXEL_STATE } from "@/lib/ads/pixel/resolvePixelChoice";
 import { getPixelsForAdAccount } from "@/services/meta/pixel";
 import { getPixelVolumes } from "@/services/meta/pixelVolumeCache";
@@ -99,8 +100,7 @@ export const defaultReaders = {
       .eq("user_id", userId).eq("plan_data->product_focus->>product_id", productId)
       .order("created_at", { ascending: false }).limit(8);
     if (!plans?.length) return null;
-    const { data: drafts } = await supabase.from("creative_cohort_drafts").select("plan_id, creatives")
-      .eq("user_id", userId).in("plan_id", plans.map((p) => p.id));
+    const drafts = await loadDraftsForPlans(supabase, userId, plans.map((p) => p.id));
     const byPlan = new Map((drafts || []).map((d) => [d.plan_id, Array.isArray(d.creatives) ? d.creatives : []]));
     const campaigns = plans.map((p) => {
       const angles = new Map();

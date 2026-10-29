@@ -20,6 +20,7 @@
  */
 
 import { NextResponse } from "next/server";
+import { loadDraftRow } from "@/lib/ads/cohortDraft/draftStore";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { spendGate } from "@/lib/billing/creditGate";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
@@ -59,16 +60,7 @@ export async function POST(request, { params }) {
   if (gate) return gate;
 
   try {
-    const { data: draft, error: loadErr } = await supabase
-      .from("creative_cohort_drafts")
-      .select("creatives")
-      .eq("plan_id", planId)
-      .eq("user_id", user.id)
-      .maybeSingle();
-    if (loadErr) {
-      console.error("[redraft-part load]", loadErr.message);
-      return NextResponse.json({ error: loadErr.message }, { status: 500 });
-    }
+    const draft = await loadDraftRow(supabase, user.id, planId);
     if (!draft) return NextResponse.json({ error: "Draft not found" }, { status: 404 });
 
     const creatives = draft.creatives || [];

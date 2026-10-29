@@ -26,6 +26,7 @@
  */
 
 import { AVAILABLE_AD_FORMATS } from "./videoAdsEnabled";
+import { loadDraftsForPlans } from "@/lib/ads/cohortDraft/draftStore";
 
 // Every format that HAS a history, independent of what can be built today — a video
 // that already ran is a fact about this product, not an option on a menu.
@@ -61,17 +62,10 @@ export async function readFormatCoverage(supabase, userId, productId) {
     }
 
     // Only this product's plans, then their cohorts in ONE follow-up query.
-    // ⚠️ Two queries rather than a PostgREST embed: `creative_cohort_drafts` has no
-    // foreign key to `campaign_plans`, so `campaign_plans(creative_cohort_drafts(...))`
-    // cannot resolve the relationship and errors — which this function's catch would
-    // have swallowed into a silent null.
+    // Two queries rather than a PostgREST embed; the ads come through the draft store.
     const mine = (plans || []).filter((p) => p?.plan_data?.product_focus?.product_id === productId);
     if (mine.length === 0) return emptyCoverage();
-    const { data: cohorts } = await supabase
-      .from("creative_cohort_drafts")
-      .select("plan_id, creatives")
-      .eq("user_id", userId)
-      .in("plan_id", mine.map((p) => p.id));
+    const cohorts = await loadDraftsForPlans(supabase, userId, mine.map((p) => p.id));
     const byPlan = new Map();
     for (const c of cohorts || []) {
       byPlan.set(c.plan_id, Array.isArray(c.creatives) ? c.creatives : []);

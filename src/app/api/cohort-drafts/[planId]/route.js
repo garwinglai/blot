@@ -6,12 +6,12 @@
  *
  * PUT /api/cohort-drafts/:planId
  *   Body: { creatives, locked_state? }
- *   Upserts the draft. UNIQUE(plan_id) means a second PUT replaces, not
- *   duplicates. Re-derives status on every creative server-side so a
- *   misbehaving client can't store contradictory statuses.
+ *   Replaces the plan's ads (draftStore: one row per ad). Re-derives status on
+ *   every creative server-side so a misbehaving client can't store
+ *   contradictory statuses. 409 when it would change an ad that is live on Meta.
  *
  * DELETE /api/cohort-drafts/:planId
- *   Removes the draft entirely. Used when the user resets the editor.
+ *   Removes the draft: its ads and its build session. 409 when an ad is live.
  *
  * All routes are RLS-scoped to the authenticated user. The plan_id is
  * additionally verified to belong to the user (defense in depth — RLS
@@ -20,10 +20,12 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import {
-  reconcileStatuses,
-  validateCreative,
-} from "@/lib/ads/cohortDraft/cohortDraftShape";
+import { validateCreative } from "@/lib/ads/cohortDraft/cohortDraftShape";
+import { loadDraftRow } from "@/lib/ads/cohortDraft/draftStore";
+import { saveCreatives, deleteDraft, CreativeLaunchedError } from "@/lib/ads/cohortDraft/draftSave";
+
+const launchedResponse = (err) =>
+  NextResponse.json({ error: err.message, code: err.code, ad_indexes: err.adIndexes }, { status: 409 });
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -56,17 +58,7 @@ export async function GET(_request, { params }) {
       return NextResponse.json({ error: "Invalid plan id" }, { status: 400 });
     }
 
-    const { data: draft, error } = await supabase
-      .from("creative_cohort_drafts")
-      .select("id, plan_id, user_id, creatives, locked_state, created_at, updated_at")
-      .eq("plan_id", planId)
-      .eq("user_id", user.id)
-      .maybeSingle();
-
-    if (error) {
-      console.error("[cohort-drafts GET]", error.message);
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
+    const draft = await loadDraftRow(supabase, user.id, planId);
 
     return NextResponse.json({ draft: draft || null });
   } catch (err) {
@@ -112,25 +104,15 @@ export async function PUT(request, { params }) {
         );
       }
     }
-    const reconciled = reconcileStatuses(creatives);
-
-    const { data, error } = await supabase
-      .from("creative_cohort_drafts")
-      .upsert(
-        {
-          plan_id: planId,
-          user_id: user.id,
-          creatives: reconciled,
-          locked_state: locked_state && typeof locked_state === "object" ? locked_state : {},
-        },
-        { onConflict: "plan_id" },
-      )
-      .select("id, plan_id, user_id, creatives, locked_state, created_at, updated_at")
-      .single();
-
-    if (error) {
-      console.error("[cohort-drafts PUT]", error.message);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+    let data;
+    try {
+      data = await saveCreatives(supabase, user.id, planId, creatives, {
+        lockedState: locked_state && typeof locked_state === "object" ? locked_state : {},
+      });
+    } catch (err) {
+      if (err instanceof CreativeLaunchedError) return launchedResponse(err);
+      console.error("[cohort-drafts PUT]", err.message);
+      return NextResponse.json({ error: err.message }, { status: 500 });
     }
 
     return NextResponse.json({ draft: data });
@@ -153,15 +135,12 @@ export async function DELETE(_request, { params }) {
       return NextResponse.json({ error: "Invalid plan id" }, { status: 400 });
     }
 
-    const { error } = await supabase
-      .from("creative_cohort_drafts")
-      .delete()
-      .eq("plan_id", planId)
-      .eq("user_id", user.id);
-
-    if (error) {
-      console.error("[cohort-drafts DELETE]", error.message);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+    try {
+      await deleteDraft(supabase, user.id, planId);
+    } catch (err) {
+      if (err instanceof CreativeLaunchedError) return launchedResponse(err);
+      console.error("[cohort-drafts DELETE]", err.message);
+      return NextResponse.json({ error: err.message }, { status: 500 });
     }
 
     return NextResponse.json({ deleted: true });

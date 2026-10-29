@@ -6,7 +6,7 @@ const fetcher = (url) => fetch(url).then((r) => r.json());
 // Single source of truth for the ad-sets SWR key. Shared by the hook and the
 // preload helper so a background warm-up hits the exact cache entry the
 // component reads on mount.
-function buildAdSetsUrl(options = {}) {
+export function buildAdSetsUrl(options = {}) {
   const params = new URLSearchParams();
   if (options.campaignId) params.set("campaignId", options.campaignId);
   if (options.status) params.set("status", options.status);

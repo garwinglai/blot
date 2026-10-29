@@ -250,3 +250,17 @@ describe("one entry per creative, from the draft and meta_ads", () => {
     expect(out).toContain("1 ran | its spend could not be read right now");
   });
 });
+
+describe("an ad edited in Ads Manager", () => {
+  // The draft slot now holds the edited version, and the Meta ad's history points at both.
+  it("is still one launched creative, matched through its versions", () => {
+    const drafts = [{
+      plan_id: "plan-1",
+      creative_ids: { 0: "v2" },
+      creatives: [{ ad_index: 0, asset_id: "a", angle: { label: "Automation" }, copy: { headlines: [{ text: "Your ads, on autopilot." }] } }],
+    }];
+    const launched = [{ meta_ad_id: "m1", plan_id: "plan-1", ad_index: 0, versions: [{ creative_id: "v1" }, { creative_id: "v2" }] }];
+    const entries = ledgerEntries({ drafts, launched });
+    expect(entries).toEqual([expect.objectContaining({ pushed: true, ad_ids: ["m1"], headline: "Your ads, on autopilot." })]);
+  });
+});

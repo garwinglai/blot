@@ -16,6 +16,7 @@
  */
 
 import { tool } from "ai";
+import { saveCreatives } from "@/lib/ads/cohortDraft/draftSave";
 import { z } from "zod";
 import { angleProposalSchema, assetMappingSchema, gapSchema } from "@/lib/ai/agents/blot/creativePhase/tools/proposeCreativePlan";
 import {
@@ -85,7 +86,7 @@ export function createLockCreativeAnglesTool(ctx) {
         // Seed the empty boxes BEFORE flipping state, so the curate gear has
         // slots to bind into the moment building opens.
         const planLandingUrl = getPlanLandingUrl(auth.plan?.plan_data) || null;
-        const { creatives: existing, locked_state } = await loadDraft(supabase, userId, planId);
+        const { creatives: existing } = await loadDraft(supabase, userId, planId);
         const hasCohort = Array.isArray(existing) && existing.length > 0;
 
         // TOP-UP, not a re-seed. A box added from the Ads page after the angles
@@ -97,7 +98,7 @@ export function createLockCreativeAnglesTool(ctx) {
         const isTopUp = hasCohort && existing.some((c) => !c?.angle);
         if (!hasCohort) {
           const seeded = seedCreativesFromAngles({ angles, planLandingUrl });
-          await writeDraft(supabase, userId, planId, seeded, locked_state);
+          await writeDraft(supabase, userId, planId, seeded);
           console.log("[simple:lock_creative_angles] seeded boxes", { plan_id: planId, seeded: seeded.length });
         } else if (isTopUp) {
           // Fill in ad_index order so the angles land in the order Blot named
@@ -109,7 +110,8 @@ export function createLockCreativeAnglesTool(ctx) {
             openBoxes.map((c, i) => [c.ad_index, toBoxAngle(input.angles[Math.min(i, input.angles.length - 1)])]),
           );
           const next = existing.map((c) => (byIndex.has(c.ad_index) ? { ...c, angle: byIndex.get(c.ad_index) } : c));
-          await writeDraft(supabase, userId, planId, next, locked_state);
+          // Only the boxes given an angle are written; anything else edited meanwhile stays.
+          await saveCreatives(supabase, userId, planId, next, { base: existing });
           console.log("[simple:lock_creative_angles] filled open boxes", {
             plan_id: planId, ad_indexes: [...byIndex.keys()],
           });

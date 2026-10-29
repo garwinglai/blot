@@ -69,6 +69,13 @@ export default function SetupAdSetPane({ adSet, planAdSet, campaign, index, plan
 
   const saved = async (promise) => { await promise; onChanged?.(); };
   const write = (params) => saved(editAdSet(adSet.id, params));
+  // What a learning restart here touches, for the warning (RelearnWarning).
+  const relearnHere = {
+    scope: "adset",
+    campaignId: adSet.campaignId || campaign?.meta_campaign_id || null,
+    adSetId: adSet.id,
+    adSetName: adSet.name || null,
+  };
 
   const ownBudgetCents = adSet?.dailyBudget || adSet?.lifetimeBudget || 0;
 
@@ -145,7 +152,7 @@ export default function SetupAdSetPane({ adSet, planAdSet, campaign, index, plan
           onSaveBidStrategy={(strategy, capCents) => confirm({
             title: "Change how Meta bids?",
             summary: "Meta re-enters the auction on the new strategy, so your cost per result and how much of the budget it spends both move.",
-            relearns: true,
+            relearns: relearnHere,
             run: () => write({ edit: "bid_strategy", bid_strategy: strategy, bid_amount_cents: capCents }),
           })}
         />
@@ -156,7 +163,7 @@ export default function SetupAdSetPane({ adSet, planAdSet, campaign, index, plan
           onSaveAudience={(payload) => confirm({
             title: audienceTitle(payload, planAdSet),
             summary: audienceSummary(payload, planAdSet),
-            relearns: true,
+            relearns: relearnHere,
             run: () => write({ edit: "audience", ...payload }),
           })}
           onEditRegion={() => setPicker("region")}

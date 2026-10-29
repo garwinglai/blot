@@ -8,19 +8,17 @@ const mockState = {
   authError: null,
   plan: { id: VALID_PLAN_ID },
   draft: null,
-  upsertError: null,
 };
 
-// What the route wrote back, so we can assert on the persisted phase_state
-// rather than only the response body.
-let written = null;
+// The store behind the route (fakeDraftDb), built from mockState.draft on each call, so we can
+// assert on what was persisted rather than only on the response body.
+let db = null;
 
 vi.mock("@/lib/utils/withAuth", () => ({
-  getAuthUser: async () => ({
-    user: mockState.user,
-    error: mockState.authError,
-    supabase: {
-      from(table) {
+  getAuthUser: async () => {
+    db = fakeDraftDb({
+      drafts: mockState.draft ? [{ plan_id: VALID_PLAN_ID, user_id: "user-1", ...mockState.draft }] : [],
+      other: (table) => {
         if (table === "campaign_plans") {
           return {
             select: () => ({
@@ -30,29 +28,19 @@ vi.mock("@/lib/utils/withAuth", () => ({
             }),
           };
         }
-        if (table === "creative_cohort_drafts") {
-          return {
-            select: () => ({
-              eq: () => ({
-                eq: () => ({ maybeSingle: async () => ({ data: mockState.draft, error: null }) }),
-              }),
-            }),
-            upsert: async (row) => {
-              written = row;
-              return { error: mockState.upsertError };
-            },
-          };
-        }
         return null;
       },
-    },
-  }),
+    });
+    return { user: mockState.user, error: mockState.authError, supabase: db };
+  },
 }));
 
+const { fakeDraftDb } = await import("@/lib/ads/cohortDraft/__tests__/fakeDraftDb");
 const { POST } = await import("../[planId]/cancel-generation/route");
 
 const call = (planId = VALID_PLAN_ID) => POST(null, { params: Promise.resolve({ planId }) });
-const phaseOf = () => written?.locked_state?.[PHASE_STATE_KEY];
+const phaseOf = () => db?.session(VALID_PLAN_ID)?.locked_state?.[PHASE_STATE_KEY];
+const written = () => (db?.writes.length ? db.session(VALID_PLAN_ID) : null);
 
 // A creative that deriveStatus() calls "complete" — angle + asset + cta + copy.
 const completeCreative = (adIndex) => ({
@@ -69,12 +57,11 @@ const generatingDraft = (creatives) => ({
 });
 
 beforeEach(() => {
-  written = null;
+  db = null;
   mockState.user = { id: "user-1" };
   mockState.authError = null;
   mockState.plan = { id: VALID_PLAN_ID };
   mockState.draft = null;
-  mockState.upsertError = null;
 });
 
 describe("POST /api/cohort-drafts/:planId/cancel-generation", () => {
@@ -102,7 +89,7 @@ describe("POST /api/cohort-drafts/:planId/cancel-generation", () => {
     expect(body).toMatchObject({ ok: true, canceled: false, already_settled: true });
     // Nothing written — a click that races the batch finishing must not
     // drag a settled draft back into an earlier status.
-    expect(written).toBeNull();
+    expect(written()).toBeNull();
   });
 
   it("stamps canceled_at so the running build sees the stop", async () => {
@@ -134,8 +121,10 @@ describe("POST /api/cohort-drafts/:planId/cancel-generation", () => {
   it("keeps the ads that already landed", async () => {
     mockState.draft = generatingDraft([completeCreative(0), { ad_index: 1, angle: { label: "X" } }]);
     await call();
-    expect(written.creatives).toHaveLength(2);
-    expect(written.creatives[0].asset_id).toBe("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+    // A cancel saves the session only: the ads that landed are never rewritten.
+    expect(db.ads(VALID_PLAN_ID)).toHaveLength(2);
+    expect(db.ads(VALID_PLAN_ID)[0].asset_id).toBe("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+    expect(db.writes.filter((w) => w.table === "ad_creatives")).toHaveLength(0);
   });
 
   it("preserves the rest of phase_state so Blot can resume the conversation", async () => {
@@ -154,6 +143,6 @@ describe("POST /api/cohort-drafts/:planId/cancel-generation", () => {
     expect(phaseOf().proposed_plan).toEqual({ ad_count: 3 });
     expect(phaseOf().confirmed_counts).toEqual({ ad_count: 3, angle_count: 3 });
     // Per-ad lock booleans live alongside phase_state and must survive.
-    expect(written.locked_state[0]).toEqual({ angle: true });
+    expect(written().locked_state[0]).toEqual({ angle: true });
   });
 });

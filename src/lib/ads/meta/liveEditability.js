@@ -83,10 +83,6 @@ export const RELEARNS = new Set([
   AD_SET_FIELDS.PLACEMENTS, AD_SET_FIELDS.BID_STRATEGY,
 ]);
 
-/** The line under a field whose edit restarts learning, in the owner's words. */
-export const RELEARN_NOTE =
-  "Changing this restarts the ad set's learning phase, so delivery is rougher for a few days while Meta re-optimises.";
-
 /**
  * Has this entity ever delivered? Meta refuses a start date in the past on something that
  * already started, so the answer decides whether the start half of the schedule is offered.

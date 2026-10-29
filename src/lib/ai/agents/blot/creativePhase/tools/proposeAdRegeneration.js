@@ -19,6 +19,7 @@
  */
 
 import { tool } from "ai";
+import { loadDraftRow } from "@/lib/ads/cohortDraft/draftStore";
 import { z } from "zod";
 import { resolveAdIndex } from "./resolveAdIndex";
 import { startImageProgress, clearImageProgress } from "../../imageTools/imageProgress";
@@ -169,13 +170,7 @@ export function createProposeAdRegenerationTool(ctx) {
           });
         }
 
-        const { data: draft, error: loadErr } = await supabase
-          .from("creative_cohort_drafts")
-          .select("creatives, locked_state")
-          .eq("plan_id", planId)
-          .eq("user_id", userId)
-          .maybeSingle();
-        if (loadErr) return JSON.stringify({ error: loadErr.message });
+        const draft = await loadDraftRow(supabase, userId, planId);
         if (!draft) return JSON.stringify({ error: "draft_not_found" });
 
         const creatives = draft.creatives || [];

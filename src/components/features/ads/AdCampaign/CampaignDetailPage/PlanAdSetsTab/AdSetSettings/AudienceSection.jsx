@@ -50,7 +50,7 @@ export default function AudienceSection({
   // ⚠️ EVERY FIELD IN THIS SECTION STAYS EDITABLE ON A LIVE AD SET, AND EVERY ONE OF THEM
   // RESTARTS LEARNING. Meta calls a targeting change a significant edit. Nothing here is
   // locked by default, so `locks` is usually empty and the cost is said at the save (see
-  // RELEARN_NOTE), not by greying the field out.
+  // RelearnWarning), not by greying the field out.
   const lock = (key) => locks?.[key] || null;
   const t = adSet?.targeting || {};
   const advantage = t.advantage_audience !== false;

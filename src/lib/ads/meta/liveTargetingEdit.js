@@ -12,7 +12,7 @@
  * executor beside push's own resolver. This takes the resolved `geo_locations`.
  *
  * Pure — no IO. Every edit here is a Meta "significant edit", so the ad set re-enters the
- * learning phase. The UI says so before the save (see liveEditability's RELEARN_NOTE).
+ * learning phase. The UI says so before the save (see lib/ads/meta/relearnWarning).
  */
 
 import { PLACEMENT_PLATFORMS, PLACEMENT_POSITIONS } from "@/lib/ads/plan/adSetEditTransforms";

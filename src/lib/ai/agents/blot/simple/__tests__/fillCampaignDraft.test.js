@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { createFillCampaignDraftTool } from "../fillCampaignDraft";
+import { fakeDraftDb } from "@/lib/ads/cohortDraft/__tests__/fakeDraftDb";
 import { seedManualPlan } from "@/lib/ads/plan/seedManualPlan";
 import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
 
@@ -24,12 +25,8 @@ function makeSupabase({ updateError = null, creatives = [] } = {}) {
           select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) }),
         };
       }
-      // creative_cohort_drafts
-      return {
-        select: () => ({
-          eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { creatives } }) }) }),
-        }),
-      };
+      // The plan's ads, through the draft store.
+      return fakeDraftDb({ drafts: [{ plan_id: PLAN_ID, user_id: "u1", creatives }] }).from(table);
     },
   };
 }

@@ -115,7 +115,7 @@ export default function SetupCampaignPane({ campaignId, campaign, adSets, planSh
           onSaveBidStrategy={(strategy, capCents) => confirm({
             title: "Change how Meta bids?",
             summary: "Meta re-enters the auction on the new strategy, so your cost per result and how much of the budget it spends both move.",
-            relearns: true,
+            relearns: { scope: "campaign" },
             run: () => saved(editCampaign(campaignId, {
               edit: "bid_strategy", bid_strategy: strategy, bid_amount_cents: capCents,
             })),

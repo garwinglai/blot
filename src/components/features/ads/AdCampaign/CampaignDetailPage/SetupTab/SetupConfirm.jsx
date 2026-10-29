@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import PlanFieldModal from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/PlanFieldModal";
-import { RELEARN_NOTE } from "@/lib/ads/meta/liveEditability";
+import RelearnWarning from "./RelearnWarning";
 
 /**
  * The step between picking a value and it being true on Meta.
@@ -15,7 +15,9 @@ import { RELEARN_NOTE } from "@/lib/ads/meta/liveEditability";
  * Human-in-the-loop (see PRODUCTION-GRADE) names targeting and budget explicitly.
  *
  * ⚠️ IT SAYS WHAT THE CHANGE COSTS AND THEN LETS IT HAPPEN. The learning restart is real and
- * sometimes exactly the intent. Per feedback_no_hard_blocks it is stated, never blocked.
+ * sometimes exactly the intent. Per feedback_no_hard_blocks it is stated, never blocked. A
+ * change that restarts learning lists every effect (RelearnWarning): a one-line "delivery is
+ * rougher for a few days" undersold a reset that can take weeks to settle.
  */
 export function useSetupConfirm() {
   const [pending, setPending] = useState(null);
@@ -24,7 +26,8 @@ export function useSetupConfirm() {
    * @param {object} ask
    * @param {string} ask.title     what is about to change, as a question
    * @param {string} ask.summary   the change in the owner's words, from → to
-   * @param {boolean} ask.relearns whether it restarts the ad set's learning phase
+   * @param {boolean|Object} ask.relearns whether it restarts learning. An object names what:
+   *   { scope: "ad"|"adset"|"campaign", campaignId, adSetId, adSetName, adCount } (RelearnWarning)
    * @param {Function} ask.run     the write, which may throw the message to show
    * @param {Function} [ask.onCancel] called when the owner closes without saving, so a
    *   field that already shows the new value can put the old one back
@@ -37,11 +40,11 @@ export function useSetupConfirm() {
       onClose={() => { pending?.onCancel?.(); setPending(null); }}
       title={pending?.title || ""}
       onSave={async () => { await pending.run(); setPending(null); }}
-      saveLabel="Save to Meta"
+      saveLabel={pending?.relearns ? "Continue" : "Save to Meta"}
     >
       {pending?.summary && <p className="text-[13px] leading-relaxed text-ink">{pending.summary}</p>}
       {pending?.relearns && (
-        <p className="text-[12px] leading-relaxed text-slate">{RELEARN_NOTE}</p>
+        <RelearnWarning {...(typeof pending.relearns === "object" ? pending.relearns : {})} />
       )}
       <p className="text-[12px] leading-relaxed text-slate">
         This changes your live campaign on Meta right away.

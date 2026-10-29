@@ -22,6 +22,8 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { loadDraftRow } from "@/lib/ads/cohortDraft/draftStore";
+import { saveCreatives, CreativeLaunchedError } from "@/lib/ads/cohortDraft/draftSave";
 import { findCompetitorReferenceIds } from "@/lib/research/referenceAsset";
 import {
   applyRowUpdate,
@@ -82,17 +84,7 @@ export async function PATCH(request, { params }) {
     }
 
     // Load the current draft.
-    const { data: draft, error: loadErr } = await supabase
-      .from("creative_cohort_drafts")
-      .select("id, plan_id, user_id, creatives, locked_state, created_at, updated_at")
-      .eq("plan_id", planId)
-      .eq("user_id", user.id)
-      .maybeSingle();
-
-    if (loadErr) {
-      console.error("[cohort-drafts PATCH load]", loadErr.message);
-      return NextResponse.json({ error: loadErr.message }, { status: 500 });
-    }
+    const draft = await loadDraftRow(supabase, user.id, planId);
     if (!draft) {
       return NextResponse.json(
         { error: "Draft not found. Create it first with PUT." },
@@ -126,22 +118,20 @@ export async function PATCH(request, { params }) {
     const updatedCreatives = [...draft.creatives];
     updatedCreatives[idx] = updatedCreative;
 
-    const updatedLockedState =
-      typeof lock === "boolean"
-        ? setLock(draft.locked_state || {}, adIndex, row_key, lock)
-        : draft.locked_state || {};
-
-    const { data: saved, error: saveErr } = await supabase
-      .from("creative_cohort_drafts")
-      .update({
-        creatives: updatedCreatives,
-        locked_state: updatedLockedState,
-      })
-      .eq("id", draft.id)
-      .select("id, plan_id, user_id, creatives, locked_state, created_at, updated_at")
-      .single();
-
-    if (saveErr) {
+    // Only this ad is written (base = what was loaded), and the session only when the lock
+    // actually flips — rewriting it from this read could undo a Stop that landed meanwhile.
+    let saved;
+    try {
+      saved = await saveCreatives(supabase, user.id, planId, updatedCreatives, {
+        base: draft.creatives,
+        ...(typeof lock === "boolean"
+          ? { lockedState: setLock(draft.locked_state || {}, adIndex, row_key, lock) }
+          : {}),
+      });
+    } catch (saveErr) {
+      if (saveErr instanceof CreativeLaunchedError) {
+        return NextResponse.json({ error: saveErr.message, code: saveErr.code, draft }, { status: 409 });
+      }
       console.error("[cohort-drafts PATCH save]", saveErr.message);
       return NextResponse.json({ error: saveErr.message }, { status: 500 });
     }

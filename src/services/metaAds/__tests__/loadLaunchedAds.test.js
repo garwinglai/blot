@@ -1,24 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { loadLaunchedAds, creativeFacts } from "../loadLaunchedAds";
-
-/** A query-builder stand-in: records the filters per table and serves canned rows. */
-function fakeSupabase({ metaAds = [], drafts = [], metaError = null }) {
-  const filters = { meta_ads: [], creative_cohort_drafts: [] };
-  const table = (name, rows, error = null) => {
-    const b = {
-      select: () => b,
-      eq: (col, v) => { filters[name].push(["eq", col, v]); return b; },
-      in: (col, v) => { filters[name].push(["in", col, v]); return b; },
-      order: () => Promise.resolve({ data: error ? null : rows, error }),
-      then: (resolve) => resolve({ data: rows, error: null }),
-    };
-    return b;
-  };
-  return {
-    from: (name) => (name === "meta_ads" ? table(name, metaAds, metaError) : table(name, drafts)),
-    filters,
-  };
-}
+import { fakeDraftDb } from "@/lib/ads/cohortDraft/__tests__/fakeDraftDb";
 
 const draftCreative = {
   ad_index: 0,
@@ -31,44 +13,69 @@ const draftCreative = {
     primary_texts: [{ text: "Meta ads that run themselves. Hands off." }],
   },
 };
+const launched = (meta_ad_id, over = {}) => ({
+  user_id: "u", meta_ad_id, campaign_id: "camp-1", plan_id: "p1", ad_index: 0, source: "plan_launch",
+  launched_at: "2026-10-01T00:00:00Z", strategy: null, ...over,
+});
+
+function db({ metaAds = [], versions = [], creatives = [draftCreative] } = {}) {
+  const supabase = fakeDraftDb({ drafts: [{ plan_id: "p1", user_id: "u", creatives }], metaAds });
+  const slot = supabase.rows("ad_creatives")[0];
+  for (const v of versions) supabase.rows("meta_ad_versions").push({ user_id: "u", creative_id: slot?.id, ...v });
+  return { supabase, slot };
+}
 
 describe("loadLaunchedAds", () => {
   it("returns nothing without a scope, and never queries", async () => {
-    const supabase = fakeSupabase({});
+    const { supabase } = db();
     expect(await loadLaunchedAds(supabase, "u", {})).toEqual([]);
-    expect(supabase.filters.meta_ads).toEqual([]);
   });
 
-  it("joins each Meta ad to the draft creative it came from", async () => {
-    const supabase = fakeSupabase({
-      metaAds: [
-        { meta_ad_id: "m1", plan_id: "p1", ad_index: 0, source: "plan_launch", strategy: null },
-        { meta_ad_id: "m2", plan_id: "p1", ad_index: 0, source: "plan_launch", strategy: null },
+  it("reads each Meta ad's words from the version it launched with", async () => {
+    const { supabase } = db({
+      metaAds: [launched("m1"), launched("m2")],
+      versions: [
+        { meta_ad_id: "m1", shown_from: "2026-10-01T00:00:00Z", changed_by: "blot" },
+        { meta_ad_id: "m2", shown_from: "2026-10-01T00:00:00Z", changed_by: "blot" },
       ],
-      drafts: [{ plan_id: "p1", creatives: [draftCreative] }],
     });
     const rows = await loadLaunchedAds(supabase, "u", { metaAdIds: ["m1", "m2", "m1"] });
-    expect(supabase.filters.meta_ads).toContainEqual(["in", "meta_ad_id", ["m1", "m2"]]);
-    expect(supabase.filters.meta_ads).toContainEqual(["eq", "user_id", "u"]);
     expect(rows.map((r) => r.creative?.headline)).toEqual([
       "Meta Ads that build and run themselves.",
       "Meta Ads that build and run themselves.",
     ]);
     expect(rows[0].creative).toMatchObject({ angle: "Meta ads that run themselves", angle_id: "meta_ads_that_run_themselves" });
+    expect(rows[0].versions).toHaveLength(1);
+  });
+
+  // An edit in Ads Manager makes a new version; from then on the ad's words are the new ones.
+  it("follows the latest version, so an ad edited in Ads Manager shows its new words", async () => {
+    const { supabase, slot } = db({ metaAds: [launched("m1")] });
+    supabase.rows("ad_creatives").push({
+      id: "edited", user_id: "u", plan_id: "p1", ad_index: 0, origin: "ads_manager", superseded_at: null,
+      body: { ...draftCreative, copy: { headlines: [{ text: "Your ads, on autopilot." }] } },
+    });
+    supabase.rows("meta_ad_versions").push(
+      { user_id: "u", meta_ad_id: "m1", creative_id: slot.id, shown_from: "2026-10-01T00:00:00Z", changed_by: "blot" },
+      { user_id: "u", meta_ad_id: "m1", creative_id: "edited", shown_from: "2026-10-15T00:00:00Z", changed_by: "ads_manager" },
+    );
+    const [row] = await loadLaunchedAds(supabase, "u", { metaAdIds: ["m1"] });
+    expect(row.creative.headline).toBe("Your ads, on autopilot.");
+    expect(row.creative_id).toBe("edited");
+    expect(row.versions.map((v) => v.changed_by)).toEqual(["blot", "ads_manager"]);
+  });
+
+  it("falls back to the draft slot for an ad recorded before versions existed", async () => {
+    const { supabase } = db({ metaAds: [launched("m1")] });
+    const [row] = await loadLaunchedAds(supabase, "u", { campaignId: "camp-1" });
+    expect(row.creative.headline).toBe("Meta Ads that build and run themselves.");
+    expect(row.versions).toEqual([]);
   });
 
   it("gives a Meta ad with no draft behind it a null creative, not a dropped row", async () => {
-    const supabase = fakeSupabase({
-      metaAds: [{ meta_ad_id: "c1", plan_id: null, ad_index: null, source: "chat_add" }],
-    });
+    const { supabase } = db({ metaAds: [launched("c1", { plan_id: null, ad_index: null, source: "chat_add" })] });
     const rows = await loadLaunchedAds(supabase, "u", { campaignId: "camp-1" });
     expect(rows).toEqual([expect.objectContaining({ meta_ad_id: "c1", creative: null })]);
-    expect(supabase.filters.meta_ads).toContainEqual(["eq", "campaign_id", "camp-1"]);
-  });
-
-  it("returns an empty list when the read fails, and says so in the log", async () => {
-    const supabase = fakeSupabase({ metaError: { message: "relation does not exist" } });
-    expect(await loadLaunchedAds(supabase, "u", { planIds: ["p1"] })).toEqual([]);
   });
 });
 

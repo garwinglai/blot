@@ -13,6 +13,9 @@
  */
 
 import { fetchFreshCampaignData, widenToLifetime, replayRange } from "@/services/analysis/fetchFreshData";
+import { loadLaunchedAds } from "@/services/metaAds/loadLaunchedAds";
+import { syncAdVersions } from "@/services/metaAds/syncAdVersions";
+import { resolveAssetMedia } from "@/services/assets/resolveAssetUrls";
 import { morningCheckFirst } from "@/services/analysis/morningCheck/morningCheckFirst";
 import { fetchCampaignBreakdownRows } from "@/services/analysis/syncMetrics";
 import { resolveCreativeFrames } from "@/services/meta/ads/resolveCreativeFrames";
@@ -161,6 +164,10 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     fresh = freshInitial;
     fresh.breakdowns = breakdowns;
     objective = fresh.campaignDetail?.objective || null;
+    // An ad changed in Ads Manager since the last read gets its new version recorded first, so
+    // the history and the genome below judge the words it is actually showing. Not on a replay:
+    // that reads the past, and what Meta shows today is not what it showed then.
+    if (!replay && fresh.adCreatives?.length) await syncAdVersions(adminClient, userId, fresh.adCreatives);
     // Resolve the destination and start measuring it at the FIRST moment it is
     // knowable, not in the enrichment batch far below. A cold Lighthouse pass is the
     // slowest single call in the analysis and it needs nothing but the ads, so
@@ -933,13 +940,6 @@ async function fetchPriorResults(adminClient, userId, productId) {
 }
 
 /**
- * Join each live Meta ad back to the angle/concept it was built to test. When a
- * plan is pushed, `generated_ads.meta_ad_id` stores the Meta ad id and links via
- * `experiment_id` to `creative_experiments` (the angle, hooks, and direction). So
- * Blot can reason about WHY a creative won, not just that it did. Runtime join, no
- * schema change. Returns { [metaAdId]: { angle_id, hypothesis, hooks, generated_image_url } }.
- */
-/**
  * Every Meta ad Blot pushed for THIS plan. Drift reads it to notice ads running that are not on it.
  *
  * ⚠️ SCOPED BY PLAN, NOT BY THE LIVE AD IDS. Asking "which of these running ads do we have a row
@@ -956,15 +956,13 @@ async function fetchPriorResults(adminClient, userId, productId) {
  */
 async function fetchKnownAdIds(adminClient, userId, planId) {
   if (!planId || !userId) return null;
+  // EVERY Meta ad the plan's launch created, including a creative's second copy in another ad
+  // set — the old record kept only the first, so drift could flag Blot's own ad as a stranger.
   const { data, error } = await adminClient
-    .from("generated_ads")
-    // The plan link runs through the experiment: generated_ads.experiment_id →
-    // creative_experiments.plan_id. `!inner` is what makes the embedded filter a real filter
-    // rather than a row with a nulled embed.
-    .select("meta_ad_id, creative_experiments!inner(plan_id)")
+    .from("meta_ads")
+    .select("meta_ad_id")
     .eq("user_id", userId)
-    .eq("creative_experiments.plan_id", planId)
-    .not("meta_ad_id", "is", null);
+    .eq("plan_id", planId);
   // ⚠️ NULL WHEN THE READ FAILS, not an empty set. Both keep drift silent today, but they mean
   // opposite things — "Blot pushed nothing here" versus "we could not find out" — and a later
   // reader that treats empty as fact would turn a broken query into an accusation.
@@ -972,45 +970,27 @@ async function fetchKnownAdIds(adminClient, userId, planId) {
   return new Set(data.map((r) => r.meta_ad_id).filter(Boolean));
 }
 
+/**
+ * What each live ad was built to test, from the one reader of launched ads: its angle, the
+ * hook it led with, and the picture Blot made for it (signed, for the vision read).
+ */
 async function fetchCreativeAngles(adminClient, userId, metaAdIds) {
   const ids = [...new Set((metaAdIds || []).filter(Boolean))];
   if (!ids.length) return {};
-  const { data: gen } = await adminClient
-    .from("generated_ads")
-    // NOT `angle` — that column exists in a migration but never landed in this database,
-    // and PostgREST fails the entire select on an unknown column. Angle rides in metadata.
-    .select("meta_ad_id, image_url, experiment_id, metadata")
-    .eq("user_id", userId)
-    .in("meta_ad_id", ids);
-  if (!gen?.length) return {};
-
-  const expIds = [...new Set(gen.map((g) => g.experiment_id).filter(Boolean))];
-  let expById = {};
-  if (expIds.length) {
-    const { data: exps } = await adminClient
-      .from("creative_experiments")
-      .select("id, angle_id, hooks, creative_direction_notes")
-      .in("id", expIds);
-    expById = Object.fromEntries((exps || []).map((e) => [e.id, e]));
-  }
+  const launched = await loadLaunchedAds(adminClient, userId, { metaAdIds: ids });
+  if (!launched.length) return {};
+  const assetIds = launched.map((a) => a.creative?.asset_id).filter(Boolean);
+  const media = assetIds.length ? await resolveAssetMedia(adminClient, userId, assetIds).catch(() => ({})) : {};
 
   const map = {};
-  for (const g of gen) {
-    if (!g.meta_ad_id) continue;
-    const exp = g.experiment_id ? expById[g.experiment_id] : null;
-    const hooks = Array.isArray(exp?.hooks) ? exp.hooks.map((h) => h?.text || h).filter(Boolean) : [];
-    // Creatives added mid-flight (a chat refresh) have no experiment row — campaign_drafts,
-    // which creative_experiments requires, is gone. Their strategy lives on the generated_ads
-    // row itself, written at push. Fall back to it so a refresh ad is never a blank in the
-    // genome, which is exactly the ad the next analysis most needs to judge.
-    const meta = g.metadata || {};
-    const ownHooks = meta.hook ? [meta.hook] : [];
-    map[g.meta_ad_id] = {
-      angle_id: exp?.angle_id || meta.angle || null,
-      hypothesis: exp?.creative_direction_notes || hooks[0] || meta.hook || meta.reason || null,
-      hooks: (hooks.length ? hooks : ownHooks).slice(0, 3),
-      generated_image_url: g.image_url || null,
-      ...(meta.source === "creative_refresh" ? { added_as_refresh: true } : {}),
+  for (const ad of launched) {
+    const c = ad.creative || {};
+    map[ad.meta_ad_id] = {
+      angle_id: c.angle_id || ad.strategy?.angle_key || null,
+      hypothesis: ad.strategy?.buyer_reason || c.hook || null,
+      hooks: c.hook ? [c.hook] : [],
+      generated_image_url: (c.asset_id && media[c.asset_id]?.url) || null,
+      ...(ad.source === "chat_add" ? { added_as_refresh: true } : {}),
     };
   }
   return map;

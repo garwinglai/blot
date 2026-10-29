@@ -1,7 +1,7 @@
 /**
  * loadPushCreatives — the launch's gate + input, read from the plan's drafts.
  *
- * The drafts (creative_cohort_drafts) are the only home of a plan's ads. Before a plan can
+ * The drafts (draftStore: one ad_creatives row per ad) are the only home of a plan's ads. Before a plan can
  * go to Meta every draft must be complete; then they are regrouped into the shape the Meta
  * push reads (pushRows.buildPushRows). Read fresh on every launch, so the push always sends
  * what the owner last edited.
@@ -10,21 +10,17 @@
  * status change and the meta_ads record stay in the push route.
  *
  * @returns {Promise<{ok: boolean, httpStatus: number, error?: string,
- *   incomplete_ad_indices?: number[], creatives?: object[],
+ *   incomplete_ad_indices?: number[], creatives?: object[], creativeIds?: Record<number, string>,
  *   experiments?: object[], generatedAds?: object[]}>}
  */
 
 import { deriveStatus } from "./cohortDraftShape";
 import { buildPushRows, pushAssetIds } from "./pushRows";
 import { resolveAssetMedia } from "@/services/assets/resolveAssetUrls";
+import { loadDraftRow } from "./draftStore";
 
 export async function loadPushCreatives({ supabase, userId, planId }) {
-  const { data: draft } = await supabase
-    .from("creative_cohort_drafts")
-    .select("creatives")
-    .eq("plan_id", planId)
-    .eq("user_id", userId)
-    .maybeSingle();
+  const draft = await loadDraftRow(supabase, userId, planId);
 
   const creatives = Array.isArray(draft?.creatives) ? draft.creatives : [];
   if (creatives.length === 0) {
@@ -75,5 +71,6 @@ export async function loadPushCreatives({ supabase, userId, planId }) {
     };
   }
 
-  return { ok: true, httpStatus: 200, creatives, ...rows };
+  // Each ad's own row id, so the launch records which version every Meta ad shows.
+  return { ok: true, httpStatus: 200, creatives, creativeIds: draft?.creative_ids || {}, ...rows };
 }

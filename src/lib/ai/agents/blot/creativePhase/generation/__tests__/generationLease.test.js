@@ -4,26 +4,18 @@ import {
   isLeaseStale, acquireLease, heartbeat, holdsLease, releaseLease, recordRunOutcome,
   LEASE_TTL_MS, MAX_BARREN_ATTEMPTS,
 } from "../generationLease";
+import { fakeDraftDb } from "@/lib/ads/cohortDraft/__tests__/fakeDraftDb";
 
 /**
- * In-memory stand-in for the one draft row the lease lives on. loadDraft and
- * writeDraft are real, so these tests exercise the actual read-modify-write
- * (including the phase_state round trip that silently drops unknown keys).
+ * In-memory stand-in for the build session the lease lives on (fakeDraftDb). The store is
+ * real, so these tests exercise the actual read-modify-write of locked_state, including the
+ * phase_state round trip that silently drops unknown keys. A lease write never touches an ad.
  */
 function makeDb(lockedState = {}, creatives = []) {
-  const row = { creatives, locked_state: lockedState };
-  const supabase = {
-    from(table) {
-      if (table !== "creative_cohort_drafts") throw new Error(`unexpected table ${table}`);
-      return {
-        select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: row }) }) }) }),
-        upsert: async (next) => {
-          row.creatives = next.creatives;
-          row.locked_state = next.locked_state;
-          return { error: null };
-        },
-      };
-    },
+  const supabase = fakeDraftDb({ drafts: [{ plan_id: "p1", user_id: "u1", creatives, locked_state: lockedState }] });
+  const row = {
+    get locked_state() { return supabase.session("p1").locked_state; },
+    get creatives() { return supabase.ads("p1"); },
   };
   return { supabase, row, phase: () => getPhaseState(row.locked_state) };
 }
