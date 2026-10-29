@@ -25,6 +25,7 @@ import { loadCreativesById, loadDraftsForPlans } from "@/lib/ads/cohortDraft/dra
  * @param {{ metaAdIds?: string[], planIds?: string[], campaignId?: string }} scope — at least one
  * @returns {Promise<Array<{ meta_ad_id, meta_adset_id, campaign_id, plan_id, ad_index, source,
  *   name, launched_at, strategy, creative_id: string|null, creative: object|null,
+ *   previous_creative: object|null — what it said before its latest edit,
  *   versions: Array<{ creative_id, meta_creative_id, shown_from, changed_by }> }>>}
  */
 export async function loadLaunchedAds(supabase, userId, { metaAdIds, planIds, campaignId } = {}) {
@@ -48,9 +49,10 @@ export async function loadLaunchedAds(supabase, userId, { metaAdIds, planIds, ca
   if (!rows?.length) return [];
 
   const versionsByAd = await versionsFor(supabase, userId, rows.map((r) => r.meta_ad_id));
-  const currentIds = rows.map((r) => versionsByAd.get(r.meta_ad_id)?.at(-1)?.creative_id).filter(Boolean);
+  // The current version, and the one it replaced (what an edited ad said before its edit).
+  const wantedIds = rows.flatMap((r) => (versionsByAd.get(r.meta_ad_id) || []).slice(-2).map((v) => v.creative_id)).filter(Boolean);
   const [byId, slotCreative] = await Promise.all([
-    loadCreativesById(supabase, userId, currentIds),
+    loadCreativesById(supabase, userId, wantedIds),
     // An ad with no version yet (recorded before versions existed) reads its draft slot.
     slotCreativesFor(supabase, userId, rows.filter((r) => !versionsByAd.get(r.meta_ad_id)?.length)),
   ]);
@@ -58,7 +60,11 @@ export async function loadLaunchedAds(supabase, userId, { metaAdIds, planIds, ca
     const versions = versionsByAd.get(r.meta_ad_id) || [];
     const currentId = versions.at(-1)?.creative_id || null;
     const body = currentId ? byId.get(currentId)?.body : slotCreative.get(`${r.plan_id}:${r.ad_index}`);
-    return { ...r, versions, creative_id: currentId, creative: creativeFacts(body || null) };
+    const previousId = versions.length > 1 ? versions.at(-2)?.creative_id : null;
+    return {
+      ...r, versions, creative_id: currentId, creative: creativeFacts(body || null),
+      previous_creative: previousId ? creativeFacts(byId.get(previousId)?.body || null) : null,
+    };
   });
 }
 

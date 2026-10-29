@@ -30,6 +30,7 @@
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { loadLaunchedAds } from "@/services/metaAds/loadLaunchedAds";
 import { loadDraftsForPlans } from "@/lib/ads/cohortDraft/draftStore";
+import { loadEditSplits, beforeEdit } from "@/services/metaAds/editSplits";
 
 const MAX_CREATIVES = 40;
 
@@ -77,7 +78,7 @@ export async function fetchCreativeLedger(supabase, userId, campaignId) {
 
     const drafts = planIds.length ? await loadDraftsForPlans(supabase, userId, planIds) : [];
     const launched = await loadLaunchedAds(supabase, userId, { campaignId: entityId });
-    const ledger = ledgerEntries({ drafts, launched });
+    const ledger = withSplits(ledgerEntries({ drafts, launched }), await loadEditSplits(supabase, userId, launched));
     if (!ledger.length) {
       // An empty ledger and a campaign with genuinely no history are the same
       // silence downstream, and Blot reads that silence as "nothing tested". Say
@@ -145,6 +146,15 @@ export function ledgerEntries({ drafts = [], launched = [] }) {
   }
   const all = [...byKey.values(), ...unmatched];
   return [...all.filter((c) => c.pushed), ...all.filter((c) => !c.pushed)];
+}
+
+/** Each entry's edited Meta ads, with their since-edit results and pre-edit words. Pure. */
+export function withSplits(entries, splits) {
+  if (!splits?.size) return entries;
+  return entries.map((c) => {
+    const found = (c.ad_ids || []).map((id) => (splits.has(String(id)) ? { ad_id: String(id), ...splits.get(String(id)) } : null)).filter(Boolean);
+    return found.length ? { ...c, splits: found } : c;
+  });
 }
 
 /** Cohort copy rows are [{ text }] arrays. */
@@ -223,6 +233,7 @@ export function formatCreativeLedger(ledger, liveById = {}) {
       let r = `\n  - "${truncate(label, 90)}"`;
       if (c.ad_ids?.length) r += ` [ad ${c.ad_ids.join(", ad ")}]`;
       if (!c.pushed) r += " — never ran";
+      else if (c.splits?.length && l) r += editedLine(c.splits, l, dollars);
       else if (l && (l.spend_cents || 0) > 0) {
         const cpa = l.conversions > 0 ? l.spend_cents / l.conversions : null;
         r += ` — ${dollars(l.spend_cents)}, ${l.conversions || 0} result${l.conversions === 1 ? "" : "s"}`;
@@ -250,6 +261,25 @@ export function formatCreativeLedger(ledger, liveById = {}) {
     + "from this list to a tool that expects an ad id.",
   ].join("\n") + blocks.join("");
 }
+
+/**
+ * An edited ad's money, split at its edit: the current words get what came after, the words
+ * it had before keep the rest. Meta's lifetime totals mix both, and read whole they credit the
+ * new words with the old words' spend.
+ */
+function editedLine(splits, lifetime, dollars) {
+  const since = splits.reduce((t, s) => ({ spend_cents: t.spend_cents + s.since.spend_cents, conversions: t.conversions + s.since.conversions }), { spend_cents: 0, conversions: 0 });
+  const before = beforeEdit(lifetime, { since });
+  const when = splits.map((s) => s.edited_at).sort().at(-1);
+  const prev = splits.find((s) => s.previous)?.previous;
+  const money = (m) => `${dollars(m.spend_cents)}, ${m.conversions} result${m.conversions === 1 ? "" : "s"}`;
+  let r = ` — edited ${shortDate(when)}. With these words since then: ${money(since)}`;
+  const was = prev?.headline || prev?.hook;
+  r += `\n    before the edit${was ? ` it said "${truncate(was, 90)}"` : ""}: ${money(before)}`;
+  return r;
+}
+
+const shortDate = (iso) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 /** A creative's live money, summed across every Meta ad it became. Null when none came back. */
 function liveFor(c, liveById) {

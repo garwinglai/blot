@@ -13,7 +13,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { formatCreativeLedger, ledgerEntries } from "../creativeLedger";
+import { formatCreativeLedger, ledgerEntries, withSplits } from "../creativeLedger";
 
 const ran = {
   ad_ids: ["111"], angle: "Leak-proof", hook: "Every pad says leak-proof",
@@ -262,5 +262,22 @@ describe("an ad edited in Ads Manager", () => {
     const launched = [{ meta_ad_id: "m1", plan_id: "plan-1", ad_index: 0, versions: [{ creative_id: "v1" }, { creative_id: "v2" }] }];
     const entries = ledgerEntries({ drafts, launched });
     expect(entries).toEqual([expect.objectContaining({ pushed: true, ad_ids: ["m1"], headline: "Your ads, on autopilot." })]);
+  });
+});
+
+describe("an edited ad's money", () => {
+  // The new words never spent the old words' money: each keeps what it earned.
+  it("credits the current words only with what came after the edit, and the old words with the rest", () => {
+    const entry = { ...ran, headline: "Your ads make money, or get money back." };
+    const [withSplit] = withSplits([entry], new Map([["111", {
+      edited_at: "2026-10-29T17:34:37Z", since: { spend_cents: 1250, conversions: 0 }, previous: { headline: "Your ads make money, or get a refund." },
+    }]]));
+    const out = formatCreativeLedger([withSplit], { 111: { spend_cents: 14247, conversions: 1 } });
+    expect(out).toContain("edited Oct 29. With these words since then: $12.50, 0 results");
+    expect(out).toContain('before the edit it said "Your ads make money, or get a refund.": $129.97, 1 result');
+  });
+
+  it("leaves an unedited ad exactly as it was", () => {
+    expect(withSplits([ran], new Map())).toEqual([ran]);
   });
 });

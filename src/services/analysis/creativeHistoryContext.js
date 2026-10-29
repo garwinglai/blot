@@ -22,14 +22,15 @@
  */
 
 import { loadLaunchedAds } from "@/services/metaAds/loadLaunchedAds";
+import { loadEditSplits, beforeEdit } from "@/services/metaAds/editSplits";
 
 const MAX_ADS = 25;
 const MIN_SPEND_FOR_VERDICT_CENTS = 2000; // below ~$20 a CPA read is noise, not a verdict
 
 const dollars = (c) => (c == null ? "—" : `$${(c / 100).toFixed(2)}`);
 
-/** One ad's line: what it tested, what it cost, what it returned. */
-function fmtAdLine(ad, genome) {
+/** One ad's line: what it tested, what it cost, what it returned — split at an edit. */
+function fmtAdLine(ad, genome, split = null) {
   const bits = [];
   if (genome?.angle) bits.push(`angle: ${genome.angle}`);
   if (genome?.hook) bits.push(`hook: "${genome.hook}"`);
@@ -49,6 +50,14 @@ function fmtAdLine(ad, genome) {
   } else {
     line += " | no spend yet";
   }
+  // Meta's totals above mix the words before and after an edit; say which earned what.
+  if (split) {
+    const before = beforeEdit({ spend_cents: spend, conversions: ad.conversions || 0 }, split);
+    const when = new Date(split.edited_at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+    const was = split.previous?.headline || split.previous?.hook;
+    line += ` | edited ${when}: ${dollars(split.since.spend_cents)}, ${split.since.conversions} result${split.since.conversions === 1 ? "" : "s"} since with these words`;
+    line += `, ${dollars(before.spend_cents)}, ${before.conversions} before${was ? ` when it said "${was}"` : ""}`;
+  }
   return line;
 }
 
@@ -65,8 +74,10 @@ export async function buildCreativeHistoryContext(supabase, userId, liveAds = []
     if (!ads.length) return "";
     const adIds = ads.map((a) => String(a.id));
 
-    // What each live ad was testing, from the one reader of launched ads.
+    // What each live ad was testing, from the one reader of launched ads, and for an ad edited
+    // since launch, what its current words earned since the edit.
     const launched = await loadLaunchedAds(supabase, userId, { metaAdIds: adIds });
+    const splits = await loadEditSplits(supabase, userId, launched);
     const genomeByAd = {};
     for (const row of launched) {
       genomeByAd[String(row.meta_ad_id)] = {
@@ -79,7 +90,7 @@ export async function buildCreativeHistoryContext(supabase, userId, liveAds = []
     let s = "\n\n[CREATIVE ALREADY TESTED ON THIS CAMPAIGN]";
     s += "\nEvery ad that has run here, what idea it was testing, and what that idea cost. Use this before proposing a refresh: do NOT pitch an angle that already ran unless you are deliberately re-running a winner with a fresh execution, and say so when you are. An angle with real spend and no results is evidence against it, not an untested idea.";
     for (const ad of ads) {
-      s += fmtAdLine(ad, genomeByAd[String(ad.id)]);
+      s += fmtAdLine(ad, genomeByAd[String(ad.id)], splits.get(String(ad.id)));
     }
 
     const untracked = ads.filter((a) => !genomeByAd[String(a.id)]).length;

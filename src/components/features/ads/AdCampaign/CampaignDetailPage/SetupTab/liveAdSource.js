@@ -81,9 +81,11 @@ export function liveAdSource({ ad, confirm, onChanged, onReplace, adSetName = nu
       if (!change) return Promise.resolve({});
       return new Promise((resolve, reject) => confirm({
         title: `Change this live ad's ${LABELS[change.field]} on Meta?`,
-        summary: "This changes the ad that is running now. It stays the same ad with its results so far, but:",
+        // The lead line depends on what the ad has done, so RelearnWarning writes it.
+        summary: null,
         relearns: {
           scope: "ad",
+          adId: ad?.id || null,
           campaignId: ad?.campaignId || ad?.campaign_id || null,
           adSetId: ad?.adsetId || ad?.adset_id || null,
           adSetName,
