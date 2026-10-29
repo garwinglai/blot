@@ -372,7 +372,10 @@ export async function funnelEstimator({
       schema: FunnelEstimateResultSchema,
       system: SYSTEM_PROMPT,
       prompt: buildUserPrompt({ product, intent, brand, customer, pixel, metrics }),
-      maxTokens: 2000,
+      // ⚠️ NO OUTPUT CAP, ON PURPOSE. This said `maxTokens: 2000`, which AI SDK v6 does not read
+      // (it is `maxOutputTokens`), so it never applied. Applying it now would be a new limit, not a
+      // fix: up to six ranges with five cited sources each can run past 2000 tokens, a cut-off
+      // answer fails the schema, and a failure is cached as a decline for the whole TTL.
     });
     aiOutput = object;
   } catch (err) {

@@ -868,18 +868,13 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
   // User confirmed re-running the analysis after linking a product. The button
   // holds a spinner through the gate round trips, then switches to the Report
   // tab before starting the run so they watch it stream in.
-  async function confirmReanalyze() {
-    if (startingReanalyze) return;
-    setStartingReanalyze(true);
-    try {
-      if (!(await gateCreditsOrSignal())) return;
-      setSelectedAnalysisId(null); // a new run always shows the fresh read
-      chooseTab("report");
-      if (typeof report.runReport === "function") report.runReport();
-      setReanalyzeAfterLink(null);
-    } finally {
-      setStartingReanalyze(false);
-    }
+  // The same start as the Reanalyze button, so it asks the same website question when a recent
+  // page read would be reused, and shows the same instant loading state.
+  function confirmReanalyze() {
+    if (startingReanalyze || report.running) return;
+    setReanalyzeAfterLink(null);
+    chooseTab("report");
+    handleReanalyze();
   }
 
   /**

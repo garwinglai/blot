@@ -12,7 +12,7 @@
  *            → guard (resolve refs, drop unsafe/incoherent) → persist.
  */
 
-import { fetchFreshCampaignData, replayRange } from "@/services/analysis/fetchFreshData";
+import { fetchFreshCampaignData, widenToLifetime, replayRange } from "@/services/analysis/fetchFreshData";
 import { morningCheckFirst } from "@/services/analysis/morningCheck/morningCheckFirst";
 import { fetchCampaignBreakdownRows } from "@/services/analysis/syncMetrics";
 import { resolveCreativeFrames } from "@/services/meta/ads/resolveCreativeFrames";
@@ -242,7 +242,10 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     // Widen the window to lifetime when the recent read is too thin to judge.
     const probe = gatherFacts(fresh, ctx);
     if (recentVerdict && (probe.status === "no_data" || probe.status === "data_insufficient")) {
-      const wide = await fetchFreshCampaignData(accessToken, metaCampaignId, { asOf: replay?.asOf });
+      // Live, only the windowed half is asked again (widenToLifetime); a replay re-fetches whole.
+      const wide = replay
+        ? await fetchFreshCampaignData(accessToken, metaCampaignId, { asOf: replay.asOf })
+        : await widenToLifetime(accessToken, metaCampaignId, fresh);
       if (wide) { wide.breakdowns = breakdowns; fresh = wide; }
     }
     // ⚠️ NOTHING ON THE FACT SHEET READS THESE WRITES, so they run behind the numbers going to

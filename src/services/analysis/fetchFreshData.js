@@ -201,6 +201,49 @@ export async function fetchFreshCampaignData(accessToken, metaCampaignId, option
 }
 
 /**
+ * The same campaign at lifetime, from a fetch already made for a recent window.
+ *
+ * ⚠️ ONLY THE WINDOWED HALF IS FETCHED AGAIN. When the 14-day read is too thin the analysis widens
+ * to lifetime, and used to repeat all twelve Meta requests to do it. Six of them never depended on
+ * the window (lifetime, last 7 days, today, the campaign's settings, the 30-day ad and ad-set
+ * daily rows), nor does the account status, so those come from `base`, and the six that did
+ * (totals for the window, ad sets, ads, the daily series, both wording breakdowns) are asked at
+ * "maximum". Live only: a replay reconstructs statuses per day (asOfState), so it re-fetches whole.
+ *
+ * @returns {Promise<object|null>} the fetchFreshCampaignData shape at window "maximum"
+ */
+export async function widenToLifetime(accessToken, metaCampaignId, base) {
+  if (!base) return null;
+  try {
+    const at = { datePreset: "maximum" };
+    const [adSetsResult, adsResult, dailyResult, bodyAssetResult, titleAssetResult] = await Promise.all([
+      getAdSets(accessToken, metaCampaignId, { ...at, includeInsights: true }).catch(() => null),
+      getAdsByCampaign(accessToken, metaCampaignId, { ...at, includeInsights: true }).catch(() => null),
+      getDailyInsights(accessToken, metaCampaignId, at).catch(() => ({ data: [] })),
+      getInsightsByAsset(accessToken, metaCampaignId, "body_asset", { ...at, limit: 1000 }).catch(() => ({ data: [] })),
+      getInsightsByAsset(accessToken, metaCampaignId, "title_asset", { ...at, limit: 1000 }).catch(() => ({ data: [] })),
+    ]);
+    return {
+      ...base,
+      // All-time totals are the lifetime fetch base already made.
+      current: base.lifetime,
+      window: "maximum",
+      adSetSummaries: adSetsResult?.length ? summarizeAdSets(adSetsResult) : null,
+      adSummaries: adsResult?.length ? summarizeAds(adsResult) : null,
+      dailyTrend: summarizeDailyTrend(dailyResult?.data || [], base.lifetime?.dateStop || null),
+      dailyRaw: dailyResult?.data || [],
+      wordingResults: readWordingResults([
+        ...wordingRows(bodyAssetResult?.data, "primary_text", "bodyAsset"),
+        ...wordingRows(titleAssetResult?.data, "headline", "titleAsset"),
+      ]),
+    };
+  } catch (err) {
+    console.error("[widenToLifetime] Failed:", err.message);
+    return null;
+  }
+}
+
+/**
  * Meta's asset-breakdown rows in the shape readWordingResults reads.
  *
  * `conversions` comes from the same purchase/lead action extraction the rest of
