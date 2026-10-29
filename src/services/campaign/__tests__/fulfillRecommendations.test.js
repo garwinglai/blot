@@ -2,7 +2,7 @@
  * The owner has the last say: a card completes with what actually ran, beside what Blot said.
  */
 import { describe, it, expect } from "vitest";
-import { executedRecord, differsFromRecommendation, fulfillRecommendations } from "../fulfillRecommendations";
+import { executedRecord, differsFromRecommendation, fulfillRecommendations, FULFILLS_RECOMMENDATIONS } from "../fulfillRecommendations";
 
 describe("executedRecord + differsFromRecommendation", () => {
   it("records a budget change and sees the owner chose 10% against Blot's 15%", () => {
@@ -17,6 +17,13 @@ describe("executedRecord + differsFromRecommendation", () => {
     expect(differsFromRecommendation({ angle: "before-after" }, executedRecord("add_creative", { angle: "price" }))).toBe(true);
     expect(differsFromRecommendation({ publisher_platforms: ["facebook"] }, executedRecord("edit_adset", { publisher_platforms: ["facebook", "instagram"] }))).toBe(true);
     expect(differsFromRecommendation({ summary: "Pause it" }, executedRecord("pause", {}))).toBe(false);
+  });
+});
+
+describe("FULFILLS_RECOMMENDATIONS", () => {
+  it("turning an ad back on closes the card that recommended it, as the owner's change on record", () => {
+    expect(FULFILLS_RECOMMENDATIONS.resume).toContain("creative_rotation");
+    expect(executedRecord("resume", { entity_name: "Glow Hero" })).toEqual({ action: "resume", entity_name: "Glow Hero" });
   });
 });
 

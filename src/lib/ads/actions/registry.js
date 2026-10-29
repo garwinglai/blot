@@ -90,6 +90,19 @@ export const ACTION_REGISTRY = {
     recommendable: true, liveOnly: true, requiresEntity: true,
     chat: { tool: "pause_entity", how: "pause that ad set (entity_type 'adset') — pausing is reversible and keeps its data" },
   },
+  /**
+   * Turn a paused winning ad back on. The key is `creative_rotation` because the lifecycle_actions
+   * CHECK already allows it: a proven creative rotated back in. Only an ad paused at the AD level,
+   * in an ad set that is running, gets the card (guard), since turning on an ad inside a paused
+   * ad set changes nothing.
+   */
+  creative_rotation: {
+    key: "creative_rotation", label: "Turn a winning ad back on", lens: LENS.CREATIVE, level: "ad",
+    execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false, bestPractice: null,
+    budgetOwnerReq: null, params: [], executor: "resumeEntity", confirm: "readEntityStatus", v1: true,
+    recommendable: true, liveOnly: true, requiresEntity: true,
+    chat: { tool: "resume_entity", how: "turn that ad back on (entity_type 'ad'). Say what it did before it was paused, from its all-time numbers, and that it shares the ad set's budget with the ads running now. Its old numbers are what it did, not a promise: the same people have seen it" },
+  },
   pause_campaign: {
     key: "pause_campaign", label: "Pause campaign", lens: LENS.BUDGET, level: "campaign",
     execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false, bestPractice: null,

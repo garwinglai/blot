@@ -13,7 +13,7 @@
 export const FULFILLS_RECOMMENDATIONS = {
   scale: ["scale_budget", "reduce_budget", "budget_change_under_20pct", "budget_change_over_20pct"],
   pause: ["kill_ad", "kill_adset", "pause_campaign"],
-  resume: ["unpause_campaign"],
+  resume: ["unpause_campaign", "creative_rotation"],
   archive: ["kill_ad", "kill_adset"],
   edit_adset: ["placement_edit"],
   edit_campaign: ["bid_strategy_change"],

@@ -10,6 +10,7 @@ import { getCampaign, getAdAccountSpendingStatus } from "@/services/meta/campaig
 import { getAdSets } from "@/services/meta/adsets";
 import { getAdsByCampaign } from "@/services/meta/ads";
 import { standardEventCounts } from "./metaResultEvents";
+import { attachIdleAdHistory } from "./idleAdHistory";
 
 /**
  * REPLAY ONLY. Meta reports statuses as they are TODAY, so a campaign that ended last
@@ -198,6 +199,12 @@ export async function fetchFreshCampaignData(accessToken, metaCampaignId, option
         ...wordingRows(titleAssetResult?.data, "headline", "titleAsset"),
       ]),
     };
+    // A recent window leaves a paused winner with no numbers, so idle ads get their all-time ones.
+    if (!isAllTime) {
+      out.adSummaries = await attachIdleAdHistory(accessToken, out.adSummaries, {
+        range: at("maximum"), objective: campaignDetail?.objectiveRaw,
+      });
+    }
     return options.asOf ? asOfState(out, options.asOf) : out;
   } catch (err) {
     console.error("[fetchFreshCampaignData] Failed:", err.message);

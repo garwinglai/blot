@@ -34,7 +34,7 @@ Cost
 - \`benchmarks.account_history\` is this account's own past. \`benchmarks.industry\` is an estimate; say so when you use it.
 
 Ads, ad sets and creative
-- \`ad_sets\` and \`ads\` form a tree through \`adset_ref\`. \`ads_without_spend_in_window\` names the ads that did not spend; a paused ad that used to win is often the cheapest move available. Call an ad by a short piece of its name; refs are for \`target_ref\` only.
+- \`ad_sets\` and \`ads\` form a tree through \`adset_ref\`. \`ads_without_spend_in_window\` names the ads that did not spend, and \`all_time\` is what one did over its whole life when it ever spent. A paused ad that used to win is often the cheapest move available (creative_rotation): judge it on its \`all_time\` cost per result against today's ads, and on how long ago it last ran. Call an ad by a short piece of its name; refs are for \`target_ref\` only.
 - For video, \`hook_rate_pct\` is the 3-second stop and \`hold_rate_pct\` is retention: weak hook is a first-frame problem, strong hook with weak hold is a middle problem. Rankings are Meta's quality, engagement and conversion grades.
 - \`ad_winners\` is a chi-square test of which ad wins its ad set; \`significant\` false means not yet proven. \`meta_allocated\` means Meta already gave that ad most of the budget.
 - \`ad_wordings\`: an ad can rotate several texts and headlines. Swapping a weak line is the cheapest fix; never kill an ad over one.

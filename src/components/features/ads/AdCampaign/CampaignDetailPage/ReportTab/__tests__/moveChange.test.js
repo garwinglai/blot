@@ -12,6 +12,11 @@ const render = (action) => prose(renderToStaticMarkup(h(MoveChange, { action }))
 const proposed_value = { summary: "Raise the daily budget from $100 to $115", budget_cents: 11500 };
 
 describe("MoveChange", () => {
+  it("says an ad was turned back on", () => {
+    expect(render({ status: "executed", proposed_value: { summary: "Turn Glow Hero back on" }, signal_data: { executed: { action: "resume", entity_name: "Glow Hero", differs: false } } }))
+      .toBe("Done: Turned Glow Hero back on.");
+  });
+
   it("shows Blot's exact change on an open card", () => {
     expect(render({ status: "pending", proposed_value })).toBe("Raise the daily budget from $100 to $115");
   });

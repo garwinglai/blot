@@ -16,6 +16,7 @@ const ACTION_LABELS = {
   reduce_budget: "Reduce the budget",
   refresh_creative: "Refresh the creative",
   test_new_angle: "Test a new angle in its own ad set",
+  creative_rotation: "Turn this ad back on",
 };
 
 export default function ReportActionItem({ action, campaignId, onStatusChange, ordinal = null }) {

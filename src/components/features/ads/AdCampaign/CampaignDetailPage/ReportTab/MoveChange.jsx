@@ -15,6 +15,7 @@ export function doneLine(done, money) {
         : `Budget set to ${whole(done.budget_cents)}.`;
     case "pause": return `Paused${done.entity_name ? ` ${done.entity_name}` : ""}.`;
     case "archive": return `Archived${done.entity_name ? ` ${done.entity_name}` : ""}.`;
+    case "resume": return `Turned${done.entity_name ? ` ${done.entity_name}` : ""} back on.`;
     case "edit_adset": return `Now runs on ${(done.publisher_platforms || []).map((p) => PLATFORM[p] || p).join(", ")}.`;
     case "add_creative": return `Added a new ad${angle}.`;
     case "add_adset_with_creative":

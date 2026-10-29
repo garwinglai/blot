@@ -106,6 +106,17 @@ export function guardRecommendations(recs = [], facts, metaCampaignId) {
     if (r.action_type === "kill_adset" && entityType !== "adset") continue;
     if (ENTITY_REQUIRED_ACTIONS.has(r.action_type) && !targetEntity) continue;
 
+    // Turning an ad back on only does something to an ad paused at its own level, in an ad set
+    // that is running. Meta reports a running ad inside a paused ad set as ADSET_PAUSED, and
+    // switching that ad on would show the owner "Done" while nothing delivers.
+    if (r.action_type === "creative_rotation") {
+      const parent = adsets.find((as) => as.ref === targetEntity?.adset_ref);
+      if (entityType !== "ad" || targetEntity?.effectiveStatus !== "PAUSED" || parent?.effectiveStatus !== "ACTIVE") {
+        console.warn(`[guard] dropped creative_rotation "${r.title || ""}": ad is ${targetEntity?.effectiveStatus || "unknown"}, its ad set ${parent?.effectiveStatus || "unknown"}.`);
+        continue;
+      }
+    }
+
     // Per-entity significance: don't kill an ad that hasn't been seen enough.
     if (r.action_type === "kill_ad" && (targetEntity?.impressions || 0) < MIN_IMPRESSIONS) continue;
 
