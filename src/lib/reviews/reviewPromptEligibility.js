@@ -12,9 +12,9 @@
  *                    did and not something we control.
  *   shipped          Blot pushed a plan to Meta and 24h have passed. They
  *                    finished the core job. Deterministic and Blot-owned.
- *                    Excludes meta_inferred plans — the analyze route flips
- *                    those to status='pushed' too, so status alone would
- *                    count a mere analysis as a launch.
+ *                    Excludes meta_inferred plans — the first analysis of a
+ *                    campaign built outside Blot saves one as status='pushed'
+ *                    too, so status alone would count a mere analysis as a launch.
  *   analyzed         they analyzed TWO campaigns successfully. Not one: the
  *                    first analysis is an onboarding checklist item, so it
  *                    measures compliance rather than value. The second is
@@ -97,12 +97,11 @@ export async function evaluateReviewPrompt({ userId, userCreatedAt, supabase }) 
 
   // ── Rung 2: they shipped one, and the dust has settled ────────────
   //
-  // status='pushed' alone is NOT "they pushed to Meta". The analyze route
-  // flips inferred plans to 'pushed' so cron keeps watching them, so a plan
-  // that was only ever analyzed carries the same status as one Blot actually
-  // launched. Excluding meta_inferred is what separates them: an inferred
-  // plan is a retrofit of a campaign that already existed in Meta, so Blot
-  // never pushed it.
+  // status='pushed' alone is NOT "they pushed to Meta". The first analysis of a
+  // campaign built outside Blot saves its plan as 'pushed' (it is live on Meta,
+  // see importedPlan), so a plan that was only ever analyzed carries the same
+  // status as one Blot actually launched. Excluding meta_inferred is what
+  // separates them: Blot never pushed that campaign.
   //
   // Without this filter, analyzing one imported campaign — which is the
   // onboarding checklist item — fires the prompt 24h later through this rung,

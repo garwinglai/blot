@@ -1187,7 +1187,6 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
             renderCampaign={() => (
               <PlanTab
                 campaign={campaign}
-                isDraft={isDraft}
                 showComplianceAck={showComplianceAck}
                 onComplianceAck={() => setComplianceAck(true)}
                 // ⚠️ THE THROWING ONE, not handleRenameCampaign. The inline field

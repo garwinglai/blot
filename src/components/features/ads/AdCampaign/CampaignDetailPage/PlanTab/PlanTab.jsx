@@ -1,139 +1,49 @@
 "use client";
 
-import { SparklesIcon } from "@heroicons/react/24/outline";
-import { mutate as swrMutate } from "swr";
 import { useCampaignPlan } from "@/hooks/campaign";
-import { isV5Plan } from "@/hooks/plan/planViewModel";
 import PlanBrief from "../PlanBriefView/PlanBrief";
-import InferredPlanView from "./InferredPlanView";
 import { ReviewPromptCard } from "@/components/features/feedback";
 
 /**
- * PlanTab — empty / loading / failed / analyzed router for the Plan tab.
+ * PlanTab — the brief for a campaign Blot is building or built.
  *
- * Empty state (no plan): "Analyze now" CTA.
- * Analyzing: spinner.
- * Failed: error + retry.
- * Analyzed:
- *   - v5 plan (any source) → PlanBrief, which dispatches to PlanBriefV5. It is
- *     the canonical view whether the plan was authored by Blot or inferred from
- *     a Meta-imported campaign.
- *   - meta_inferred (v4) → InferredPlanView (compact playbook-grounded view)
- *   - blot_authored (v4) → PlanBrief
+ * A campaign built outside Blot has a plan row too, but only as Blot's memory of it
+ * (services/analysis/importedPlan): there is no strategy to show, so it reads as no plan.
  */
-export default function PlanTab({ campaign, isDraft = false, showComplianceAck = false, onComplianceAck, onRenameCampaign = null }) {
+export default function PlanTab({ campaign, showComplianceAck = false, onComplianceAck, onRenameCampaign = null }) {
   const metaCampaignId = campaign?.id || null;
-  const { plan, isLoading, analyze, isAnalyzing, analyzeError } = useCampaignPlan(metaCampaignId);
+  const { plan, isLoading } = useCampaignPlan(metaCampaignId);
 
-  if (isLoading) {
-    return <LoadingPanel text="Loading plan…" />;
-  }
+  if (isLoading) return <LoadingPanel />;
+  if (!plan || plan.source === "meta_inferred") return <EmptyPanel />;
 
-  if (isAnalyzing) {
-    return <LoadingPanel text="Blot is analyzing this campaign…" />;
-  }
-
-  if (plan?.analysis_state === "failed") {
-    return (
-      <FailedPanel
-        message={plan.analysis_error || "Analysis failed."}
-        onRetry={analyze}
-      />
-    );
-  }
-
-  // No plan row, OR plan exists but never analyzed (legacy edge case).
-  const noPlanData = !plan || (plan.source === "meta_inferred" && !plan.plan_data?.assessment);
-
-  if (noPlanData) {
-    const handleAnalyze = () => {
-      // Ticks the "analyze a campaign" item in the welcome tutorial's chat.
-      swrMutate("tutorial", async (current) => {
-        await fetch("/api/tutorial", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ task: "campaign_analyzed" }),
-        }).catch(() => {});
-        return current
-          ? { ...current, tasks: { ...current.tasks, campaign_analyzed: true } }
-          : current;
-      }, { revalidate: false });
-      analyze();
-    };
-    return <EmptyPanel onAnalyze={handleAnalyze} error={analyzeError} />;
-  }
-
-  // The wizard footer (Approve plan / Push to Meta) is rendered by
-  // CampaignDetailContent at the panel level so it sits flush against the
-  // panel bottom. PlanBrief just renders the plan content.
   // cacheCampaignId is the SAME id useCampaignPlan keyed the SWR fetch on, so
   // plan edits write back to the key the plan was loaded under (otherwise the
   // PATCH persists but the UI shows stale values until reload).
-  const briefProps = { showComplianceAck, onComplianceAck, cacheCampaignId: metaCampaignId, onRenameCampaign };
-
-  // All three analyzed views get the testimonial ask appended. This is the
-  // other half of the chat mount: the campaign_analyzed milestone is stamped
+  // The testimonial ask rides here too: the campaign_analyzed milestone is stamped
   // from this page, so a user can reach it without a chat turn. The card
-  // self-hides unless eligible, and both mounts share one SWR key so only one
-  // can be open.
-  const analyzedView = isV5Plan(plan.plan_data) ? (
-    <PlanBrief plan={plan} {...briefProps} />
-  ) : plan.source === "meta_inferred" ? (
-    <InferredPlanView plan={plan} onReanalyze={analyze} isAnalyzing={isAnalyzing} />
-  ) : (
-    <PlanBrief plan={plan} {...briefProps} />
-  );
-
+  // self-hides unless eligible.
   return (
     <>
-      {analyzedView}
+      <PlanBrief plan={plan} showComplianceAck={showComplianceAck} onComplianceAck={onComplianceAck} cacheCampaignId={metaCampaignId} onRenameCampaign={onRenameCampaign} />
       <ReviewPromptCard />
     </>
   );
 }
 
-function EmptyPanel({ onAnalyze, error }) {
+function EmptyPanel() {
   return (
     <div className="max-w-xl mx-auto pt-12 text-center">
-      <SparklesIcon className="w-6 h-6 text-plum/60 mx-auto mb-3" />
-      <h2 className="text-lg font-semibold text-ink mb-1">No plan yet</h2>
-      <p className="text-sm text-slate mb-4 leading-relaxed">
-        Let Blot analyze your campaign and strategize what to do next.
-      </p>
-      {error && <p className="text-[12px] text-apricot mb-3">{error}</p>}
-      <button
-        type="button"
-        onClick={onAnalyze}
-        className="inline-flex items-center gap-1.5 text-[13px] font-medium text-plum bg-plum/10 hover:bg-plum/15 transition-colors px-4 py-2 rounded-md"
-      >
-        <SparklesIcon className="w-4 h-4" />
-        Analyze now
-      </button>
+      <p className="text-sm text-slate">No plan for this campaign.</p>
     </div>
   );
 }
 
-function LoadingPanel({ text }) {
+function LoadingPanel() {
   return (
     <div className="max-w-xl mx-auto pt-12 text-center">
       <div className="w-6 h-6 border-2 border-plum border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-      <p className="text-sm text-slate">{text}</p>
-    </div>
-  );
-}
-
-function FailedPanel({ message, onRetry }) {
-  return (
-    <div className="max-w-xl mx-auto pt-12 text-center">
-      <h2 className="text-lg font-semibold text-ink mb-1">Analysis failed</h2>
-      <p className="text-sm text-slate mb-4">{message}</p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="text-[13px] font-medium text-plum bg-plum/10 hover:bg-plum/15 transition-colors px-4 py-2 rounded-md"
-      >
-        Try again
-      </button>
+      <p className="text-sm text-slate">Loading plan…</p>
     </div>
   );
 }

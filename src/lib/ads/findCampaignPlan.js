@@ -6,7 +6,11 @@
  * has the Meta campaign id. campaign_plans.campaign_id isn't always set, so a
  * Meta id that misses there falls back through the campaigns row's
  * meta_campaign_id, which is always bound to campaigns.id (= campaign_entity_id).
- * `{ plan: null }` is a normal answer for a Meta-imported campaign with no plan.
+ * `{ plan: null }` is a normal answer for a campaign Blot has never analyzed.
+ *
+ * The one rule for which plan is a campaign's: the newest row. The analysis, the learnings step
+ * and the execute route all read it this way, so they can never disagree on which row holds
+ * Blot's memory of a campaign.
  *
  * @returns {Promise<{ plan: object|null }>}
  */
@@ -20,6 +24,8 @@ async function planWhere(supabase, userId, field, value) {
     .select("*")
     .eq("user_id", userId)
     .eq(field, value)
+    .order("created_at", { ascending: false })
+    .limit(1)
     .maybeSingle();
   if (error) throw error;
   return data || null;

@@ -41,6 +41,8 @@ import { fetchCreativeLedger, formatCreativeLedger } from "@/services/analysis/c
 import { upsertLedgerItems } from "@/services/analysis/ledgerUpsert";
 import { loadConfirmedFacts, buildLedgerContinuity } from "./confirmedFacts";
 import { buildPlanSummary } from "./planSummary";
+import { createImportedPlan } from "@/services/analysis/importedPlan";
+import { findCampaignPlan } from "@/lib/ads/findCampaignPlan";
 import { readCommitment } from "@/lib/ads/plan/planCommitment";
 import { buildFunnelVsPlan } from "./funnelVsPlan";
 import { reconcilePlanBudgets } from "@/services/analysis/reconcilePlanBudgets";
@@ -164,6 +166,13 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     fresh = freshInitial;
     fresh.breakdowns = breakdowns;
     objective = fresh.campaignDetail?.objective || null;
+    // A campaign built outside Blot gets its plan on its FIRST read, so this read's thread, its
+    // drift record and its learning all have somewhere to go (see importedPlan). Not on a replay,
+    // which must never write.
+    if (!replay && !business.planRow && !business.planLookupFailed && entity?.id) {
+      const created = toPlanRow(await createImportedPlan(adminClient, { userId, entityId: entity.id, metaCampaignId, campaignDetail: fresh.campaignDetail }));
+      if (created) business = { ...business, planRow: created, plan: buildPlanSummary(created.plan_data, business.ownerFacts) };
+    }
     // An ad changed in Ads Manager since the last read gets its new version recorded first, so
     // the history and the genome below judge the words it is actually showing. Not on a replay:
     // that reads the past, and what Meta shows today is not what it showed then.
@@ -1188,17 +1197,18 @@ async function resolveBusinessContext(adminClient, userId, entity) {
       note: PROFIT_UNCONFIRMED_NOTE,
     };
   }
-  const { data: plan } = await adminClient
-    .from("campaign_plans")
-    // ⚠️ `audit_log` IS THE DRIFT LEDGER, not decoration. detectDrift reads the last
-    // value Blot recorded for a field out of it; without it every run would report the
-    // same Ads Manager change as if it were new.
-    .select("id, plan_data, version, audit_log")
-    .eq("user_id", userId)
-    .eq("campaign_entity_id", entity.id)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  // ⚠️ `audit_log` (on the row) IS THE DRIFT LEDGER, not decoration. detectDrift reads the last
+  // value Blot recorded for a field out of it; without it every run would report the
+  // same Ads Manager change as if it were new.
+  // A failed lookup is not "no plan": the caller would make a second one for a campaign that has one.
+  let plan = null;
+  let planLookupFailed = false;
+  try {
+    ({ plan } = await findCampaignPlan(adminClient, userId, entity.id));
+  } catch (err) {
+    planLookupFailed = true;
+    console.warn("[analysis] plan lookup failed:", err?.message);
+  }
   const pd = plan?.plan_data || {};
   const sm = pd.success_metrics || {};
   const commitment = readCommitment(pd);
@@ -1317,14 +1327,16 @@ async function resolveBusinessContext(adminClient, userId, entity) {
   // Margin is GROSS (Option B): we have product margin but not shipping, payment
   // fees, or returns — so a profit verdict is gross profit, framed honestly.
   // planRow carries the row id + version so the analyzer can write its evolved
-  // living_state back (P7). null when there's no plan (imported, no inferred plan).
-  const planRow = plan?.id
-    ? { id: plan.id, plan_data: pd, version: plan.version, audit_log: plan.audit_log || [] }
-    : null;
+  // living_state back (P7). null only before an outside campaign's first analysis.
+  const planRow = toPlanRow(plan);
   // `ownerFacts` rides along because the plan summary gets REBUILT after budget drift, and a
   // rebuild that forgot the answers would silently un-price the campaign mid-run.
-  return { context, product, plan: buildPlanSummary(pd, ownerFacts), ownerFacts, planRow, note: context.margin_pct ? GROSS_MARGIN_NOTE : PROFIT_UNCONFIRMED_NOTE, confirmedFacts: factsList };
+  return { context, product, plan: buildPlanSummary(pd, ownerFacts), ownerFacts, planRow, planLookupFailed, note: context.margin_pct ? GROSS_MARGIN_NOTE : PROFIT_UNCONFIRMED_NOTE, confirmedFacts: factsList };
 }
+
+const toPlanRow = (plan) => (plan?.id
+  ? { id: plan.id, plan_data: plan.plan_data || {}, version: plan.version, audit_log: plan.audit_log || [] }
+  : null);
 
 // Steers the synthesis when we can't confirm profit (paired with the deterministic
 // link-product finding). Keep it explicit: report ROAS, withhold a profit verdict,

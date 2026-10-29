@@ -32,6 +32,14 @@ function safeParseArray(str) {
 }
 
 /**
+ * When the campaign started: the launch Blot pushed (game_plan), or the start date Meta reports for
+ * a campaign built outside Blot (importedPlan keeps it under schedule).
+ */
+export function planLaunchDate(planData) {
+  return planData?.game_plan?.launch_date || planData?.schedule?.start_date || null;
+}
+
+/**
  * @param {object} adminClient — Supabase admin/service client
  * @param {object} params
  * @param {string} params.userId
@@ -48,11 +56,11 @@ function safeParseArray(str) {
 export async function writeProductLearnings(adminClient, { userId, plan, trigger, liveOverrides = null, creative = null }) {
   const planData = plan.plan_data || {};
   const ov = liveOverrides || {};
-  const gamePlan = planData.game_plan || {};
+  const launchDate = planLaunchDate(planData);
 
-  if (!gamePlan.launch_date) return;
+  if (!launchDate) return;
 
-  const launchDateStr = gamePlan.launch_date.split("T")[0];
+  const launchDateStr = launchDate.split("T")[0];
   const campaignId = plan.campaign_id;
 
   // Resolve the objective profile so actuals are recorded for THIS objective's
@@ -388,7 +396,7 @@ export function buildAudienceInsights(adSetEval, planData) {
   };
 }
 
-function buildNextRecommendation(assessment, variance, winningAngles, losingAngles) {
+export function buildNextRecommendation(assessment, variance, winningAngles, losingAngles) {
   const parts = [];
 
   if (assessment === "complete_early_stop") {

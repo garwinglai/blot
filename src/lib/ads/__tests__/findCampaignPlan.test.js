@@ -18,6 +18,8 @@ function fakeSupabase(rows) {
       const filters = {};
       const builder = {
         select: () => builder,
+        order: () => builder,
+        limit: () => builder,
         eq(field, value) {
           filters[field] = value;
           return builder;

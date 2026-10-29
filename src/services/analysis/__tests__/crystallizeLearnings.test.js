@@ -1,14 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const writeSpy = vi.fn(() => Promise.resolve());
-vi.mock("../writeProductLearnings", () => ({
+vi.mock("../writeProductLearnings", async (importOriginal) => ({
+  ...(await importOriginal()),
   writeProductLearnings: (client, args) => writeSpy(client, args),
-}));
-
-// Inferred-plan generation does live Meta I/O — mock it. Default: can't generate.
-const genSpy = vi.fn(() => Promise.resolve({ planData: null }));
-vi.mock("../runInferredPlanGeneration", () => ({
-  runInferredPlanGeneration: (args) => genSpy(args),
 }));
 
 import { isCampaignEnded, pickTrigger, maybeCrystallizeLearnings, deriveLiveOverrides, resolvePlanForCampaign } from "../crystallizeLearnings";
@@ -70,6 +65,16 @@ describe("pickTrigger", () => {
   it("no launch/duration → early_pause", () => {
     expect(pickTrigger({ plan_data: {} })).toBe("early_pause");
   });
+  // A campaign built outside Blot had no planned flight, so ending it is not stopping early.
+  it("outside campaign with no end date on Meta → wrap_up", () => {
+    const plan = { plan_data: { source: "meta_inferred", schedule: { start_date: "2026-01-01", end_date: null, duration_days: null } } };
+    expect(pickTrigger(plan, Date.parse("2026-01-05"))).toBe("wrap_up");
+  });
+  it("outside campaign judged against the end date the owner set on Meta", () => {
+    const plan = { plan_data: { source: "meta_inferred", schedule: { start_date: "2026-01-01", duration_days: 30 } } };
+    expect(pickTrigger(plan, Date.parse("2026-01-10"))).toBe("early_pause");
+    expect(pickTrigger(plan, Date.parse("2026-02-05"))).toBe("wrap_up");
+  });
 });
 
 describe("deriveLiveOverrides", () => {
@@ -120,52 +125,60 @@ describe("deriveLiveOverrides", () => {
   });
 });
 
-// No plan anywhere; the campaigns lookup returns an entity id; insert() captures
-// its payload and returns the generated row (for the generate path).
-function fakeAdminNoPlan(insertedPlan = null, captures = {}) {
+const ENTITY = "bd5153b5-bc80-4fad-864b-5d60a4db8717";
+
+/**
+ * A supabase stand-in keyed on the filters a lookup used: `rows` maps
+ * "table.field=value" to the row it finds. Inserts are recorded, so a test can
+ * prove nothing was created.
+ */
+function fakeAdminRows(rows, captures = {}) {
   return {
     from: (table) => {
-      const builder = {
-        select: () => builder,
-        eq: () => builder,
-        order: () => builder,
-        limit: () => builder,
-        maybeSingle: () => Promise.resolve({ data: table === "campaigns" ? { id: "entity_x" } : null }),
-        insert: (payload) => { captures.insert = payload; return { select: () => ({ single: () => Promise.resolve({ data: insertedPlan }) }) }; },
+      const eqs = {};
+      const b = {
+        select: () => b, order: () => b, limit: () => b,
+        eq: (c, v) => { eqs[c] = v; return b; },
+        maybeSingle: () => {
+          const key = Object.entries(eqs).filter(([c]) => c !== "user_id").map(([c, v]) => `${table}.${c}=${v}`).join("&");
+          return Promise.resolve({ data: rows[key] ?? null, error: null });
+        },
+        insert: (payload) => { captures.insert = payload; return { select: () => ({ single: () => Promise.resolve({ data: null }) }) }; },
       };
-      return builder;
+      return b;
     },
   };
 }
 
 describe("resolvePlanForCampaign", () => {
-  // Older inferred plan: found by campaign_id, but campaign_entity_id was never
-  // stored — so product resolution would be orphaned unless we backfill the link.
-  it("backfills the entity link in-memory when an existing plan lacks it", async () => {
-    const oldPlan = { id: "old1", campaign_id: "meta_z", plan_data: {} }; // no campaign_entity_id
-    const admin = {
-      from: (table) => {
-        const eqs = {};
-        const b = {
-          select: () => b, eq: (c, v) => { eqs[c] = v; return b; }, order: () => b, limit: () => b,
-          maybeSingle: () => Promise.resolve({
-            data: table === "campaigns" ? { id: "entity_z" } : ("campaign_id" in eqs ? oldPlan : null),
-          }),
-        };
-        return b;
-      },
-    };
-    const plan = await resolvePlanForCampaign(admin, "u1", "meta_z");
-    expect(plan.id).toBe("old1");
-    expect(plan.campaign_entity_id).toBe("entity_z"); // resolved from campaigns, in-memory
+  it("reads the plan the analysis reads: by the campaign entity, with the meta id attached", async () => {
+    const plan = { id: "p3", campaign_entity_id: ENTITY, plan_data: {} }; // campaign_id never stored
+    const admin = fakeAdminRows({
+      [`campaigns.meta_campaign_id=meta_z`]: { id: ENTITY },
+      [`campaign_plans.campaign_entity_id=${ENTITY}`]: plan,
+    });
+    const found = await resolvePlanForCampaign(admin, "u1", "meta_z");
+    expect(found.id).toBe("p3");
+    expect(found.campaign_id).toBe("meta_z"); // for the ledger read
+  });
+
+  // Older plan: stored the meta id but never the entity link, so product resolution
+  // would be orphaned unless the link is attached.
+  it("falls back to the meta id and attaches the entity link in memory", async () => {
+    const oldPlan = { id: "old1", campaign_id: "meta_z", plan_data: {} };
+    const admin = fakeAdminRows({
+      [`campaigns.meta_campaign_id=meta_z`]: { id: ENTITY },
+      [`campaign_plans.campaign_id=meta_z`]: oldPlan,
+    });
+    const found = await resolvePlanForCampaign(admin, "u1", "meta_z");
+    expect(found.id).toBe("old1");
+    expect(found.campaign_entity_id).toBe(ENTITY);
   });
 });
 
 describe("maybeCrystallizeLearnings", () => {
   beforeEach(() => {
     writeSpy.mockClear();
-    genSpy.mockClear();
-    genSpy.mockResolvedValue({ planData: null });
   });
 
   it("no-ops on a live campaign whose read isn't significant yet", async () => {
@@ -199,23 +212,25 @@ describe("maybeCrystallizeLearnings", () => {
     expect(writeSpy.mock.calls[0][1].trigger).toBe("wrap_up"); // not strategy_decision
   });
 
-  it("no-ops when there's no plan and none can be generated (no Meta)", async () => {
-    const ok = await maybeCrystallizeLearnings({ adminClient: fakeAdmin(null), userId: "u1", metaCampaignId: "camp_1", fresh: pausedFresh });
+  // The analysis makes an outside campaign's plan on its first read; this step never makes one.
+  it("no-ops when the campaign has no plan, and creates none", async () => {
+    const captures = {};
+    const admin = fakeAdminRows({ [`campaigns.meta_campaign_id=meta_x`]: { id: ENTITY } }, captures);
+    const ok = await maybeCrystallizeLearnings({ adminClient: admin, userId: "u1", metaCampaignId: "meta_x", fresh: pausedFresh });
     expect(ok).toBe(false);
+    expect(captures.insert).toBeUndefined();
     expect(writeSpy).not.toHaveBeenCalled();
   });
 
-  it("generates the living plan when the campaign has none, links it to the entity, then crystallizes", async () => {
-    // Imported campaign that never had its plan tab opened → no plan row anywhere.
-    const genPlan = { id: "gen1", campaign_id: "meta_x", plan_data: { game_plan: { launch_date: "2026-01-01", duration_days: 14 } } };
-    genSpy.mockResolvedValue({ planData: genPlan.plan_data });
-    const captures = {};
-    const ok = await maybeCrystallizeLearnings({ adminClient: fakeAdminNoPlan(genPlan, captures), userId: "u1", metaCampaignId: "meta_x", fresh: pausedFresh });
+  it("crystallizes an outside campaign from the start date Meta reported", async () => {
+    const plan = { id: "imp1", campaign_entity_id: ENTITY, plan_data: { source: "meta_inferred", schedule: { start_date: "2026-01-01" } } };
+    const admin = fakeAdminRows({
+      [`campaigns.meta_campaign_id=meta_x`]: { id: ENTITY },
+      [`campaign_plans.campaign_entity_id=${ENTITY}`]: plan,
+    });
+    const ok = await maybeCrystallizeLearnings({ adminClient: admin, userId: "u1", metaCampaignId: "meta_x", fresh: pausedFresh });
     expect(ok).toBe(true);
-    expect(genSpy).toHaveBeenCalledOnce(); // it generated the living plan
-    // Linked to the campaign entity so the learning can resolve a product later.
-    expect(captures.insert).toMatchObject({ campaign_id: "meta_x", campaign_entity_id: "entity_x", source: "meta_inferred" });
-    expect(writeSpy.mock.calls[0][1].plan.id).toBe("gen1"); // and crystallized against it
+    expect(writeSpy.mock.calls[0][1]).toMatchObject({ plan: { id: "imp1" }, trigger: "wrap_up" });
   });
 
   it("writes learnings for a finished campaign with a launch date", async () => {

@@ -466,7 +466,11 @@ export function buildReasonRequest(factSheet, context = {}) {
     context.businessContextNote ? `Note: ${context.businessContextNote}` : "",
     context.product ? "## PRODUCT (what this campaign is selling)" : "",
     context.product ? JSON.stringify(context.product, null, 2) : "",
-    context.plan ? "## CAMPAIGN PLAN (the strategy this campaign launched on — present only for Blot-built campaigns)" : "",
+    context.plan
+      ? context.plan.built_outside_blot
+        ? "## CAMPAIGN PLAN (built outside Blot: no strategy or goal on record, only your own thread from earlier reads)"
+        : "## CAMPAIGN PLAN (the strategy this campaign launched on — present only for Blot-built campaigns)"
+      : "",
     context.plan ? JSON.stringify(context.plan, null, 2) : "",
     context.priorResults ? "## PAST RESULTS (this product's recent campaigns — calibrate against them)" : "",
     context.priorResults ? JSON.stringify(context.priorResults, null, 2) : "",

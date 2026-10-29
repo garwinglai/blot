@@ -13,8 +13,9 @@
  * still-thin or just-launched campaign records nothing.
  */
 
-import { writeProductLearnings } from "./writeProductLearnings";
-import { runInferredPlanGeneration } from "./runInferredPlanGeneration";
+import { writeProductLearnings, planLaunchDate } from "./writeProductLearnings";
+import { findCampaignPlan } from "@/lib/ads/findCampaignPlan";
+import { isImportedPlan } from "./importedPlan";
 import { evaluateAdCohort } from "./evaluateAdWinners";
 import { resolveAdGenome } from "./resolveAdGenome";
 import { buildCreativeObservations } from "./buildCreativeObservations";
@@ -140,12 +141,16 @@ export function isCampaignEnded(fresh) {
 /**
  * Past the planned flight end → a full "wrap_up" (blot_assessment: complete);
  * otherwise it stopped early → "early_pause" (complete_early_stop). Defaults to
- * early_pause when the plan carries no launch/duration to judge against.
+ * early_pause when a Blot plan carries no launch/duration to judge against. A campaign
+ * built outside Blot with no end date set on Meta had no planned flight, so ending it
+ * is not stopping early: it wraps up.
  */
 export function pickTrigger(plan, now = Date.now()) {
   const gp = plan?.plan_data?.game_plan || {};
-  const launch = gp.launch_date ? new Date(gp.launch_date) : null;
+  const launchDate = planLaunchDate(plan?.plan_data);
+  const launch = launchDate ? new Date(launchDate) : null;
   const duration = Number(gp.duration_days) || Number(plan?.plan_data?.schedule?.duration_days) || null;
+  if (!duration && isImportedPlan(plan?.plan_data)) return "wrap_up";
   if (launch && !Number.isNaN(launch.getTime()) && duration) {
     const end = new Date(launch);
     end.setDate(end.getDate() + duration);
@@ -169,89 +174,23 @@ async function resolveCampaignEntityId(adminClient, userId, metaCampaignId) {
 }
 
 /**
- * Resolve the plan behind a live/ended campaign. Blot-built plans link to the
- * campaign ENTITY (campaign_plans.campaign_entity_id) and leave campaign_id null;
- * only some paths stamp the meta id onto campaign_id. Try the direct meta-id match
- * first (cheap, and correct for plans that have it), then fall back to the entity
- * link via the campaigns table. Guarantee the returned plan carries BOTH the meta
- * id (campaign_id — the ledger read keys on it) AND the entity link
- * (campaign_entity_id — product resolution walks it) so an older plan that stored
- * neither doesn't silently orphan the learning or its product.
+ * Resolve the plan behind a live/ended campaign: the same row the analysis reads (findCampaignPlan,
+ * by the campaign ENTITY, newest first), with the meta id only as the fallback for a plan that was
+ * never linked to an entity. A campaign built outside Blot already has one by now: the analysis
+ * makes it on its first read (importedPlan), before this runs.
+ *
+ * The returned plan carries BOTH the meta id (campaign_id — the ledger read keys on it) AND the
+ * entity link (campaign_entity_id — product resolution walks it), attached in memory when the row
+ * stored only one, so an older plan doesn't silently orphan the learning or its product.
  */
 export async function resolvePlanForCampaign(adminClient, userId, metaCampaignId) {
-  const { data: direct } = await adminClient
-    .from("campaign_plans")
-    .select("*")
-    .eq("campaign_id", metaCampaignId)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  let plan = direct;
-
-  if (!plan) {
-    const entityId = await resolveCampaignEntityId(adminClient, userId, metaCampaignId);
-    if (entityId) {
-      const { data: viaEntity } = await adminClient
-        .from("campaign_plans")
-        .select("*")
-        .eq("campaign_entity_id", entityId)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      plan = viaEntity;
-    }
-  }
-  if (!plan) return null;
-
-  // Backfill the meta id + entity link in-memory. Older inferred plans (created
-  // before the entity link was persisted) leave campaign_entity_id null, which
-  // orphans product resolution — attaching it here fixes those without a migration,
-  // so linking a product in the UI + reanalyzing is enough to attribute the learning.
-  if (!plan.campaign_id) plan = { ...plan, campaign_id: metaCampaignId };
-  if (!plan.campaign_entity_id) {
-    const entityId = await resolveCampaignEntityId(adminClient, userId, metaCampaignId);
-    if (entityId) plan = { ...plan, campaign_entity_id: entityId };
-  }
-  return plan;
-}
-
-/**
- * Resolve the plan, or GENERATE the living plan if none exists. An imported Meta
- * campaign that never had its plan tab opened has no plan — so it could never
- * crystallize a learning. This generates the inferred plan (+ living_state) on the
- * spot, using the same generator the Plan tab's /analyze route uses (one source of
- * truth), and persists it so this analysis — and every future one — has a plan to
- * learn from. Returns null only when Meta can't be reached to generate one.
- */
-export async function ensureCampaignPlan(adminClient, userId, metaCampaignId) {
-  const existing = await resolvePlanForCampaign(adminClient, userId, metaCampaignId);
-  if (existing) return existing;
-
-  let planData = null;
-  try {
-    const result = await runInferredPlanGeneration({ supabase: adminClient, userId, metaCampaignId });
-    planData = result?.planData || null;
-  } catch (err) {
-    console.error("[crystallizeLearnings] inferred plan generation failed:", err.message);
-    return null;
-  }
-  if (!planData) return null;
-
-  // Link the plan to its campaign ENTITY too. writeProductLearnings resolves the
-  // product via plan.campaign_entity_id → campaigns.product_id; without this link
-  // an imported campaign's learning is orphaned from its product (product_id null)
-  // and the product-scoped read-back can never surface it.
   const entityId = await resolveCampaignEntityId(adminClient, userId, metaCampaignId);
-
-  // Same shape the /analyze route persists; campaign_id carries the meta id so the
-  // ledger read + a later /analyze find this exact row (no duplicate).
-  const { data: inserted } = await adminClient
-    .from("campaign_plans")
-    .insert({ user_id: userId, campaign_id: metaCampaignId, campaign_entity_id: entityId, status: "draft", source: "meta_inferred", plan_data: planData })
-    .select("*")
-    .single();
-  if (inserted) console.log(`[crystallizeLearnings] generated living plan for ${metaCampaignId} (was plan-less)`);
-  return inserted || null;
+  let { plan } = await findCampaignPlan(adminClient, userId, entityId || metaCampaignId);
+  if (!plan && entityId) ({ plan } = await findCampaignPlan(adminClient, userId, metaCampaignId));
+  if (!plan) return null;
+  if (!plan.campaign_id) plan = { ...plan, campaign_id: metaCampaignId };
+  if (!plan.campaign_entity_id && entityId) plan = { ...plan, campaign_entity_id: entityId };
+  return plan;
 }
 
 /**
@@ -269,15 +208,12 @@ export async function maybeCrystallizeLearnings({ adminClient, userId, metaCampa
   // (a real emerging result, not noise). Still-thin live campaigns record nothing.
   if (!ended && !significant) return false;
 
-  // Resolve the plan, generating the living plan if this campaign never had one —
-  // so an imported Meta campaign can learn on its first analysis instead of being
-  // permanently skipped for lack of a plan.
-  const plan = await ensureCampaignPlan(adminClient, userId, metaCampaignId);
+  const plan = await resolvePlanForCampaign(adminClient, userId, metaCampaignId);
   if (!plan) {
-    console.log(`[crystallizeLearnings] no plan resolved or generated for ${metaCampaignId} — skipped`);
+    console.log(`[crystallizeLearnings] no plan for ${metaCampaignId} — skipped`);
     return false;
   }
-  if (!plan.plan_data?.game_plan?.launch_date) return false;
+  if (!planLaunchDate(plan.plan_data)) return false;
 
   // Ended → a FINAL trigger (wrap_up / early_pause). Live-but-significant → a
   // PROVISIONAL "strategy_decision" trigger, which writeProductLearnings records

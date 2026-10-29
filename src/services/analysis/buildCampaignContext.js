@@ -449,7 +449,9 @@ function fmtHealthBlock(health) {
 export function fmtPlanContext(plan) {
   if (!plan) return "";
   const d = (c) => (c != null ? `$${Math.round(c / 100)}` : null);
-  let s = "\n[CAMPAIGN PLAN — the strategy this campaign launched on (Blot-built), and its two numbers: the GOAL Blot aimed for and told the owner (grade against it), and the EXPECTED cost the budget was sized on (the realism check). Break-even, when shown, is the profit line and a side check, never the goal. Check whether the flagged risks came true.]";
+  let s = plan.built_outside_blot
+    ? "\n[CAMPAIGN PLAN — built outside Blot, so no strategy or goal is on record. Below is only Blot's own thread from earlier reads.]"
+    : "\n[CAMPAIGN PLAN — the strategy this campaign launched on (Blot-built), and its two numbers: the GOAL Blot aimed for and told the owner (grade against it), and the EXPECTED cost the budget was sized on (the realism check). Break-even, when shown, is the profit line and a side check, never the goal. Check whether the flagged risks came true.]";
   const head = [plan.objective && `Objective: ${plan.objective}`, plan.budget && `Budget: ${plan.budget}`].filter(Boolean).join(" | ");
   if (head) s += `\n- ${head}`;
   if (plan.product) {

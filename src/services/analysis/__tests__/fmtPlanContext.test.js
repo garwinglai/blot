@@ -9,6 +9,17 @@ describe("fmtPlanContext", () => {
     expect(fmtPlanContext(undefined)).toBe("");
   });
 
+  // A campaign built outside Blot has a plan only as Blot's memory: it must not read as Blot-built.
+  it("says a campaign built outside Blot has no strategy on record, and keeps the thread", () => {
+    const s = fmtPlanContext({
+      built_outside_blot: true,
+      living_state: { thesis_status: "holding", decided: [], watching_for: [{ watch: "cost per sale under $40", decision: "raise the budget" }] },
+    });
+    expect(s).toContain("built outside Blot");
+    expect(s).not.toContain("Blot-built");
+    expect(s).toContain("Watching for (did it happen?): cost per sale under $40 → raise the budget");
+  });
+
   it("leads with the goal and the expected cost, and keeps break-even as a side check", () => {
     const s = fmtPlanContext({
       objective: "OUTCOME_LEADS",

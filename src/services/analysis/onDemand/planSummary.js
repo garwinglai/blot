@@ -16,10 +16,12 @@
  * Handles both the live v5 shape (llmPlanToPlanData: CPA at top level, ad sets under campaigns[],
  * risks in decision_notes) and legacy v4 (CPA under economics, top-level ad_sets, audit.entries).
  *
- * Returns null for imported campaigns (no plan) or a plan with no real content.
+ * Returns null for a plan with no real content, and only Blot's own thread for a campaign built
+ * outside Blot.
  */
 import { formatGeoSummary } from "@/lib/ads/plan/helpers/geoSummary";
 import { readLivingState } from "@/lib/ads/plan/livingState";
+import { isImportedPlan } from "@/services/analysis/importedPlan";
 import { readCommitment, repriceCommitment, currentSettings } from "@/lib/ads/plan/planCommitment";
 import { readOpenItems } from "@/lib/ads/plan/planOpenItems";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
@@ -111,7 +113,10 @@ function withReprice(pd) {
 }
 
 export function buildPlanSummary(pd, ownerFacts = null) {
-  // Every real plan has an objective. No objective = not a plan (imported campaign or a stub).
+  // A campaign built outside Blot: its plan is only Blot's memory (importedPlan), so the read gets
+  // its own thread and nothing that reads as a strategy or a bar Blot set.
+  if (isImportedPlan(pd)) return { built_outside_blot: true, living_state: readLivingState(pd) };
+  // Every real plan has an objective. No objective = not a plan (a stub).
   if (!pd || !pd.objective) return null;
   const adSets = collectAdSets(pd);
   const audience = adSets.length ? adSets.map(readAdSet).filter(Boolean) : null;
