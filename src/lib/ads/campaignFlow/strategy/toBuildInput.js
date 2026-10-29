@@ -11,7 +11,7 @@
  * `seedCreativesFromAngles` emits that many boxes per entry, in order. Collapsing this to
  * one entry per angle with a count of N would hand every ad in the angle the first one's
  * hook and picture direction, since those live on the entry. The grouping is read off the
- * repeated label instead, which is also how `bridgeToExperiments` builds one experiment
+ * repeated label instead, which is also how `pushRows` builds one experiment
  * per angle and how the ad namer knows to break ties inside one.
  */
 import { resolveBuildableFormat } from "@/lib/ads/creative/videoAdsEnabled";

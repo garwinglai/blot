@@ -22,7 +22,8 @@ import { archiveCampaign } from "@/services/meta/campaigns/write";
 import { createPushLogger } from "@/services/meta/campaigns/pushLogger";
 import { buildAnglesFromExperiments } from "@/lib/ads/plan/v5/buildAnglesFromExperiments";
 import { getPlanAdAccountId, getPlanInstagramMode } from "@/lib/ads/plan/planAccessors";
-import { runCreativeBridge } from "@/lib/ads/cohortDraft/runCreativeBridge";
+import { loadPushCreatives } from "@/lib/ads/cohortDraft/loadPushCreatives";
+import { recordLaunchedAds } from "@/services/metaAds/recordLaunchedAds";
 import { generateAngleTestFraming } from "@/lib/ai/agents/strategist/generateAngleTestFraming";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { meterForLLM } from "@/lib/billing/credits";
@@ -122,8 +123,8 @@ export async function POST(request, { params }) {
       planVersion: plan.plan_data?.plan_version || null,
       objective: plan.plan_data?.objective || null,
     });
-    // The plan is a single live panel that goes draft → pushed. Push runs the
-    // cohort→Meta bridge itself (below) from the CURRENT creatives, no separate
+    // The plan is a single live panel that goes draft → pushed. Push reads the
+    // CURRENT drafts itself (below), no separate
     // "approve creatives" step needed. The only status that blocks is the
     // terminal "pushed" (already live — don't double-push). Legacy "approved"
     // / "creatives_approved" plans push fine too.
@@ -290,51 +291,20 @@ export async function POST(request, { params }) {
       log("pbia_resolved", { id: pbia.id || null, created: pbia.created, hadPageToken: !!pageToken });
     }
 
-    // ── Bridge the current cohort → Meta rows ──
-    // Push owns this: run the gate + bridge from the CURRENT creative_cohort_drafts
-    // so we always push what the user last edited. Idempotent (persistBridge wipes +
-    // rebuilds); spends no Fal credits (images were generated in chat and are
-    // referenced by the cohort). Runs only after the confirm gate above, so an
-    // unconfirmed first click never bridges.
-    const bridge = await runCreativeBridge({ supabase, userId: user.id, planId: id });
-    if (!bridge.ok) {
-      log("blocked_bridge", { httpStatus: bridge.httpStatus });
+    // ── The ads to launch, from the CURRENT drafts ──
+    // Read fresh so we always push what the owner last edited. Nothing is saved here:
+    // what each ad became on Meta is recorded once Meta confirms it (recordLaunchedAds).
+    // Spends no Fal credits (the pictures were made in chat and the drafts point at them).
+    const prepared = await loadPushCreatives({ supabase, userId: user.id, planId: id });
+    if (!prepared.ok) {
+      log("blocked_creatives", { httpStatus: prepared.httpStatus });
       return NextResponse.json(
-        { error: bridge.error, ...(bridge.incomplete_ad_indices ? { incomplete_ad_indices: bridge.incomplete_ad_indices } : {}) },
-        { status: bridge.httpStatus }
+        { error: prepared.error, ...(prepared.incomplete_ad_indices ? { incomplete_ad_indices: prepared.incomplete_ad_indices } : {}) },
+        { status: prepared.httpStatus }
       );
     }
-    log("bridged", { experiments: bridge.bridged?.experiment_count || 0, ads: bridge.bridged?.ad_count || 0 });
-
-    // ── Fetch creative experiments + generated ads ──
-    const { data: experiments } = await supabase
-      .from("creative_experiments")
-      // descriptions is required: without it the push sends no Meta description,
-      // and Meta backfills one by scraping the landing page's homepage meta tag
-      // (generic/off-product copy). See pushFixedCreatives → link_data.description.
-      .select("id, angle_id, primary_text, headlines, hooks, ctas, descriptions")
-      .eq("plan_id", id);
-
-    const expIds = (experiments || []).map((e) => e.id);
-    const { data: generatedAds } = expIds.length > 0
-      ? await supabase
-          .from("generated_ads")
-          .select("id, title, image_url, status, experiment_id, metadata")
-          .in("experiment_id", expIds)
-          .neq("status", "failed")
-      : { data: [] };
-
-    log("creatives_loaded", {
-      experiments: experiments?.length || 0,
-      generatedAds: generatedAds?.length || 0,
-    });
-    if (!generatedAds?.length) {
-      log("blocked_no_creatives", {});
-      return NextResponse.json(
-        { error: "No ad creatives found. Generate creatives before pushing to Meta." },
-        { status: 422 }
-      );
-    }
+    const { experiments, generatedAds } = prepared;
+    log("creatives_loaded", { experiments: experiments.length, generatedAds: generatedAds.length });
 
     // ── v5 angle backfill + per-angle test-framing hypothesis ──
     // Push is the single commit point, so it owns this step. Freeze the selected
@@ -351,7 +321,7 @@ export async function POST(request, { params }) {
         hypothesisByAngle = await runWithUsageMeter(
           meterForLLM({ userId: user.id, supabase }, "push"),
           () => generateAngleTestFraming({
-            creatives: bridge.creatives,
+            creatives: prepared.creatives,
             experiments,
             planData: plan.plan_data,
           }),
@@ -506,10 +476,10 @@ export async function POST(request, { params }) {
 
         try {
           log("push_to_meta_start", { campaignName, pixelId });
-          // Durable image hashes (Option B): upload each creative image to Meta once and cache
-          // the hash on generated_ads, so the push references hashes, not transient URLs Meta
-          // may fail to download. Best-effort — falls back to the URL per ad on any failure.
-          await ensureMetaImageHashes(supabase, accessToken, adAccountId, generatedAds);
+          // Durable image hashes (Option B): upload each creative image to Meta so the push
+          // references hashes, not transient URLs Meta may fail to download. Best-effort —
+          // falls back to the URL per ad on any failure.
+          await ensureMetaImageHashes(accessToken, adAccountId, generatedAds);
 
           // Create the Instant Forms this plan needs, from the specs saved in the
           // fact sheet (the form editor never calls Meta — it just stores specs).
@@ -583,11 +553,12 @@ export async function POST(request, { params }) {
               ? (plan.campaign_entity_ids[0]?.id ||
                  (typeof plan.campaign_entity_ids[0] === "string" ? plan.campaign_entity_ids[0] : null))
               : null);
+          const entityIdFor = (campaignResult) =>
+            campaignResult.campaignEntityId ||
+            (result.campaignResults.length === 1 ? planEntityFallback : null);
           const campaignEntityIds = [];
           for (const campaignResult of result.campaignResults) {
-            const entityId =
-              campaignResult.campaignEntityId ||
-              (result.campaignResults.length === 1 ? planEntityFallback : null);
+            const entityId = entityIdFor(campaignResult);
             if (entityId) {
               await supabase.from("campaigns")
                 // Paused on Meta, never been live. went_live_at stays null, which
@@ -601,18 +572,18 @@ export async function POST(request, { params }) {
             }
           }
 
-          // Store first meta_ad_id per generated_ad
-          const adIdMap = {};
-          for (const campaignResult of result.campaignResults) {
-            for (const { generatedAdId, metaAdId } of campaignResult.createdAds) {
-              if (!adIdMap[generatedAdId]) adIdMap[generatedAdId] = metaAdId;
-            }
-          }
-          await Promise.all(
-            Object.entries(adIdMap).map(([genId, metaAdId]) =>
-              supabase.from("generated_ads").update({ meta_ad_id: metaAdId }).eq("id", genId)
-            )
-          );
+          // ── Record every ad Meta created ──
+          // EVERY one, not the first per creative: one creative launched into two ad sets is
+          // two Meta ads, and keeping only the first is how the second went untracked. The ads
+          // are already live on Meta, so a failed record is logged, never thrown — failing here
+          // would leave the plan launchable again over ads that already exist.
+          const recorded = await recordLaunchedAds({
+            supabase, userId: user.id, planId: id,
+            campaignResults: result.campaignResults,
+            entityIdFor,
+            generatedAds,
+          });
+          log("ads_recorded", recorded);
 
           // ── Update plan status + audit ──
           const gamePlan = plan.plan_data?.game_plan || {};

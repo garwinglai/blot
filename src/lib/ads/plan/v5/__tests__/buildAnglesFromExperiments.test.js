@@ -33,11 +33,12 @@ describe("buildAnglesFromExperiments", () => {
     expect(out.test_structure.angles_under_test).toHaveLength(2);
     expect(out.test_structure.angles_under_test[0]).toMatchObject({
       angle_id: "speed_focused",
-      experiment_id: "exp_a",
       ads_assigned: 2,
       hypothesis: "",
-      source: "creative_experiments",
+      source: "launch",
     });
+    // The launch rows' ids are local to one push, so they are not saved onto the plan.
+    expect(out.test_structure.angles_under_test[0]).not.toHaveProperty("experiment_id");
     expect(out.test_structure.angles_under_test[1].ads_assigned).toBe(1);
   });
 

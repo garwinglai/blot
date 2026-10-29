@@ -7,7 +7,7 @@
  *   - Early pause with 5+ days of data — final (blot_assessment: "complete_early_stop")
  *
  * Reads test_evaluations for winner/loser ads, maps back to creative angles
- * via creative_experiments, computes actual vs projected metrics, and
+ * via loadLaunchedAds, computes actual vs projected metrics, and
  * trajectory (CPA/ROAS change) vs previous product_learnings for same product.
  *
  * Upserts: preliminary row gets updated to final when wrap_up fires.
@@ -18,6 +18,7 @@ import { profileForObjective } from "@/services/analysis/onDemand/objectiveProfi
 import { meetsLearningFloor } from "@/services/analysis/onDemand/gatherFacts";
 import { getAdSetsFromPlan, getAdSetAudienceRole } from "@/lib/ads/draft/getCampaignsFromPlan";
 import { writeCampaignKnowledge } from "@/services/analysis/writeCampaignKnowledge";
+import { loadLaunchedAds } from "@/services/metaAds/loadLaunchedAds";
 
 // test_evaluations.variations is stored JSON-stringified; parse defensively so a malformed
 // row degrades to [] instead of throwing the whole crystallization.
@@ -116,29 +117,23 @@ export async function writeProductLearnings(adminClient, { userId, plan, trigger
       for (const v of variations) if (v?.id) entityIdSet.add(v.id);
     }
 
-    // Map ad entity IDs back to creative angles via generated_ads → creative_experiments
+    // Map the evaluated Meta ads back to the angle each was built to test.
+    // ⚠️ This read generated_ads.angle — a column that does not exist — matched against the
+    // row id rather than the Meta ad id, so it never found an angle.
     const entityIds = [...entityIdSet];
     if (entityIds.length > 0) {
-      const { data: adRows } = await adminClient
-        .from("generated_ads")
-        .select("id, angle, experiment_id")
-        .in("id", entityIds);
-
-      if (adRows) {
-        const winnerAngles = new Set();
-        const loserAngles = new Set();
-        for (const ad of adRows) {
-          if (!ad.angle) continue;
-          if (winnerIds.has(ad.id)) {
-            winnerAngles.add(ad.angle);
-          } else {
-            loserAngles.add(ad.angle);
-          }
-        }
-        winningAngles = [...winnerAngles];
-        // Only count as "losing" if not also a winner
-        losingAngles = [...loserAngles].filter((a) => !winnerAngles.includes(a));
+      const launched = await loadLaunchedAds(adminClient, userId, { metaAdIds: entityIds });
+      const winnerAngles = new Set();
+      const loserAngles = new Set();
+      for (const ad of launched) {
+        const angle = ad.creative?.angle || ad.strategy?.angle_label || null;
+        if (!angle) continue;
+        if (winnerIds.has(ad.meta_ad_id)) winnerAngles.add(angle);
+        else loserAngles.add(angle);
       }
+      winningAngles = [...winnerAngles];
+      // Only count as "losing" if not also a winner
+      losingAngles = [...loserAngles].filter((a) => !winnerAngles.includes(a));
     }
   }
 
@@ -216,20 +211,12 @@ export async function writeProductLearnings(adminClient, { userId, plan, trigger
     : trigger === "early_pause" ? "complete_early_stop"
     : "complete";
 
-  // 7b. Count generated creatives for this plan (was previously null ghost field)
+  // 7b. How many creatives this plan launched (one creative can be several Meta ads).
   let creativeCount = null;
-  const { count: gAdCount } = await adminClient
-    .from("generated_ads")
-    .select("id", { count: "exact", head: true })
-    .eq("user_id", userId)
-    .in("experiment_id",
-      (await adminClient
-        .from("creative_experiments")
-        .select("id")
-        .eq("plan_id", plan.id)
-      ).data?.map((r) => r.id) || ["00000000-0000-0000-0000-000000000000"]
-    );
-  if (typeof gAdCount === "number") creativeCount = gAdCount;
+  const launchedForPlan = await loadLaunchedAds(adminClient, userId, { planIds: [plan.id] });
+  if (launchedForPlan.length) {
+    creativeCount = new Set(launchedForPlan.map((a) => a.ad_index ?? a.meta_ad_id)).size;
+  }
 
   // 8. Build the learnings row
   const learningsRow = {

@@ -122,7 +122,7 @@ function utmTags(campaignName, urlParams = null) {
  *
  * @returns {{
  *   campaignResults: Array<{ metaCampaignId, campaignRole, campaignEntityId, adSetIds,
- *     createdAds: Array<{ generatedAdId, metaAdId, name, mediaAdIds }> }>,
+ *     createdAds: Array<{ generatedAdId, metaAdId, metaAdSetId, metaCreativeId, name, mediaAdIds }> }>,
  *   status: "PAUSED"
  * }}
  */
@@ -888,6 +888,8 @@ async function pushDcoCreatives({
       createdAds.push({
         generatedAdId: readyAds[0].id,
         metaAdId: metaAd.id,
+        metaAdSetId: adSetId,
+        metaCreativeId: creative.id,
         name: `${label} — DCO Ad`,
         mediaAdIds: readyAds.map((a) => a.id),
       });
@@ -895,7 +897,7 @@ async function pushDcoCreatives({
   }
 }
 
-/** The shape buildAdName reads, from a generated_ads row. */
+/** The shape buildAdName reads, from a launch row (pushRows.buildPushRows). */
 function namingShape(ad, angleId) {
   const m = ad.metadata || {};
   const cards = Array.isArray(m.cards) ? m.cards : [];
@@ -1033,7 +1035,7 @@ async function pushFixedCreatives({
     // link spec (which does) so the form always attaches. Multi-ratio instant
     // forms are a later refinement.
     // Carousel: one creative whose cards each carry their own image + copy.
-    // Cards ride generated_ads.metadata.cards (threaded by the bridge). We
+    // Cards ride the launch row's metadata.cards (pushRows). We
     // branch BEFORE any single-image spec so a carousel never falls through to
     // buildLinkAdSpec and drops its extra cards. Instant-form carousels aren't
     // supported yet (a lead ad set needs the form on the CTA) — such an ad set
@@ -1196,7 +1198,10 @@ async function pushFixedCreatives({
       });
       // `name` is what the owner will read in Ads Manager, so anything that asks
       // them to go find an ad there (the AI-media box) can name it exactly.
-      createdAds.push({ generatedAdId: ad.id, metaAdId: metaAd.id, name: adName, mediaAdIds: [ad.id] });
+      createdAds.push({
+        generatedAdId: ad.id, metaAdId: metaAd.id, metaAdSetId: adSetId, metaCreativeId: creative.id,
+        name: adName, mediaAdIds: [ad.id],
+      });
       log("ad_created", { metaAdId: metaAd.id, metaAdSetId: adSetId, generatedAdId: ad.id, mode: "fixed" });
     }
   }

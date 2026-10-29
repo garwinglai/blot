@@ -1,61 +1,50 @@
-import { describe, it, expect } from "vitest";
-import { resolveAdGenome } from "../resolveAdGenome";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// Minimal Supabase query-builder stub: resolves to { data } for whichever table.
-function fakeAdmin({ generated_ads = [], creative_experiments = [] }) {
-  const tables = { generated_ads, creative_experiments };
-  return {
-    from(table) {
-      const b = {
-        _rows: tables[table] || [],
-        select() { return b; },
-        eq() { return b; },
-        in() { return Promise.resolve({ data: b._rows }); },
-      };
-      return b;
-    },
-  };
-}
+vi.mock("@/services/metaAds/loadLaunchedAds", () => ({ loadLaunchedAds: vi.fn() }));
+
+import { resolveAdGenome } from "../resolveAdGenome";
+import { loadLaunchedAds } from "@/services/metaAds/loadLaunchedAds";
 
 describe("resolveAdGenome", () => {
+  beforeEach(() => vi.clearAllMocks());
+
   it("returns empty map for no ids / missing args", async () => {
     expect((await resolveAdGenome(null, "u", ["a"])).size).toBe(0);
-    expect((await resolveAdGenome(fakeAdmin({}), "u", [])).size).toBe(0);
+    expect((await resolveAdGenome({}, "u", [])).size).toBe(0);
+    expect(loadLaunchedAds).not.toHaveBeenCalled();
   });
 
-  it("joins meta_ad_id → generated_ads → creative_experiments for the genome", async () => {
-    const admin = fakeAdmin({
-      generated_ads: [
-        { meta_ad_id: "m1", experiment_id: "e1", format: "Image", copy_data: { hookText: "Only 3 left", headline: "Grab it", ctaText: "Shop" } },
-        { meta_ad_id: "m3", experiment_id: null, format: "Image", copy_data: {}, metadata: { creative_tags: { picture: "contrast" } } },
-      ],
-      creative_experiments: [{ id: "e1", angle_id: "urgency", persona_inferred: "deal-seeker" }],
-    });
-    const map = await resolveAdGenome(admin, "u", ["m1", "m3"]);
-    expect(map.get("m3").tags).toEqual({ picture: "contrast" });
+  // The old join read hook, headline and button off a copy field the launch never filled,
+  // so a genome carried the angle and nothing else. They come from the creative now.
+  it("reads the words from the creative and the tags from the launch stamp", async () => {
+    loadLaunchedAds.mockResolvedValue([
+      {
+        meta_ad_id: "m1",
+        strategy: { creative_tags: { picture: "contrast" } },
+        creative: { angle_id: "urgency", hook: "Only 3 left", headline: "Grab it", cta: "SHOP_NOW", media_type: "image" },
+      },
+    ]);
+    const map = await resolveAdGenome({}, "u", ["m1", "m1"]);
+    expect(loadLaunchedAds).toHaveBeenCalledWith({}, "u", { metaAdIds: ["m1"] });
     expect(map.get("m1")).toEqual({
       angle: "urgency",
-      persona: "deal-seeker",
+      persona: null,
       hook: "Only 3 left",
       headline: "Grab it",
-      cta: "Shop",
-      format: "Image",
-      tags: null,
+      cta: "SHOP_NOW",
+      format: "image",
+      tags: { picture: "contrast" },
     });
   });
 
-  it("resolves genome even when the ad has no experiment link (imported-into-Blot edge)", async () => {
-    const admin = fakeAdmin({
-      generated_ads: [{ meta_ad_id: "m2", experiment_id: null, format: "Video", copy_data: { hookText: "20% off" } }],
-    });
-    const map = await resolveAdGenome(admin, "u", ["m2"]);
-    expect(map.get("m2").angle).toBeNull();
-    expect(map.get("m2").hook).toBe("20% off");
-    expect(map.get("m2").format).toBe("Video");
+  it("still returns the ad when its draft is gone, just without words", async () => {
+    loadLaunchedAds.mockResolvedValue([{ meta_ad_id: "m2", strategy: null, creative: null }]);
+    const map = await resolveAdGenome({}, "u", ["m2"]);
+    expect(map.get("m2")).toMatchObject({ angle: null, hook: null, tags: null });
   });
 
-  it("returns empty map when no generated_ads match (imported campaign)", async () => {
-    const map = await resolveAdGenome(fakeAdmin({ generated_ads: [] }), "u", ["x", "y"]);
-    expect(map.size).toBe(0);
+  it("returns empty map when Blot made none of the ads (imported campaign)", async () => {
+    loadLaunchedAds.mockResolvedValue([]);
+    expect((await resolveAdGenome({}, "u", ["x", "y"])).size).toBe(0);
   });
 });

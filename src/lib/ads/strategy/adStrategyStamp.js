@@ -11,16 +11,14 @@
  *
  * ## Where the record died
  *
- * `bridgeCohortToRows` already computed `metadata: { angle_label, awareness }` on each
- * experiment. `persistBridge` then built its insert by hand and never included it, and
- * `creative_experiments` has no metadata column to hold it anyway. So the two facts that
+ * The launch's old photocopy computed `metadata: { angle_label, awareness }` on each
+ * experiment, then built its insert by hand and never included it, and
+ * `creative_experiments` had no metadata column to hold it anyway. So the two facts that
  * make a campaign comparable were computed on every build and thrown away on every build.
  *
- * ⚠️ SO THIS STAMPS `generated_ads.metadata`, WHICH ALREADY EXISTS AND IS ALREADY
- * WRITTEN. No migration, which matters more than usual here: migrations in this repo do
- * not reliably reach production, and the whole point of this file is that the data cannot
- * be recovered if it is missed. A stamp that ships today beats a better one that ships
- * behind a column somebody has to remember to add.
+ * ⚠️ SO THE STAMP IS RECORDED ON `meta_ads.strategy` at launch (recordLaunchedAds), one per
+ * Meta ad, and fixed there: it is what the ad was betting when the money was spent, and
+ * the data cannot be recovered if it is missed.
  *
  * ## ⚠️ THE ANGLE KEY IS NOT A SLUG OF THE LABEL ANY MORE
  *
@@ -58,7 +56,7 @@ export function deriveAngleKey(angle) {
 }
 
 /**
- * The per-ad record. Merged into `generated_ads.metadata` at push.
+ * The per-ad record. Merged into each launch row's metadata (pushRows) and recorded on meta_ads.strategy.
  *
  * ⚠️ EVERY FIELD HERE HAS A LIVE WRITER TODAY. Nothing is stamped speculatively: this
  * repo's own audit found four tables and a dozen fields that were written, never read,

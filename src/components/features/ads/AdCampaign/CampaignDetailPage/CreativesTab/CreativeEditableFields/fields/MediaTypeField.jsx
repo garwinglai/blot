@@ -41,7 +41,7 @@ const OPTIONS = [
  *
  * VIDEO is asset-determined, not user-chosen: a creative is a video when its
  * bound asset is a video file (the push path keys off the asset mime, not the
- * media_type column — see bridgeToExperiments). So when the bound asset is a
+ * media_type column — see pushRows). So when the bound asset is a
  * video we show a locked "Video" format and skip the toggle — you change the
  * format by swapping the asset, not by picking it here. That also matches how a
  * chat drop-in arrives (media_type stays "image" but the asset is a clip).

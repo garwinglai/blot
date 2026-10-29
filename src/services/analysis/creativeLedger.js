@@ -2,17 +2,20 @@
  * Every creative ever BUILT for a campaign — not just the ones still running.
  *
  * The game is testing creatives, so the record of what has been tried is the
- * asset that compounds. It already exists. What was missing is the read-back:
- * creativeHistoryContext joins on meta_ad_id against the ads Meta currently
+ * asset that compounds. creativeHistoryContext joins on the ads Meta currently
  * returns, so the moment an ad is paused, archived or deleted it drops out of
  * Blot's memory — and one that was generated but never pushed was never in it.
  *
- * TWO SOURCES, because the product has two eras and both are live:
- *   - creative_cohort_drafts — every plan built since the v5 rebuild. This is
- *     where a modern campaign's creatives actually are, and reading only the
- *     older table returned an EMPTY ledger for every campaign built today.
- *   - generated_ads via creative_experiments — legacy plans, plus chat refreshes
- *     pushed through propose_creative, which still write there.
+ * TWO HOMES, ONE ENTRY PER CREATIVE:
+ *   - creative_cohort_drafts — every creative built for the campaign's plans.
+ *   - meta_ads — what each one became on Meta (loadLaunchedAds). A creative that
+ *     launched into two ad sets is ONE entry with two Meta ads.
+ *
+ * ⚠️ THIS LISTED EVERY LAUNCHED AD TWICE. It read the drafts AND the launch photocopy
+ * (generated_ads) and never joined them, so each launched ad appeared once with its
+ * words marked "never ran" and once with its Meta id and "(no copy recorded)". Blot
+ * then told an owner a second version of their winning ad "was built and never ran"
+ * (live 2026-10-28). A draft is launched exactly when meta_ads says so.
  *
  * The durable campaign link is campaign_plans.campaign_entity_id, which holds the
  * INTERNAL campaigns.id (a uuid), not a Meta id. Not campaign_plans.campaign_id,
@@ -25,6 +28,7 @@
  */
 
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
+import { loadLaunchedAds } from "@/services/metaAds/loadLaunchedAds";
 
 const MAX_CREATIVES = 40;
 
@@ -33,7 +37,7 @@ const MAX_CREATIVES = 40;
  * @param {string} userId
  * @param {string} campaignId — the internal campaigns.id OR the Meta campaign id;
  *        resolved to the internal one, which is what campaign_entity_id holds
- * @returns {Promise<Array<{ad_id, angle, hook, headline, primary_text, image_url, pushed, built_at}>>}
+ * @returns {Promise<Array<{ad_ids, angle, hook, headline, primary_text, pushed, built_at}>>}
  */
 export async function fetchCreativeLedger(supabase, userId, campaignId) {
   if (!campaignId) return [];
@@ -69,92 +73,77 @@ export async function fetchCreativeLedger(supabase, userId, campaignId) {
         || (Array.isArray(p.campaign_entity_ids)
           && p.campaign_entity_ids.map(String).includes(String(entityId))))
       .map((p) => p.id);
-    if (!planIds.length) {
+
+    const { data: drafts } = planIds.length
+      ? await supabase
+          .from("creative_cohort_drafts")
+          .select("plan_id, creatives, updated_at")
+          .eq("user_id", userId)
+          .in("plan_id", planIds)
+      : { data: [] };
+    const launched = await loadLaunchedAds(supabase, userId, { campaignId: entityId });
+    const ledger = ledgerEntries({ drafts: drafts || [], launched });
+    if (!ledger.length) {
       // An empty ledger and a campaign with genuinely no history are the same
       // silence downstream, and Blot reads that silence as "nothing tested". Say
       // which one this is, or diagnosing it is guesswork.
-      dogfoodLog(`[creativeLedger] campaign ${entityId}: 0 plans of ${(plans || []).length} for this user`);
+      dogfoodLog(`[creativeLedger] campaign ${entityId}: nothing built (${planIds.length} plan(s), ${launched.length} Meta ad(s))`);
       return [];
     }
-
-    // MODERN PLANS LIVE HERE. Everything built since the v5 rebuild is a box in
-    // creative_cohort_drafts, and creative_experiments is not written at all — so
-    // reading only the experiments chain returned an empty ledger for every
-    // campaign built today, and a full one only for legacy plans. Verified on the
-    // dogfood database: every recent plan has one cohort draft and zero
-    // experiments.
-    const { data: drafts } = await supabase
-      .from("creative_cohort_drafts")
-      .select("creatives, updated_at")
-      .eq("user_id", userId)
-      .in("plan_id", planIds);
-    const fromDrafts = (drafts || []).flatMap((d) =>
-      (Array.isArray(d.creatives) ? d.creatives : []).map((c) => ({
-        ad_id: null,
-        angle: c?.angle?.label || null,
-        hook: c?.angle?.hook || null,
-        headline: firstCopy(c?.copy?.headlines),
-        primary_text: firstCopy(c?.copy?.primary_texts),
-        image_url: null,
-        // A box only counts as BUILT once something is bound to it. A seeded box
-        // with an angle and no picture is a slot, not a creative, and listing it
-        // as tested would be the same lie the old block told in reverse.
-        pushed: false,
-        built_at: d.updated_at || null,
-        _built: !!(c?.asset_id || (c?.cards || []).length),
-      })),
-    ).filter((c) => c._built);
-
-    const { data: exps } = await supabase
-      .from("creative_experiments")
-      .select("id, angle_id, hooks, creative_direction_notes")
-      .in("plan_id", planIds);
-    // Legacy plans (and chat refreshes pushed via propose_creative) still land in
-    // generated_ads. Both sources are live, so read both rather than picking one.
-    if (!exps?.length) {
-      dogfoodLog(`[creativeLedger] campaign ${entityId}: ${fromDrafts.length} creatives from cohort drafts, no legacy experiments`);
-      return fromDrafts.slice(0, MAX_CREATIVES);
-    }
-    const expById = Object.fromEntries(exps.map((e) => [e.id, e]));
-
-    const { data: ads } = await supabase
-      .from("generated_ads")
-      // NOT `angle` — that column lives in a migration that never landed here, and
-      // PostgREST fails the whole select on an unknown column. Angle rides in metadata.
-      .select("id, meta_ad_id, metadata, experiment_id, image_url, copy_data, created_at")
-      .eq("user_id", userId)
-      .in("experiment_id", Object.keys(expById))
-      .order("created_at", { ascending: true })
-      .limit(MAX_CREATIVES);
-
-    const fromAds = (ads || []).map((a) => {
-      const exp = expById[a.experiment_id] || {};
-      const meta = a.metadata || {};
-      const copy = a.copy_data || {};
-      const hooks = Array.isArray(exp.hooks) ? exp.hooks.map((h) => h?.text || h).filter(Boolean) : [];
-      return {
-        ad_id: a.meta_ad_id || null,
-        angle: exp.angle_id || meta.angle || meta.angle_id || null,
-        hook: hooks[0] || meta.hook || exp.creative_direction_notes || null,
-        headline: first(copy.headline, copy.headlines),
-        primary_text: first(copy.primary_text, copy.primary_texts),
-        image_url: a.image_url || null,
-        // The distinction that decides whether this is evidence.
-        pushed: !!a.meta_ad_id,
-        built_at: a.created_at || null,
-      };
-    });
-
-    // Ads that reached Meta first — they carry the money, and an idea with real
-    // spend behind it is the more useful thing to read at the top of the list.
-    const out = [...fromAds, ...fromDrafts].slice(0, MAX_CREATIVES);
-    const pushed = out.filter((c) => c.pushed).length;
-    dogfoodLog(`[creativeLedger] campaign ${entityId}: ${out.length} creatives (${fromAds.length} legacy, ${fromDrafts.length} from drafts, ${pushed} reached Meta) across ${planIds.length} plan(s)`);
+    const out = ledger.slice(0, MAX_CREATIVES);
+    dogfoodLog(`[creativeLedger] campaign ${entityId}: ${out.length} creatives (${out.filter((c) => c.pushed).length} reached Meta as ${launched.length} ad(s)) across ${planIds.length} plan(s)`);
     return out;
   } catch (err) {
     console.error("[fetchCreativeLedger] Failed:", err.message);
     return [];
   }
+}
+
+/**
+ * One entry per creative, pure. A built draft is launched when meta_ads names it; a Meta ad
+ * with no draft behind it (added from chat, or its draft is gone) is its own entry.
+ * Launched first — they carry the money, and an idea with real spend behind it is the more
+ * useful thing to read at the top of the list.
+ */
+export function ledgerEntries({ drafts = [], launched = [] }) {
+  const byKey = new Map();
+  for (const d of drafts) {
+    for (const c of Array.isArray(d.creatives) ? d.creatives : []) {
+      // A box only counts as BUILT once something is bound to it. A seeded box
+      // with an angle and no picture is a slot, not a creative, and listing it
+      // as tested would be the same lie the old block told in reverse.
+      if (!(c?.asset_id || (c?.cards || []).length)) continue;
+      byKey.set(`${d.plan_id}:${c.ad_index}`, {
+        ad_ids: [],
+        angle: c?.angle?.label || null,
+        hook: c?.angle?.hook || null,
+        headline: firstCopy(c?.copy?.headlines),
+        primary_text: firstCopy(c?.copy?.primary_texts),
+        pushed: false,
+        built_at: d.updated_at || null,
+      });
+    }
+  }
+  const unmatched = [];
+  for (const ad of launched) {
+    const entry = byKey.get(`${ad.plan_id}:${ad.ad_index}`);
+    if (entry) {
+      entry.ad_ids.push(ad.meta_ad_id);
+      entry.pushed = true;
+      continue;
+    }
+    unmatched.push({
+      ad_ids: [ad.meta_ad_id],
+      angle: ad.creative?.angle || ad.strategy?.angle_label || null,
+      hook: ad.creative?.hook || null,
+      headline: ad.creative?.headline || ad.name || null,
+      primary_text: ad.creative?.primary_text || null,
+      pushed: true,
+      built_at: ad.launched_at || null,
+    });
+  }
+  const all = [...byKey.values(), ...unmatched];
+  return [...all.filter((c) => c.pushed), ...all.filter((c) => !c.pushed)];
 }
 
 /** Cohort copy rows are [{ text }] arrays. */
@@ -165,22 +154,12 @@ function firstCopy(arr) {
   return null;
 }
 
-/** copy_data stores singular strings on some rows and arrays on others. */
-function first(single, many) {
-  if (typeof single === "string" && single.trim()) return single.trim();
-  const arr = Array.isArray(many) ? many : [];
-  for (const v of arr) {
-    const t = typeof v === "string" ? v : v?.text;
-    if (typeof t === "string" && t.trim()) return t.trim();
-  }
-  return null;
-}
-
 /**
  * The block Blot reads before proposing a new angle.
  *
  * `liveById` carries the money for creatives that actually ran, keyed by Meta ad
- * id. Everything else comes from the ledger, so a killed ad keeps its line.
+ * id; a creative's money is the sum over every Meta ad it became. Everything else
+ * comes from the ledger, so a killed ad keeps its line.
  */
 export function formatCreativeLedger(ledger, liveById = {}) {
   if (!ledger?.length) return "";
@@ -207,8 +186,12 @@ export function formatCreativeLedger(ledger, liveById = {}) {
 
   const blocks = [...groups.values()].map(({ label, items }) => {
     const angle = label || "(angle not recorded)";
-    const live = items.map((c) => (c.ad_id ? liveById[String(c.ad_id)] : null));
-    const ranCount = items.filter((c, i) => c.pushed && live[i]).length;
+    const live = items.map((c) => liveFor(c, liveById));
+    // ⚠️ RAN MEANS LAUNCHED, NOT "LIVE NUMBERS CAME BACK". Counting only the ones with live
+    // data called an angle that ran "none ever ran ... UNTESTED" the moment the Meta read
+    // failed or the ad aged out of it — the same false "never ran", from the other side.
+    const ranCount = items.filter((c) => c.pushed).length;
+    const anyLive = live.some(Boolean);
     const spend = live.reduce((t, l) => t + (l?.spend_cents || 0), 0);
     const conv = live.reduce((t, l) => t + (l?.conversions || 0), 0);
 
@@ -226,8 +209,10 @@ export function formatCreativeLedger(ledger, liveById = {}) {
         head += ranCount > 1
           ? ` across ${ranCount} different executions — if those all failed, the ANGLE is the problem, not the shot.`
           : " on a SINGLE execution — a weak result here may be the shot, not the angle. Try another execution before retiring it.";
-      } else {
+      } else if (anyLive) {
         head += " | no spend recorded yet";
+      } else {
+        head += " | its spend could not be read right now";
       }
     }
 
@@ -235,10 +220,10 @@ export function formatCreativeLedger(ledger, liveById = {}) {
       const l = live[i];
       const label = c.headline || c.hook || "(no copy recorded)";
       let r = `\n  - "${truncate(label, 90)}"`;
-      if (c.ad_id) r += ` [ad ${c.ad_id}]`;
+      if (c.ad_ids?.length) r += ` [ad ${c.ad_ids.join(", ad ")}]`;
       if (!c.pushed) r += " — never ran";
       else if (l && (l.spend_cents || 0) > 0) {
-        const cpa = l.cost_per_result_cents || (l.conversions > 0 ? l.spend_cents / l.conversions : null);
+        const cpa = l.conversions > 0 ? l.spend_cents / l.conversions : null;
         r += ` — ${dollars(l.spend_cents)}, ${l.conversions || 0} result${l.conversions === 1 ? "" : "s"}`;
         if (cpa) r += ` at ${dollars(cpa)} each`;
       } else if (l) r += " — no spend yet";
@@ -263,6 +248,16 @@ export function formatCreativeLedger(ledger, liveById = {}) {
     "These are creatives, not ad ids. Only an explicit [ad <id>] is one — never pass anything else "
     + "from this list to a tool that expects an ad id.",
   ].join("\n") + blocks.join("");
+}
+
+/** A creative's live money, summed across every Meta ad it became. Null when none came back. */
+function liveFor(c, liveById) {
+  const found = (c.ad_ids || []).map((id) => liveById[String(id)]).filter(Boolean);
+  if (!found.length) return null;
+  return {
+    spend_cents: found.reduce((t, l) => t + (l.spend_cents || 0), 0),
+    conversions: found.reduce((t, l) => t + (l.conversions || 0), 0),
+  };
 }
 
 /** Same angle, whichever way it was stored. */

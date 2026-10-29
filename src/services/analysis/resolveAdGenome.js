@@ -1,16 +1,20 @@
 /**
  * Resolve the creative GENOME for a set of live Meta ads — the angle × hook ×
- * copy × format behind each ad — by joining on the key stamped at push time.
+ * copy × format behind each ad.
  *
- * The join that actually works: generated_ads.meta_ad_id → the live ad's id
- * (adSummaries.id), then generated_ads.experiment_id → creative_experiments for
- * the angle. (The prior code joined generated_ads.id to the meta id and read a
- * non-existent `angle` column, so it never matched — this is the corrected path.)
+ * Read through loadLaunchedAds: meta_ads names the draft creative each Meta ad came
+ * from, the creative holds the words and the angle, and the strategy stamp recorded at
+ * launch holds the tags.
  *
- * Genome only exists for Blot-CREATED ads. Imported campaigns have no
- * generated_ads rows, so this returns an empty map for them — the observation is
- * still recorded with its outcome + confounds, just without a genome.
+ * ⚠️ The old join read hook, headline and button off generated_ads.copy_data, which the
+ * launch never filled, so every genome came back with the angle and nothing else.
+ *
+ * Genome only exists for Blot-CREATED ads. Imported campaigns have no meta_ads rows, so
+ * this returns an empty map for them — the observation is still recorded with its
+ * outcome + confounds, just without a genome.
  */
+
+import { loadLaunchedAds } from "@/services/metaAds/loadLaunchedAds";
 
 /**
  * @param {object} adminClient
@@ -22,36 +26,20 @@ export async function resolveAdGenome(adminClient, userId, metaAdIds) {
   const ids = [...new Set((metaAdIds || []).filter(Boolean))];
   if (!adminClient || !userId || !ids.length) return new Map();
 
-  const { data: ads } = await adminClient
-    .from("generated_ads")
-    .select("meta_ad_id, experiment_id, copy_data, format, metadata")
-    .eq("user_id", userId)
-    .in("meta_ad_id", ids);
-  if (!ads?.length) return new Map();
-
-  const expIds = [...new Set(ads.map((a) => a.experiment_id).filter(Boolean))];
-  const expMap = new Map();
-  if (expIds.length) {
-    const { data: exps } = await adminClient
-      .from("creative_experiments")
-      .select("id, angle_id, persona_inferred")
-      .in("id", expIds);
-    for (const e of exps || []) expMap.set(e.id, e);
-  }
-
+  const launched = await loadLaunchedAds(adminClient, userId, { metaAdIds: ids });
   const out = new Map();
-  for (const a of ads) {
-    const exp = a.experiment_id ? expMap.get(a.experiment_id) : null;
-    const cd = a.copy_data || {};
-    out.set(a.meta_ad_id, {
-      angle: exp?.angle_id || null,
-      persona: exp?.persona_inferred || null,
-      hook: cd.hookText || null,
-      headline: cd.headline || null,
-      cta: cd.ctaText || null,
-      format: a.format || null,
-      // Stamped at push (buildAdStrategyStamp). Null on ads built before tags existed.
-      tags: a.metadata?.creative_tags || null,
+  for (const row of launched) {
+    const c = row.creative || {};
+    out.set(row.meta_ad_id, {
+      // The launch slug, same key the genome has always grouped on.
+      angle: c.angle_id || null,
+      persona: null,
+      hook: c.hook || null,
+      headline: c.headline || null,
+      cta: c.cta || null,
+      format: c.media_type || null,
+      // Stamped at launch (buildAdStrategyStamp). Null on ads built before tags existed.
+      tags: row.strategy?.creative_tags || null,
     });
   }
   return out;

@@ -7,7 +7,7 @@
  * @see https://developers.facebook.com/docs/marketing-api/dynamic-creative/
  *
  * @param {Object} params
- * @param {Array} params.generatedAds - Ads with image_url (from generated_ads table)
+ * @param {Array} params.generatedAds - Ads with image_url (launch rows, pushRows.buildPushRows)
  * @param {Array} params.experiments - Creative experiments with headlines/primary_text/ctas/descriptions
  * @param {string} params.landingPageUrl - Destination URL
  * @param {string} params.ctaType - Default CTA type (SHOP_NOW, SIGN_UP, etc.)

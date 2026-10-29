@@ -12,7 +12,7 @@ import { singleAdCreativeSchema } from "../generation/singleAdSchema";
 import {
   applyRowUpdate, makeBlankCreative, reconcileStatuses, deriveStatus,
 } from "@/lib/ads/cohortDraft/cohortDraftShape";
-import { bridgeCohortToRows } from "@/lib/ads/cohortDraft/bridgeToExperiments";
+import { groupCreativesForPush } from "@/lib/ads/cohortDraft/pushRows";
 import { copyFromGeneratedAd } from "../generation/buildCreativeContext";
 
 // Slot-architecture v1: ad output now includes strategy_reasoning (CoT first)
@@ -57,7 +57,7 @@ describe("generation → cohort_drafts → bridge round-trip", () => {
 
     expect(deriveStatus(creative)).toBe("complete");
 
-    const { experiments, adsPerExperimentIndex } = bridgeCohortToRows(
+    const { experiments, adsPerExperimentIndex } = groupCreativesForPush(
       reconcileStatuses([creative]),
     );
     expect(experiments).toHaveLength(1);
@@ -103,7 +103,7 @@ describe("generation → cohort_drafts → bridge round-trip", () => {
       }
     }
 
-    const { experiments, adsPerExperimentIndex } = bridgeCohortToRows(reconcileStatuses(creatives));
+    const { experiments, adsPerExperimentIndex } = groupCreativesForPush(reconcileStatuses(creatives));
     expect(experiments).toHaveLength(2);
     expect(adsPerExperimentIndex.flat()).toHaveLength(4);
     const labels = experiments.map((e) => e.angle_id).sort();

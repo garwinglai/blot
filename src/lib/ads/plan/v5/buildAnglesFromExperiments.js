@@ -1,7 +1,10 @@
 /**
- * Freeze the committed angles + hooks from creative_experiments into
- * plan_data.test_structure. Bumps plan_data.version. Appends an audit_log
- * entry of type angle_backfill.
+ * Freeze the launching angles into plan_data.test_structure, from the launch rows
+ * (pushRows.buildPushRows — one experiment per angle, built from the drafts). Bumps
+ * plan_data.version. Appends an audit_log entry of type angle_backfill.
+ *
+ * ⚠️ NOTHING READS angles_under_test today (checked 2026-10-28) — the analyzer claim below
+ * was the intent, not the wiring.
  *
  * Pure — caller persists. Extracted from push/route.js so it can run at
  * approve-creatives time (when the user finalizes selected angles), not just
@@ -39,10 +42,9 @@ export function buildAnglesFromExperiments({
     const prior = angleId ? priorHypothesisByAngle[angleId] : null;
     return {
       angle_id: angleId,
-      experiment_id: e.id,
       ads_assigned: (generatedAds || []).filter((a) => a.experiment_id === e.id).length,
       hypothesis: fresh || prior || "",
-      source: "creative_experiments",
+      source: "launch",
       confidence: "moderate",
     };
   });

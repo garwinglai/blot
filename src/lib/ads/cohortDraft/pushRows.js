@@ -1,48 +1,36 @@
 /**
- * Bridge — synthesizes creative_experiments + generated_ads from a complete
- * creative_cohort_drafts row. Runs at approve-creatives time so the Meta push
- * pipeline (which still reads experiments + generated_ads) sees rows shaped
- * exactly like the legacy LLM-generated path produced.
+ * Push rows — the shape the Meta push reads, built IN MEMORY from a plan's drafts.
  *
- * Why this exists:
- *   - cohort_drafts is the chat-driven editor's source of truth (one row per ad)
- *   - Meta push reads creative_experiments (one row per angle, aggregating
- *     headlines/primary_text/descriptions/ctas across ads in that angle)
- *     joined to generated_ads (one row per ad with image_url + experiment_id)
- *   - This bridge converts the former into the latter shape so push works
- *     unchanged
+ * The push (services/meta/campaigns/push.js) takes `experiments` (one per angle, holding
+ * that angle's headlines, texts, descriptions and buttons) and `generatedAds` (one per ad,
+ * holding its picture and where it goes). Drafts hold the same facts per ad, so this
+ * regroups them.
  *
- * Idempotency: deletes any existing experiments + generated_ads for the plan
- * before re-inserting. Re-approving creatives (user edits after first approve
- * then re-approves) gets a clean rebuild rather than orphaned rows.
+ * ⚠️ NOTHING HERE IS SAVED. This used to be "the bridge": it wrote these rows into
+ * creative_experiments + generated_ads on every push and the push read them back a few
+ * lines later. The copies then outlived the push, and every later reader that looked at
+ * both them and the drafts saw each launched ad twice — once with its words but "never
+ * ran", once with its Meta id but no words. What an ad became on Meta is recorded once,
+ * after Meta confirms it, in meta_ads.
  *
- * Pure as possible:
- *   - bridgeCohortToRows(): pure transform (no I/O) → { experiments, ads }
- *   - persistBridge(): the side-effectful wrapper that calls supabase
+ * Ids are stable and local: `angle:<angle_id>` and `ad:<ad_index>`. The push only uses them
+ * to join ads to their angle and to say which ad each Meta ad came from.
  */
 
 import { deriveStatus } from "./cohortDraftShape";
 import { getCreativeAdSetIndex } from "@/lib/ads/plan/adSetAccessors";
-import { resolveAssetMedia } from "@/services/assets/resolveAssetUrls";
 import { buildAdStrategyStamp } from "@/lib/ads/strategy/adStrategyStamp";
 
+/** The local id the push uses for a draft creative. */
+export const pushAdId = (adIndex) => `ad:${adIndex}`;
+
 /**
- * Group cohort creatives by angle and build the experiment + generated-ad
- * row shapes the legacy pipeline expects. Pure — same input always produces
- * same output. Does NOT call the DB.
+ * Group the complete creatives by angle. Pure.
  *
- * Returns:
- *   {
- *     experiments: [{ angle_id, headlines[], primary_text[], descriptions[], ctas[], persona_inferred }],
- *     adsPerExperimentIndex: [[{ asset_id, ad_set_id_local, placements, angle_id }, ...], ...],
- *   }
- *
- * adsPerExperimentIndex is parallel to experiments — index i in experiments
- * corresponds to the ads at index i in adsPerExperimentIndex. The caller
- * inserts experiments first to get IDs, then maps those IDs onto the ads
- * before inserting generated_ads.
+ * @returns {{ experiments: object[], adsPerExperimentIndex: object[][] }} — parallel arrays:
+ *   index i of adsPerExperimentIndex holds the ads of experiments[i].
  */
-export function bridgeCohortToRows(creatives, planData = null) {
+export function groupCreativesForPush(creatives, planData = null) {
   const completeCreatives = (creatives || []).filter(
     (c) => deriveStatus(c) === "complete",
   );
@@ -51,8 +39,7 @@ export function bridgeCohortToRows(creatives, planData = null) {
   }
 
   // Group by angle_id derived from angle.label (lowercased, snake-cased) or
-  // angle.framework as fallback. The angle_id slot on creative_experiments
-  // is a free-string today — playbook angle keys like benefit/promo/social_proof
+  // angle.framework as fallback. Playbook angle keys like benefit/promo/social_proof
   // come through verbatim, custom angles get a derived slug.
   const groups = new Map();
   for (const c of completeCreatives) {
@@ -85,8 +72,7 @@ export function bridgeCohortToRows(creatives, planData = null) {
       ctas,
       // persona is unset in the chat-driven flow; downstream code tolerates null.
       persona_inferred: null,
-      // Stash the human-readable angle label on metadata so downstream reads
-      // (push, analysis) can render it without a join.
+      // The human-readable angle label, so the push can name ads without a lookup.
       metadata: angleObj?.label
         ? { angle_label: angleObj.label, awareness: angleObj.awareness || null }
         : null,
@@ -94,6 +80,11 @@ export function bridgeCohortToRows(creatives, planData = null) {
 
     adsPerExperimentIndex.push(
       ads.map((c) => ({
+        // ⚠️ WHICH DRAFT THIS IS. The push names every ad by it and meta_ads records it, so a
+        // launched ad can always be traced to its creative. Carried on its own: it used to
+        // reach the push only because the strategy stamp happens to include it, and without
+        // it every ad in a launch would share name slot 0.
+        ad_index: c.ad_index,
         asset_id: c.asset_id || null,
         // Which Meta ad set this ad lands in: keyed on the creative's ad set
         // (getCreativeAdSetIndex — the ad_set_index field, or a role fallback for
@@ -110,13 +101,15 @@ export function bridgeCohortToRows(creatives, planData = null) {
         // The ad's own Destination. Kept as written (an emptied one stays empty) so push
         // resolves it with linkFor, the same way the builder's field shows it.
         landing_url: c.landing_url ?? null,
+        // The address PRINTED on the ad (Meta's link_data.caption). Null means Meta shows
+        // the destination's own domain, which is the right answer for nearly every ad.
+        display_link: c.display_link ?? null,
         placements: c.placements || null,
-        // Carry the per-aspect image set forward so the upcoming placements work
-        // can map each ratio onto Meta surfaces. Push still ships the primary
-        // (1:1) asset_id today — variants are recorded, not yet wired to Meta.
+        // Carry the per-aspect image set forward so the placements work can map each
+        // ratio onto Meta surfaces.
         asset_variants: c.asset_variants || null,
         // Creative format + carousel cards. Carried raw here (asset_ids not yet
-        // signed); persistBridge resolves each card's asset_id → image_url and
+        // signed); buildPushRows resolves each card's asset_id → image_url and
         // sets the primary image_url to card[0] so push's readyAds filter passes.
         media_type: c.media_type || "image",
         cards: c.media_type === "carousel" ? (c.cards || []) : null,
@@ -128,9 +121,9 @@ export function bridgeCohortToRows(creatives, planData = null) {
         name_override: c.name_override || null,
         angle_id: angleId,
         /**
-         * ⚠️ What this ad was betting. Carried here so persistBridge can put it on the
-         * row — without it a live ad can never be compared against the campaigns around
-         * it, and that loss is permanent once the spend happens. See adStrategyStamp.
+         * ⚠️ What this ad was betting. Recorded on meta_ads at launch — without it a live ad
+         * can never be compared against the campaigns around it, and that loss is permanent
+         * once the spend happens. See adStrategyStamp.
          */
         strategy_stamp: buildAdStrategyStamp({
           angle: angleObj,
@@ -145,113 +138,20 @@ export function bridgeCohortToRows(creatives, planData = null) {
 }
 
 /**
- * Persist the bridge output. Idempotent — deletes any prior experiments +
- * generated_ads for this plan first, then inserts fresh rows. Reads asset
- * URLs from the `assets` table in a single batched lookup so generated_ads
- * carry the canonical image_url that push.js streams into Meta.
+ * The push's input, built from the drafts. Pure: `mediaById` is the signed media for every
+ * asset the drafts reference (resolveAssetMedia), fetched by the caller.
  *
- * @returns {Promise<{ experiment_count: number, ad_count: number }>}
+ * @returns {{ experiments: object[], generatedAds: object[] }}
  */
-export async function persistBridge({ supabase, userId, planId, creatives, planData = null }) {
-  const { experiments, adsPerExperimentIndex } = bridgeCohortToRows(creatives, planData);
-  if (experiments.length === 0) {
-    return { experiment_count: 0, ad_count: 0 };
-  }
-
-  // 1. Wipe prior experiments + generated_ads for this plan (re-approve case).
-  //    generated_ads has no plan_id — it links to a plan only through
-  //    experiment_id. Resolve the plan's experiment ids first, delete the
-  //    child ads, then the experiments. Errors are fatal: a silent wipe
-  //    failure would accumulate duplicate rows on every re-approve.
-  const { data: priorExps = [], error: priorErr } = await supabase
-    .from("creative_experiments")
-    .select("id")
-    .eq("plan_id", planId)
-    .eq("user_id", userId);
-  if (priorErr) throw new Error(`prior experiments lookup failed: ${priorErr.message}`);
-  const priorExpIds = (priorExps || []).map((e) => e.id);
-  if (priorExpIds.length > 0) {
-    const { error: adDelErr } = await supabase
-      .from("generated_ads")
-      .delete()
-      .in("experiment_id", priorExpIds)
-      .eq("user_id", userId);
-    if (adDelErr) throw new Error(`generated_ads wipe failed: ${adDelErr.message}`);
-  }
-  const { error: expDelErr } = await supabase
-    .from("creative_experiments")
-    .delete()
-    .eq("plan_id", planId)
-    .eq("user_id", userId);
-  if (expDelErr) throw new Error(`experiments wipe failed: ${expDelErr.message}`);
-
-  // 2. Resolve asset_ids → image_url for every ad that references one. One
-  //    batched select; map by id for lookup.
-  //
-  //    The "assets" bucket is PRIVATE, so a public URL 400s when Meta tries to
-  //    download it at creative-create time ("Image Wasn't Downloaded", subcode
-  //    3858258) — which silently drops every ad while the campaign + ad set
-  //    still create. A SIGNED url carries a token that grants Meta the fetch.
-  //    Long TTL (the bridge re-runs on every push, so these are always fresh,
-  //    but the margin covers a delayed retry). resolveAssetMedia sets the TTL
-  //    at one year, matching resolveProductImages / buildBrandKit.
-  // Collect the primary asset_id AND every per-ratio variant asset_id so Meta
-  // gets a signed URL for each aspect. Placement asset customization (in push)
-  // serves the 4:5 to feeds and the 9:16 to Stories/Reels, so those variants
-  // need resolvable URLs too — not just the 1:1 primary.
-  const flatAds = adsPerExperimentIndex.flat();
-  const assetIds = [
-    ...new Set(
-      flatAds
-        .flatMap((a) => [
-          a.asset_id,
-          ...Object.values(a.asset_variants || {}).map((v) => v?.asset_id),
-          // Carousel card images need signed URLs too — each card is its own
-          // Meta child_attachment image.
-          ...((a.cards || []).map((card) => card?.asset_id)),
-        ])
-        .filter((id) => typeof id === "string" && id),
-    ),
-  ];
-  // Signed URL + media type per asset. resolveAssetMedia is bucket-aware (videos
-  // live in a separate bucket) and carries mime through — without the type, a
-  // video reaches the image-only Meta push and is either dropped silently or
-  // POSTed to /adimages as bogus image bytes.
-  let mediaById = {};
-  if (assetIds.length > 0) {
-    mediaById = await resolveAssetMedia(supabase, userId, assetIds);
-  }
+export function buildPushRows({ creatives, planData = null, mediaById = {} }) {
+  const { experiments, adsPerExperimentIndex } = groupCreativesForPush(creatives, planData);
   const assetById = Object.fromEntries(
-    Object.entries(mediaById).map(([id, m]) => [id, m.url]),
+    Object.entries(mediaById).map(([id, m]) => [id, m?.url || null]),
   );
 
-  // 3. Insert experiments first, capturing the new IDs.
-  const expRows = experiments.map((e) => ({
-    user_id: userId,
-    plan_id: planId,
-    angle_id: e.angle_id,
-    headlines: e.headlines,
-    primary_text: e.primary_text,
-    descriptions: e.descriptions,
-    ctas: e.ctas,
-    persona_inferred: e.persona_inferred,
-    status: "proposed",
-  }));
-  const { data: insertedExperiments = [], error: expErr } = await supabase
-    .from("creative_experiments")
-    .insert(expRows)
-    .select("id, angle_id");
-  if (expErr) throw new Error(`experiments insert failed: ${expErr.message}`);
-
-  // experiments returned in insert order; map angle_id → id.
-  const expIdByAngle = {};
-  for (const row of insertedExperiments) expIdByAngle[row.angle_id] = row.id;
-
-  // 4. Insert generated_ads with experiment_id resolved.
-  const adRows = [];
-  experiments.forEach((e, i) => {
-    const experimentId = expIdByAngle[e.angle_id];
-    if (!experimentId) return;
+  const experimentRows = experiments.map((e) => ({ id: `angle:${e.angle_id}`, ...e }));
+  const generatedAds = [];
+  experimentRows.forEach((e, i) => {
     for (const ad of adsPerExperimentIndex[i]) {
       // Carousel: resolve each card's asset_id → signed image_url, dropping cards
       // whose image didn't resolve. The primary image_url becomes card[0]'s image
@@ -270,8 +170,7 @@ export async function persistBridge({ supabase, userId, planId, creatives, planD
             .filter((card) => card.image_url)
         : null;
 
-      // Media type: carousel wins; else derive from the bound asset (video vs
-      // image). Lives in metadata, not a column, to avoid a migration.
+      // Media type: carousel wins; else derive from the bound asset (video vs image).
       let mediaType;
       if (isCarousel) mediaType = "carousel";
       else if (ad.asset_id) mediaType = mediaById[ad.asset_id]?.isVideo ? "video" : "image";
@@ -281,21 +180,22 @@ export async function persistBridge({ supabase, userId, planId, creatives, planD
         ? (resolvedCards[0]?.image_url || null)
         : (ad.asset_id ? assetById[ad.asset_id] || null : null);
 
-      adRows.push({
-        user_id: userId,
-        experiment_id: experimentId,
+      generatedAds.push({
+        id: pushAdId(ad.ad_index),
+        experiment_id: e.id,
+        title: null,
         image_url: primaryImageUrl,
         status: "generated",
         metadata: {
+          ad_index: ad.ad_index,
           ad_set_id_local: ad.ad_set_id_local,
           lead_form_spec: ad.lead_form_spec || null,
           lead_form_id: ad.lead_form_id || null,
           landing_url: ad.landing_url ?? null,
-          // The address PRINTED on the ad (Meta's link_data.caption). Null means Meta shows
-          // the destination's own domain, which is the right answer for nearly every ad.
           display_link: ad.display_link ?? null,
           asset_id: ad.asset_id,
           angle_id: ad.angle_id,
+          angle_label: e.metadata?.angle_label || null,
           placements: ad.placements,
           media_type: mediaType,
           // For a video creative, the clip URL push uploads to Meta's /advideos.
@@ -310,26 +210,33 @@ export async function persistBridge({ supabase, userId, planId, creatives, planD
           asset_variants: signVariantUrls(ad.asset_variants, assetById),
           text_placement: ad.text_placement || null,
           name_override: ad.name_override || null,
-          source: "cohort_bridge",
           /**
            * ⚠️ The bet, spread last so it cannot be shadowed. angle_id already exists
            * above and the stamp deliberately does not carry one — the stamp's own key is
            * `angle_key`, which is stable, while `angle_id` is the paraphrase-sensitive
-           * slug kept for the existing join. Both are kept on purpose.
+           * slug. Both are kept on purpose.
            */
           ...(ad.strategy_stamp || {}),
         },
+        // The stamp on its own, so the launch can record it on meta_ads unmixed.
+        strategy: ad.strategy_stamp || null,
       });
     }
   });
 
-  if (adRows.length === 0) {
-    return { experiment_count: insertedExperiments.length, ad_count: 0 };
-  }
-  const { error: adErr } = await supabase.from("generated_ads").insert(adRows);
-  if (adErr) throw new Error(`generated_ads insert failed: ${adErr.message}`);
+  return { experiments: experimentRows, generatedAds };
+}
 
-  return { experiment_count: insertedExperiments.length, ad_count: adRows.length };
+/** Every asset the drafts' complete creatives point at: primary, per-ratio variants, cards. */
+export function pushAssetIds(creatives) {
+  const ids = (creatives || [])
+    .filter((c) => deriveStatus(c) === "complete")
+    .flatMap((c) => [
+      c.asset_id,
+      ...Object.values(c.asset_variants || {}).map((v) => v?.asset_id),
+      ...(c.media_type === "carousel" ? (c.cards || []).map((card) => card?.asset_id) : []),
+    ]);
+  return [...new Set(ids.filter((id) => typeof id === "string" && id))];
 }
 
 // ── helpers ──────────────────────────────────────────────────────────────
@@ -350,7 +257,8 @@ function signVariantUrls(variants, assetById) {
   return Object.keys(out).length > 0 ? out : null;
 }
 
-function deriveAngleId(angle) {
+/** The slug an angle is keyed by at launch (`angle_id`). Paraphrase-sensitive; prefer `angle_key`. */
+export function deriveAngleId(angle) {
   if (!angle) return "unspecified";
   if (typeof angle === "string") return slug(angle);
   if (angle.id) return slug(angle.id);

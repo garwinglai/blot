@@ -1,7 +1,6 @@
 /**
- * The record of what has been tested is the asset that compounds in advertising,
- * and it already existed — every generated_ads row carries an image, its copy and
- * the angle it tested. What didn't exist was the read-back.
+ * The record of what has been tested is the asset that compounds in advertising.
+ * Every creative lives on its draft; meta_ads says which ones reached Meta.
  *
  * The old block joined on meta_ad_id against the ads Meta currently returns, so a
  * creative dropped out of Blot's memory the moment it was paused or deleted, and
@@ -14,21 +13,21 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { formatCreativeLedger } from "../creativeLedger";
+import { formatCreativeLedger, ledgerEntries } from "../creativeLedger";
 
 const ran = {
-  ad_id: "111", angle: "Leak-proof", hook: "Every pad says leak-proof",
+  ad_ids: ["111"], angle: "Leak-proof", hook: "Every pad says leak-proof",
   headline: "Leak-proof or it doesn't count", primary_text: "Absorbs a whole accident.",
   image_url: "https://a.png", pushed: true,
 };
 const neverRan = {
-  ad_id: null, angle: "Wash it, reuse it", hook: "Stop rebuying every week",
+  ad_ids: [], angle: "Wash it, reuse it", hook: "Stop rebuying every week",
   headline: null, primary_text: null, image_url: "https://b.png", pushed: false,
 };
-const ranEarlier = { ...ran, ad_id: "999", angle: "Made to last" };
+const ranEarlier = { ...ran, ad_ids: ["999"], angle: "Made to last" };
 
 const leak = (headline, ad_id = null, pushed = false) => ({
-  ad_id, angle: "Won't leak on your floors", hook: "Every pad says leak-proof",
+  ad_ids: ad_id ? [ad_id] : [], angle: "Won't leak on your floors", hook: "Every pad says leak-proof",
   headline, primary_text: null, image_url: null, pushed,
 });
 
@@ -188,8 +187,66 @@ describe("a cohort box that was never bound", () => {
     // A seeded box carries an angle and a landing url before anything is built
     // into it. Listing it as tested is the same lie as dropping a killed ad,
     // just in the other direction: it would retire an angle nobody ever shot.
-    const out = formatCreativeLedger([{ angle: "Untried angle", pushed: false, ad_id: null }]);
+    const out = formatCreativeLedger([{ angle: "Untried angle", pushed: false, ad_ids: [] }]);
     expect(out).toContain("Untried angle");
     expect(out).toContain("UNTESTED");
+  });
+});
+
+describe("one entry per creative, from the draft and meta_ads", () => {
+  const draft = (creatives) => ({ plan_id: "plan-1", updated_at: "2026-08-20T00:00:00Z", creatives });
+  const automation = {
+    ad_index: 0, asset_id: "asset-0",
+    angle: { label: "Meta ads that run themselves", hook: "Meta ads that run themselves." },
+    copy: {
+      headlines: [{ text: "Meta Ads that build and run themselves." }],
+      primary_texts: [{ text: "Meta ads that run themselves. Hands off." }],
+    },
+  };
+  const launch = (meta_ad_id, ad_index = 0) => ({ meta_ad_id, plan_id: "plan-1", ad_index, creative: null, strategy: null });
+
+  // Live 2026-10-28: the draft and the launch photocopy were both listed, so the ad that got
+  // the only lead showed up a second time as "built and never ran", and Blot told the owner
+  // a second version of their winner was waiting. It was the same ad.
+  it("lists a launched creative ONCE, as launched, never as an unrun second version", () => {
+    const entries = ledgerEntries({ drafts: [draft([automation])], launched: [launch("120249882055310214")] });
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ pushed: true, ad_ids: ["120249882055310214"], headline: "Meta Ads that build and run themselves." });
+    const out = formatCreativeLedger(entries, { "120249882055310214": { spend_cents: 14247, conversions: 1 } });
+    expect(out).not.toContain("never ran");
+    expect(out).toContain("1 execution, 1 ran | $142.47 spent, 1 result");
+  });
+
+  it("keeps one creative launched into two ad sets as one creative with both Meta ads", () => {
+    const entries = ledgerEntries({ drafts: [draft([automation])], launched: [launch("a1"), launch("a2")] });
+    expect(entries).toHaveLength(1);
+    expect(entries[0].ad_ids).toEqual(["a1", "a2"]);
+    const out = formatCreativeLedger(entries, { a1: { spend_cents: 1000, conversions: 1 }, a2: { spend_cents: 3000, conversions: 1 } });
+    expect(out).toContain("$40.00 spent, 2 results at $20.00 each");
+  });
+
+  it("a built draft with no launch is the one that never ran", () => {
+    const entries = ledgerEntries({ drafts: [draft([automation])], launched: [] });
+    expect(entries[0].pushed).toBe(false);
+  });
+
+  it("skips a box with nothing bound to it", () => {
+    expect(ledgerEntries({ drafts: [draft([{ ad_index: 1, angle: { label: "Slot" } }])], launched: [] })).toEqual([]);
+  });
+
+  it("still lists a Meta ad Blot made with no draft behind it", () => {
+    const entries = ledgerEntries({
+      drafts: [],
+      launched: [{ meta_ad_id: "c1", plan_id: null, ad_index: null, name: "Refresh | Image", creative: null, strategy: { angle_label: "Proof" } }],
+    });
+    expect(entries).toEqual([expect.objectContaining({ pushed: true, ad_ids: ["c1"], angle: "Proof", headline: "Refresh | Image" })]);
+  });
+
+  // The other half of the same lie: an ad that ran, whose live numbers did not come back,
+  // was called "none ever ran ... UNTESTED".
+  it("an angle that launched is never called untested because its live numbers are missing", () => {
+    const out = formatCreativeLedger([ran], {});
+    expect(out).not.toContain("none ever ran");
+    expect(out).toContain("1 ran | its spend could not be read right now");
   });
 });

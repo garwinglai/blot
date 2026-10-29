@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildAdStrategyStamp, deriveAngleKey } from "../adStrategyStamp";
-import { bridgeCohortToRows } from "@/lib/ads/cohortDraft/bridgeToExperiments";
+import { groupCreativesForPush } from "@/lib/ads/cohortDraft/pushRows";
 import { toBoxAngle } from "@/lib/ai/agents/blot/creativePhase/generation/seedCohort";
 
 describe("deriveAngleKey", () => {
@@ -117,7 +117,7 @@ describe("the stamp survives the real bridge", () => {
       awareness: "problem_aware",
       buyer_reason: "they lose an evening a week to it",
     };
-    const { adsPerExperimentIndex } = bridgeCohortToRows(
+    const { adsPerExperimentIndex } = groupCreativesForPush(
       [creative(0, angle), creative(1, angle)],
       { offer: { type: "discount_percent", applies_to_ad_index: null } },
     );
@@ -132,7 +132,7 @@ describe("the stamp survives the real bridge", () => {
   });
 
   it("two angles come through as two different keys", () => {
-    const { adsPerExperimentIndex } = bridgeCohortToRows([
+    const { adsPerExperimentIndex } = groupCreativesForPush([
       creative(0, { label: "Time back", angle_strategy: "time_saving", awareness: "problem_aware" }),
       creative(1, { label: "What you believe is wrong", angle_strategy: "objection", awareness: "solution_aware" }),
     ], null);
@@ -144,7 +144,7 @@ describe("the stamp survives the real bridge", () => {
   it("awareness reaches the stamp through toBoxAngle's single name", () => {
     // The retired `awareness_level` key still has a write-side fallback; the stamp must
     // read whatever toBoxAngle actually produced.
-    const { adsPerExperimentIndex } = bridgeCohortToRows(
+    const { adsPerExperimentIndex } = groupCreativesForPush(
       [creative(0, { label: "X", angle_strategy: "pain", awareness_level: "most_aware" })], null,
     );
     expect(adsPerExperimentIndex.flat()[0].strategy_stamp.awareness).toBe("most_aware");

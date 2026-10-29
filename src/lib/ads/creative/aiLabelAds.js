@@ -16,7 +16,7 @@ import { aiMediaDisclosure } from "./aiMediaDisclosure";
  * Pure.
  */
 
-/** Every asset id whose picture rides one generated_ads row (carousel: all cards). */
+/** Every asset id whose picture rides one launch row (pushRows) (carousel: all cards). */
 export function assetIdsForGeneratedAd(generatedAd) {
   const m = generatedAd?.metadata || {};
   const cards = Array.isArray(m.cards) ? m.cards : [];
