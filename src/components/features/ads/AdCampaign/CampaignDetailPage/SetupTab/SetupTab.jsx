@@ -117,7 +117,6 @@ export default function SetupTab({ campaignId, campaign, plan = null, onChanged 
         planData={planShape}
         planId={plan?.id || null}
         adSetName={sets[selectedAdSetIndex]?.name}
-        adSetAdCount={(adsByAdSet.get(selectedAd.adsetId) || []).length || null}
         onReplace={() => askBlot(`I want to replace the ad "${selectedAd.name}". What should we change about it?`)}
         onChanged={refresh}
       />

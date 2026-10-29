@@ -6,7 +6,7 @@ const fetcher = (url) => fetch(url).then((r) => r.json());
 // Single source of truth for the ads SWR key. Shared by the hook and the
 // preload helper so a background warm-up hits the exact same cache entry the
 // component reads on mount — any drift would silently double-fetch.
-export function buildAdsUrl(options = {}) {
+function buildAdsUrl(options = {}) {
   const params = new URLSearchParams();
   if (options.adsetId) params.set("adsetId", options.adsetId);
   if (options.campaignId) params.set("campaignId", options.campaignId);

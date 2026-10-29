@@ -36,7 +36,7 @@ const metaWontTakeIt = () => {};
  *
  * ⚠️ THE BUDGET IS THE ONE FIELD THAT DOES NOT EDIT IN PLACE, AND THAT IS NOT A STYLE CHOICE.
  * On a draft an amount is a number in a box because nothing spends until launch. Here it is
- * money leaving the account tonight, and a jump over about 20% restarts Meta's learning, so
+ * money leaving the account tonight, and a big enough change can restart Meta's learning, so
  * it opens the modal that states the change and what it costs first. PRODUCTION-GRADE names
  * budget changes as a human-in-the-loop step.
  */
@@ -106,7 +106,7 @@ export default function SetupCampaignPane({ campaignId, campaign, adSets, planSh
           onSaveCadence={metaWontTakeIt}
           onSaveBudgetSharing={metaWontTakeIt}
           // ⚠️ THE ROW TAKES THE NUMBER, THE MODAL TAKES THE DECISION. A budget is money
-          // leaving tonight and a jump over about 20% restarts learning, so it is never
+          // leaving tonight and a big enough change can restart learning, so it is never
           // saved straight from a blur. The typed amount travels into the modal so nobody is
           // asked to type it twice.
           onSaveBudget={(cents) => setProposed(cents)}

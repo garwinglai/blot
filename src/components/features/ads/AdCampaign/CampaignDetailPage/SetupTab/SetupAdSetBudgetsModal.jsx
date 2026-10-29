@@ -1,6 +1,7 @@
 "use client";
 
 import { useSeedOnOpen } from "@/hooks/ui/useSeedOnOpen";
+import { liveEditNote } from "@/lib/ads/meta/relearnWarning";
 import PlanFieldModal from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/PlanFieldModal";
 import { setBudget } from "./liveWrite";
 
@@ -16,9 +17,11 @@ const dollars = (cents) => (cents > 0 ? String(Math.round(cents / 100)) : "");
  * half-applied batch that reported success would leave the owner believing a split they do
  * not have. The ones already written stay written, which is why the error names them.
  *
- * ⚠️ THE 20% LINE IS NAMED, NEVER ENFORCED, the same as the single-budget modal. A jump over
- * about 20% restarts that ad set's learning phase, and sometimes that is exactly the intent.
+ * ⚠️ META GIVES NO PERCENTAGE, the same as the single-budget modal: it says Meta's own example
+ * ($100 to $101 not likely to restart learning, $100 to $1,000 may) and the owner decides.
  */
+const budgetNote = liveEditNote("budget");
+
 export default function SetupAdSetBudgetsModal({ isOpen, adSets = [], isDaily = true, onClose, onSaved }) {
   const current = adSets.map((a) => (isDaily ? a?.dailyBudget : a?.lifetimeBudget) || 0);
   const [draft, setDraft] = useSeedOnOpen(isOpen, current.map(dollars));
@@ -27,7 +30,6 @@ export default function SetupAdSetBudgetsModal({ isOpen, adSets = [], isDaily = 
   const total = cents.reduce((sum, c) => sum + c, 0);
   const everyFunded = cents.length > 0 && cents.every((c) => c > 0);
   const changedCount = cents.filter((c, i) => c !== current[i]).length;
-  const jumps = cents.some((c, i) => current[i] > 0 && Math.abs((c - current[i]) / current[i]) > 0.2);
 
   async function save() {
     const done = [];
@@ -87,9 +89,7 @@ export default function SetupAdSetBudgetsModal({ isOpen, adSets = [], isDaily = 
         </div>
         {changedCount > 0 && (
           <p className="mt-2 text-[12.5px] leading-relaxed text-slate">
-            {jumps
-              ? "One of these moves by more than about 20%, which restarts that ad set's learning phase. Smaller steps every couple of days avoid that."
-              : "Small enough steps to keep Meta's learning intact."}
+            {budgetNote.text} {budgetNote.note}
           </p>
         )}
       </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useSeedOnOpen } from "@/hooks/ui/useSeedOnOpen";
+import { liveEditNote } from "@/lib/ads/meta/relearnWarning";
 import PlanFieldModal from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/PlanFieldModal";
 import { setBudget } from "./liveWrite";
 
@@ -18,9 +19,10 @@ const money = (cents) => `$${(cents / 100).toLocaleString(undefined, { maximumFr
  * use, so ownership checks, the Meta write, the plan_data mirror and the decision_log entry
  * all stay in one place rather than growing a second implementation.
  *
- * ⚠️ THE 20% LINE IS NAMED, NEVER ENFORCED. A jump over ~20% restarts the ad set's learning
- * phase, which is a real cost and sometimes exactly the intent. Per feedback_no_hard_blocks
- * it is stated and the owner decides.
+ * ⚠️ META GIVES NO PERCENTAGE. It says a budget change "may or may not be significant,
+ * depending on the magnitude" and gives an example ($100 to $101 not likely, $100 to $1,000
+ * may), so that example is what this says (liveEditNote("budget")). The "about 20%" line it
+ * used to print was a rule of thumb presented as Meta's rule. Stated, never enforced.
  */
 /**
  * ⚠️ `proposedCents` CARRIES THE NUMBER THEY ALREADY TYPED. The budget row on the settings
@@ -28,6 +30,8 @@ const money = (cents) => `$${(cents / 100).toLocaleString(undefined, { maximumFr
  * opens to confirm it. Seeding from the current amount instead would throw their number away
  * and ask them to type it a second time, which reads as the page not having heard them.
  */
+const budgetNote = liveEditNote("budget");
+
 export default function SetupBudgetModal({ isOpen, onClose, entityType, entityId, currentCents, proposedCents = null, isDaily, onSaved }) {
   const seed = proposedCents ?? currentCents;
   const initial = seed > 0 ? Math.round(seed / 100).toString() : "";
@@ -85,12 +89,8 @@ export default function SetupBudgetModal({ isOpen, onClose, entityType, entityId
             <span className="font-medium">{money(nextCents)} {period}</span>
             <span className="ml-1.5 text-slate tabular-nums">({pct > 0 ? "+" : ""}{pct}%)</span>
           </p>
-          <p className="mt-1.5 text-[12px] leading-relaxed text-slate">
-            {Math.abs(pct) > 20
-              ? "Anything over about 20% restarts Meta's learning phase, so delivery is rougher for a few days while it re-optimises. Smaller steps every couple of days avoid that."
-              : "Small enough to keep Meta's learning intact."}
-          </p>
-          <p className="mt-1.5 text-[12px] leading-relaxed text-slate">This changes your live campaign on Meta right away.</p>
+          <p className="mt-1.5 text-[12px] leading-relaxed text-slate">{budgetNote.text}</p>
+          <p className="mt-1.5 text-[12px] leading-relaxed text-slate">{budgetNote.note}</p>
         </div>
       )}
     </PlanFieldModal>

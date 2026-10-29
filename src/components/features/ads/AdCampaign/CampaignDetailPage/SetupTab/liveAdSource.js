@@ -70,7 +70,7 @@ export function liveChange(rowKey, value, ad) {
  * learning. ⚠️ It used to promise the ad keeps its comments and reactions. Meta's help says
  * the opposite (they "may not be visible" after an edit), so the card says that instead.
  */
-export function liveAdSource({ ad, confirm, onChanged, onReplace, adSetName = null, adCount = null }) {
+export function liveAdSource({ ad, confirm, onChanged, onReplace }) {
   return {
     live: true,
     locks: adLocks(ad),
@@ -81,16 +81,8 @@ export function liveAdSource({ ad, confirm, onChanged, onReplace, adSetName = nu
       if (!change) return Promise.resolve({});
       return new Promise((resolve, reject) => confirm({
         title: `Change this live ad's ${LABELS[change.field]} on Meta?`,
-        // The lead line depends on what the ad has done, so RelearnWarning writes it.
         summary: null,
-        relearns: {
-          scope: "ad",
-          adId: ad?.id || null,
-          campaignId: ad?.campaignId || ad?.campaign_id || null,
-          adSetId: ad?.adsetId || ad?.adset_id || null,
-          adSetName,
-          adCount,
-        },
+        relearns: { scope: "ad" },
         // The four Meta calls take 10-20 seconds, so Continue shows them as they happen.
         steps: LIVE_AD_EDIT_STEPS,
         progressTitle: "Updating this ad on Meta",

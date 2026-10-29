@@ -17,9 +17,8 @@ import { applyLiveEditStep } from "@/lib/ads/meta/liveAdEditSteps";
  * Human-in-the-loop (see PRODUCTION-GRADE) names targeting and budget explicitly.
  *
  * ⚠️ IT SAYS WHAT THE CHANGE COSTS AND THEN LETS IT HAPPEN. The learning restart is real and
- * sometimes exactly the intent. Per feedback_no_hard_blocks it is stated, never blocked. A
- * change that restarts learning lists every effect (RelearnWarning): a one-line "delivery is
- * rougher for a few days" undersold a reset that can take weeks to settle.
+ * sometimes exactly the intent. Per feedback_no_hard_blocks it is stated, never blocked: one
+ * short note per kind of change, in Meta's own terms (RelearnWarning).
  */
 export function useSetupConfirm() {
   const [pending, setPending] = useState(null);
@@ -32,8 +31,8 @@ export function useSetupConfirm() {
    * @param {object} ask
    * @param {string} ask.title     what is about to change, as a question
    * @param {string} ask.summary   the change in the owner's words, from → to
-   * @param {boolean|Object} ask.relearns whether it restarts learning. An object names what:
-   *   { scope: "ad"|"adset"|"campaign", campaignId, adSetId, adSetName, adCount } (RelearnWarning)
+   * @param {boolean|Object} ask.relearns whether it can restart learning. An object names what
+   *   is changing, which picks the note: { scope: "ad"|"adset"|"campaign"|"budget" } (RelearnWarning)
    * @param {Function} ask.run     the write, which may throw the message to show. Called with
    *   `{ onStage }` when `steps` is set, to report each step as it happens.
    * @param {Array} [ask.steps]    the write's steps (e.g. LIVE_AD_EDIT_STEPS). When set, Continue
@@ -73,12 +72,13 @@ export function useSetupConfirm() {
         saveLabel={pending?.relearns ? "Continue" : "Save to Meta"}
       >
         {pending?.summary && <p className="text-[13px] leading-relaxed text-ink">{pending.summary}</p>}
-        {pending?.relearns && (
-          <RelearnWarning {...(typeof pending.relearns === "object" ? pending.relearns : {})} />
+        {pending?.relearns ? (
+          <RelearnWarning scope={typeof pending.relearns === "object" ? pending.relearns.scope : "adset"} />
+        ) : (
+          <p className="text-[12px] leading-relaxed text-slate">
+            This changes your live campaign on Meta right away.
+          </p>
         )}
-        <p className="text-[12px] leading-relaxed text-slate">
-          This changes your live campaign on Meta right away.
-        </p>
       </PlanFieldModal>
       <LiveEditProgress
         open={!!progress}
