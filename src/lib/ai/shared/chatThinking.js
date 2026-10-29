@@ -48,7 +48,7 @@
  * and effort has to become uniform too.
  */
 
-// Kill switch. Default ON. Matches ANALYZER_THINKING's shape ("0" disables) rather
+// Kill switch. Default ON. Matches the shape the analyzer's old switch had ("0" disables) rather
 // than promptCacheFlag's ("false"), because this is a behavior lever, not a perf one.
 const CHAT_THINKING = process.env.CHAT_THINKING !== "0";
 

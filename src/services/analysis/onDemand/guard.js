@@ -8,13 +8,14 @@
  */
 
 import { MIN_IMPRESSIONS, MIN_CONVERSIONS_FOR_ECON } from "./gatherFacts";
+import { changeSpec } from "./changeSpec";
 import { mapActionSeverity } from "@/services/analysis/lifecycleUpsert";
 import {
   RECOMMENDABLE_ACTION_KEYS as VALID_ACTIONS,
   ENTITY_REQUIRED_ACTION_KEYS as ENTITY_REQUIRED_ACTIONS,
   LIVE_ONLY_ACTION_KEYS as HARD_ACTIONS,
   SPEND_UP_ACTION_KEYS as SCALE_UP_ACTIONS,
-  getLever,
+  anchorsToAdSet,
 } from "@/lib/ads/actions/registry";
 
 // The action vocabulary + safety classifications all come from the registry (single source) —
@@ -53,6 +54,7 @@ export function guardRecommendations(recs = [], facts, metaCampaignId) {
   const notDelivering = facts.campaign_state === "dormant" || facts.campaign_state === "ended";
   const seen = new Set();
   const out = [];
+  const named = (text) => nameRefs(text, adsets, ads);
 
   for (const r of recs) {
     if (!VALID_ACTIONS.has(r.action_type)) continue; // unknown/hallucinated action → drop
@@ -75,42 +77,28 @@ export function guardRecommendations(recs = [], facts, metaCampaignId) {
       }
     }
 
-    // Creative-add levers (registry `params` include adset_id) land a NEW ad in an existing
-    // AD SET. The model refs the fatiguing or winning AD, but the move targets that ad's PARENT
+    // Creative-add levers (anchorsToAdSet) land a NEW ad in an existing AD SET, or start a new
+    // ad set copying one (test_new_angle, where the resolved ad set is the one it copies). The model refs the fatiguing or winning AD, but the move targets that ad's PARENT
     // ad set — consolidation: the fresh creative joins the existing ad set so Meta rotates
     // between them. Resolve the card's entity to that landing ad set so the propose_creative flow
-    // gets it directly. Drop the rec if no real ad set resolves — you can't add a creative to nothing.
-    let needsAdSetChoice = false;
-    if (getLever(r.action_type)?.params?.includes("adset_id") && entityType !== "adset") {
+    // gets it directly.
+    //
+    // ⚠️ NO CAMPAIGN-LEVEL CREATIVE CARD. One used to survive here with a flag that sent the owner
+    // into chat to pick the ad set, which is Blot's call to make. placeCreative asks Blot for the
+    // ad set before this runs, so a move still unplaced here means that ask failed. A single ad
+    // set is not a choice, so it lands there.
+    if (anchorsToAdSet(r.action_type) && entityType !== "adset") {
       let landing = entityType === "ad"
         ? adsets.find((as) => as.ref === targetEntity?.adset_ref)
         : null;
-      if (!landing && adsets.length === 1) landing = adsets[0]; // single ad set → unambiguous
-      if (landing?.id) {
-        entityType = "adset";
-        entityId = landing.id;
-        targetEntity = landing;
-      } else if (adsets.length > 1) {
-        /**
-         * ⚠️ THIS USED TO `continue`, AND IT DELETED GOOD ADVICE IN SILENCE. A
-         * campaign-level `refresh_creative` (target_ref null) on a multi-ad-set campaign
-         * resolved to no landing ad set and was dropped with no card, no log, no trace.
-         * Observed live on 2026-08-29: Blot recommended "Add UGC-style challengers" on a
-         * two-ad-set campaign and the owner would have seen nothing at all — indistinguish-
-         * able, from outside, from Blot never having suggested creative.
-         *
-         * The recommendation was never the problem. Only ONE FACT was missing — which ad
-         * set it lands in — and that is a question with an owner sitting right there. So it
-         * survives at campaign level and carries a flag; the chat directive reads the flag
-         * and settles the ad set in conversation before anything is built. Dropping a real
-         * move to avoid asking a one-line question is the worse trade.
-         */
-        needsAdSetChoice = true;
-      } else {
-        // No ad sets at all — there is genuinely nothing to add a creative to.
-        console.warn(`[guard] dropped ${r.action_type}: the campaign has no ad sets to land a creative in.`);
+      if (!landing && adsets.length === 1) landing = adsets[0];
+      if (!landing?.id) {
+        console.warn(`[guard] dropped ${r.action_type} "${r.title || ""}": no ad set named for the new ad (${adsets.length} ad sets).`);
         continue;
       }
+      entityType = "adset";
+      entityId = landing.id;
+      targetEntity = landing;
     }
 
     // Action / entity coherence.
@@ -155,26 +143,37 @@ export function guardRecommendations(recs = [], facts, metaCampaignId) {
       entityId,
       actionType: r.action_type,
       severity: mapActionSeverity(URGENCY_SEVERITY[urgency] || "info"),
-      reasoning: r.why,
+      reasoning: named(r.why),
       priorityRank: Number.isFinite(r.priority_rank) ? r.priority_rank : null,
-      proposedValue: {},
+      proposedValue: changeSpec(r, named),
       signalData: {
         source: "on_demand_report",
         target_ref: r.target_ref || null,
         urgency: urgency || null,
-        goal: r.goal || null,
+        goal: named(r.goal) || null,
         // Blot's specific card title (distinguishes two moves of the same action_type);
         // the card falls back to a generic per-action label when absent.
-        title: r.title || null,
+        title: named(r.title) || null,
         // Non-empty = this move is one step of a single decision (see group integrity below).
         group_id: (typeof r.group_id === "string" && r.group_id.trim()) || null,
-        // The move is sound but did not name an ad set, and the campaign has more than one.
-        // The chat directive asks the owner which, instead of the card being dropped.
-        ...(needsAdSetChoice ? { needs_adset_choice: true } : {}),
       },
     });
   }
   return dropBrokenGroups(out, recs);
+}
+
+/**
+ * The owner reads a card's title, why and goal, and "adset:0" means nothing to them. The prompt
+ * asks for names, and the model still slips a ref in now and then (seen 2026-10-28 in a pause
+ * card), so the swap is made here. A ref with no entity behind it is left as written.
+ */
+export function nameRefs(text, adsets = [], ads = []) {
+  if (typeof text !== "string") return text;
+  // "Pause Studio Hero Shot (ad:1)": a ref in brackets labels a name already written, so it goes.
+  return text.replace(/\s*\((?:adset|ad):\d+\)/g, "").replace(/\b(adset|ad):(\d+)\b/g, (match, kind, idx) => {
+    const entity = (kind === "adset" ? adsets : ads)[Number(idx)];
+    return entity?.name || match;
+  });
 }
 
 /**

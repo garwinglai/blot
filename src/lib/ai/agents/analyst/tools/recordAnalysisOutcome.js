@@ -50,8 +50,9 @@ export function createRecordAnalysisOutcomeTool(context) {
         .string()
         .optional()
         .describe(
-          "The analysis_ledger row id. Usually omit — it defaults to the card the owner opened. " +
-            "Only pass when recording an item the owner referenced without opening its card."
+          "The analysis_ledger row id. Omit when the owner opened this chat from the item's card " +
+            "(it defaults to that card). Otherwise pass the ledgerItemId listed next to the item " +
+            "under the open checks and questions."
         ),
       kind: z
         .enum(["answered", "completed", "dismissed"])
@@ -81,7 +82,7 @@ export function createRecordAnalysisOutcomeTool(context) {
       const targetId = ledgerItemId || focusedLedgerItemId;
       if (!targetId) {
         return JSON.stringify({
-          error: "I'm not sure which item you mean. Ask the owner to open it on their report (Answer / Mark done) so I save your answer against the right one.",
+          error: "No item to record against. Pass the ledgerItemId listed next to it under the open checks and questions. If it is not listed, it may have aged out: ask the owner to answer it on its card under Recommendations.",
         });
       }
 

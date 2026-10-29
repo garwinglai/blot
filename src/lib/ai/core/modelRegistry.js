@@ -192,11 +192,16 @@ export const MODELS = {
 // ── Fallback chains (ordered by preference) ──────────────────────────
 
 export const CHAINS = {
-  // The campaign analyzer's crown-jewel reasoning call — strongest model first, Sonnet as the
-  // load-shed fallback. Decoupled from `chat` so the analysis brain and the conversational
-  // brain can be tuned independently. Both entries are Anthropic (the analyzer forces the
-  // native output_format path, which the per-model thinking dialect rides on).
+  // Deep structured work outside the campaign read (ad writing, angles, ad review, brand facts):
+  // strongest model first, Sonnet as the load-shed fallback. Decoupled from `chat` so the
+  // analysis brain and the conversational brain can be tuned independently.
   analysis: ["claude-opus", "claude-sonnet"],
+  // ⚠️ THE CAMPAIGN READ IS OPUS ONLY. Eval 2026-10-28 on the planted-truth campaign (5 variants
+  // x 3 runs, blind graded): Opus got every call right at every effort; Sonnet 4.6 with thinking
+  // was no faster (149s), paused an ad too new to judge, and in 2 of 3 runs read every money
+  // figure 100x too high ($94,594 for $946). It was this read's fallback. A failed attempt now
+  // retries on Opus at low effort instead (reason.js), which was fast and correct in that eval.
+  campaignRead: ["claude-opus"],
   chat:    ["claude-sonnet", "gpt-5.2", "gemini-3.5-flash"],
   // The chat turn itself (Auto's pick). Sonnet 5.5 ends a tool turn in ~5s against 9-12s on 4.6
   // (probe 2026-10-11). Its own chain, NOT `chat`: a structured call on `chat` without

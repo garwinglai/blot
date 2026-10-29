@@ -38,7 +38,7 @@ const { buildReasonRequest, splitRead, AnalysisSchema, analyzerProviderOptions, 
 const { meterFor } = await import("@/lib/billing/credits");
 const { generateObjectWithFallback } = await import("@/lib/ai/core/router");
 
-const read = async ({ system, messages }, meter) => (await generateObjectWithFallback("analysis", {
+const read = async ({ system, messages }, meter) => (await generateObjectWithFallback("campaignRead", {
   schema: AnalysisSchema, system, messages, maxOutputTokens: ANALYZER_MAX_OUTPUT_TOKENS, meter, providerOptionsFor: analyzerProviderOptions,
 })).object;
 

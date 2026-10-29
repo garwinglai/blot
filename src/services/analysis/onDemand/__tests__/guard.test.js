@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { guardRecommendations } from "../guard";
+import { nameRefs, guardRecommendations } from "../guard";
 
 // A live campaign with one ad set and one ad under it.
 const baseFacts = (overrides = {}) => ({
@@ -35,12 +35,11 @@ describe("guardRecommendations — creative-add lands on the ad set", () => {
     expect(out[0].entityId).toBe("AS_1");
   });
 
-  it("keeps refresh_creative on the ad it named when the parent ad set can't be matched", () => {
-    // ⚠️ THIS TEST USED TO ASSERT A DROP, AND THE DROP WAS THE BUG. An ad whose parent
-    // cannot be matched, on a multi-ad-set campaign, left the creative recommendation with
-    // nowhere to land — and it was deleted silently, so the owner saw nothing and Blot
-    // looked like it had never suggested creative at all. The move is sound; only the ad set
-    // is unknown, and that is a question the chat can ask. It survives, flagged.
+  it("drops refresh_creative when its ad's parent ad set can't be matched on a multi-ad-set campaign", () => {
+    // ⚠️ THIS ONCE SURVIVED WITH A FLAG THAT ASKED THE OWNER WHICH AD SET, and before that it
+    // was dropped in silence. Owner's call (2026-10-28): which ad set is Blot's decision, so
+    // placeCreative asks Blot before the guard runs. Reaching here unplaced means that ask
+    // failed, and a card that cannot say where the ad goes is not shown.
     const facts = baseFacts({
       ad_sets: [{ ref: "adset:0", id: "AS_1" }, { ref: "adset:1", id: "AS_2" }],
       ads: [{ ref: "ad:0", id: "AD_1", adset_ref: "adset:9", impressions: 5000 }], // parent missing + 2 ad sets
@@ -50,12 +49,7 @@ describe("guardRecommendations — creative-add lands on the ad set", () => {
       facts,
       "CAMP_1",
     );
-    expect(out).toHaveLength(1);
-    // Anchored to the ad Blot was reacting to — that is the informative half and it is not
-    // in doubt. Only the landing ad set is unknown, and that is what the flag says.
-    expect(out[0].entityType).toBe("ad");
-    expect(out[0].entityId).toBe("AD_1");
-    expect(out[0].signalData.needs_adset_choice).toBe(true);
+    expect(out).toHaveLength(0);
   });
 
   it("leaves a refresh_creative that already targets an ad set on that ad set", () => {
@@ -140,28 +134,48 @@ describe("guardRecommendations — linked groups survive whole or not at all", (
   });
 });
 
-describe("guardRecommendations — an ambiguous creative-add survives instead of vanishing", () => {
+describe("guardRecommendations — a creative-add always lands in a named ad set", () => {
   const twoSets = () => ({
     status: "ok", campaign_state: "active", economics: {},
     ad_sets: [{ ref: "adset:0", id: "AS_1" }, { ref: "adset:1", id: "AS_2" }],
     ads: [],
   });
 
-  it("keeps a campaign-level refresh_creative and flags the ad set as unresolved", () => {
-    // Observed live 2026-08-29: this exact shape was dropped in silence, so Blot's creative
-    // recommendation never reached the owner and looked like it was never made.
+  it("never keeps a campaign-level refresh_creative on a campaign with several ad sets", () => {
     const out = guardRecommendations(
       [{ action_type: "refresh_creative", target_ref: null, why: "nothing fresh is in test" }],
       twoSets(),
       "CAMP_1",
     );
-    expect(out).toHaveLength(1);
-    expect(out[0].entityType).toBe("campaign");
-    expect(out[0].entityId).toBe("CAMP_1");
-    expect(out[0].signalData.needs_adset_choice).toBe(true);
+    expect(out).toHaveLength(0);
   });
 
-  it("still resolves to the ad set when it can, and sets no flag", () => {
+  it("lands a campaign-level refresh_creative in the only ad set there is", () => {
+    const out = guardRecommendations(
+      [{ action_type: "refresh_creative", target_ref: null, why: "nothing fresh is in test" }],
+      { ...twoSets(), ad_sets: [{ ref: "adset:0", id: "AS_1" }] },
+      "CAMP_1",
+    );
+    expect(out[0].entityType).toBe("adset");
+    expect(out[0].entityId).toBe("AS_1");
+  });
+
+  it("anchors a test_new_angle card to the ad set it copies", () => {
+    const out = guardRecommendations(
+      [{ action_type: "test_new_angle", target_ref: "adset:1", why: "the angle needs its own read" }],
+      twoSets(),
+      "CAMP_1",
+    );
+    expect(out[0].entityType).toBe("adset");
+    expect(out[0].entityId).toBe("AS_2");
+  });
+
+  it("drops a test_new_angle that names no ad set to copy on a multi-ad-set campaign", () => {
+    const out = guardRecommendations([{ action_type: "test_new_angle", target_ref: null, why: "x" }], twoSets(), "CAMP_1");
+    expect(out).toHaveLength(0);
+  });
+
+  it("resolves an ad ref to its parent ad set", () => {
     const facts = twoSets();
     facts.ads = [{ ref: "ad:0", id: "AD_1", adset_ref: "adset:1", impressions: 5000 }];
     const out = guardRecommendations(
@@ -171,7 +185,6 @@ describe("guardRecommendations — an ambiguous creative-add survives instead of
     );
     expect(out[0].entityType).toBe("adset");
     expect(out[0].entityId).toBe("AS_2");
-    expect(out[0].signalData.needs_adset_choice).toBeUndefined();
   });
 
   it("drops it only when there is genuinely nowhere to land a creative", () => {
@@ -181,5 +194,23 @@ describe("guardRecommendations — an ambiguous creative-add survives instead of
       "CAMP_1",
     );
     expect(out).toHaveLength(0);
+  });
+});
+
+describe("nameRefs — the owner reads names, never refs", () => {
+  const adsets = [{ name: "Broad Advantage+ 18-65" }];
+  const ads = [{ name: "UGC Unboxing" }];
+
+  it("swaps an ad set or ad ref for its name, possessive included", () => {
+    expect(nameRefs("Pausing it frees half of adset:0's spend for ad:0.", adsets, ads))
+      .toBe("Pausing it frees half of Broad Advantage+ 18-65's spend for UGC Unboxing.");
+  });
+
+  it("drops a bracketed ref that only repeats the name before it", () => {
+    expect(nameRefs("Pause UGC Unboxing (ad:0) now", adsets, ads)).toBe("Pause UGC Unboxing now");
+  });
+
+  it("leaves a ref with nothing behind it alone", () => {
+    expect(nameRefs("see adset:4", adsets, ads)).toBe("see adset:4");
   });
 });

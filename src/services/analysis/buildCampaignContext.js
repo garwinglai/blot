@@ -528,13 +528,17 @@ function fmtActions(actions) {
 // The non-executable ledger (checks, questions, manual tasks) with their state, so the pinned
 // analyst knows what it's still waiting on — and what's already answered, so it never re-asks.
 // When the owner answers/confirms/finishes one of the OPEN items, call record_analysis_outcome.
-function fmtLedger(ledger) {
+//
+// ⚠️ EACH OPEN ITEM CARRIES ITS ID. Without it, an answer given in a chat the owner did not open
+// from the card had no row to land on: the tool only knew the card that opened the chat, so the
+// owner answered and the card stayed open.
+export function fmtLedger(ledger) {
   const open = ledger.filter((l) => l.status === "open");
   const resolved = ledger.filter((l) => l.status === "answered" || l.status === "completed");
   let s = "";
   if (open.length) {
-    s += `\nOpen checks/questions Blot is waiting on (when the owner answers one, restate it and ask to save, then record with record_analysis_outcome only after they agree — never in the same turn):\n`;
-    for (const l of open) s += `- [${l.kind}] ${l.title}${l.detail ? `: ${l.detail}` : ""}\n`;
+    s += `\nOpen checks/questions Blot is waiting on (when the owner answers one, restate it and ask to save, then record with record_analysis_outcome only after they agree — never in the same turn; pass that item's ledgerItemId unless the owner opened the chat from its card):\n`;
+    for (const l of open) s += `- [${l.kind}] ${l.title}${l.detail ? `: ${l.detail}` : ""}${l.id ? ` (ledgerItemId: ${l.id})` : ""}\n`;
   }
   if (resolved.length) {
     s += `\nAlready answered or done — do NOT re-ask these:\n`;
@@ -598,6 +602,15 @@ function describeDecision(d) {
         p.headline ? `headline: "${p.headline}"` : null,
       ].filter(Boolean);
       return `added a new ${fmt}creative to ${where}${bits.length ? ` (${bits.join(", ")})` : ""}`;
+    }
+    case "add_adset_with_creative": {
+      const fmt = p.media_type && p.media_type !== "image" ? `${p.media_type} ` : "";
+      const bits = [
+        p.angle ? `angle: ${p.angle}` : null,
+        p.hook ? `hook: "${p.hook}"` : null,
+        p.new_daily_budget_cents ? `${dollars(p.new_daily_budget_cents)}/day` : null,
+      ].filter(Boolean);
+      return `started a new ad set "${p.new_adset_name || "new ad set"}" set up like ${where}, with a new ${fmt}creative${bits.length ? ` (${bits.join(", ")})` : ""}`;
     }
     default:
       return d.action_taken || d.recommendation || d.action_type || "—";

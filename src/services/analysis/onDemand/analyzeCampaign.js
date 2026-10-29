@@ -24,16 +24,18 @@ import { readSpeed, primeSpeed, ROUTINE_WAIT_MS, RECHECK_WAIT_MS } from "@/servi
 import { gatherFacts, isRecordableLearning } from "./gatherFacts";
 import { reason, streamReason, leanFactsForPrompt, splitRead } from "./reason";
 import { guardRecommendations } from "./guard";
+import { placeCreativeMoves } from "./placeCreative";
 import { upsertDiagnoses } from "@/services/analysis/upsertRows";
 import { persistCampaignLedger } from "@/services/analysis/persistLedger";
 import { recordMorningCheck } from "@/services/analysis/morningCheck/recordMorningCheck";
 import { maybeCrystallizeLearnings } from "@/services/analysis/crystallizeLearnings";
 import { measureActionOutcomes } from "@/services/analysis/measureActionOutcomes";
 import { fetchPriorKnowledgeForProduct } from "@/services/analysis/fetchPriorKnowledge";
-import { upsertLifecycleResults, lifecycleDedupeKey } from "@/services/analysis/lifecycleUpsert";
+import { upsertLifecycleResults } from "@/services/analysis/lifecycleUpsert";
+import { loadOpenWorklist, applyWorklistDecisions, reviseOpenMoves, emptyWorklist } from "./worklist";
 import { cohortFromFresh, summarizeAdWinners } from "@/services/analysis/evaluateAdWinners";
 import { fetchCreativeLedger, formatCreativeLedger } from "@/services/analysis/creativeLedger";
-import { upsertLedgerItems, ledgerDedupeKey } from "@/services/analysis/ledgerUpsert";
+import { upsertLedgerItems } from "@/services/analysis/ledgerUpsert";
 import { loadConfirmedFacts, buildLedgerContinuity } from "./confirmedFacts";
 import { buildPlanSummary } from "./planSummary";
 import { readCommitment } from "@/lib/ads/plan/planCommitment";
@@ -108,11 +110,20 @@ function analysisMeter({ adminClient, userId, publicSource, replay } = {}) {
   return userId ? { userId, supabase: adminClient, action: "analysis" } : undefined;
 }
 
-async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampaignId, campaign = null, onEvent = null, timeZone = null, isRecheck = false, publicSource = null, replay = null, morningCheck = false }) {
+async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampaignId, campaign = null, onEvent = null, timeZone = null, isRecheck = false, publicSource = null, replay = null, morningCheck = false, refreshPages = false }) {
   // Synthetic dev/test specimen — a fake LIVE campaign that flows through the REAL
   // pipeline (gatherFacts → reason → persist) with the live-Meta inputs faked. Gated by
   // a sentinel id AND ENABLE_SYNTHETIC_CAMPAIGNS=1 so it can never touch a real campaign.
   const synthetic = isSyntheticCampaignId(metaCampaignId) && syntheticEnabled();
+  /**
+   * ⚠️ THE CHECKLIST ON SCREEN FOLLOWS THESE, NOT A TIMER. It used to tick every step off on a
+   * fixed clock (all done by 12.5s), then sat on "Writing your analysis" while the run was still
+   * reading landing pages for a minute. Each `step` is sent as that stage actually starts.
+   */
+  const step = (key) => onEvent?.({ type: "step", step: key });
+  step("numbers");
+  // The ledger, learnings and outcome writes run behind the numbers going to screen (below).
+  let ledgerDone = Promise.resolve();
 
   // 1. Resolve the campaign entity (UUID for the report link) + business context.
   const entity = campaign || (synthetic ? syntheticEntity() : await resolveCampaign(adminClient, userId, metaCampaignId));
@@ -163,6 +174,17 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     // fresh and the whole measurement starts 10 seconds late — on the one run where
     // the owner is actually waiting for a NEW number.
     destinationUrl.then((u) => primeSpeed(u, { force: isRecheck })).catch(() => {});
+    // The benchmark estimator is an LLM round trip that needs only the business context and the
+    // campaign, so it starts now and runs under the budget reconcile and drift checks instead of
+    // after them. The no-op catch keeps an early rejection from going unhandled; the await
+    // below still throws it where it always did.
+    const benchmarkP = resolveProductBenchmark({
+      context: business.context,
+      campaignDetail: fresh.campaignDetail,
+      metaObjective: objective,
+      isoDate: new Date().toISOString().slice(0, 10),
+    });
+    benchmarkP.catch(() => {});
     // ⚠️ A BUDGET CHANGED IN ADS MANAGER IS RECONCILED HERE, before anything reads the
     // plan. Blot mirrors its own budget moves into plan_data; a change made directly in
     // Meta had nothing doing that, so the plan stayed stale and this very read would hand
@@ -207,12 +229,7 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     } catch (err) {
       console.warn("[analysis] drift detection failed:", err?.message);
     }
-    const industryBenchmark = await resolveProductBenchmark({
-      context: business.context,
-      campaignDetail: fresh.campaignDetail,
-      metaObjective: objective,
-      isoDate: new Date().toISOString().slice(0, 10),
-    });
+    const industryBenchmark = await benchmarkP;
     // `plan_objective` is the last link in resolveObjectiveProfile's recovery chain:
     // Blot wrote this plan, so it is our own record of what we asked Meta for. It was
     // already being fed to the analyzer as prose in the plan block while gatherFacts
@@ -228,55 +245,64 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
       const wide = await fetchFreshCampaignData(accessToken, metaCampaignId, { asOf: replay?.asOf });
       if (wide) { wide.breakdowns = breakdowns; fresh = wide; }
     }
-    // Fill the ledger from this fetch, then crystallize a learning if the campaign
-    // has finished producing results. This decouples the learning loop from the
-    // cron: every analysis (on-demand OR cron) fills campaign_metrics_daily, and a
-    // finished campaign's economics land in product_learnings — no cron needed.
-    // Both idempotent; both non-fatal so they can't break the analysis.
-    if (!replay) try {
-      await persistCampaignLedger({ adminClient, userId, metaCampaignId, fresh });
-      // Gate the mid-flight provisional learning on the analyzer's own read, made
-      // objective-aware: delivery real for every objective + enough results for a
-      // conversion objective (isRecordableLearning). Reuse the probe unless the
-      // window was widened, so the gate matches the data the learning reads.
-      const gateFacts = fresh === freshInitial ? probe : gatherFacts(fresh, ctx);
-      const gateRecordable = isRecordableLearning(gateFacts.significance, gateFacts.objective_profile);
-      await maybeCrystallizeLearnings({ adminClient, userId, metaCampaignId, fresh, significant: gateRecordable });
-    } catch (err) {
-      console.error("[analyzeCampaign] ledger/learning step failed:", err?.message);
-    }
-    /**
-     * Judge the moves the owner already made — the action → outcome loop.
-     *
-     * ⚠️ THIS ONLY RAN FOR OWNERS PAYING FOR A SCHEDULED AGENT, AND THERE WERE NONE.
-     * `runSchedule` was its single caller, so an owner who clicks Analyze themselves never had
-     * a move measured: `decision_log.outcome` stayed null for ever. That is not a silent gap —
-     * `buildActionLedger` reports a move past its monitoring window as `status: "evaluated"`,
-     * and the prompt tells the read "an 'evaluated' move is fair to judge, so close the loop".
-     * So the analyst was being asked to grade a move nothing had measured, on every read.
-     *
-     * It belongs here because THIS is the moment the data exists: `persistCampaignLedger` above
-     * just refreshed the daily rows the sweep reads, and `fetchPriorAnalyses` below is what
-     * carries the verdicts into the prompt — so a move measured now is judged in the very read
-     * that measured it. Cheap (DB only, no Meta, no LLM), idempotent on `measured_at`, and in
-     * its own try so Blot's learning can never cost the owner their report.
-     */
-    if (!replay) try {
-      await measureActionOutcomes(adminClient, userId);
-    } catch (err) {
-      console.warn("[analysis] outcome measurement failed:", err?.message);
-    }
+    // ⚠️ NOTHING ON THE FACT SHEET READS THESE WRITES, so they run behind the numbers going to
+    // screen. The one reader is the enrichment batch (fetchPriorAnalyses carries the outcomes
+    // measureActionOutcomes writes), whose fetchPriorAnalyses waits on `ledgerDone`. Every step catches its own
+    // error, so the chain never rejects.
+    const freshForLedger = fresh;
+    ledgerDone = (async () => {
+      // Fill the ledger from this fetch, then crystallize a learning if the campaign
+      // has finished producing results. This decouples the learning loop from the
+      // cron: every analysis (on-demand OR cron) fills campaign_metrics_daily, and a
+      // finished campaign's economics land in product_learnings — no cron needed.
+      // Both idempotent; both non-fatal so they can't break the analysis.
+      if (!replay) try {
+        await persistCampaignLedger({ adminClient, userId, metaCampaignId, fresh: freshForLedger });
+        // Gate the mid-flight provisional learning on the analyzer's own read, made
+        // objective-aware: delivery real for every objective + enough results for a
+        // conversion objective (isRecordableLearning). Reuse the probe unless the
+        // window was widened, so the gate matches the data the learning reads.
+        const gateFacts = freshForLedger === freshInitial ? probe : gatherFacts(freshForLedger, ctx);
+        const gateRecordable = isRecordableLearning(gateFacts.significance, gateFacts.objective_profile);
+        await maybeCrystallizeLearnings({ adminClient, userId, metaCampaignId, fresh: freshForLedger, significant: gateRecordable });
+      } catch (err) {
+        console.error("[analyzeCampaign] ledger/learning step failed:", err?.message);
+      }
+      /**
+       * Judge the moves the owner already made — the action → outcome loop.
+       *
+       * ⚠️ THIS ONLY RAN FOR OWNERS PAYING FOR A SCHEDULED AGENT, AND THERE WERE NONE.
+       * `runSchedule` was its single caller, so an owner who clicks Analyze themselves never had
+       * a move measured: `decision_log.outcome` stayed null for ever. That is not a silent gap —
+       * `buildActionLedger` reports a move past its monitoring window as `status: "evaluated"`,
+       * and the prompt tells the read "an 'evaluated' move is fair to judge, so close the loop".
+       * So the analyst was being asked to grade a move nothing had measured, on every read.
+       *
+       * It belongs here because THIS is the moment the data exists: `persistCampaignLedger` above
+       * just refreshed the daily rows the sweep reads, and `fetchPriorAnalyses` below is what
+       * carries the verdicts into the prompt — so a move measured now is judged in the very read
+       * that measured it. Cheap (DB only, no Meta, no LLM), idempotent on `measured_at`, and in
+       * its own try so Blot's learning can never cost the owner their report.
+       */
+      if (!replay) try {
+        await measureActionOutcomes(adminClient, userId);
+      } catch (err) {
+        console.warn("[analysis] outcome measurement failed:", err?.message);
+      }
+    })();
   }
 
   // 4. gatherFacts — the deterministic hierarchical fact sheet.
   let facts = gatherFacts(fresh, ctx);
   if (facts.status === "no_data") {
+    await ledgerDone;
     return fail(entity, metaCampaignId, "No performance data yet for this campaign.");
   }
   // Every source for the objective failed, so there is no correct way to count this
   // campaign's results. Say that. The alternative — which is what shipped before — is a
   // fluent verdict measured against an event the campaign never bought.
   if (facts.status === "objective_unknown") {
+    await ledgerDone;
     return fail(entity, metaCampaignId, facts.reason);
   }
 
@@ -303,6 +329,12 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
   const funnelVsPlan = buildFunnelVsPlan(facts, business.plan, business.planRow?.plan_data?.hypothesis?.expected_bands);
   if (funnelVsPlan) facts.funnel_vs_plan = funnelVsPlan;
 
+  // The numbers are final here: the drawn blocks read only the funnel, benchmarks, economics and
+  // trend, and nothing below changes those. So they go to screen now, while Blot keeps reading,
+  // and match the fact sheet persisted at the end.
+  onEvent?.({ type: "facts", facts: leanFactsForPrompt(facts) });
+  step("creatives");
+
   // 4b. Creative context + prior results, in parallel. Creative enrichment (fetch
   //     the full creative + frames, download, downscale) is the slow one; the prior-
   //     results DB read rides alongside it.
@@ -311,10 +343,13 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     // works text-only); prior results need a real product. Prior analyses still apply
     // (they read persisted health rows by id), so the continuity loop is testable.
     synthetic ? Promise.resolve([]) : attachCreativeContext(accessToken, adminClient, userId, facts),
-    synthetic ? Promise.resolve(null) : fetchPriorResults(adminClient, userId, entity?.product_id),
+    // After ledgerDone, like the two reads below it: maybeCrystallizeLearnings may have just
+    // written this product's learnings, and these reads saw them when the steps ran in a line.
+    synthetic ? Promise.resolve(null) : ledgerDone.then(() => fetchPriorResults(adminClient, userId, entity?.product_id)),
     // On replay, continuity is the replay's own earlier reads: the database holds reads
     // written AFTER the day being replayed, and handing those in would leak the future.
-    replay ? Promise.resolve(replay.priorAnalyses || null) : fetchPriorAnalyses(adminClient, userId, metaCampaignId),
+    // After ledgerDone: this read carries the outcomes measureActionOutcomes just wrote.
+    replay ? Promise.resolve(replay.priorAnalyses || null) : ledgerDone.then(() => fetchPriorAnalyses(adminClient, userId, metaCampaignId)),
     /**
      * ⚠️ THE LANDING-PAGE READ USED TO SIT HERE AND HAD TO MOVE OUT OF THIS BLOCK. It now sends the
      * leaking ad's own picture into the page read, and that picture is resolved by
@@ -323,11 +358,11 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
      * the exact check the move was made to preserve. It runs just below, once the creatives land.
      */
     // The cards still open on the owner's board — the persistent worklist Blot re-ranks + clears.
-    replay ? Promise.resolve({ items: [], byRef: {}, moveKeys: new Set(), ledgerKeys: new Set(), ledgerRows: [] }) : loadOpenWorklist(adminClient, userId, metaCampaignId),
+    replay ? Promise.resolve(emptyWorklist()) : loadOpenWorklist(adminClient, userId, metaCampaignId, facts),
     // This product's curated prior knowledge — the graded read-back, so analysis
     // judges against the product's OWN history, not just generic benchmarks. Null
     // for imported campaigns with no product link or no completed past campaigns.
-    synthetic ? Promise.resolve(null) : fetchPriorKnowledgeForProduct({ adminClient, userId, productId: entity?.product_id, objective }),
+    synthetic ? Promise.resolve(null) : ledgerDone.then(() => fetchPriorKnowledgeForProduct({ adminClient, userId, productId: entity?.product_id, objective })),
     // EVERY creative ever built for this campaign — including ads that were paused,
     // deleted, or generated and never pushed. The live fact sheet only knows what Meta
     // still returns, so without this the analyzer's "what should we test next" beat is
@@ -371,6 +406,7 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
    * Best-effort, like everything else here — a page that cannot be read degrades to a marker the
    * model turns into "go and check this yourself", never into a lost analysis.
    */
+  step("pages");
   const landingPages = await resolveLandingPageAudits(accessToken, facts, {
     supabase: adminClient,
     userId,
@@ -392,6 +428,7 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     // pageAuditStore's own loader, so every surface reads the same definition of "whose business".
     objective,
     creativeImages,
+    refreshPages,
     meter: analysisMeter({ adminClient, userId, publicSource, replay }),
   }).catch((err) => {
     console.warn("[analyzeCampaign] landing-page read failed:", err.message);
@@ -444,6 +481,7 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
 
   // Emit the visual context up front (benchmarks, creative thumbnails, trend, funnel)
   // so the streaming UI can render each finding's anchored visual the moment it lands.
+  step("writing");
   onEvent?.({ type: "context", visuals: buildStreamVisuals(facts, creativeImages), prior_learnings: priorKnowledge || null });
 
   // 5. reason — the single LLM call. Stream it (findings appear as Blot writes) when
@@ -534,7 +572,9 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
 
   // 6. guard — pull the paired actions out of the findings (tagged with their finding
   //    index), resolve target refs to real Meta ids, drop unsafe/incoherent ones.
-  const actions = guardRecommendations(actionsFromRecommendations(analysis.recommendations), facts, metaCampaignId);
+  //    A creative move that did not name its ad set gets one more ask first (placeCreative).
+  const recs = await placeCreativeMoves(actionsFromRecommendations(analysis.recommendations), facts, reasonCtx);
+  const actions = guardRecommendations(recs, facts, metaCampaignId);
 
   // Replay stops here, before anything is saved: the eval needs the read, the account
   // must not gain a report it never asked for.
@@ -558,9 +598,11 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
   // the owner already had open, then insert only the genuinely-NEW moves + advisories (a card Blot
   // kept is updated in place, never duplicated; one it didn't mention persists untouched — nothing
   // drops by omission). openWorklist.moveKeys/ledgerKeys skip re-inserting what's already open.
-  await applyWorklistDecisions(adminClient, userId, analysis.worklist, openWorklist.byRef, runAt);
+  await applyWorklistDecisions(adminClient, userId, analysis.worklist, openWorklist.byRef, runAt, facts);
   if (actions.length || adWinnerCohort) {
     const stampedActions = actions.map((a) => ({ ...a, signalData: { ...a.signalData, analysis_at: runAt } }));
+    // A move recommended again while its card is open updates that card with this run's change.
+    await reviseOpenMoves(adminClient, userId, stampedActions, openWorklist.openMoves, metaCampaignId);
     // Persist the chi-square reads too (one test_evaluations row per ad set) so the
     // winner history survives the run and the learning loop can read it back.
     await upsertLifecycleResults(adminClient, userId, metaCampaignId, { actions: stampedActions, adEvals: adWinnerCohort }, openWorklist.moveKeys);
@@ -649,7 +691,7 @@ function stripReadEmbeds(md, max = 2000) {
 
 async function fetchPriorAnalyses(adminClient, userId, metaCampaignId) {
   if (!metaCampaignId) return null;
-  const [healthRes, movesRes, dismissedRes, ledgerRes] = await Promise.all([
+  const [healthRes, movesRes, dismissedRes, ledgerRes, overrideRes] = await Promise.all([
     adminClient
       .from("campaign_health_scores")
       .select("computed_at, composite_health, break_even_signal")
@@ -692,6 +734,16 @@ async function fetchPriorAnalyses(adminClient, userId, metaCampaignId) {
       .in("status", ["answered", "completed", "dismissed"])
       .order("resolved_at", { ascending: false, nullsFirst: false })
       .limit(25),
+    // Recommendations the owner carried out their own way (Blot said 15%, they did 10%). The
+    // card holds both (fulfillRecommendations), and the next read should judge what actually ran.
+    adminClient
+      .from("lifecycle_actions")
+      .select("action_type, proposed_value, signal_data, executed_at")
+      .eq("user_id", userId)
+      .eq("campaign_id", metaCampaignId)
+      .eq("status", "executed")
+      .order("executed_at", { ascending: false })
+      .limit(10),
   ]);
 
   const snapshots = (healthRes.data || []).map((r) => {
@@ -720,6 +772,7 @@ async function fetchPriorAnalyses(adminClient, userId, metaCampaignId) {
 
   const actions_taken = buildActionLedger(movesRes.data || [], Date.now());
   const declined_moves = buildDismissedLedger(dismissedRes.data || [], Date.now());
+  const owner_chose_differently = buildOwnerOverrides(overrideRes?.data || [], Date.now());
   const { confirmed_facts, completed_tasks, declined_checks } = buildLedgerContinuity(ledgerRes.data || [], Date.now());
 
   const hasLedger = confirmed_facts.length || completed_tasks.length || declined_checks.length;
@@ -729,10 +782,29 @@ async function fetchPriorAnalyses(adminClient, userId, metaCampaignId) {
     ...(prior_reads.length ? { prior_reads } : {}),
     actions_taken,
     ...(declined_moves.length ? { declined_moves } : {}),
+    ...(owner_chose_differently.length ? { owner_chose_differently } : {}),
     ...(confirmed_facts.length ? { confirmed_facts } : {}),
     ...(completed_tasks.length ? { completed_tasks } : {}),
     ...(declined_checks.length ? { declined_checks } : {}),
   };
+}
+
+/**
+ * Moves the owner carried out differently from Blot's recommendation: what Blot decided and what
+ * actually ran, in minor units (no currency symbol), so the read judges the change that was made.
+ */
+export function buildOwnerOverrides(rows, nowMs) {
+  return rows
+    .filter((r) => r.signal_data?.executed?.differs)
+    .map((r) => {
+      const done = r.signal_data.executed;
+      return {
+        move: r.signal_data?.title || r.action_type,
+        recommended: r.proposed_value?.summary || null,
+        done: Object.fromEntries(Object.entries(done).filter(([k]) => !["differs", "at"].includes(k))),
+        days_since: daysSince(r.executed_at, nowMs),
+      };
+    });
 }
 
 /**
@@ -1695,109 +1767,6 @@ async function expireStaleOnDemand(adminClient, userId, metaCampaignId) {
     .eq("campaign_id", metaCampaignId)
     .eq("status", "pending")
     .like("rule_key", "ondemand_%");
-}
-
-// The cards still OPEN on the owner's board — the persistent worklist Blot reconciles each run.
-// Returns compact `items` (with short handles the analyzer re-ranks/clears), a `byRef` map to
-// resolve a handle back to its row, and the natural keys of open moves/ledger items so the
-// upserts skip re-inserting one Blot is keeping. Best-effort: any failure yields an empty board.
-async function loadOpenWorklist(adminClient, userId, metaCampaignId) {
-  const empty = { items: [], byRef: {}, moveKeys: new Set(), ledgerKeys: new Set(), ledgerRows: [] };
-  try {
-    const [moves, ledger] = await Promise.all([
-      adminClient
-        .from("lifecycle_actions")
-        // `reasoning`/`detail` are the WHY each card still shows the owner. They are selected so
-        // Blot can see whether this read has outdated one and amend it (worklist.revised_why) —
-        // it cannot correct a reason it was never shown.
-        .select("id, entity_type, entity_id, action_type, priority_rank, signal_data, reasoning, created_at")
-        .eq("user_id", userId)
-        .eq("campaign_id", metaCampaignId)
-        .eq("status", "pending")
-        .eq("signal_data->>source", "on_demand_report")
-        // ⚠️ An unordered select is not a stable order — Postgres relocates a row when it is
-        // updated, and applyWorklistDecisions updates these every run. The `w1/w2/w3` handles are
-        // assigned by iteration order, so without this a card silently changes ref between runs:
-        // the same board reshuffles, and the ledger of what Blot said about "w2" stops lining up.
-        .order("created_at")
-        .order("id"),
-      adminClient
-        .from("analysis_ledger")
-        // `signal_data` carries the fact_key the model DECLARED when it wrote the card; the
-        // top-level `fact_key` column only fills in once the owner answers. ledgerDedupeKey needs
-        // the declared one or a re-emitted question duplicates its own open card.
-        .select("id, kind, title, detail, fact_key, signal_data, priority_rank, created_at")
-        .eq("user_id", userId)
-        .eq("campaign_id", metaCampaignId)
-        .eq("status", "open")
-        .eq("signal_data->>source", "on_demand_report")
-        .order("created_at")
-        .order("id"), // stable refs across runs — see the note above
-    ]);
-    const items = [];
-    const byRef = {};
-    const moveKeys = new Set();
-    const ledgerKeys = new Set();
-    let n = 0;
-    for (const m of moves.data || []) {
-      const ref = `w${++n}`;
-      byRef[ref] = { id: m.id, table: "lifecycle_actions" };
-      moveKeys.add(lifecycleDedupeKey(m.entity_type, m.entity_id, m.action_type));
-      items.push({ ref, type: "move", title: m.signal_data?.title || m.action_type, why: cardWhy(m.reasoning), priority_rank: m.priority_rank ?? null, age_days: daysSince(m.created_at) });
-    }
-    for (const l of ledger.data || []) {
-      const ref = `w${++n}`;
-      byRef[ref] = { id: l.id, table: "analysis_ledger" };
-      ledgerKeys.add(ledgerDedupeKey(l));
-      const type = l.kind === "question" ? "question" : l.kind === "manual_task" ? "task" : "check";
-      items.push({ ref, type, title: l.title, why: cardWhy(l.detail), priority_rank: l.priority_rank ?? null, age_days: daysSince(l.created_at) });
-    }
-    // The raw rows ride along so a page card already on the board can be given this run's read
-    // (pageAuditPatches). They are selected anyway — carrying them costs nothing.
-    return { items, byRef, moveKeys, ledgerKeys, ledgerRows: ledger.data || [] };
-  } catch {
-    return empty;
-  }
-}
-
-// The why a card shows the owner, trimmed for the prompt. Bounded because it is spent on EVERY
-// open card every run and its only job is to let Blot notice a reason this read has outdated —
-// a sentence or two is enough to recognise a stale claim, and the full text buys nothing.
-function cardWhy(text) {
-  const s = (text || "").trim();
-  if (!s) return null;
-  return s.length > 240 ? `${s.slice(0, 240)}…` : s;
-}
-
-// The column each table keeps a card's stated REASON in. They disagree by table, so an amendment
-// has to route: ledgerUpsert writes `detail` (from an advisory's `why`), lifecycleUpsert writes
-// `reasoning`. Writing the wrong one would silently no-op the amendment.
-const WHY_COLUMN = { analysis_ledger: "detail", lifecycle_actions: "reasoning" };
-
-// Apply Blot's re-rank / amend / clear decisions (analysis.worklist) to the open cards it was
-// shown. A cleared card leaves the active board with a reason (kept as history); a kept card gets
-// its new rank, and its stated why rewritten when this read changed it. A card Blot ruled on
-// nothing for is left untouched — the board never drops by omission.
-async function applyWorklistDecisions(adminClient, userId, worklist = [], byRef = {}, runAt) {
-  for (const w of worklist || []) {
-    const target = byRef[w?.ref];
-    if (!target) continue;
-    const update = {};
-    if (Number.isFinite(w.priority_rank)) update.priority_rank = w.priority_rank;
-    // Amend the why on a card we are KEEPING. Skipped when clearing: a cleared card's reason for
-    // leaving is `clear_reason`, and rewriting the why it carried on the way out would edit
-    // history rather than correct the board.
-    const whyColumn = WHY_COLUMN[target.table];
-    if (!w.cleared && whyColumn && typeof w.revised_why === "string" && w.revised_why.trim())
-      update[whyColumn] = w.revised_why.trim();
-    if (w.cleared) {
-      update.status = "cleared";
-      update.resolved_at = runAt;
-      if (w.clear_reason) update.resolution_reason = w.clear_reason;
-    }
-    if (!Object.keys(update).length) continue;
-    await adminClient.from(target.table).update(update).eq("id", target.id).eq("user_id", userId);
-  }
 }
 
 // ── Fallbacks ───────────────────────────────────────────────────────

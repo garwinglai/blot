@@ -15,7 +15,7 @@ describe("refresh_creative offers what Blot can make", () => {
   });
 
   it("still reads as one instruction, not a sentence with a hole in it", () => {
-    expect(how).toMatch(/before generating — For an image, generate with generate_ad/);
+    expect(how).toMatch(/On their reply, generate with generate_ad/);
     expect(how).toMatch(/ask whether to push it\. ONLY on their explicit go-ahead/);
   });
 
@@ -34,6 +34,12 @@ describe("refresh_creative offers what Blot can make", () => {
 
   it("still forbids re-pitching an angle that already failed", () => {
     expect(how).toMatch(/Never re-pitch an angle that already ran and failed/);
+  });
+
+  it("works the angle out with the owner: Blot recommends, the owner decides", () => {
+    expect(how).toMatch(/work out the angle WITH the owner/);
+    expect(how).toMatch(/Offer an alternative or two, and ask which they want/);
+    expect(how).toMatch(/Do NOT generate in the same turn you propose the angle/);
   });
 
   it("is still recommendable by an analysis", () => {

@@ -108,6 +108,25 @@ const URGENCY = ["now", "soon", "monitor"];
 // __tests__/analysisSchemaShape.test.js asserts both, so a new field cannot
 // quietly walk either budget to the edge again.
 
+// ⚠️ THE DECISION ITSELF, NOT A DIRECTION FOR CHAT TO FILL IN. The card used to carry only the
+// kind of move, and the amount, the angle or the new ad set's audience was worked out later in
+// chat by a run that never did the analysis. Owner's call (2026-10-28): the analysis decides,
+// the card holds it, chat discusses and executes it. The one exception is a new ad's ANGLE:
+// testing angles is a judgment the owner makes with Blot in chat, so the card says where the
+// new ad goes and why, never which angle. Every field is plain required, using
+// ""/0/[] for "does not apply to this move", so the schema's two ceilings stay untouched
+// (analysisSchemaShape). guard/changeSpec keeps only what applies to each action_type.
+// A factory, not a shared const: one zod object used twice can compile to a `$ref`, and every
+// analysis rides on Anthropic compiling this schema, so each use gets its own plain copy.
+const changeSchema = () => z.object({
+  summary: z.string(), // the exact change in one plain sentence, as the card shows it
+  budget: z.number(), // dollars after the change (scale/reduce), or a new ad set's daily budget; 0 = n/a
+  audience: z.string(), // test_new_angle: who the new ad set reaches, and why
+  age_min: z.number(), // test_new_angle: 0 = keep the copied ad set's
+  age_max: z.number(), // test_new_angle: 0 = keep the copied ad set's
+  placements: z.array(z.string()), // placement_edit: publisher platforms to run on
+});
+
 // One executable move. Validated/resolved in guard, then persisted to
 // lifecycle_actions so the report's Approve button executes it on Meta.
 const RecommendationSchema = z.object({
@@ -131,6 +150,7 @@ const RecommendationSchema = z.object({
   // the common case. Plain required, never optional/nullable — the schema has two
   // Anthropic ceilings and a required string spends from neither (analysisSchemaShape).
   group_id: z.string(),
+  change: changeSchema(),
 });
 
 // A non-executable next-step — a check, a question, or a manual task the owner should do
@@ -190,6 +210,10 @@ const WorklistUpdateSchema = z.object({
   // card. So a read may also AMEND the reason on a card it is keeping.
   // "" = leave the existing why alone, which is the common case.
   revised_why: z.string(),
+  // The card's exact change as this read would make it now, in the same shape as a new move's
+  // `change`. summary "" = leave the change alone. Lets a read adjust a card to what moved under
+  // it (a budget changed outside Blot, a paused ad) instead of only keeping or clearing it.
+  revised_change: changeSchema(),
 });
 
 // The living-plan update (P7). PERMISSIVE like the rest of this file — strings, no
@@ -255,32 +279,31 @@ export const AnalysisSchema = z.object({
 
 // ── Analyzer reasoning config ─────────────────────────────────────────
 // Extended thinking gives the analyzer a scratchpad to DIAGNOSE before it commits to the
-// structured verdict — the single highest-value reasoning step in the product. It runs on the
-// dedicated `analysis` tier (Opus 4.8, Sonnet 4.6 fallback), decoupled from chat. Constraints
+// structured verdict — the single highest-value reasoning step in the product. It runs on its
+// own `campaignRead` chain (Opus 4.8 only, see modelRegistry), decoupled from chat. Constraints
 // verified against the live API:
 //   1. Structured output forces a tool, which Anthropic forbids alongside thinking, so we force
 //      the NATIVE output_format path (structuredOutputMode) — no forced tool, thinking-compatible.
-//   2. The thinking DIALECT differs by model: Sonnet uses thinking.enabled + budgetTokens; Opus
-//      4.8 uses thinking.adaptive + an effort knob (passing `enabled` 400s on Opus).
-//   3. Temperature is stripped under thinking, so we omit it.
-// Gated by env (default ON). ANALYZER_THINKING=0 reverts to the plain temperature path;
-// ANALYZER_THINKING_BUDGET tunes Sonnet's depth; ANALYZER_OPUS_EFFORT tunes Opus's.
-const ANALYZER_THINKING = process.env.ANALYZER_THINKING !== "0";
-const ANALYZER_THINKING_BUDGET = Number(process.env.ANALYZER_THINKING_BUDGET) || 6000; // Sonnet (enabled)
-const ANALYZER_OPUS_EFFORT = process.env.ANALYZER_OPUS_EFFORT || "high";               // Opus (adaptive)
+//   2. Opus 4.8 thinks with thinking.adaptive + an effort knob (passing `enabled` 400s on Opus).
+//   3. Temperature is stripped under thinking, so none is sent.
+//
+// ⚠️ MEDIUM, MEASURED, NOT A SETTING. Eval 2026-10-28 (planted-truth campaign, 3 runs each,
+// blind graded): high 148s / $0.39, medium 113s / $0.33, low 55s / $0.23, every one 5 of 5
+// calls right with no wrong moves; medium ranked best blind. Low wrote reads a quarter shorter
+// and ranked lower, and the test campaign was too easy to show whether it loses judgment on a
+// hard one, so low is only the retry: a second answer fast, rather than a second slow miss.
+export const ANALYZER_CHAIN = "campaignRead";
+export const ANALYZER_EFFORT = "medium";
+const ANALYZER_RETRY_EFFORT = "low";
 // max_tokens covers thinking + the visible answer, so leave generous headroom for the markdown
-// body on top of the scratchpad (one value that fits both dialects).
-export const ANALYZER_MAX_OUTPUT_TOKENS = ANALYZER_THINKING ? 20000 : 5000;
+// body on top of the scratchpad.
+export const ANALYZER_MAX_OUTPUT_TOKENS = 20000;
 
-// Dialect-aware deep thinking, per model, for the analyzer's structured call. Returns null for
-// any model with no analyzer thinking config (or when thinking is off) so the router falls back
-// to a plain call for it. structuredOutputMode is required on every thinking path here.
-export function analyzerProviderOptions(modelKey) {
-  if (!ANALYZER_THINKING) return null;
+// Thinking options for the analyzer's structured call. Null for any model with no analyzer
+// config, so the router makes a plain call for it.
+export function analyzerProviderOptions(modelKey, effort = ANALYZER_EFFORT) {
   if (modelKey === "claude-opus")
-    return { anthropic: { thinking: { type: "adaptive" }, effort: ANALYZER_OPUS_EFFORT, structuredOutputMode: "outputFormat" } };
-  if (modelKey === "claude-sonnet")
-    return { anthropic: { thinking: { type: "enabled", budgetTokens: ANALYZER_THINKING_BUDGET }, structuredOutputMode: "outputFormat" } };
+    return { anthropic: { thinking: { type: "adaptive" }, effort, structuredOutputMode: "outputFormat" } };
   return null;
 }
 
@@ -633,25 +656,25 @@ function coerce(object) {
  */
 export async function reason(factSheet, context = {}) {
   const { system, messages, textOnlyMessages, hadImages } = buildReasonRequest(factSheet, context);
-  // Runs the `analysis` tier with per-model dialect-aware thinking (Opus adaptive / Sonnet
-  // enabled), forcing the native output_format path. max_tokens covers the scratchpad + body.
-  // Temperature only applies when thinking is off (it is stripped under thinking).
-  const runOnce = (msgs, temperature) =>
-    generateObjectWithFallback("analysis", {
+  // Opus at medium effort, forcing the native output_format path. max_tokens covers the
+  // scratchpad + body.
+  const runOnce = (msgs, effort) =>
+    generateObjectWithFallback(ANALYZER_CHAIN, {
       schema: AnalysisSchema,
       system,
       messages: msgs,
       maxOutputTokens: ANALYZER_MAX_OUTPUT_TOKENS,
       meter: context.meter, // COGS metering (undefined for background/unauthed runs)
-      ...(ANALYZER_THINKING ? { providerOptionsFor: analyzerProviderOptions } : { temperature }),
+      providerOptionsFor: (key) => analyzerProviderOptions(key, effort),
     });
 
   // The router does NOT retry a NoObjectGeneratedError — one stochastic schema miss
-  // drops us straight to fallback. Retry once: a fresh sample almost always parses.
+  // drops us straight to fallback. Retry once, at low effort: a fresh sample almost always
+  // parses, and after a failed attempt the owner is already waiting.
   let lastError;
-  for (let attempt = 1; attempt <= 2; attempt++) {
+  for (const effort of [ANALYZER_EFFORT, ANALYZER_RETRY_EFFORT]) {
     try {
-      const { object } = await runOnce(messages, attempt === 1 ? 0.3 : 0.2);
+      const { object } = await runOnce(messages, effort);
       return { ok: true, analysis: coerce(object) };
     } catch (err) {
       lastError = err;
@@ -661,7 +684,7 @@ export async function reason(factSheet, context = {}) {
   // A vision/image hiccup must never cost the whole analysis — retry text-only.
   if (hadImages) {
     try {
-      const { object } = await runOnce(textOnlyMessages, 0.2);
+      const { object } = await runOnce(textOnlyMessages, ANALYZER_RETRY_EFFORT);
       return { ok: true, analysis: coerce(object) };
     } catch (err) {
       lastError = err;
@@ -682,7 +705,7 @@ export async function reason(factSheet, context = {}) {
  */
 export async function streamReason(factSheet, context = {}, onPartial) {
   const { system, messages } = buildReasonRequest(factSheet, context);
-  const { key, config } = resolveModelConfig("analysis");
+  const { key, config } = resolveModelConfig(ANALYZER_CHAIN);
   try {
     const po = analyzerProviderOptions(key);
     // ⚠️ streamObject NEVER SETTLES `result.object` WHEN THE PROVIDER CALL FAILS.
@@ -705,7 +728,7 @@ export async function streamReason(factSheet, context = {}, onPartial) {
       messages,
       maxOutputTokens: ANALYZER_MAX_OUTPUT_TOKENS,
       onError: ({ error }) => onStreamError(error),
-      ...(po ? { providerOptions: po } : { temperature: 0.3 }),
+      ...(po ? { providerOptions: po } : {}),
     });
     // Drain + final validation as ONE promise so the race also covers a stream that
     // stalls mid-write, not just one that dies before it opens.

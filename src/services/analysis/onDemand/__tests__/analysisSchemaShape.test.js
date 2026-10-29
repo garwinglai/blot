@@ -101,6 +101,13 @@ describe("AnalysisSchema — the shape Anthropic has to compile", () => {
     expect(json.properties.body.type).toBe("string");
   });
 
+  it("inlines every object, with no $ref for Anthropic to resolve", () => {
+    // The change block appears twice (a new move's change, a kept card's revised_change). Built
+    // from one shared zod object it could compile to a $ref, so each use is its own copy.
+    expect(JSON.stringify(json)).not.toMatch(/"\$ref"/);
+    expect(json.properties.worklist.items.properties.revised_change.type).toBe("object");
+  });
+
   it("keeps the lists plain required arrays", () => {
     // A constrained model emits [] when it has nothing, so nullable arrays would buy
     // nothing and cost a union slot each. coerce() restores [] if one arrives null.

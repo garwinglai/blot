@@ -17,6 +17,15 @@ import { isSyntheticCampaignId, syntheticEnabled } from "@/services/analysis/onD
 import { spendGate } from "@/lib/billing/creditGate";
 import { checkAnalysisCooldown } from "@/services/analysis/analysisCooldown";
 
+/**
+ * ⚠️ THIS ROUTE DECLARED NO LIMIT, so it ran on the platform default while one analysis measured
+ * 289s on 2026-10-28 (two page reads, then Opus): a slow model day past the default killed the run
+ * mid-stream with nothing saved. The scheduled agent's route already runs at 800s on fluid compute
+ * (run-campaign-schedules), where waiting on the model and the page reads is not billed as CPU, so
+ * the ceiling costs nothing until a run actually needs it.
+ */
+export const maxDuration = 800;
+
 export async function POST(request, { params }) {
   const { user, error: authError, supabase } = await getAuthUser();
   if (authError || !user) {
@@ -50,7 +59,9 @@ export async function POST(request, { params }) {
   }
 
   // The browser's IANA timezone, so the analyzer renders dates in the owner's zone (not server UTC).
-  const { timeZone = null } = await request.json().catch(() => ({}));
+  // refreshPages: the owner said they changed their website since the last read (the confirm
+  // before Reanalyze), so the landing pages are read fresh instead of reused.
+  const { timeZone = null, refreshPages = false } = await request.json().catch(() => ({}));
 
   // Synthetic dev/test campaign analyzes off the fixture, so it needs no Meta connection.
   const synthetic = isSyntheticCampaignId(metaCampaignId) && syntheticEnabled();
@@ -80,6 +91,7 @@ export async function POST(request, { params }) {
           metaCampaignId,
           onEvent: send,
           timeZone,
+          refreshPages: refreshPages === true,
           // ⚠️ A re-check re-measures for real. Analysing a campaign again usually
           // means checking a change the owner made (often a slow landing page), and
           // the stored reading would say their work did nothing. Only this route sets

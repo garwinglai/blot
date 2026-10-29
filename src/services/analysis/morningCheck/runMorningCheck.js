@@ -15,7 +15,7 @@
  */
 
 import { generateObjectWithFallback } from "@/lib/ai/core/router";
-import { buildReasonRequest, analyzerProviderOptions, ANALYZER_MAX_OUTPUT_TOKENS } from "../onDemand/reason";
+import { buildReasonRequest, analyzerProviderOptions, ANALYZER_MAX_OUTPUT_TOKENS, ANALYZER_CHAIN } from "../onDemand/reason";
 import { MorningCheckSchema } from "./morningCheckSchema";
 import { MORNING_CHECK_JOB } from "./morningCheckJob";
 
@@ -39,7 +39,7 @@ export async function runMorningCheck(facts, reasonCtx, brief, { daysSinceBrief 
   const msgs = [{ role: "user", content: [...messages[0].content, job] }];
 
   try {
-    const { object } = await generateObjectWithFallback("analysis", {
+    const { object } = await generateObjectWithFallback(ANALYZER_CHAIN, {
       schema: MorningCheckSchema,
       system,
       messages: msgs,

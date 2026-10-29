@@ -15,12 +15,12 @@ describe("action registry — derived sets (single source for reason + guard)", 
   // emit and how the guard gates it.
   it("RECOMMENDABLE = the analyzer's emit vocabulary (promote_winner folded out)", () => {
     expect(sorted(RECOMMENDABLE_ACTION_KEYS)).toEqual(
-      sorted(new Set(["scale_budget", "reduce_budget", "kill_ad", "kill_adset", "refresh_creative", "placement_edit"])),
+      sorted(new Set(["scale_budget", "reduce_budget", "kill_ad", "kill_adset", "refresh_creative", "placement_edit", "test_new_angle"])),
     );
   });
   it("LIVE_ONLY = live spend/kill moves (guard HARD_ACTIONS)", () => {
     expect(sorted(LIVE_ONLY_ACTION_KEYS)).toEqual(
-      sorted(new Set(["scale_budget", "reduce_budget", "kill_ad", "kill_adset", "placement_edit"])),
+      sorted(new Set(["scale_budget", "reduce_budget", "kill_ad", "kill_adset", "placement_edit", "test_new_angle"])),
     );
   });
   it("SPEND_UP = spend-raising moves (guard SCALE_UP_ACTIONS)", () => {

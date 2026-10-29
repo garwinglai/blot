@@ -84,6 +84,7 @@ function adPromise(ad) {
  * @param {string} [ctx.objective]
  * @param {Array}  [ctx.creativeImages] attachCreativeContext output — the ad pictures, by ref
  * @param {Object} [ctx.meter]        billing meter for the vision call
+ * @param {boolean} [ctx.refreshPages] the owner updated their site since the last read: read every page fresh
  * @returns {Promise<Array>} [{ readable, url, ad_ref, ad_name, weak_stage, audit, row, reused }]
  */
 export async function resolveLandingPageAudits(accessToken, facts, ctx = {}) {
@@ -114,32 +115,46 @@ export async function resolveLandingPageAudits(accessToken, facts, ctx = {}) {
     loadPageFixTimes(ctx.supabase, ctx.userId),
   ]);
 
-  // Bounded walk: without a cap, a campaign where every ad leaks and none carries a linkUrl would
-  // fire one getCreative per ad just to find 3 distinct pages.
-  for (const candidate of candidates.slice(0, MAX_ADS_SCANNED)) {
-    if (picked.length >= MAX_DESTINATIONS) break;
+  /**
+   * ⚠️ FIRST WORK OUT WHICH PAGES, THEN READ THEM ALL AT ONCE. The walk used to read each page to the
+   * end (two screenshots, a page-speed wait of up to a minute, a vision call) before even looking up
+   * the next ad's link, so two pages took two full reads back to back: 152s on the 2026-10-28 test
+   * run, most of the wait before Blot's first word. The URLs are cheap to find (a Meta lookup only
+   * for an ad with no link on file), so they resolve together, the distinct pages are picked in
+   * leak order as before, and the reads run side by side. Two ads on one page are still one read.
+   *
+   * Bounded: without a cap, a campaign where every ad leaks and none carries a linkUrl would fire
+   * one getCreative per ad just to find 3 distinct pages.
+   */
+  const scanned = candidates.slice(0, MAX_ADS_SCANNED);
+  const urls = await Promise.all(scanned.map(async (candidate) => {
+    if (candidate.linkUrl || !candidate.creativeId || !accessToken) return candidate.linkUrl || null;
+    const rich = await getCreative(accessToken, candidate.creativeId).catch(() => null);
+    return rich?.linkUrl || null;
+  }));
 
-    let url = candidate.linkUrl || null;
-    if (!url && candidate.creativeId && accessToken) {
-      const rich = await getCreative(accessToken, candidate.creativeId).catch(() => null);
-      url = rich?.linkUrl || null;
-    }
+  // Slots in leak order: a destination to read, or a marker for an unreadable worst bleeder.
+  const slots = [];
+  for (let i = 0; i < scanned.length; i++) {
+    if (slots.filter((x) => x.read).length >= MAX_DESTINATIONS) break;
+    const candidate = scanned[i];
+    const url = urls[i];
     if (!isWebUrl(url)) {
       // Only worth reporting for the worst bleeder — an unreadable destination on a minor leaker is
       // noise, and the marker costs prompt space.
-      if (!picked.length) {
-        picked.push(marker(candidate, url, { skipped_reason: url ? "not_a_web_page" : "no_destination_url" }));
-      }
+      if (!slots.length) slots.push({ entry: marker(candidate, url, { skipped_reason: url ? "not_a_web_page" : "no_destination_url" }) });
       continue;
     }
-
     const key = destinationKey(url);
     if (seen.has(key)) {
       dogfoodLog(`[BLOT DOGFOOD] LP audit: ${candidate.name || candidate.ref} shares an already-read page (${url}) — deduped`);
       continue;
     }
     seen.add(key);
+    slots.push({ read: { candidate, url } });
+  }
 
+  const readDestination = async ({ candidate, url }) => {
     /**
      * ⚠️ THE AD'S COPY AND ITS PICTURE TRAVEL TOGETHER OR NOT AT ALL. Copy alone lets the read
      * claim it checked visual continuity it never saw; a picture with no copy gives it a promise it
@@ -173,26 +188,26 @@ export async function resolveLandingPageAudits(accessToken, facts, ctx = {}) {
         leakNote: stage ? `${stage.replace(/_/g, " ")} is the step losing people` : null,
         adCreative,
         notBefore: fixedAt,
+        // The owner said they changed the site since the last read, so nothing stored stands in.
+        reuse: !ctx.refreshPages,
       });
     } catch (err) {
       // A page that could not be read must never cost the analysis. The marker tells the model to
       // advise a manual check instead of quietly dropping the leak.
       console.warn("[analyzer] landing-page read failed:", String(url).slice(0, 80), err.message);
-      picked.push(marker(candidate, url, { skipped_reason: "read_error" }));
-      continue;
+      return marker(candidate, url, { skipped_reason: "read_error" });
     }
 
     if (!result?.audit || result.audit.status !== "ok") {
-      picked.push(marker(candidate, url, {
+      return marker(candidate, url, {
         skipped_reason: result?.audit?.status === "dead" ? "dead_page" : "unreadable",
         // A dead page IS the finding, and it is stored — so the owner can still open it.
         row: result?.row || null,
         audit: result?.audit || null,
-      }));
-      continue;
+      });
     }
 
-    picked.push({
+    const entry = {
       readable: true,
       url,
       proactive: !!candidate.proactive,
@@ -215,7 +230,7 @@ export async function resolveLandingPageAudits(accessToken, facts, ctx = {}) {
       // marked a fix to this page done (null when they have not this week).
       read_at: result.row?.created_at || result.audit?.created_at || null,
       fixed_at: fixedAt,
-    });
+  };
     dogfoodLog(
       `[BLOT DOGFOOD] LP audit: ${result.reused ? "REUSED" : "FRESH"} read of ${url}`
         + ` — ${result.audit.verdict}, ${(result.audit.findings || []).length} finding(s)`
@@ -223,7 +238,11 @@ export async function resolveLandingPageAudits(accessToken, facts, ctx = {}) {
         + `${adCreative ? ", checked against the ad itself" : ", no ad creative to match against"}`
         + ` — row ${result.row?.id || "NOT STORED"}`,
     );
-  }
+    return entry;
+  };
+
+  const entries = await Promise.all(slots.map((slot) => (slot.read ? readDestination(slot.read) : slot.entry)));
+  picked.push(...entries);
 
   dogfoodLog(`[BLOT DOGFOOD] LP audit: fed ${picked.length} destination(s) to the analyzer`);
   return picked;
