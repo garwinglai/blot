@@ -7,8 +7,10 @@
  * Re-runnable, and meant to be re-run right after deploy: until the new code is live, the
  * old code still writes the array, so a second pass picks up anything changed in between.
  *   - An ad with no current row is inserted.
- *   - An ad whose array copy is NEWER than its row (draft.updated_at > row.updated_at) and
- *     that never ran is updated from the array. A row that ran is never touched.
+ *   - An ad whose array copy is NEWER than its row (draft.updated_at > row.updated_at),
+ *     DIFFERS from it, and never ran is updated from the array. A row that ran is never
+ *     touched. ⚠️ Content, not just the clock: the new code stamps the draft row after every
+ *     ad save, so a newer stamp alone flags ads whose copy is identical to their row.
  *   - A launched ad with no version gets one: the current row for its plan + ad number, the
  *     Meta creative it showed, and the picture Meta holds (asked of Meta, so a later swap in
  *     Ads Manager can be told apart from a words-only change).
@@ -48,9 +50,18 @@ async function all(table, columns, apply = (q) => q) {
   }
 }
 
+/** Same ad whatever order its keys came back in (draftSave.sameCreative, inlined: plain node). */
+function stable(v) {
+  if (Array.isArray(v)) return `[${v.map(stable).join(",")}]`;
+  if (v && typeof v === "object") {
+    return `{${Object.keys(v).filter((k) => v[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${stable(v[k])}`).join(",")}}`;
+  }
+  return JSON.stringify(v ?? null);
+}
+
 // ── 1. Draft arrays → rows ──
 const drafts = await all("creative_cohort_drafts", "plan_id, user_id, creatives, created_at, updated_at");
-const rows = await all("ad_creatives", "id, plan_id, ad_index, updated_at", (q) => q.is("superseded_at", null).not("plan_id", "is", null));
+const rows = await all("ad_creatives", "id, plan_id, ad_index, body, updated_at", (q) => q.is("superseded_at", null).not("plan_id", "is", null));
 const rowAt = new Map(rows.map((r) => [`${r.plan_id}:${r.ad_index}`, r]));
 const versions = await all("meta_ad_versions", "meta_ad_id, creative_id");
 const ran = new Set(versions.map((v) => v.creative_id).filter(Boolean));
@@ -63,7 +74,7 @@ for (const d of drafts) {
     const row = rowAt.get(`${d.plan_id}:${c.ad_index}`);
     if (!row) {
       inserts.push({ user_id: d.user_id, plan_id: d.plan_id, ad_index: c.ad_index, body: c, created_at: d.created_at, updated_at: d.updated_at });
-    } else if (!ran.has(row.id) && d.updated_at > row.updated_at) {
+    } else if (!ran.has(row.id) && d.updated_at > row.updated_at && stable(row.body) !== stable(c)) {
       updates.push({ id: row.id, body: c });
     }
   }
