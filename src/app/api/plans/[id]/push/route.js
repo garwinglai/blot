@@ -406,17 +406,30 @@ export async function POST(request, { params }) {
     // belongs to a request that cannot still be running. Releasing it is its own
     // conditional UPDATE, so two racing retries can both run this harmlessly and
     // exactly one still wins the claim below.
+    //
+    // ⚠️ A STALE CLAIM CAN BELONG TO A LAUNCH THAT LANDED. When the push created the ads but
+    // its last plan save failed, the plan is left on `pushing` with ads live on Meta, and
+    // releasing it to `draft` would let the next click launch a second campaign. meta_ads is
+    // written before that save, so ads recorded there mean the launch happened: settle it as
+    // `pushed` instead, and the claim below then refuses.
     if (plan.status === "pushing") {
       const staleBefore = new Date(Date.now() - STALE_CLAIM_MS).toISOString();
+      const { count: launchedAds } = await supabase
+        .from("meta_ads").select("id", { count: "exact", head: true })
+        .eq("user_id", user.id).eq("plan_id", id);
+      const settleTo = launchedAds > 0 ? "pushed" : "draft";
       const { data: released } = await supabase
         .from("campaign_plans")
-        .update({ status: "draft" })
+        .update({ status: settleTo })
         .eq("id", id)
         .eq("user_id", user.id)
         .eq("status", "pushing")
         .lt("updated_at", staleBefore)
         .select("id");
-      if (released?.length) log("stale_claim_released", { staleBefore });
+      if (released?.length) log("stale_claim_released", { staleBefore, settledTo: settleTo, launchedAds });
+      if (released?.length && settleTo === "pushed") {
+        return NextResponse.json({ error: "This plan is already live on Meta." }, { status: 409 });
+      }
     }
 
     // ── Atomic launch claim ──
@@ -627,9 +640,23 @@ export async function POST(request, { params }) {
             planUpdate.campaign_entity_ids = campaignEntityIds;
           }
 
-          await supabase.from("campaign_plans")
+          // ⚠️ CHECKED, RETRIED ONCE, AND LOUD. This write used to be fire-and-forget. On
+          // 2026-10-29 it did not land: the ads were live on Meta and the plan sat on `pushing`,
+          // which the stale-claim release turns back into `draft` after STALE_CLAIM_MS, and a
+          // draft can be launched again, so the next click would have made a second campaign.
+          const savePlan = () => supabase.from("campaign_plans")
             .update(planUpdate)
-            .eq("id", id).eq("user_id", user.id);
+            .eq("id", id).eq("user_id", user.id)
+            .select("id");
+          let saved = await savePlan();
+          if (saved.error || !saved.data?.length) saved = await savePlan();
+          if (saved.error || !saved.data?.length) {
+            console.error("[plans/push] plan NOT marked pushed after a successful launch — ads are live on Meta:", {
+              planId: id, metaCampaignIds: result.campaignResults.map((r) => r.metaCampaignId),
+              error: saved.error?.message || "no row updated",
+            });
+            log("plan_save_failed", { error: saved.error?.message || "no row updated" });
+          }
 
           await appendAuditEntry(supabase, id, {
             action: "plan_launched",
