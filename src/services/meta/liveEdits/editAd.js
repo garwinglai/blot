@@ -17,7 +17,12 @@
 import { createCreative, getAdCreative, updateAd } from "@/services/meta/ads/write";
 import { applyCreativeEdit, creativeEditRefusal, readCreativeField, CREATIVE_FIELDS } from "@/lib/ads/meta/liveCreativeEdit";
 
-export async function executeEditAd({ accessToken, adAccountId, entity_id, actionParams }) {
+/**
+ * @param {Object} p
+ * @param {(key: string, state: string) => void} [p.onStage] — reports each Meta call as it
+ *   starts (LIVE_AD_EDIT_STEPS), for the Setup tab's checklist
+ */
+export async function executeEditAd({ accessToken, adAccountId, entity_id, actionParams, onStage = () => {} }) {
   const { edit } = actionParams || {};
 
   if (edit === "name") {
@@ -32,6 +37,7 @@ export async function executeEditAd({ accessToken, adAccountId, entity_id, actio
   const field = String(actionParams.field || "");
   if (!CREATIVE_FIELDS.includes(field)) throw new Error(`Unsupported ad copy field: ${field}`);
 
+  onStage("read", "active");
   const creative = await getAdCreative(accessToken, entity_id);
   const refusal = creativeEditRefusal(creative);
   if (refusal) throw new Error(refusal);
@@ -46,6 +52,7 @@ export async function executeEditAd({ accessToken, adAccountId, entity_id, actio
   // The ad's own account, falling back to the integration's default only when Meta did not
   // return one. Creating the creative on the wrong account is rejected at the attach.
   const account = creative.account_id ? `act_${String(creative.account_id).replace(/^act_/, "")}` : adAccountId;
+  onStage("build", "active");
   const { id: creativeId } = await createCreative(accessToken, account, {
     name: creative.name ? `${creative.name} (edited)` : undefined,
     objectStorySpec: nextSpec,
@@ -56,14 +63,18 @@ export async function executeEditAd({ accessToken, adAccountId, entity_id, actio
     degreesOfFreedomSpec: creative.degrees_of_freedom_spec || undefined,
   });
 
+  onStage("attach", "active");
   await updateAd(accessToken, entity_id, { creativeId });
 
   // Confirm the ad is actually pointing at the new creative. Meta returning 200 on an ad
   // update that did not take is the failure this whole family of executors guards against.
+  onStage("confirm", "active");
   const after = await getAdCreative(accessToken, entity_id);
   const landed = readCreativeField(after?.object_story_spec, field);
   if (after && landed !== readCreativeField(nextSpec, field)) {
     throw new Error("Meta made the new version but the ad is still showing the old one. Try again, or change it in Ads Manager.");
   }
-  return { edit, field, previous, value: readCreativeField(nextSpec, field), creative_id: creativeId };
+  // `after` rides along (not into the response) so the version record reuses this read
+  // instead of asking Meta a fifth time.
+  return { edit, field, previous, value: readCreativeField(nextSpec, field), creative_id: creativeId, after_creative: after };
 }

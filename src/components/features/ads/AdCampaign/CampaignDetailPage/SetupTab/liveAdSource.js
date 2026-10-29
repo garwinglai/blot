@@ -1,5 +1,6 @@
 import { adLocks } from "@/lib/ads/meta/liveEditability";
 import { editAd } from "./liveWrite";
+import { LIVE_AD_EDIT_STEPS } from "@/lib/ads/meta/liveAdEditSteps";
 
 /**
  * A LIVE Meta ad in the draft form's shape, so the Setup tab renders the draft's
@@ -88,8 +89,12 @@ export function liveAdSource({ ad, confirm, onChanged, onReplace, adSetName = nu
           adSetName,
           adCount,
         },
-        run: async () => {
-          await editAd(ad.id, { edit: "copy", field: change.field, value: change.value });
+        // The four Meta calls take 10-20 seconds, so Continue shows them as they happen.
+        steps: LIVE_AD_EDIT_STEPS,
+        progressTitle: "Updating this ad on Meta",
+        doneNote: "Meta is reviewing the new version, usually within 24 hours. Blot now judges this ad on results from today on.",
+        run: async ({ onStage } = {}) => {
+          await editAd(ad.id, { edit: "copy", field: change.field, value: change.value }, { onStage });
           onChanged?.();
           resolve({});
         },

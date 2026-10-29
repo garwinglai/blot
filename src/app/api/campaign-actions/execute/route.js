@@ -45,14 +45,44 @@ const VALID_ACTIONS = new Set(["pause", "resume", "scale", "duplicate", "revert"
 const VALID_ENTITY_TYPES = new Set(["campaign", "adset", "ad", "account"]);
 
 export async function POST(request) {
-  const startedAt = new Date().toISOString();
-
   let body;
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
+  return body?.stream === true ? streamAction(body) : executeAction(body);
+}
+
+/**
+ * The same action, reporting each step as it happens: `{type:"stage", key, state}` events,
+ * then one `{type:"result", ok, status, data}` carrying exactly what the JSON response would
+ * have. Asked for with `stream: true`; the Setup tab uses it to show a live ad edit's steps
+ * (LIVE_AD_EDIT_STEPS) instead of a spinner. Every other caller keeps the plain response.
+ */
+function streamAction(body) {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(controller) {
+      const send = (obj) => {
+        try { controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`)); } catch { /* closed */ }
+      };
+      try {
+        const res = await executeAction(body, (key, state) => send({ type: "stage", key, state }));
+        const data = await res.json().catch(() => ({}));
+        send({ type: "result", ok: res.ok, status: res.status, data });
+      } catch (err) {
+        send({ type: "result", ok: false, status: 500, data: { success: false, error: err?.message || "Failed" } });
+      } finally {
+        controller.close();
+      }
+    },
+  });
+  return new Response(stream, { headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" } });
+}
+
+async function executeAction(body, onStage = () => {}) {
+  const startedAt = new Date().toISOString();
 
   const { action_type, entity_type, entity_id, params, timeZone } = body || {};
   const actionParams = params || {};
@@ -187,7 +217,7 @@ export async function POST(request) {
         break;
 
       case "edit_ad":
-        result = await executeEditAd({ accessToken, adAccountId, entity_id, actionParams: enrichedParams });
+        result = await executeEditAd({ accessToken, adAccountId, entity_id, actionParams: enrichedParams, onStage });
         break;
 
       case "add_creative":
@@ -223,6 +253,10 @@ export async function POST(request) {
   dogfoodLog(
     `[BLOT DOGFOOD] campaign-action executed: ${action_type} ${entity_type} ${entity_id} → ${errorMessage ? `FAILED: ${errorMessage}` : "OK on Meta"}`,
   );
+  // Meta's read-back of an edited ad: used for the version record below, never stored or sent.
+  const editedCreative = result?.after_creative || null;
+  if (result && "after_creative" in result) delete result.after_creative;
+  if (!errorMessage) onStage("record", "active");
 
   // Snapshot the acted entity's own metrics as the "before" for outcome measurement.
   // Account-level actions (spend cap) have no ledger entity → {}.
@@ -260,7 +294,8 @@ export async function POST(request) {
   }
   if (!errorMessage && action_type === "edit_ad" && result?.creative_id) {
     try {
-      const creative = await getAdCreative(accessToken, entity_id);
+      // The editor already read the ad back to confirm the change landed; reuse that read.
+      const creative = editedCreative || await getAdCreative(accessToken, entity_id);
       if (creative?.id) {
         await syncAdVersions(supabase, user.id, [{ id: entity_id, creativeId: creative.id, creative }], { changedBy: "blot" });
       }

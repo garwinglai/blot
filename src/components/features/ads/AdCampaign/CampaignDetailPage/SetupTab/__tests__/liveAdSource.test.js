@@ -62,9 +62,17 @@ describe("liveAdSource.persist", () => {
     const source = liveAdSource({ ad: AD, confirm });
     const saved = source.persist({ rowKey: "cta", value: "LEARN_MORE" });
     expect(editAd).not.toHaveBeenCalled();
-    await confirm.mock.calls[0][0].run();
+    const onStage = vi.fn();
+    await confirm.mock.calls[0][0].run({ onStage });
     await saved;
-    expect(editAd).toHaveBeenCalledWith("ad1", { edit: "copy", field: "cta", value: "LEARN_MORE" });
+    // The step callback rides along so the checklist ticks with Meta's real calls.
+    expect(editAd).toHaveBeenCalledWith("ad1", { edit: "copy", field: "cta", value: "LEARN_MORE" }, { onStage });
+  });
+
+  it("asks for the live-edit checklist, so Continue shows Meta's steps instead of a spinner", () => {
+    const confirm = vi.fn();
+    liveAdSource({ ad: AD, confirm }).persist({ rowKey: "cta", value: "LEARN_MORE" });
+    expect(confirm.mock.calls[0][0].steps.map((s) => s.key)).toEqual(["read", "build", "attach", "confirm", "record"]);
   });
 
   it("rejects as a cancel when the owner closes the confirm, so the field reverts", async () => {
