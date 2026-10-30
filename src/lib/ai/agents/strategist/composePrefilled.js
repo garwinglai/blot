@@ -200,7 +200,7 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
    * which is what one SALE has to cost. On a LEADS plan a result is a signup, and the two differ
    * by the close rate — so the seeded watch-for read "cost per lead settles above the $44.25
    * break-even" on a product whose per-lead break-even is a different number entirely. Same class
-   * of bug as the sale-break-even-labelled-CPL one in buildScalePauseRules' header, in the copy
+   * of bug as a sale break-even labelled as a cost per lead, in the copy
    * that reaches the owner on the Monitoring page and in living_state.watching_for.
    *
    * The hypothesis already resolved it a few lines up, from the objective and whatever the owner

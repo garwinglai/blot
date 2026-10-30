@@ -13,30 +13,6 @@
 import { SCALING_RULES, canScaleVertically, shouldPauseAfterCPARise } from "./scalingPlaybook";
 
 /**
- * Conditions required BEFORE scaling is even considered.
- * All must be true. Each tagged with research quality.
- */
-const SCALE_GATE = {
-  minRoasMultiplier: 1.5,           // ROAS >= 1.5x break-even [configurable default — need profitability buffer]
-  minConsecutiveDays: 3,             // 3+ days above threshold [practitioner consensus]
-  learningExited: true,              // Must have exited learning phase [Meta documented]
-  frequencyBelowFatigue: true,       // Frequency must be below fatigue threshold [industry consensus]
-  noActiveDeliveryIssues: true,      // No Meta delivery warnings [common sense]
-  minHoursSinceLastScale: 48,        // Wait 48h after last scale [practitioner consensus]
-};
-
-/**
- * When to stop / pause a campaign.
- */
-const PAUSE_GATE = {
-  killCpaMultiplier: 2.0,           // CPA > 2x target = kill [configurable default]
-  killMinImpressions: 1000,          // Minimum data before kill decision [configurable default]
-  killNoImprovingTrend: true,        // Must show no improving trend [reasoning-based]
-  pauseCpaMultiplier: 1.5,           // CPA > 1.5x target = pause and diagnose [configurable default]
-  pauseMinDays: 5,                   // Days above threshold post-learning [configurable default]
-};
-
-/**
  * Rules for handling post-scale CPA changes.
  */
 const REVERT_RULES = {
@@ -45,22 +21,6 @@ const REVERT_RULES = {
   cooldownDays: SCALING_RULES.INTERVAL_DAYS,                   // 3 days [practitioner consensus]
   budgetAccelerationGracePeriod: 24,  // First 24h after scale may show inflated CPA — Meta front-loads spend [observed behavior]
 };
-
-/**
- * Get scale thresholds — conditions to check before recommending a scale-up.
- * @returns {object}
- */
-export function getScaleThresholds() {
-  return { ...SCALE_GATE };
-}
-
-/**
- * Get pause/kill thresholds.
- * @returns {object}
- */
-export function getPauseThresholds() {
-  return { ...PAUSE_GATE };
-}
 
 /**
  * Get revert rules for post-scale monitoring.

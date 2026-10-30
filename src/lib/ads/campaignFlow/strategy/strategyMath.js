@@ -10,9 +10,7 @@
  */
 import { MIN_CONVERSIONS_PER_AD } from "@/lib/ads/business/computeTestSize";
 import { budgetAtCost } from "@/lib/ads/business/priceCampaign";
-import { buildScalePauseRules } from "@/lib/ads/business/buildScalePauseRules";
 import { computeOfferImpact } from "@/lib/ads/strategy/offerImpact";
-import { toMetaObjective } from "@/lib/ads/business/objectiveMapping";
 import { VIEWS_TO_COMPARE } from "../research/testReads";
 import { projectResultsAtGoal, resultsPerCost } from "@/lib/ads/business/projectResultsAtGoal";
 import { computePlanGoal } from "@/lib/ads/business/planGoal";
@@ -77,16 +75,6 @@ export function computeStrategyMath({ strategy, priced, product, delivery = null
   // worth resting on is Blot's call, made once, in goal_cost_basis.
   const cpm = priced?.projected?.cpm_cents || delivery?.cpm_cents || null;
 
-  const rules = buildScalePauseRules({
-    targetCpaCents: perSaleAfter,
-    breakEvenPerResultCents: perResultAfter,
-    // Blot no longer guesses a close rate, so on a LEADS campaign `perResultAfter` is null
-    // unless the owner stated one. The goal anchors the rules then, labelled as a goal.
-    goalCostPerResultCents: goalCost,
-    expectedCpaCents: cost,
-    objective: toMetaObjective(strategy.objective),
-  });
-
   return {
     ad_count: adCount,
     angle_count: angleCount,
@@ -120,18 +108,5 @@ export function computeStrategyMath({ strategy, priced, product, delivery = null
     break_even_per_sale_cents: perSaleAfter,
     break_even_per_result_cents: perResultAfter,
     offer_moves_break_even_cents: offer?.applied && perSaleBefore ? perSaleAfter - perSaleBefore : null,
-    scale_below_cents: rules.scaling_rules[0]?.cpa_threshold_cents ?? null,
-    pause_above_cents: rules.pausing_rules.find((r) => r.id === "pause_break_even")?.cpa_threshold_cents ?? null,
-    /**
-     * ⚠️ WHAT THOSE TWO THRESHOLDS ARE STANDING ON. `break_even` is the profit line: under it
-     * the campaign makes money. `goal` is the plan line, used when nobody has said what a lead
-     * is worth — beating it means beating what Blot planned, NOT that the campaign is provably
-     * profitable. Two numbers this different cannot share one sentence unlabelled; the brief
-     * that said "scale when a lead costs under $29.50" against a real $11.06 break-even is what
-     * that costs.
-     */
-    rules_anchor_source: rules.scaling_rules[0]?.source ?? null,
-    rules_anchor_cents: rules.scaling_rules[0]?.anchor_cents ?? null,
-    rules_unavailable_reason: rules.rules_unavailable_reason || null,
   };
 }

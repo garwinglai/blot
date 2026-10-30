@@ -46,7 +46,6 @@ describe("computeStrategyMath", () => {
       expect(m).not.toHaveProperty(dated);
     }
     expect(m.break_even_per_result_cents).toBe(4425);
-    expect(m.pause_above_cents).toBeGreaterThan(m.scale_below_cents);
   });
 
   it("prices views off the category projection, and off the account's own delivery only when nothing else priced them", () => {
@@ -88,30 +87,13 @@ describe("computeStrategyMath", () => {
     expect(unknown.break_even_per_result_cents).toBeNull();
   });
 
-  /**
-   * ⚠️ AN UNPRICED LEAD USED TO COST THE PLAN ITS RULES. With no owner-stated close rate there
-   * is no per-lead break-even, and `buildScalePauseRules` anchored on that alone — so the plan
-   * shipped both rule arrays empty with `rules_unavailable_reason: "no_per_result_break_even"`
-   * and told the owner it could not say when to scale or pause. The goal needs no close rate
-   * and the media plan was sized from it, so it anchors them instead, labelled as a goal.
-   */
-  it("still says when to scale and pause on a lead campaign nobody has priced", () => {
-    const leads = strategy({ objective: "LEADS", lead_destination: "WEBSITE", close_rate_pct: null });
-    const m = computeStrategyMath({ strategy: leads, priced, product: BLOT, nowIso: NOW });
-    expect(m.break_even_per_result_cents).toBeNull();
-    expect(m.rules_unavailable_reason).toBeNull();
-    // ⚠️ The label a surface needs to not read a plan target as a profit guarantee.
-    expect(m.rules_anchor_source).toBe("goal");
-    expect(m.rules_anchor_cents).toBe(m.goal_cost_cents);
-    // $40 goal → scale under $40/1.5, pause over 2x.
-    expect(m.scale_below_cents).toBe(Math.round(m.goal_cost_cents / 1.5));
-    expect(m.pause_above_cents).toBe(m.goal_cost_cents * 2);
-    // And when the owner HAS priced a lead, the profit line wins and says which it is.
-    const priced25 = computeStrategyMath({ strategy: { ...leads, close_rate_pct: 25 }, priced, product: BLOT, nowIso: NOW });
-    expect(priced25.rules_anchor_source).toBe("break_even");
-    expect(priced25.rules_anchor_cents).toBe(1106);
-    // The two anchors are 3.6x apart on the same campaign, which is why the label is not optional.
-    expect(priced25.scale_below_cents).toBeLessThan(m.scale_below_cents);
+  // The plan carries no scale/pause thresholds (removed 2026-10-29: unsourced multipliers that
+  // nothing read). Scale and pause are the analysis's call.
+  it("puts no scale or pause thresholds on the plan", () => {
+    const m = computeStrategyMath({ strategy: strategy(), priced, product: BLOT, nowIso: NOW });
+    for (const gone of ["scale_below_cents", "pause_above_cents", "rules_anchor_source", "rules_anchor_cents", "rules_unavailable_reason"]) {
+      expect(m).not.toHaveProperty(gone);
+    }
   });
 });
 

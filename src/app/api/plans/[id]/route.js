@@ -306,17 +306,7 @@ export async function PATCH(request, { params }) {
           predictions: pd.predictions,
         });
 
-        /**
-         * Recompute game plan. Pass target_cpa_cents, expected_cpa_cents and
-         * objective so scaling_rules and pausing_rules recompute when break-even
-         * shifts (margin/AOV edits) or objective changes.
-         *
-         * ⚠️ THIS CALL USED TO PASS NEITHER THE PER-RESULT BREAK-EVEN NOR THE GOAL, so
-         * editing anything on a LEADS plan silently replaced its scale and pause rules with
-         * two empty arrays and `rules_unavailable_reason: "no_per_result_break_even"` — the
-         * plan lost its rules for changing a budget. `targetCpaCents` is the per-SALE
-         * break-even and `buildScalePauseRules` correctly refuses it on a lead basis.
-         */
+        // Recompute the game plan's checkpoint schedule for the new duration and setup.
         const audienceStrategy = deriveAudienceStrategy(getAdSetsFromPlan(pd));
         pd.game_plan = buildGamePlan({
           durationDays,
@@ -324,15 +314,6 @@ export async function PATCH(request, { params }) {
           audienceStrategy,
           optimizationEvent,
           hasPixel: false,
-          // The plan's own numbers, off the commitment: break-even is the side check, the goal and
-          // expected cost are what planGoal.js set. Nothing here is priced afresh.
-          targetCpaCents: commitment?.side_check?.break_even_per_result_cents ?? null,
-          breakEvenPerResultCents:
-            commitment?.side_check?.break_even_per_result_cents
-            ?? pd.hypothesis?.expected_unit_economics?.break_even_per_result_cents ?? null,
-          goalCostPerResultCents: commitment?.goal_cost_per_result_cents ?? null,
-          expectedCpaCents: commitment?.expected_cost_per_result_cents || pd.expected_cpa_cents || null,
-          objective: metaObj,
         });
       }
 

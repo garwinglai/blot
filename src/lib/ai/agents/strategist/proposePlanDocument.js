@@ -18,8 +18,6 @@ import { runGuardrails } from "@/lib/ads/guardrails";
 import { llmPlanToPlanData } from "@/lib/ads/plan/llmPlanToPlanData";
 import { BUDGET_TIERS, getBudgetTier } from "@/lib/ads/business/tiers";
 import { calculateBreakEvenCPA, projectCpaFromFunnel, projectPlanEconomics, recommendedLearningDailyCents } from "@/lib/ads/business/mathHelpers";
-import { valuePerResult } from "@/lib/ads/business/valuePerResult";
-import { resolveBreakEvenPerResult } from "@/lib/ads/business/resolveBreakEvenPerResult";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
 import { buildCampaignStructure } from "@/lib/ads/draft/buildCampaignStructure";
 import { getAdSetsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
@@ -588,61 +586,12 @@ export function createProposePlanDocumentTool(context) {
 
       // ── DETERMINISTIC: Game plan with checkpoint schedule ──
       const audienceStrategy = deriveAudienceStrategy(adSets);
-      /**
-       * ⚠️ WHAT ONE RESULT OF THIS CAMPAIGN COSTS TO BREAK EVEN ON — not what one SALE
-       * does. `targetCpaCents` above is aov × margin, which is a sale, and on a LEADS
-       * campaign the two differ by the close rate. Feeding the sale number to the
-       * scale/pause rules is how a brief came to say "scale when a lead costs under
-       * $29.50" against a real per-lead break-even of $11.06.
-       *
-       * ⚠️ READ THE HYPOTHESIS FIRST — DO NOT RE-DERIVE IT HERE.
-       *
-       * This block used to only recompute the number locally from `args`, and the
-       * comment claimed it "uses the same valuePerResult helper buildHypothesis
-       * uses, so plan-time and the brief cannot disagree." It did not. buildHypothesis
-       * passed a fourth argument this call never had — `benchmarkCloseRatePct`, a
-       * cited signup-to-paid rate pulled off the bands — so on a LEADS campaign
-       * where the owner never stated a close rate, the hypothesis resolved a real
-       * per-result value and this recompute resolved null.
-       *
-       * ⚠️ THAT ARGUMENT NO LONGER EXISTS (owner's rule, 2026-09-21: no guessed close rates
-       * or lifetime values), so both sides now resolve null on such a plan and the scale/pause
-       * rules anchor on the GOAL instead. The lesson that put this comment here still stands
-       * on its own: read the hypothesis, do not become a second producer of its numbers.
-       *
-       * The consequence shipped: live plan 6dfaf726 carries
-       * `expected_unit_economics.break_even_per_result_cents: 1106` and, in the same
-       * plan_data, `game_plan.rules_unavailable_reason: "no_per_result_break_even"`
-       * with both rule arrays empty. The plan knew a lead breaks even at $11.06 and
-       * still told the owner it could not say when to scale or pause.
-       *
-       * So the hypothesis is now the source and the local recompute is only the
-       * fallback for a caller that has no hypothesis (v4). Two producers of one
-       * number is what caused this; the fix is to stop being the second producer.
-       */
-      const resultValue = valuePerResult({
-        objective: metaObjective,
-        aovCents,
-        leadValueCents: args.lead_value_cents || null,
-        closeRatePct: args.close_rate_pct || null,
-      });
-      const breakEvenPerResultCents = resolveBreakEvenPerResult({
-        hypothesisCents:
-          prefilled?.hypothesis?.expected_unit_economics?.break_even_per_result_cents ?? null,
-        resultValue,
-        marginPercent,
-      });
-
       const gamePlan = buildGamePlan({
         durationDays,
         userExperienceLevel: args.user_experience_level || "new",
         audienceStrategy,
         optimizationEvent,
         hasPixel: businessProfile?.hasPixel || false,
-        targetCpaCents,
-        breakEvenPerResultCents,
-        expectedCpaCents: args.expected_cpa_cents || null,
-        objective: metaObjective,
       });
 
       // ── Warnings ──

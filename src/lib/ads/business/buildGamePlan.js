@@ -7,14 +7,12 @@
  * - Audience strategy (lookalike campaigns get audience comparison)
  * - Optimization event (ADD_TO_CART gets adjusted thresholds)
  *
- * Contingencies are deterministic runtime triggers still read by
- * evaluateCheckpoints.js. Phase 4D adds scaling_rules + pausing_rules:
- * dollar-anchored, objective-aware rules surfaced to the user in the
- * plan brief. These do not replace contingencies — they are the
- * user-facing contract; contingencies remain the runtime signal names.
+ * ⚠️ NO SCALE/PAUSE RULES (removed 2026-10-29). It used to carry scaling_rules and pausing_rules
+ * built from unsourced multipliers (scale under break-even / 1.5, pause over 2x break-even), which
+ * nothing read and which, followed, would keep a campaign losing money on every sale. Scale and
+ * pause are the analysis's call, judged against break-even, the goal and results_vs_reference.
  */
 
-import { buildScalePauseRules } from "./buildScalePauseRules";
 import { getAdSetAudienceRole } from "@/lib/ads/draft/getCampaignsFromPlan";
 
 /**
@@ -24,13 +22,6 @@ import { getAdSetAudienceRole } from "@/lib/ads/draft/getCampaignsFromPlan";
  * @param {string} params.audienceStrategy - cold | cold_plus_lookalike | full_funnel
  * @param {string} params.optimizationEvent - PURCHASE, ADD_TO_CART, LEAD, etc.
  * @param {boolean} params.hasPixel - Whether active Meta pixel exists
- * @param {number|null} [params.targetCpaCents] - Per-SALE break-even (aov × margin)
- * @param {number|null} [params.breakEvenPerResultCents] - Break-even for ONE RESULT of this
- *   campaign. On SALES that equals targetCpaCents; on LEADS it is smaller by the close
- *   rate, and without it the scale/pause rules refuse to emit rather than grade a lead
- *   against a sale. See buildScalePauseRules' header.
- * @param {number|null} [params.expectedCpaCents] - Phase 4C Bayesian projection, nullable
- * @param {string|null} [params.objective] - Meta objective (OUTCOME_SALES, OUTCOME_LEADS, etc.)
  * @returns {Object} game_plan
  */
 export function buildGamePlan({
@@ -39,11 +30,6 @@ export function buildGamePlan({
   audienceStrategy = "cold",
   optimizationEvent = "PURCHASE",
   hasPixel = false,
-  targetCpaCents = null,
-  breakEvenPerResultCents = null,
-  goalCostPerResultCents = null,
-  expectedCpaCents = null,
-  objective = null,
 }) {
   const checkpoints = buildCheckpoints({
     durationDays,
@@ -54,13 +40,6 @@ export function buildGamePlan({
   });
 
   const contingencies = buildContingencies(optimizationEvent);
-  const scalePauseRules = buildScalePauseRules({
-    targetCpaCents,
-    breakEvenPerResultCents,
-    goalCostPerResultCents,
-    expectedCpaCents,
-    objective,
-  });
 
   return {
     user_type: userExperienceLevel === "new" ? "new_advertiser"
@@ -69,9 +48,6 @@ export function buildGamePlan({
     launch_date: null, // set when pushed to Meta (full ISO timestamp)
     checkpoints,
     contingencies,
-    scaling_rules: scalePauseRules.scaling_rules,
-    pausing_rules: scalePauseRules.pausing_rules,
-    rules_unavailable_reason: scalePauseRules.rules_unavailable_reason || null,
     next_checkpoint_day: checkpoints.length > 0 ? checkpoints[0].day : null,
   };
 }
