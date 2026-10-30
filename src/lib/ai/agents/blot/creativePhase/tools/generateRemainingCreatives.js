@@ -24,13 +24,11 @@ import {
   verifyPlan, resolvePlanId, loadDraft,
 } from "./sharedHelpers";
 import { startGeneration } from "./startGeneration";
-import { writeOpenBoxes, isBlankBox } from "../generation/writeOpenBoxes";
+import { writeOpenBoxes } from "../generation/writeOpenBoxes";
+import { blankAdAngles } from "./blankAdAngles";
 import { ANGLE_NAME } from "../../oneBlot/oneBlot";
 import { deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { getPlanProductForCreative } from "@/lib/ads/plan/planAccessors";
-
-const NO_ANGLES = "Nothing was built. These ads have no angle yet. Call this again with angles: one for each of these ads, the one you would bet on, each a different bet from the campaign's other ads and from each other. "
-  + "They asked you to build, so do not ask them.";
 
 export function createGenerateRemainingCreativesTool(ctx) {
   const { supabase, userId } = ctx;
@@ -42,16 +40,17 @@ export function createGenerateRemainingCreativesTool(ctx) {
       "gets image + copy generated and committed automatically (no per-card click). Runs in " +
       "the background; the editor fills in live and a message announces completion. Your " +
       "reply for THIS turn should be brief ('Building the rest now — they'll fill in on the " +
-      "left as each one lands.'). Every open ad with no angle yet needs one from you in angles: " +
-      "asking you to build is asking you to pick, so pick without asking.",
+      "left as each one lands.'). Every open ad with no angle yet needs its angle in angles, settled " +
+      "with the owner: put angles up for those ads and ask before calling this, unless they told you to pick.",
     inputSchema: z.object({
       angles: z.array(z.object({
         ad_index: z.number().int().min(0).describe("The ad (0-based), from [THIS PLAN]'s roll call."),
         angle: z.string().max(600).describe("Who to market to and why they would buy."),
         name: z.string().max(60).optional().describe(ANGLE_NAME),
-      })).optional().describe("One per open ad that has no angle yet: the angle you would bet on, each a different bet from the campaign's other ads and from each other."),
+      })).optional().describe("One per open ad that has no angle yet: the angle the owner chose for it in chat (when they told you to pick, the one you would bet on), each a different bet from the campaign's other ads and from each other."),
+      owner_left_angles_to_you: z.boolean().optional().describe("True ONLY when the owner's own words hand you the choice of angles ('you pick', 'your call on the angles'). A request to build ('build the rest', 'build them for me') is not that: put angles up first."),
     }),
-    execute: async ({ angles = [] } = {}) => {
+    execute: async ({ angles = [], owner_left_angles_to_you: leftToBlot = false } = {}) => {
       // Creative-phase pins the plan on ctx. In the planning chat (post
       // build_campaign), there's no creativePhasePlanId — fall back to the most
       // recent plan for THIS conversation so "rerun the failed ad" works right
@@ -87,15 +86,10 @@ export function createGenerateRemainingCreativesTool(ctx) {
         // buildCohortCreatives builds the first ads too, honoring each box's
         // provided-image mode. This tool owns the lifecycle framing — flip to
         // generating, run in the background, settle to ready_for_edit + announce.
-        // ⚠️ THE ANGLE OF A BLANK AD IS BLOT'S (one angle engine, owner call 2026-10-30): the build
-        // button is the owner asking Blot to build, so Blot picks in this turn and the writer never does.
-        const given = (angles || []).filter((a) => String(a?.angle || "").trim());
-        const chosen = new Map(given.map((a) => [a.ad_index, a.angle.trim()]));
-        const names = new Map(given.filter((a) => a.name?.trim()).map((a) => [a.ad_index, a.name.trim()]));
-        const missing = openBoxes.filter((b) => isBlankBox(b) && !chosen.has(b.ad_index));
-        if (missing.length) {
-          return JSON.stringify({ error: "needs_angles", ads: missing.map((b) => `Ad ${b.ad_index + 1}`), hint: NO_ANGLES });
-        }
+        // An empty ad's angle is chosen by the owner in chat, never by the writer (blankAdAngles.js).
+        const settled = blankAdAngles({ openBoxes, angles, leftToBlot, history: ctx.history });
+        if (settled.error) return settled.error;
+        const { chosen, names } = settled;
         // ⚠️ AN OPEN BOX WITH NO V2 IDEA IS WRITTEN FIRST (migration item 3, 2026-10-02): seeded from an
         // older angle lock, or added from the Ads page and never discussed, it would otherwise draw on
         // the old art director. Each gets its own ad from the one writer, a different bet from the rest.
