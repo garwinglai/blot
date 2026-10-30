@@ -3,8 +3,7 @@
  * (ages, gender, Advantage+ audience) or where it reaches (countries or US states).
  *
  * Surfaces a HITL ApprovalCard. The Meta write happens on approval in the execute route, which
- * reads the live targeting, applies the change, validates (Meta validate_only), writes, and
- * reads it back. Every one of these is a significant edit, so the ad set re-learns.
+ * reads the live targeting, applies the change, writes, and reads it back. Every one of these is a significant edit, so the ad set re-learns.
  *
  * The conversion event is NOT editable here (immutable on a published ad set). A local radius
  * is not either: it needs a street address, which the Setup tab collects.
@@ -39,7 +38,7 @@ export function createEditAdSetTool(context) {
       "changes, the rest stays as it is on Meta. Gender and a maximum age need advantage_audience false. " +
       "edit 'geo': the countries or US states it runs in, replacing today's. Get entity_id from the " +
       "campaign context. This RESTARTS Meta's learning phase, shown as a warning on the card. Nothing " +
-      "hits Meta until the user approves; Meta validates the change first.",
+      "hits Meta until the user approves.",
     inputSchema: z.object({
       entity_id: z.string().describe("Meta ad set ID to edit"),
       entity_name: z.string().describe("Ad set name, for the confirm step"),

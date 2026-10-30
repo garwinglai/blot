@@ -1,15 +1,15 @@
 /**
  * Ad set settings changed on an ad set that is already delivering.
  *
- * ⚠️ TARGETING IS READ, MERGED, VALIDATED, WRITTEN AND READ BACK — IN THAT ORDER, EVERY TIME.
+ * ⚠️ TARGETING IS READ, MERGED, WRITTEN AND READ BACK — IN THAT ORDER, EVERY TIME.
  * Meta replaces the whole targeting spec on an update, so an edit that does not start from
  * the live spec silently drops the locations, the exclusions or the placements it did not
  * mention. The merge itself is pure and tested (lib/ads/meta/liveTargetingEdit); this file is
  * the IO around it.
  *
- * ⚠️ VALIDATE FIRST, BECAUSE THE OWNER APPROVES BEFORE THE API DOES. Meta's validate_only
- * mode checks a spec without applying it, which turns "Meta rejected that" from something
- * that happens after the change into something that happens instead of it.
+ * ⚠️ ONE WRITE, NO DRY RUN. Meta rejects an invalid update whole, so "Meta rejected that"
+ * already happens instead of the change. A validate_only call before it bought nothing and
+ * doubled the calls against Meta's per-ad-set rate limit (#613, dogfood 2026-10-29).
  *
  * ⚠️ WHAT IS NOT HERE IS NOT AN OVERSIGHT. The conversion event, the pixel, the conversion
  * location, the attribution window and the billing event are immutable on a published ad set
@@ -18,6 +18,7 @@
  */
 
 import { updateAdSet } from "@/services/meta/adsets/write";
+import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { getAdSet } from "@/services/meta/adsets/read";
 import { resolveUsStateRegionKeys } from "@/services/meta/geo/resolveRegionKeys";
 import { applyTargetingEdit } from "@/lib/ads/meta/liveTargetingEdit";
@@ -25,6 +26,8 @@ import { intentToPlanGeo } from "@/lib/ads/plan/planEditTransforms";
 import { createBudgetSchedules } from "@/services/meta/budgetSchedules";
 import { normalizeBudgetSchedules } from "@/lib/ads/plan/budgetSchedules";
 
+// An edit reads the ad set's settings before and after, never its performance.
+const SETTINGS_ONLY = { insights: false };
 const TARGETING_EDITS = new Set(["audience", "geo", "interests", "custom_audiences", "languages", "placements"]);
 const CAP_STRATEGIES = new Set(["COST_CAP", "LOWEST_COST_WITH_BID_CAP", "TARGET_COST"]);
 
@@ -62,17 +65,36 @@ async function geoLocationsFromIntent(accessToken, intent) {
   throw new Error("That location came back empty. Pick a location and save again.");
 }
 
-/** Read → merge → validate → write → confirm. The one path every targeting edit takes. */
+/**
+ * Read → merge → write → confirm. The one path every targeting edit takes: three light Meta calls.
+ *
+ * ⚠️ NO validate_only DRY RUN AND NO RETRY. Meta rejects an invalid targeting write whole, so a
+ * dry run in the same request bought nothing and doubled the calls that count toward Meta's
+ * "1 call per 30 seconds" limit. A retry that waited out one window failed again in dogfood
+ * (2026-10-29): when Meta says wait, the owner reads that and presses again.
+ */
 async function writeTargeting({ accessToken, entity_id, edit, payload }) {
-  const before = await getAdSet(accessToken, entity_id);
+  // Per-step timing: one approve took 173s in dogfood (2026-10-29) with nothing in the logs to
+  // say whether Meta held the read, the check or the write.
+  const t0 = Date.now();
+  const lap = [];
+  const step = async (name, fn) => { const s0 = Date.now(); try { return await fn(); } finally { lap.push(`${name} ${Date.now() - s0}ms`); } };
+  try {
+    return await writeTargetingSteps({ accessToken, entity_id, edit, payload, step });
+  } finally {
+    dogfoodLog(`[BLOT DOGFOOD] edit_adset ${edit} on ${entity_id}: ${Date.now() - t0}ms (${lap.join(", ")})`);
+  }
+}
+
+async function writeTargetingSteps({ accessToken, entity_id, edit, payload, step }) {
+  const before = await step("read", () => getAdSet(accessToken, entity_id, SETTINGS_ONLY));
   const current = before?.targeting?.raw;
   if (!current) throw new Error("Couldn't read this ad set's current targeting from Meta.");
 
   const targeting = applyTargetingEdit(current, edit, payload);
-  await updateAdSet(accessToken, entity_id, { targeting }, { validateOnly: true });
-  await updateAdSet(accessToken, entity_id, { targeting });
+  await step("write", () => updateAdSet(accessToken, entity_id, { targeting }));
 
-  const after = await getAdSet(accessToken, entity_id);
+  const after = await step("read-back", () => getAdSet(accessToken, entity_id, SETTINGS_ONLY));
   const applied = after?.targeting?.raw || targeting;
 
   // ⚠️ PLACEMENTS ARE CONFIRMED FIELD BY FIELD, NOT JUST RE-READ. Meta has accepted a
@@ -109,8 +131,10 @@ export async function executeEditAdSet({ accessToken, entity_id, actionParams })
       });
     }
     if (edit === "geo") {
+      const g0 = Date.now();
       const geoLocations = actionParams.geo_locations
         || (await geoLocationsFromIntent(accessToken, actionParams.intent));
+      dogfoodLog(`[BLOT DOGFOOD] edit_adset geo lookup on ${entity_id}: ${Date.now() - g0}ms`);
       return writeTargeting({ accessToken, entity_id, edit, payload: { geoLocations } });
     }
     return writeTargeting({ accessToken, entity_id, edit, payload: actionParams });
@@ -121,7 +145,7 @@ export async function executeEditAdSet({ accessToken, entity_id, actionParams })
       const name = String(actionParams.name || "").trim();
       if (!name) throw new Error("An ad set needs a name. Give it one and save again.");
       await updateAdSet(accessToken, entity_id, { name });
-      const after = await getAdSet(accessToken, entity_id);
+      const after = await getAdSet(accessToken, entity_id, SETTINGS_ONLY);
       if (after?.name !== name) throw new Error(`Meta accepted the rename but the ad set still reads "${after?.name}".`);
       return { edit, name };
     }
@@ -130,7 +154,7 @@ export async function executeEditAdSet({ accessToken, entity_id, actionParams })
       // ⚠️ THESE ONLY EXIST UNDER A CAMPAIGN BUDGET. Meta's own words: "to use this field,
       // daily budget must be specified in the Campaign". An ad set holding its own budget
       // gets the error before the API does, because Meta's version of it is unreadable.
-      const before = await getAdSet(accessToken, entity_id);
+      const before = await getAdSet(accessToken, entity_id, SETTINGS_ONLY);
       if (before?.dailyBudget || before?.lifetimeBudget) {
         throw new Error("This ad set holds its own budget, so its amount is the limit. Meta only takes spending limits when the campaign holds the money.");
       }
@@ -140,7 +164,7 @@ export async function executeEditAdSet({ accessToken, entity_id, actionParams })
         throw new Error("The minimum has to be below the maximum.");
       }
       await updateAdSet(accessToken, entity_id, { dailyMinSpendTarget: min, dailySpendCap: max });
-      const after = await getAdSet(accessToken, entity_id);
+      const after = await getAdSet(accessToken, entity_id, SETTINGS_ONLY);
       return {
         edit,
         previous: { min_cents: before?.dailyMinSpendTarget ?? null, max_cents: before?.dailySpendCap ?? null },
@@ -156,7 +180,7 @@ export async function executeEditAdSet({ accessToken, entity_id, actionParams })
       if (CAP_STRATEGIES.has(strategy) && !(capCents > 0)) {
         throw new Error("A cap strategy needs an amount. Tell Meta the most it may pay per result.");
       }
-      const before = await getAdSet(accessToken, entity_id);
+      const before = await getAdSet(accessToken, entity_id, SETTINGS_ONLY);
       if (!before?.dailyBudget && !before?.lifetimeBudget) {
         throw new Error("The campaign holds the budget, so it holds the bid strategy. Change it on the campaign.");
       }
@@ -164,7 +188,7 @@ export async function executeEditAdSet({ accessToken, entity_id, actionParams })
         bidStrategy: strategy,
         bidAmount: CAP_STRATEGIES.has(strategy) ? capCents : null,
       });
-      const after = await getAdSet(accessToken, entity_id);
+      const after = await getAdSet(accessToken, entity_id, SETTINGS_ONLY);
       if (after?.bidStrategy !== strategy) {
         throw new Error(`Meta accepted the change but the bid strategy still reads ${after?.bidStrategy || "unchanged"}.`);
       }
@@ -172,7 +196,7 @@ export async function executeEditAdSet({ accessToken, entity_id, actionParams })
     }
 
     case "dayparting": {
-      const before = await getAdSet(accessToken, entity_id);
+      const before = await getAdSet(accessToken, entity_id, SETTINGS_ONLY);
       if (!before?.lifetimeBudget) {
         throw new Error("Picking specific hours needs a lifetime budget, and this ad set runs on a daily one.");
       }
@@ -190,13 +214,12 @@ export async function executeEditAdSet({ accessToken, entity_id, actionParams })
       if (schedule.length && schedule[0].end_minute <= schedule[0].start_minute) {
         throw new Error("The end hour has to come after the start hour.");
       }
-      await updateAdSet(accessToken, entity_id, { adsetSchedule: schedule }, { validateOnly: true });
       await updateAdSet(accessToken, entity_id, { adsetSchedule: schedule });
       return { edit, previous_schedule: before?.schedule || null, schedule };
     }
 
     case "schedule": {
-      const before = await getAdSet(accessToken, entity_id);
+      const before = await getAdSet(accessToken, entity_id, SETTINGS_ONLY);
       const started = before?.startTime ? new Date(before.startTime).getTime() <= Date.now() : false;
       const updates = {};
       if (!started && actionParams.start_date) updates.startTime = atDay(actionParams.start_date);

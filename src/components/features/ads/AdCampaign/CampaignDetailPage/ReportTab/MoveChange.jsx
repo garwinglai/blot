@@ -19,14 +19,16 @@ function audienceDone(done) {
 export function doneLine(done, money) {
   const whole = (c) => money(c, { precision: "whole" });
   const angle = done.angle ? ` (${done.angle})` : "";
+  // An ad's name can end in its own full stop ("...run themselves."), which doubled up here.
+  const name = done.entity_name ? ` ${done.entity_name.replace(/[.!?]+$/, "")}` : "";
   switch (done.action) {
     case "scale":
       return done.from_cents
         ? `Budget changed from ${whole(done.from_cents)} to ${whole(done.budget_cents)}.`
         : `Budget set to ${whole(done.budget_cents)}.`;
-    case "pause": return `Paused${done.entity_name ? ` ${done.entity_name}` : ""}.`;
-    case "archive": return `Archived${done.entity_name ? ` ${done.entity_name}` : ""}.`;
-    case "resume": return `Turned${done.entity_name ? ` ${done.entity_name}` : ""} back on.`;
+    case "pause": return `Paused${name}.`;
+    case "archive": return `Archived${name}.`;
+    case "resume": return `Turned${name} back on.`;
     case "edit_adset":
       if (done.edit === "audience") return audienceDone(done);
       if (done.edit === "geo") return `Now runs in ${(done.countries || done.us_states || []).join(", ")}.`;

@@ -23,6 +23,12 @@ const TEXT_RULES = [
   { test: /policy|disapprove|not allowed|prohibited|violat/i, msg: "Meta flagged this for a policy reason. Review the ad content and landing page against Meta's advertising policies, then try again." },
 ];
 
+// Meta's rate limits (613 "1 call per 30 seconds", 17/80004 per-account, 4/32 app-wide). Its raw
+// text ("(#613) Calls to this API have exceeded the concurrent request rate limit") reached the
+// approval card verbatim in dogfood. Nothing is wrong with the change: it only needs a pause.
+const RATE_LIMIT_CODES = new Set([4, 17, 32, 613, 80004]);
+const RATE_LIMITED = "Meta limits how quickly changes can be made in a row. Nothing was changed. Wait about 30 seconds, then approve again.";
+
 const GENERIC = "Meta couldn't complete this action. Check the campaign in Meta Ads Manager, then try again.";
 
 export function humanizeMetaError(err) {
@@ -30,6 +36,7 @@ export function humanizeMetaError(err) {
   const meta = err.metaError || {};
   const subcode = err.subcode || meta.error_subcode;
   if (subcode && SUBCODE_MESSAGES[subcode]) return SUBCODE_MESSAGES[subcode];
+  if (RATE_LIMIT_CODES.has(Number(err.code ?? meta.code))) return RATE_LIMITED;
 
   // Meta's own user-facing message is usually the clearest — prefer it when present.
   if (meta.error_user_msg) {

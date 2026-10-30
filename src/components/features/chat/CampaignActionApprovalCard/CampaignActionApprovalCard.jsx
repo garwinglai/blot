@@ -14,6 +14,7 @@ import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { revalidateAfterAction } from "./revalidateAfterAction";
 import AdSpecPreview from "./AdSpecPreview";
 import { editAdSetVerb, editAdSetResult } from "./editAdSetCopy";
+import { statusVerb, statusSummary } from "./statusCopy";
 import { useMoney } from "@/contexts/CurrencyContext";
 import { getUserTimeZone } from "@/lib/utils/timezone";
 
@@ -215,7 +216,7 @@ export default function CampaignActionApprovalCard({
     const newMetaCampaignId = executeResult?.new_meta_campaign_id;
     const showDuplicateCta = action_type === "duplicate" && (newPlanId || newMetaCampaignId);
     return (
-      <Shell action_type={action_type} edit={payload.edit} entity_name={entity_name}>
+      <Shell action_type={action_type} entity_type={entity_type} edit={payload.edit} entity_name={entity_name}>
         <p className="text-[12px] text-ink/80 leading-snug">{resultSummary || "Done."}</p>
         {showDuplicateCta && (
           <button
@@ -241,7 +242,7 @@ export default function CampaignActionApprovalCard({
   // ── Terminal: dismissed ───────────────────────────────────────────────────
   if (phase === "dismissed") {
     return (
-      <Shell action_type={action_type} edit={payload.edit} entity_name={entity_name}>
+      <Shell action_type={action_type} entity_type={entity_type} edit={payload.edit} entity_name={entity_name}>
         <p className="text-[12px] italic text-slate">{resultSummary}</p>
       </Shell>
     );
@@ -257,7 +258,7 @@ export default function CampaignActionApprovalCard({
   const hasDetail = Boolean(detail) && is_proactive;
 
   return (
-    <Shell action_type={action_type} edit={payload.edit} entity_name={entity_name}>
+    <Shell action_type={action_type} entity_type={entity_type} edit={payload.edit} entity_name={entity_name}>
       {/* A refresh has no plan page behind it — this card is the only place the owner
           sees the whole ad before it exists on Meta, so it shows the whole ad. */}
       {(action_type === "add_creative" || action_type === "add_adset_with_creative") && <AdSpecPreview payload={payload} />}
@@ -375,8 +376,8 @@ export default function CampaignActionApprovalCard({
 
 // ── Sub-components ────────────────────────────────────────────────────────
 
-function Shell({ action_type, edit, entity_name, children }) {
-  const verb = action_type === "edit_adset" ? editAdSetVerb(edit) : VERB_COPY[action_type] || "Suggested change";
+function Shell({ action_type, entity_type, edit, entity_name, children }) {
+  const verb = action_type === "edit_adset" ? editAdSetVerb(edit) : statusVerb(action_type, entity_type) || VERB_COPY[action_type] || "Suggested change";
   return (
     <div className="mt-2 rounded-lg border border-slate/15 px-4 py-3.5">
       <div className="mb-2.5">
@@ -493,8 +494,7 @@ function buildTersePrimary(p, money) {
     return `Starts "${p.new_adset_name}", a new ad set with the same audience and settings as ${p.entity_name || "the ad set"}${ages}, ${spend}, with this ad as its first.`;
   }
   if (t === "archive") return "I'll stop managing it. Your data stays in Meta.";
-  if (t === "pause") return "Ads stop delivering. Resume anytime.";
-  if (t === "resume") return "Ads start delivering again.";
+  if (t === "pause" || t === "resume") return statusSummary(t, p.entity_type, p.parent_paused);
   if (t === "set_account_spend_cap") {
     if (p.remove_cap) return "Removes the spending limit on your whole account.";
     return `Sets the limit on your whole account to ${money(p.new_cap_cents, { precision: "whole" })}.`;
@@ -543,7 +543,7 @@ function sourceLabel(source) {
 function buildResultSummary(action_type, payload, data, money) {
   const ent = payload.entity_type === "adset" ? "ad set" : payload.entity_type;
   if (action_type === "pause") return `Paused ${ent} on Meta.`;
-  if (action_type === "resume") return `Resumed ${ent} on Meta.`;
+  if (action_type === "resume") return payload.parent_paused ? `Turned the ${ent} on. It delivers once the ${payload.parent_paused} is on too.` : `Resumed ${ent} on Meta.`;
   if (action_type === "archive") return `Archived ${ent} on Meta. This is permanent.`;
   if (action_type === "edit_adset") return editAdSetResult(payload, data) || `Now running on ${humanizePlatforms(data?.result?.publisher_platforms || payload.publisher_platforms)}. Meta is re-learning.`;
   if (action_type === "add_creative") return `Added to ${payload.entity_name || "the ad set"}. Meta is reviewing it now and it starts delivering once that clears.`;

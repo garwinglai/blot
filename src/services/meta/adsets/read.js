@@ -53,13 +53,18 @@ export async function getAdSetsByAccount(accessToken, adAccountId, options = {})
   return (response.data || []).map((adset) => transformAdSet(adset, null));
 }
 
-export async function getAdSet(accessToken, adsetId) {
+/**
+ * `{ insights: false }` reads the settings alone. An edit's before/after read never looks at
+ * performance, and the lifetime insights call was the slowest of the six Meta calls one
+ * targeting edit used to make (dogfood, 2026-10-29).
+ */
+export async function getAdSet(accessToken, adsetId, { insights = true } = {}) {
   const client = createMetaClient(accessToken);
   const adset = await client.request(`/${adsetId}`, {
     params: { fields: ADSET_FIELDS },
   });
-  const insights = await getAdSetInsights(accessToken, adsetId);
-  return transformAdSet(adset, insights);
+  const data = insights ? await getAdSetInsights(accessToken, adsetId) : null;
+  return transformAdSet(adset, data);
 }
 
 export async function getAdSetInsights(accessToken, adsetId, options = {}) {

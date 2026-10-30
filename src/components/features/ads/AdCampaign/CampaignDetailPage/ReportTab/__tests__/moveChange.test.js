@@ -20,6 +20,10 @@ describe("MoveChange", () => {
       .toBe("Done: Audience changed: ages 25 to 44, women only, Advantage+ audience off.");
   });
 
+  it("does not double the full stop when the ad's name ends in one", () => {
+    expect(done({ action: "resume", entity_name: "Meta Ads that build and run themselves." })).toBe("Done: Turned Meta Ads that build and run themselves back on.");
+  });
+
   it("says where a location change runs, and placements as before", () => {
     expect(done({ action: "edit_adset", edit: "geo", countries: ["US", "CA"] })).toBe("Done: Now runs in US, CA.");
     expect(done({ action: "edit_adset", publisher_platforms: ["facebook"] })).toBe("Done: Now runs on Facebook.");

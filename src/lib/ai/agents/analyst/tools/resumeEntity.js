@@ -15,6 +15,24 @@ import { createMetaClient } from "@/services/integrations/meta";
 const ENTITY_TYPES = ["campaign", "adset", "ad"];
 const DORMANCY_THRESHOLD_DAYS = 7;
 
+/**
+ * Which parent still holds this ad or ad set off, so the card does not promise delivery.
+ * Turning on an ad inside a paused campaign succeeds on Meta and delivers nothing.
+ * Fails open (null): the card then reads as a plain resume, as it always did.
+ */
+export async function readParentPaused(client, entityType, entityId) {
+  if (entityType === "campaign") return null;
+  try {
+    const fields = entityType === "ad" ? "campaign{effective_status},adset{effective_status}" : "campaign{effective_status}";
+    const node = await client.request(`/${entityId}`, { params: { fields } });
+    if (node?.campaign?.effective_status && node.campaign.effective_status !== "ACTIVE") return "campaign";
+    if (node?.adset?.effective_status && node.adset.effective_status !== "ACTIVE") return "ad set";
+  } catch (err) {
+    console.warn("[resumeEntity] parent status read failed:", err.message);
+  }
+  return null;
+}
+
 export function createResumeEntityTool(context) {
   const { hasCampaignContext, supabase, userId, metaAccessToken } = context || {};
 
@@ -96,10 +114,15 @@ export function createResumeEntityTool(context) {
       }
       // If we don't know how long it's been dormant, stay silent — no hedging.
 
+      const parentPaused = metaAccessToken
+        ? await readParentPaused(createMetaClient(metaAccessToken), entity_type, entity_id)
+        : null;
+
       const pendingAction = {
         action: "campaign_action",
         payload: {
           action_type: "resume",
+          parent_paused: parentPaused,
           entity_type,
           entity_id,
           entity_name,
