@@ -22,10 +22,10 @@ import { ideaToConcept } from "@/lib/ads/creative/v2/ideasToMenu";
 import { startImageProgress } from "../imageTools/imageProgress";
 import { writeAdsForTool, withNotes } from "./writeAdsForTool";
 import { ownerTyped, withCurrentUserMessage } from "./ownerQuote";
-import { ANGLE_FIELD } from "../oneBlot/oneBlot";
+import { ANGLE_FIELD, ANGLE_NAME } from "../oneBlot/oneBlot";
 
 const angleSchema = z.object({
-  name: z.string().max(200).describe("The bold line it opened with in the chat."),
+  name: z.string().max(60).describe(ANGLE_NAME),
   angle: z.string().max(2000).describe(ANGLE_FIELD),
   words: z.string().max(500).optional().describe("Exact words for the ad, ONLY when you and the owner settled them."),
   picture: z.string().max(2000).optional().describe("What was agreed about the picture, ONLY when it was settled."),

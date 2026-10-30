@@ -36,6 +36,13 @@ export const ANGLE_LIST = "List them as bullets, never numbers. Each opens with 
 /** What an angle is, wherever a tool takes one. */
 export const ANGLE_FIELD = "Who to market to and why they would buy, as you discussed it.";
 
+/**
+ * ⚠️ THE AD'S NAME IS DATA, NOT THE SENTENCE (owner call 2026-10-30). Once angles were spelled out in
+ * full, the bold sentence became the ad's label, and Meta names cut it at 40 characters ("Eco-conscious
+ * shoppers who want their"). Buyers name ads with short fixed words so Ads Manager can filter by them.
+ */
+export const ANGLE_NAME = "A short name for this angle, 2 to 4 plain words, that names its ad in Ads Manager. When an angle this business has run before comes back, reuse that name word for word so the two can be compared.";
+
 /** When Blot picks the angles itself (a build it was asked for). */
 export const ANGLES_PICK = `${ANGLE_THINKING} Then pick, for each ad, the angle you would bet on, each a different bet.`;
 

@@ -53,9 +53,10 @@ export const isBlankBox = (box) => needsWriting(box) && !box?.angle?.label && !i
 
 /**
  * `angles`: ad_index → the angle Blot chose for a blank box in chat (one angle engine, 2026-10-30).
+ * `names`: ad_index → its short name, which labels the ad in place of the writer's sentence.
  * @returns {Promise<object[]>} the draft's creatives after the write (unchanged when nothing needed it)
  */
-export async function writeOpenBoxes(ctx, { plan, creatives = [], boxes = null, angles = null }) {
+export async function writeOpenBoxes(ctx, { plan, creatives = [], boxes = null, angles = null, names = null }) {
   const toWrite = (boxes || creatives).filter(needsWriting);
   if (!toWrite.length) return creatives;
   const product = planProduct(plan);
@@ -70,7 +71,11 @@ export async function writeOpenBoxes(ctx, { plan, creatives = [], boxes = null, 
   const fromChat = chosen.every(Boolean) ? chosen : null;
   const together = blank.length
     ? writeChatIdeas(ctx, { product, kind: "chat", count: blank.length, angles: fromChat, alreadyMade: otherAdLines(creatives, null) })
-      .then((r) => blank.map((b, i) => [b.ad_index, r.ideas?.[i] || null]))
+      .then((r) => blank.map((b, i) => {
+        const idea = r.ideas?.[i] || null;
+        const name = names?.get?.(b.ad_index);
+        return [b.ad_index, idea && name ? { ...idea, argument: name } : idea];
+      }))
       .catch((err) => {
         console.warn("[writeOpenBoxes] write failed, the boxes build as they are", { count: blank.length, err: err?.message });
         return [];

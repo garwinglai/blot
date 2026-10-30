@@ -42,6 +42,13 @@ describe("writeOpenBoxes", () => {
     expect(writeChatIdeas.mock.calls[0][1]).toMatchObject({ count: 2, angles: ["The skeptic who tried three", "The gift buyer"] });
   });
 
+  it("labels each blank ad with the short name Blot gave it", async () => {
+    saved = [built, { ad_index: 1 }, { ad_index: 2 }];
+    const angles = new Map([[1, "The skeptic who tried three"], [2, "The gift buyer"]]);
+    await writeOpenBoxes({ supabase: {}, userId: "u", creativePhasePlanId: "p" }, { plan: { id: "p", plan_data: {} }, creatives: saved, angles, names: new Map([[1, "Skeptics"]]) });
+    expect([saved[1].angle.label, saved[2].angle.label]).toEqual(["Skeptics", "Bet 2"]);
+  });
+
   it("writes an ad that has its own angle on its own", async () => {
     saved = [built, { ad_index: 1, angle: { label: "Free returns" } }, { ad_index: 2 }];
     await writeOpenBoxes({ supabase: {}, userId: "u", creativePhasePlanId: "p" }, { plan: { id: "p", plan_data: {} }, creatives: saved });

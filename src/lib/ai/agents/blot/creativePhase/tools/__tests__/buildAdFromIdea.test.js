@@ -53,6 +53,11 @@ describe("build_ad_from_idea", () => {
     expect(patches[0]).toMatchObject({ status: "generating", generation_only_ad_indexes: [2], canceled_at: null, generation_progress: { total: 1, completed: 0 } });
   });
 
+  it("labels the ad with its short name, not the writer's sentence (2026-10-30)", async () => {
+    await run({ angle: "Founders turned away by agencies who still want expert campaigns", name: "Agency rejects" });
+    expect(draft.creatives[2].angle.label).toBe("Agency rejects");
+  });
+
   it("carries a picture agreed in chat after what the owner said", async () => {
     await run({ angle: "Straight answers", owner_said: "yes, that one", picture: "a phone on a desk with \"Ask anything\"" });
     expect(writeChatIdeas.mock.calls[0][1].ownerSaid).toBe('yes, that one. Agreed about the picture: a phone on a desk with "Ask anything"');

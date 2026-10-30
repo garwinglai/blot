@@ -19,7 +19,7 @@ import { otherAdLines } from "@/lib/ads/creative/v2/reviseAd";
 import { writeChatIdeas } from "@/lib/ai/agents/blot/imageTools/makeChatAds";
 import { startImageProgress } from "@/lib/ai/agents/blot/imageTools/imageProgress";
 import { writerAsk } from "@/lib/ai/agents/blot/imageTools/generateAd";
-import { ANGLE_FIELD } from "@/lib/ai/agents/blot/oneBlot/oneBlot";
+import { ANGLE_FIELD, ANGLE_NAME } from "@/lib/ai/agents/blot/oneBlot/oneBlot";
 import { planProduct } from "../generation/writeOpenBoxes";
 import { loadDraftAdScope, NO_OPEN_AD } from "./draftAdScope";
 import { updateDraft } from "./sharedHelpers";
@@ -44,6 +44,7 @@ export function createBuildAdFromIdeaTool(ctx) {
       + "Say nothing about what the ad, its picture or its cards will be before you call it: the ad writer decides that, and you report what it wrote.",
     inputSchema: z.object({
       angle: z.string().max(600).optional().describe(`${ANGLE_FIELD} A different bet from the campaign's other ads.`),
+      name: z.string().max(60).optional().describe(`With angle: ${ANGLE_NAME}`),
       picture: z.string().max(600).optional().describe("Anything you and the owner agreed about the picture, with any agreed line for the image in quotes. Leave off and the writer designs it."),
       ad_index: z.number().int().min(0).optional().describe("The ad to build (0-based). Defaults to the ad open in the editor, else the first not yet built."),
       owner_said: z.string().max(400).optional().describe("What they said about this ad, quoted."),
@@ -54,7 +55,7 @@ export function createBuildAdFromIdeaTool(ctx) {
       // Campaign drafts only, while the switch is on (owner call 2026-10-03).
       ...(CAROUSEL_ADS_ENABLED && { carousel: z.boolean().optional().describe("True when they want this ad as a carousel of square cards, or it argues in steps a swipe shows best. It is written and drawn card by card.") }),
     }),
-    execute: async ({ angle, picture, ad_index, owner_said, reference_image_name, reference_mode, own_ad_image_name, new_take_on_ad, carousel = false }) => {
+    execute: async ({ angle, name, picture, ad_index, owner_said, reference_image_name, reference_mode, own_ad_image_name, new_take_on_ad, carousel = false }) => {
       const chosen = String(angle || "").trim();
       // "Ask Blot to build it" is never their answer: what the ad should be is asked first.
       if (isButtonBuild(ctx?.userMessage) && !chosen && !reference_image_name && !own_ad_image_name) return ASK_FIRST(false);
@@ -93,7 +94,8 @@ export function createBuildAdFromIdeaTool(ctx) {
           alreadyMade: otherAdLines(draft.creatives.filter((c) => !sameAngle.includes(c)), draft.adIndex), reference, carousel: asCarousel,
           newTakeOf: sameAngle.length ? sameAngle.map((c) => ({ words: c.angle.hook || "", picture: c.angle.design?.picture || "" })) : null,
         });
-        const idea = ideas?.[0];
+        // The ad is named by its short name, not the writer's sentence (ANGLE_NAME).
+        const idea = ideas?.[0] && name?.trim() ? { ...ideas[0], argument: name.trim() } : ideas?.[0];
         if (!idea) { progress.clear(); return JSON.stringify({ error: "Couldn't write the ad.", suggestion: "Try again in a moment." }); }
         const written = await updateDraft(ctx.supabase, ctx.userId, draft.planId, (creatives) => ({
           creatives: creatives.map((c) => (c?.ad_index === draft.adIndex ? { ...withIdea(c, idea), ...(provided && { provided_image: provided }) } : c)),

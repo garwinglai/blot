@@ -25,6 +25,7 @@ import {
 } from "./sharedHelpers";
 import { startGeneration } from "./startGeneration";
 import { writeOpenBoxes, isBlankBox } from "../generation/writeOpenBoxes";
+import { ANGLE_NAME } from "../../oneBlot/oneBlot";
 import { deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { getPlanProductForCreative } from "@/lib/ads/plan/planAccessors";
 
@@ -47,6 +48,7 @@ export function createGenerateRemainingCreativesTool(ctx) {
       angles: z.array(z.object({
         ad_index: z.number().int().min(0).describe("The ad (0-based), from [THIS PLAN]'s roll call."),
         angle: z.string().max(600).describe("Who to market to and why they would buy."),
+        name: z.string().max(60).optional().describe(ANGLE_NAME),
       })).optional().describe("One per open ad that has no angle yet: the angle you would bet on, each a different bet from the campaign's other ads and from each other."),
     }),
     execute: async ({ angles = [] } = {}) => {
@@ -87,7 +89,9 @@ export function createGenerateRemainingCreativesTool(ctx) {
         // generating, run in the background, settle to ready_for_edit + announce.
         // ⚠️ THE ANGLE OF A BLANK AD IS BLOT'S (one angle engine, owner call 2026-10-30): the build
         // button is the owner asking Blot to build, so Blot picks in this turn and the writer never does.
-        const chosen = new Map((angles || []).filter((a) => String(a?.angle || "").trim()).map((a) => [a.ad_index, a.angle.trim()]));
+        const given = (angles || []).filter((a) => String(a?.angle || "").trim());
+        const chosen = new Map(given.map((a) => [a.ad_index, a.angle.trim()]));
+        const names = new Map(given.filter((a) => a.name?.trim()).map((a) => [a.ad_index, a.name.trim()]));
         const missing = openBoxes.filter((b) => isBlankBox(b) && !chosen.has(b.ad_index));
         if (missing.length) {
           return JSON.stringify({ error: "needs_angles", ads: missing.map((b) => `Ad ${b.ad_index + 1}`), hint: NO_ANGLES });
@@ -95,7 +99,7 @@ export function createGenerateRemainingCreativesTool(ctx) {
         // ⚠️ AN OPEN BOX WITH NO V2 IDEA IS WRITTEN FIRST (migration item 3, 2026-10-02): seeded from an
         // older angle lock, or added from the Ads page and never discussed, it would otherwise draw on
         // the old art director. Each gets its own ad from the one writer, a different bet from the rest.
-        const written = await writeOpenBoxes(ctx, { plan, creatives, boxes: openBoxes, angles: chosen });
+        const written = await writeOpenBoxes(ctx, { plan, creatives, boxes: openBoxes, angles: chosen, names });
         await startGeneration(supabase, userId, planId, { creatives: written });
 
         // No background promise here any more. Flipping the status IS the
