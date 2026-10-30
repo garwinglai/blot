@@ -1275,6 +1275,11 @@ async function resolveBusinessContext(adminClient, userId, entity) {
     if (byKey.retained_periods?.value > 0) context.retained_periods = byKey.retained_periods.value;
     // An owner-stated average sale value is the most accurate per-sale revenue — prefer it.
     if (byKey.avg_sale_value_cents?.value > 0) context.aov_cents = byKey.avg_sale_value_cents.value;
+    // The goal the owner set on a campaign built outside Blot (the goal card). A Blot-built plan's
+    // goal is its commitment, which wins; this only fills the gap, so the read grades against it.
+    if (context.goal_cost_per_result_cents == null && byKey.goal_cost_per_result_cents?.value > 0) {
+      context.goal_cost_per_result_cents = byKey.goal_cost_per_result_cents.value;
+    }
   } catch {}
 
   // Margin is GROSS (Option B): we have product margin but not shipping, payment

@@ -75,6 +75,8 @@ export async function upsertLedgerItems(adminClient, userId, campaignId, advisor
       analysis_at: runAt,
       ...(a.fact_key ? { fact_key: a.fact_key } : {}),
       ...(a.answer_kind ? { answer_kind: a.answer_kind } : {}),
+      // Blot's recommended answer, pre-filled on the card (a goal it proposes, say).
+      ...(a.suggested_value > 0 ? { suggested_value: a.suggested_value } : {}),
       ...(a.monitor ? { monitor: a.monitor } : {}),
       // WHICH page a page fix is about. Still load-bearing: findPriorDestinationCheck matches on
       // it to void a stale read once the owner says they fixed that page. The screenshot-section

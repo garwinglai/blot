@@ -36,6 +36,12 @@ describe("buildAnswerUpdate", () => {
     expect(fact).toEqual({ key: "lead_close_rate", value: 0.25, unit: "ratio" });
   });
 
+  // A goal is what ONE campaign is held to. Saved business-wide it would become every campaign's bar.
+  it("stores a goal on this campaign only, accepted straight from Blot's pre-filled suggestion", () => {
+    const { update } = buildAnswerUpdate(question({ fact_key: "goal_cost_per_result_cents", answer_kind: "dollars", suggested_value: 38 }), "$38.00", NOW);
+    expect(update).toMatchObject({ is_durable_fact: true, fact_key: "goal_cost_per_result_cents", fact_value: 3800, fact_unit: "cents", fact_scope: "campaign" });
+  });
+
   it("stores money in cents, converted once here", () => {
     const { update } = buildAnswerUpdate(question({ fact_key: "avg_sale_value_cents", answer_kind: "dollars" }), "$250", NOW);
     expect(update.fact_value).toBe(25000);

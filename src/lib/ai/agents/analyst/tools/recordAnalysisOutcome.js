@@ -23,6 +23,16 @@ import { z } from "zod";
 // never cents). We do the one conversion to storage here: percent→fraction, dollars→cents. The
 // fact_key may end in _cents (that's the storage column), but the INPUT is always dollars — this is
 // the single place the ×100 happens, so the model must never pre-convert (the $250→$25k bug).
+/**
+ * Facts that belong to ONE campaign, whatever scope the caller asked for. A close rate is true of
+ * the business, but a goal is what this campaign is held to: saved business-wide, one owner's
+ * $38-a-lead goal would become every campaign's bar.
+ */
+export const CAMPAIGN_ONLY_FACTS = new Set(["goal_cost_per_result_cents"]);
+
+/** The scope a fact is stored under: campaign-only keys always on this campaign. */
+export const factScopeFor = (key, asked) => (CAMPAIGN_ONLY_FACTS.has(key) ? "campaign" : asked || "business");
+
 export function normalizeFactValue(value, unit) {
   const n = Number(value);
   if (!Number.isFinite(n)) return null;
@@ -114,7 +124,7 @@ export function createRecordAnalysisOutcomeTool(context) {
             // 'cents' (the economics reader + continuity read the value in that unit). A rate stays a
             // fraction. This keeps fact_value and fact_unit consistent (the input was dollars).
             update.fact_unit = durable_fact.unit === "dollars" ? "cents" : durable_fact.unit;
-            update.fact_scope = durable_fact.scope || "business";
+            update.fact_scope = factScopeFor(durable_fact.key, durable_fact.scope);
             // A durable fact changes the read (and often the math), so the owner should Reanalyze.
             suggestsReanalysis = true;
           }

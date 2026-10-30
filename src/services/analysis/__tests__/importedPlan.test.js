@@ -59,17 +59,26 @@ describe("buildPlanSummary on an outside campaign", () => {
   it("hands the read only its own thread, never a strategy or a bar", () => {
     const fresh = importedPlanData(DETAIL, "meta_1");
     expect(isImportedPlan(fresh)).toBe(true);
-    expect(buildPlanSummary(fresh)).toEqual({ built_outside_blot: true, living_state: null });
+    expect(buildPlanSummary(fresh)).toEqual({ built_outside_blot: true, goal: null, living_state: null });
 
     const later = { ...fresh, living_state: { thesis_status: "holding", phase: "reading", decided: [], watching_for: [{ watch: "cost per sale under $40", decision: "raise the budget" }] } };
     const summary = buildPlanSummary(later);
-    expect(Object.keys(summary).sort()).toEqual(["built_outside_blot", "living_state"]);
+    expect(Object.keys(summary).sort()).toEqual(["built_outside_blot", "goal", "living_state"]);
     expect(summary.living_state.watching_for).toHaveLength(1);
   });
 
   // Rows the old generator wrote carry a goal and forecast it made up. They must not reach the read.
   it("ignores the made-up numbers on an old generated plan", () => {
     const old = { source: "meta_inferred", objective: "OUTCOME_SALES", predictions: { breakEvenCpaCents: 3800 }, aov_cents: 9000, assessment: { headline: "Hitting plan triggers" } };
-    expect(buildPlanSummary(old)).toEqual({ built_outside_blot: true, living_state: null });
+    expect(buildPlanSummary(old)).toEqual({ built_outside_blot: true, goal: null, living_state: null });
+  });
+
+  // The goal card: once the owner sets a goal, the read grades against it and knows what it rests on.
+  it("carries the goal the owner set, and whether it was Blot's suggestion", () => {
+    const pd = importedPlanData(DETAIL, "meta_1");
+    const accepted = { goal_cost_per_result_cents: { value: 3800, suggested: 38, why: "Your best week cost $34.", at: "2026-10-29T00:00:00Z" } };
+    expect(buildPlanSummary(pd, accepted).goal).toEqual({ cost_per_result_cents: 3800, basis: "blot_suggestion_accepted", why: "Your best week cost $34.", set_at: "2026-10-29T00:00:00Z" });
+    const typed = { goal_cost_per_result_cents: { value: 3000, suggested: 38, why: "Your best week cost $34.", at: "2026-10-29T00:00:00Z" } };
+    expect(buildPlanSummary(pd, typed).goal).toEqual({ cost_per_result_cents: 3000, basis: "owner_stated", set_at: "2026-10-29T00:00:00Z" });
   });
 });

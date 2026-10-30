@@ -20,6 +20,12 @@ describe("fmtPlanContext", () => {
     expect(s).toContain("Watching for (did it happen?): cost per sale under $40 → raise the budget");
   });
 
+  it("shows the goal the owner set on a campaign built outside Blot", () => {
+    const s = fmtPlanContext({ built_outside_blot: true, goal: { cost_per_result_cents: 3800, basis: "blot_suggestion_accepted" }, living_state: null });
+    expect(s).toContain("Goal: $38.00 per result, set by the owner from Blot's suggestion");
+    expect(s).not.toContain("none recorded");
+  });
+
   it("leads with the goal and the expected cost, and keeps break-even as a side check", () => {
     const s = fmtPlanContext({
       objective: "OUTCOME_LEADS",

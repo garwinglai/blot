@@ -1,4 +1,4 @@
-import { normalizeFactValue } from "@/lib/ai/agents/analyst/tools/recordAnalysisOutcome";
+import { normalizeFactValue, factScopeFor } from "@/lib/ai/agents/analyst/tools/recordAnalysisOutcome";
 
 /**
  * The owner answering a question from its card, with no chat in between.
@@ -53,6 +53,6 @@ export function buildAnswerUpdate(existing, answer, nowIso) {
   const value = n == null ? null : normalizeFactValue(n, unit);
   if (value == null) return { error: NEEDS_NUMBER[unit] };
   const fact = { key, value, unit: unit === "dollars" ? "cents" : unit };
-  Object.assign(update, { is_durable_fact: true, fact_key: key, fact_value: value, fact_unit: fact.unit, fact_scope: "business" });
+  Object.assign(update, { is_durable_fact: true, fact_key: key, fact_value: value, fact_unit: fact.unit, fact_scope: factScopeFor(key) });
   return { update, fact };
 }

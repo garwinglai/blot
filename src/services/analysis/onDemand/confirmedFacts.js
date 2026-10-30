@@ -29,7 +29,7 @@ export async function loadConfirmedFacts(adminClient, userId, metaCampaignId) {
     // id we can still use business-scope facts.
     let query = adminClient
       .from("analysis_ledger")
-      .select("title, fact_key, fact_value, fact_unit, fact_scope, campaign_id, resolved_at, created_at")
+      .select("title, detail, signal_data, fact_key, fact_value, fact_unit, fact_scope, campaign_id, resolved_at, created_at")
       .eq("user_id", userId)
       .eq("is_durable_fact", true)
       .in("status", ["answered", "completed"])
@@ -69,6 +69,10 @@ function fact(r) {
     unit: r.fact_unit || null,
     scope: r.fact_scope || "campaign",
     at: r.resolved_at || r.created_at || null,
+    // What Blot said when it asked, and the answer it recommended (0/absent = none). A goal the
+    // owner set by accepting Blot's suggestion rests on Blot's reason; one they typed is theirs.
+    why: r.detail || null,
+    suggested: Number(r.signal_data?.suggested_value) > 0 ? Number(r.signal_data.suggested_value) : null,
   };
 }
 

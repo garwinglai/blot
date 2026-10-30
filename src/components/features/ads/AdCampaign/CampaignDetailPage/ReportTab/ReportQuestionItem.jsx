@@ -2,11 +2,25 @@
 
 import { useState } from "react";
 import { Input } from "@/components/ui/Input";
+import { useMoney } from "@/contexts/CurrencyContext";
 import { MoveOrdinal, AskBlotButton, DismissMoveModal, CardAge, sendToBlot, withTopic } from "./reportMoveParts";
 import { patchLedger } from "./ledgerApi";
 
 // What the field hints, by the unit the analyzer said the answer is in.
 const PLACEHOLDER = { ratio: "For example, 25%", dollars: "For example, $250", number: "For example, 3" };
+
+/**
+ * Blot's recommended answer, written the way the owner would type it, so accepting it is one press.
+ * Dollars arrive as dollars (the analyzer's unit) and show in the account's currency. A ratio may
+ * arrive as 0.25 or as 25, and reads as a percent either way.
+ */
+export function suggestedAnswer(value, kind, money) {
+  if (!(Number(value) > 0)) return "";
+  const v = Number(value);
+  if (kind === "dollars") return money(Math.round(v * 100));
+  if (kind === "ratio") return `${Math.round((v <= 1 ? v * 100 : v) * 10) / 10}%`;
+  return String(v);
+}
 
 /**
  * A question Blot needs the owner to answer, answered right on the card.
@@ -16,7 +30,9 @@ const PLACEHOLDER = { ratio: "For example, 25%", dollars: "For example, $250", n
  * three turns for one number. Ask Blot is still here for "why do you need this?".
  */
 export default function ReportQuestionItem({ item, campaignId, onStatusChange, ordinal = null }) {
-  const [answer, setAnswer] = useState("");
+  const { money } = useMoney();
+  // Pre-filled with Blot's own recommendation when it made one (a goal it proposes, say).
+  const [answer, setAnswer] = useState(() => suggestedAnswer(item.signal_data?.suggested_value, item.signal_data?.answer_kind, money));
   const [saving, setSaving] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [error, setError] = useState(null);

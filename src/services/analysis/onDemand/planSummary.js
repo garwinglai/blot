@@ -112,10 +112,27 @@ function withReprice(pd) {
   };
 }
 
+/**
+ * The goal the owner set on a campaign built outside Blot, from the goal card (a durable fact), or
+ * null until they set one. `basis` says what it rests on: Blot's suggestion (and Blot's reason for
+ * it) when they accepted the number Blot proposed, or their own number when they typed another.
+ */
+function ownerGoal(ownerFacts) {
+  const f = ownerFacts?.goal_cost_per_result_cents;
+  if (!(f?.value > 0)) return null;
+  const acceptedBlots = f.suggested != null && Math.round(f.suggested * 100) === Math.round(f.value);
+  return {
+    cost_per_result_cents: f.value,
+    basis: acceptedBlots ? "blot_suggestion_accepted" : "owner_stated",
+    ...(acceptedBlots && f.why ? { why: f.why } : {}),
+    set_at: f.at,
+  };
+}
+
 export function buildPlanSummary(pd, ownerFacts = null) {
   // A campaign built outside Blot: its plan is only Blot's memory (importedPlan), so the read gets
   // its own thread and nothing that reads as a strategy or a bar Blot set.
-  if (isImportedPlan(pd)) return { built_outside_blot: true, living_state: readLivingState(pd) };
+  if (isImportedPlan(pd)) return { built_outside_blot: true, goal: ownerGoal(ownerFacts), living_state: readLivingState(pd) };
   // Every real plan has an objective. No objective = not a plan (a stub).
   if (!pd || !pd.objective) return null;
   const adSets = collectAdSets(pd);

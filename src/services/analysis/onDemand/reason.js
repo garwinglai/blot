@@ -176,6 +176,10 @@ const AdvisorySchema = z.object({
   // distinction the ledger reads, not an unfilled slot.
   fact_key: z.string().nullable(),
   answer_kind: z.string().nullable(), // ratio | dollars | number | text
+  // Blot's own recommended answer to a question, in answer_kind's units (dollars, a ratio, a
+  // number), pre-filled on the card so the owner can accept it. 0 = none. Plain, not nullable:
+  // the schema is near Anthropic's grammar-size ceiling (project_analyzer_schema_ceiling).
+  suggested_value: z.number(),
   // For a manual_task: what to watch once it's done (rides into monitoring next run).
   monitor: z.string().nullable(), // NULLABLE: null = not a manual_task, nothing to watch
   // ── Landing-page anchoring (page fixes only) ──
@@ -468,7 +472,7 @@ export function buildReasonRequest(factSheet, context = {}) {
     context.product ? JSON.stringify(context.product, null, 2) : "",
     context.plan
       ? context.plan.built_outside_blot
-        ? "## CAMPAIGN PLAN (built outside Blot: no strategy or goal on record, only your own thread from earlier reads)"
+        ? "## CAMPAIGN PLAN (built outside Blot: no strategy on record, a goal only if the owner set one, and your own thread from earlier reads)"
         : "## CAMPAIGN PLAN (the strategy this campaign launched on — present only for Blot-built campaigns)"
       : "",
     context.plan ? JSON.stringify(context.plan, null, 2) : "",

@@ -473,6 +473,9 @@ export function fmtPlanContext(plan) {
     if (plan.goal_realistic?.cost_per_result_cents != null) {
       s += `\n- Realistic goal: ${dc(plan.goal_realistic.cost_per_result_cents)}, the best the market has shown. The goal above is break-even, below it.`;
     }
+  } else if (plan.goal?.cost_per_result_cents != null) {
+    // A campaign built outside Blot: the goal the owner set from the goal card.
+    s += `\n- Goal: ${dc(plan.goal.cost_per_result_cents)} per result, set by the owner${plan.goal.basis === "blot_suggestion_accepted" ? " from Blot's suggestion" : ""}`;
   } else {
     s += "\n- Goal: none recorded for this campaign. Report cost per result and its trend with no bar.";
   }
