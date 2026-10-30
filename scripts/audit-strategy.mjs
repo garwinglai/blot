@@ -16,6 +16,7 @@
 
 import { config as loadEnv } from "dotenv";
 import { createClient } from "@supabase/supabase-js";
+import { loadDraftsForPlans } from "@/lib/ads/cohortDraft/draftStore";
 import { auditCampaignFlow } from "@/lib/ads/campaignFlow/auditCampaignFlow";
 
 loadEnv({ path: ".env.local" });
@@ -69,14 +70,14 @@ async function turnData(row) {
   const [{ data: messages }, plan, cohort] = await Promise.all([
     admin.from("chat_messages").select("role, content, created_at").eq("conversation_id", row.id).order("created_at"),
     planId ? admin.from("campaign_plans").select("plan_data").eq("id", planId).maybeSingle() : { data: null },
-    planId ? admin.from("creative_cohort_drafts").select("creatives").eq("plan_id", planId).maybeSingle() : { data: null },
+    planId ? loadDraftsForPlans(admin, null, [planId]).then((d) => d[0] || null) : null,
   ]);
   return {
     metadata: row.metadata,
     userMessages: (messages || []).filter((m) => m.role === "user").map((m) => m.content || ""),
     blotMessages: (messages || []).filter((m) => m.role === "assistant").map((m) => m.content || ""),
     planData: plan?.data?.plan_data || null,
-    creatives: cohort?.data?.creatives || null,
+    creatives: cohort?.creatives || null,
   };
 }
 

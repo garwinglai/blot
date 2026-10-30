@@ -127,6 +127,17 @@ describe("updateDraft", () => {
     expect(supabase.session(PLAN).locked_state).toEqual({ 0: { cta: true } });
   });
 
+  // The column the ads used to live in is dropped (20261030). A save that still wrote it would
+  // fail the moment it is gone.
+  it("never writes the old creatives column on the build session", async () => {
+    const supabase = makeSupabase({ creatives: [{ ad_index: 0 }] });
+    const before = supabase.session(PLAN).creatives;
+    await updateDraft(supabase, USER, PLAN, (cur) => ({ creatives: [{ ...cur[0], cta: "GO" }] }));
+    await patchPhaseState(supabase, USER, PLAN, { status: "ready" });
+    expect(supabase.session(PLAN).creatives).toEqual(before);
+    expect(supabase.ads(PLAN)[0].cta).toBe("GO");
+  });
+
   it("skips the write when the mutator returns null, and reports it to the caller", async () => {
     const supabase = makeSupabase({ creatives: [{ ad_index: 0 }] });
     const result = await updateDraft(supabase, USER, PLAN, () => null);

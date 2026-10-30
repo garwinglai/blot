@@ -112,14 +112,14 @@ export async function deleteDraft(supabase, userId, planId) {
 }
 
 /**
- * The session row, with the copy of the ads rebuilt from the rows. `lockedState`
- * undefined leaves it as stored. Also stamps updated_at, which "was this draft touched
- * recently" reads (the stranded-build cron).
+ * The session row, and the draft as the caller expects it back. `lockedState` undefined
+ * leaves the session as stored. Also stamps updated_at, which "was this draft touched
+ * recently" reads (the stranded-build cron). The ads themselves live only in ad_creatives.
  */
 async function writeSession(supabase, userId, planId, lockedState) {
   const rows = await loadAdRows(supabase, userId, [planId]);
   const creatives = rows.map(creativeOf);
-  const patch = { plan_id: planId, user_id: userId, creatives, updated_at: new Date().toISOString() };
+  const patch = { plan_id: planId, user_id: userId, updated_at: new Date().toISOString() };
   if (lockedState !== undefined) patch.locked_state = lockedState || {};
   const { data, error } = await supabase.from("creative_cohort_drafts")
     .upsert(patch, { onConflict: "plan_id" }).select(DRAFT_SESSION_COLUMNS).single();

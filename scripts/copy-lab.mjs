@@ -21,6 +21,7 @@
 
 import "dotenv/config";
 import { createClient } from "@supabase/supabase-js";
+import { loadDraft } from "@/lib/ads/cohortDraft/draftStore";
 import { buildBrandKit } from "@/lib/brand/buildBrandKit";
 import { buildCreativePhaseContext } from "@/lib/ai/agents/blot/creativePhase/buildCreativePhaseContext";
 import { generateSingleAd } from "@/lib/ai/agents/blot/creativePhase/generation/generateSingleAd";
@@ -55,10 +56,8 @@ const ctx = await buildCreativePhaseContext({ supabase, userId: user.id, brandKi
 
 // The angles the most recent plan actually committed, so the copy is written
 // against a real brief rather than a fixture.
-const { data: drafts } = await supabase
-  .from("creative_cohort_drafts").select("creatives")
-  .eq("plan_id", plan.id).maybeSingle();
-const angles = (drafts?.creatives || []).map((c) => c.angle).filter(Boolean).slice(0, N);
+const { creatives } = await loadDraft(supabase, user.id, plan.id);
+const angles = creatives.map((c) => c.angle).filter(Boolean).slice(0, N);
 if (!angles.length) die(`No angles on the latest draft for ${EMAIL}`);
 
 console.log(`${ctx.business?.name} · ${angles.length} angles · plan ${plan.id.slice(0, 8)}\n`);

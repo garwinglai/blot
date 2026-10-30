@@ -19,6 +19,7 @@ import { config as loadEnv } from "dotenv";
 import { clients, sessionCookie, openConversation, sendTurn, post } from "./liveSession.mjs";
 import { SCENARIOS, CONTINUE, NO_IMAGES, NO_OFFER, BLOT_PICKS } from "./scenarios.mjs";
 import { resolveCampaignPhase } from "@/lib/ads/campaignFlow/phase";
+import { loadDraft } from "@/lib/ads/cohortDraft/draftStore";
 import { readCampaignRecords } from "@/lib/ads/campaignFlow/campaignRecords";
 /**
  * ⚠⚠ THE PRODUCT'S OWN CONSTANTS, NOT COPIES OF THEM. This file matched the offer tab on
@@ -144,11 +145,11 @@ async function finishBuild({ planId, cookie, userId, name }) {
     if (status >= 300 || !body.incomplete) break;
   }
 
-  const [{ data: plan }, { data: draft }] = await Promise.all([
+  const [{ data: plan }, draft] = await Promise.all([
     db.admin.from("campaign_plans").select("plan_data, status, current_phase").eq("id", planId).maybeSingle(),
-    db.admin.from("creative_cohort_drafts").select("creatives, locked_state").eq("plan_id", planId).eq("user_id", userId).maybeSingle(),
+    loadDraft(db.admin, userId, planId),
   ]);
-  const boxes = Array.isArray(draft?.creatives) ? draft.creatives : [];
+  const boxes = draft.creatives;
 
   // The bucket is private, so the picture is downloaded rather than linked: a run nobody
   // can look at grades the words and calls the ad reviewed.

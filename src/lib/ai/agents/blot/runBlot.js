@@ -16,6 +16,7 @@
  */
 
 import { announceTools } from "@/lib/ai/shared/chatRuntime/announceTools";
+import { loadDraft } from "@/lib/ads/cohortDraft/draftStore";
 import { creativeV2On } from "@/lib/ads/creative/v2/flag";
 import { randomUUID } from "crypto";
 import { logEvent } from "@/lib/utils/eventLog";
@@ -523,17 +524,12 @@ async function runBlotImpl(args) {
   // without this read Blot can only report what the campaign and ad sets are
   // short of, and answers "what's left?" with half the list.
   //
-  // One indexed read by plan_id, best-effort: a failure costs the ad lines, not
+  // Read through the draft store (one row per ad), best-effort: a failure costs the ad lines, not
   // the turn. Skipped on a live campaign (nothing left to fill in) and in the
   // creative phase, which loads the cohort itself.
   const planCreativesPromise = activePlanId && !activePlanIsLive && !creativePhase
-    ? supabase
-        .from("creative_cohort_drafts")
-        .select("creatives")
-        .eq("user_id", userId)
-        .eq("plan_id", activePlanId)
-        .maybeSingle()
-        .then(({ data }) => (Array.isArray(data?.creatives) ? data.creatives : []))
+    ? loadDraft(supabase, userId, activePlanId)
+        .then(({ creatives }) => creatives)
         .catch(() => [])
     : Promise.resolve([]);
 

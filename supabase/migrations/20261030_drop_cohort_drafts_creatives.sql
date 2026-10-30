@@ -1,0 +1,13 @@
+-- Drop creative_cohort_drafts.creatives: a plan's ads live in ad_creatives, one row per ad.
+--
+-- The column held every ad of a plan in one array, so every save rewrote all of them and
+-- overlapping saves undid each other. Since 8832e13d (2026-10-28) the ads live in ad_creatives
+-- behind draftStore; the column was kept as a copy for readers not yet moved (runBlot and four
+-- scripts). Every reader now goes through draftStore and nothing writes the column, so its
+-- contents are stale. creative_cohort_drafts keeps the build session (locked_state).
+--
+-- ⚠️ RUN ONLY AFTER THE CODE THAT STOPS WRITING IT IS DEPLOYED. Code still writing the column
+-- would fail every save once it is gone.
+--
+-- The column was backed up to blot-backups/2026-10-30-cohort-drafts-creatives.json first.
+alter table public.creative_cohort_drafts drop column creatives;

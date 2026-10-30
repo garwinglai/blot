@@ -12,9 +12,8 @@
  * wiped by the progress write that followed it. Now each ad saves itself and progress
  * saves only progress (draftSave.js).
  *
- * ⚠️ creative_cohort_drafts.creatives IS A COPY during the switch-over, rebuilt from the
- * rows after every save, for readers not moved yet. The rows are the truth. Never read
- * the copy in new code; it is dropped once nothing does.
+ * creative_cohort_drafts used to hold the ads too, in a `creatives` array; that column was
+ * dropped (20261030) once every reader came through here. The ads live only in ad_creatives.
  */
 
 export const DRAFT_SESSION_COLUMNS = "id, plan_id, user_id, locked_state, created_at, updated_at";

@@ -7,7 +7,7 @@
  *
  * What it does (atomic-ish, sequential):
  *   1. campaign_plans.status        → "draft"
- *   2. creative_cohort_drafts        → wipes creatives[] AND locked_state
+ *   2. the plan's ads (ad_creatives)  → removed, AND the build session's locked_state cleared
  *      (full fresh-state reset so re-approve triggers a clean batch
  *      generation with the current schema. Without this, runBatch
  *      skips any ad whose status==="complete" — meaning prior gens
@@ -253,26 +253,22 @@ async function main() {
   //    also wipe per-ad locks alongside since they're indexed by
   //    ad_index — orphaning them risks the new ad 3 inheriting a lock
   //    from a previous ad 3 that's no longer in the table.
-  const { data: cohort } = await supabase
-    .from("creative_cohort_drafts")
-    .select("plan_id, locked_state, creatives")
+  // The ads are one ad_creatives row each; the build session (locked_state) stays on
+  // creative_cohort_drafts.
+  const { data: wiped, error: adsErr } = await supabase
+    .from("ad_creatives")
+    .delete()
     .eq("plan_id", plan.id)
-    .maybeSingle();
-  if (cohort) {
-    const priorCount = Array.isArray(cohort.creatives) ? cohort.creatives.length : 0;
-    const { error } = await supabase
-      .from("creative_cohort_drafts")
-      .update({
-        creatives: [],
-        locked_state: {},
-        updated_at: new Date().toISOString(),
-      })
-      .eq("plan_id", plan.id);
-    if (error) throw new Error(`Cohort wipe failed: ${error.message}`);
-    console.log(`✓ creative_cohort_drafts.creatives wiped (${priorCount} prior ad${priorCount === 1 ? "" : "s"} removed) and locked_state cleared`);
-  } else {
-    console.log("· no creative_cohort_drafts row, skipping");
-  }
+    .select("id");
+  if (adsErr) throw new Error(`Ad wipe failed: ${adsErr.message}`);
+  const { data: session, error: sessErr } = await supabase
+    .from("creative_cohort_drafts")
+    .update({ locked_state: {}, updated_at: new Date().toISOString() })
+    .eq("plan_id", plan.id)
+    .select("plan_id");
+  if (sessErr) throw new Error(`Session reset failed: ${sessErr.message}`);
+  const n = wiped?.length || 0;
+  console.log(`✓ ${n} prior ad${n === 1 ? "" : "s"} removed${session?.length ? " and locked_state cleared" : " (no build session row)"}`);
 
   // 3. Campaign entity status → draft
   if (plan.campaign_entity_id) {
