@@ -15,6 +15,7 @@ import { revalidateAfterAction } from "./revalidateAfterAction";
 import AdSpecPreview from "./AdSpecPreview";
 import { editAdSetVerb, editAdSetResult } from "./editAdSetCopy";
 import { statusVerb, statusSummary } from "./statusCopy";
+import { describeAdSetChange, describePlatforms } from "@/lib/ads/actions/describeAdSetChange";
 import { useMoney } from "@/contexts/CurrencyContext";
 import { getUserTimeZone } from "@/lib/utils/timezone";
 
@@ -55,13 +56,6 @@ const APPROVE_LABEL = {
   add_adset_with_creative: "Push to Meta",
 };
 
-// Meta platform codes → plain label, with the all-four = Advantage+ shorthand.
-const PLATFORM_LABEL = { facebook: "Facebook", instagram: "Instagram", audience_network: "Audience Network", messenger: "Messenger" };
-function humanizePlatforms(list) {
-  if (!Array.isArray(list) || !list.length) return "the selected placements";
-  if (list.length >= 4) return "all placements (Advantage+)";
-  return list.map((p) => PLATFORM_LABEL[p] || p).join(", ");
-}
 
 export default function CampaignActionApprovalCard({
   pendingAction,
@@ -484,7 +478,7 @@ function buildTersePrimary(p, money) {
   if (t === "duplicate") {
     return `New plan: "${p.new_name || "Copy"}". Launches paused so you can review.`;
   }
-  if (t === "edit_adset") return `${p.change_summary || `Run on ${humanizePlatforms(p.publisher_platforms)}`}. Restarts Meta's learning phase.`;
+  if (t === "edit_adset") return `${describeAdSetChange(p.edit, { ...p, genders: p.genders_label })}. Restarts Meta's learning phase.`;
   if (t === "add_creative") return `Adds this as a new ad in ${p.entity_name || "the ad set"}, running alongside your current ads.`;
   if (t === "add_adset_with_creative") {
     const spend = p.new_daily_budget_cents
@@ -545,7 +539,7 @@ function buildResultSummary(action_type, payload, data, money) {
   if (action_type === "pause") return `Paused ${ent} on Meta.`;
   if (action_type === "resume") return payload.parent_paused ? `Turned the ${ent} on. It delivers once the ${payload.parent_paused} is on too.` : `Resumed ${ent} on Meta.`;
   if (action_type === "archive") return `Archived ${ent} on Meta. This is permanent.`;
-  if (action_type === "edit_adset") return editAdSetResult(payload, data) || `Now running on ${humanizePlatforms(data?.result?.publisher_platforms || payload.publisher_platforms)}. Meta is re-learning.`;
+  if (action_type === "edit_adset") return editAdSetResult(payload, data) || `Now running on ${describePlatforms(data?.result?.publisher_platforms || payload.publisher_platforms)}. Meta is re-learning.`;
   if (action_type === "add_creative") return `Added to ${payload.entity_name || "the ad set"}. Meta is reviewing it now and it starts delivering once that clears.`;
   if (action_type === "add_adset_with_creative") return `Started "${payload.new_adset_name}" with this ad. Meta is reviewing it now and it starts delivering once that clears.`;
   if (action_type === "scale") {

@@ -19,7 +19,7 @@ const CODE = /^[A-Z]{2}$/;
 /**
  * @returns {{ payload: object, warnings: object[] } | { error: string }}
  */
-export function audiencePayload({ age_min, age_max, genders, advantage_audience }) {
+export function audiencePayload({ age_min, age_max, genders, advantage_audience }, { liveAdvantage = null } = {}) {
   if (age_min == null && age_max == null && genders == null && advantage_audience == null) {
     return { error: "Say what changes: age_min, age_max, genders or advantage_audience." };
   }
@@ -38,12 +38,16 @@ export function audiencePayload({ age_min, age_max, genders, advantage_audience 
       source: "meta_documented",
     });
   }
-  if (advantage_audience === true && age_min > 25) {
+  // ⚠️ A MINIMUM ABOVE 25 UNDER ADVANTAGE+ RUNS AS 25 (applyAudience caps it). Left unchanged,
+  // Advantage+ keeps its LIVE value, which the tool reads, so a card saying "30" over an ad set
+  // that would get 25 says so, and the record holds the 25 that ran (dogfood, 2026-10-30).
+  if ((advantage_audience ?? liveAdvantage) === true && age_min > 25) {
     warnings.push({
       headline: "Meta caps this minimum age at 25.",
-      text: "With Advantage+ audience on, Meta only holds a minimum age of 25 or younger, so the ad set is set to 25.",
+      text: `Advantage+ audience is on, and Meta holds a minimum age of 25 at most while it is, so this sets 25. Holding ${age_min} means turning Advantage+ audience off.`,
       source: "meta_documented",
     });
+    age_min = 25;
   }
   return {
     warnings,

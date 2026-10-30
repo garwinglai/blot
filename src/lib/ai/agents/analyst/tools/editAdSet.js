@@ -15,6 +15,8 @@ import { tool } from "ai";
 import { z } from "zod";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { audiencePayload, geoPayload } from "./editAdSetPayload";
+import { createMetaClient } from "@/services/integrations/meta";
+import { AWAITING_APPROVAL } from "./awaitingApproval";
 
 const PLATFORMS = ["facebook", "instagram", "audience_network", "messenger"];
 const RELEARN_TEXT = {
@@ -28,8 +30,20 @@ function placementsPayload({ publisher_platforms }) {
   return { payload: { edit: "placements", publisher_platforms } };
 }
 
+/** Whether Advantage+ audience is on right now, or null when Meta cannot say (fails open). */
+async function readLiveAdvantage(accessToken, adSetId) {
+  if (!accessToken) return null;
+  try {
+    const node = await createMetaClient(accessToken).request(`/${adSetId}`, { params: { fields: "targeting" } });
+    const flag = node?.targeting?.targeting_automation?.advantage_audience;
+    return flag == null ? null : flag === 1;
+  } catch {
+    return null;
+  }
+}
+
 export function createEditAdSetTool(context) {
-  const { hasCampaignContext } = context || {};
+  const { hasCampaignContext, metaAccessToken } = context || {};
 
   return tool({
     description:
@@ -50,15 +64,18 @@ export function createEditAdSetTool(context) {
       advantage_audience: z.boolean().optional().describe("audience: turn Advantage+ audience on or off; omit to keep it"),
       countries: z.array(z.string()).optional().describe("geo: two-letter country codes, e.g. ['US','CA']"),
       us_states: z.array(z.string()).optional().describe("geo: two-letter US state codes, e.g. ['TX','CA']"),
-      change_summary: z.string().describe("Short plain-language label for the card, e.g. 'Raise the minimum age to 25' or 'Run only in the US and Canada'."),
       reason: z.string().min(10).describe("Why this change helps, grounded in the ad set's numbers"),
     }),
     execute: async (input) => {
       if (!hasCampaignContext) {
         return JSON.stringify({ error: "Open one of your campaigns first and I can edit its ad set from there." });
       }
-      const { entity_id, entity_name, edit, change_summary, reason } = input;
-      const built = edit === "audience" ? audiencePayload(input) : edit === "geo" ? geoPayload(input) : placementsPayload(input);
+      const { entity_id, entity_name, edit, reason } = input;
+      const liveAdvantage = edit === "audience" && input.age_min > 25 && input.advantage_audience == null
+        ? await readLiveAdvantage(metaAccessToken, entity_id)
+        : null;
+      const built = edit === "audience" ? audiencePayload(input, { liveAdvantage })
+        : edit === "geo" ? geoPayload(input) : placementsPayload(input);
       if (built.error) return JSON.stringify({ error: built.error });
 
       const warnings = [
@@ -81,14 +98,13 @@ export function createEditAdSetTool(context) {
           entity_type: "adset",
           entity_id,
           entity_name,
-          change_summary,
           reason,
           warnings,
           is_proactive: false,
         },
         reason,
       };
-      return JSON.stringify({ pending_action: pendingAction });
+      return JSON.stringify({ status: AWAITING_APPROVAL, pending_action: pendingAction });
     },
   });
 }

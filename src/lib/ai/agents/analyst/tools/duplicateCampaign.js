@@ -15,6 +15,7 @@
 
 import { tool } from "ai";
 import { z } from "zod";
+import { AWAITING_APPROVAL } from "./awaitingApproval";
 
 const META_DEEP_COPY_AD_LIMIT = 3;
 
@@ -70,7 +71,7 @@ export function createDuplicateCampaignTool(context) {
         reason,
       };
 
-      return JSON.stringify({ pending_action: pendingAction });
+      return JSON.stringify({ status: AWAITING_APPROVAL, pending_action: pendingAction });
     },
   });
 }

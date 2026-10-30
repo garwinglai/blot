@@ -23,6 +23,7 @@ import { z } from "zod";
 import { chatGeneratedPrefix } from "@/services/assets/persistGeneratedImage";
 import { compactFormatMenu } from "@/playbooks/formatSelectionPlaybook";
 import { resolveAssetMedia } from "@/services/assets/resolveAssetUrls";
+import { AWAITING_APPROVAL } from "./awaitingApproval";
 
 const SIGNED_TTL = 60 * 60 * 24 * 30; // 30 days — the card may sit before the owner approves
 
@@ -174,6 +175,7 @@ export function createProposeCreativeTool(context) {
           return JSON.stringify({ error: "I couldn't find that video in their library. Pick a clip the owner uploaded or shared. Blot can't make videos yet." });
         }
         return JSON.stringify({
+          status: AWAITING_APPROVAL,
           pending_action: {
             action: "campaign_action",
             payload: {
@@ -200,6 +202,7 @@ export function createProposeCreativeTool(context) {
           return JSON.stringify({ error: "I couldn't find at least 2 of those generated card images. Generate them first, then add the carousel." });
         }
         return JSON.stringify({
+          status: AWAITING_APPROVAL,
           pending_action: {
             action: "campaign_action",
             payload: { ...basePayload, media_type: "carousel", cards: resolvedCards },
@@ -214,6 +217,7 @@ export function createProposeCreativeTool(context) {
         return JSON.stringify({ error: "I couldn't find that generated image. Generate it first, then add it." });
       }
       return JSON.stringify({
+        status: AWAITING_APPROVAL,
         pending_action: {
           action: "campaign_action",
           payload: {

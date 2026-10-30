@@ -16,6 +16,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { getRevertRules, computeAdaptiveCooldownHours } from "@/playbooks/scalingDecisionPlaybook";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
+import { AWAITING_APPROVAL } from "./awaitingApproval";
 
 const ENTITY_TYPES = ["campaign", "adset"];
 // When to WARN, not a Meta rule: Meta publishes no budget-change cutoff (only that a large change
@@ -221,7 +222,7 @@ export function createScaleBudgetTool(context) {
         reason,
       };
 
-      return JSON.stringify({ pending_action: pendingAction });
+      return JSON.stringify({ status: AWAITING_APPROVAL, pending_action: pendingAction });
     },
   });
 }

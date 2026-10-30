@@ -14,6 +14,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { formatMoney } from "@/lib/utils/money";
 import { getAdAccountSpendingStatus, getCampaigns } from "@/services/meta/campaigns/read";
+import { AWAITING_APPROVAL } from "./awaitingApproval";
 
 // Whole units — a spend cap is discussed in round numbers, not cents.
 // ⚠️ RETURNS A FORMATTED STRING, not a number: it used to hand back bare digits
@@ -109,6 +110,7 @@ export function createSetAccountSpendCapTool(context) {
       );
 
       return JSON.stringify({
+        status: AWAITING_APPROVAL,
         pending_action: {
           action: "campaign_action",
           payload: {

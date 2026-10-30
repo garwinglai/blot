@@ -35,8 +35,19 @@ describe("audiencePayload", () => {
     expect(audiencePayload({ genders: "all" }).payload.genders).toEqual([]);
   });
 
-  it("warns that Meta caps the minimum age at 25 with Advantage+ on", () => {
-    expect(audiencePayload({ age_min: 30, advantage_audience: true }).warnings[0].headline).toMatch(/25/);
+  it("caps a minimum above 25 at 25 when Advantage+ stays on, says so, and records 25", () => {
+    const explicit = audiencePayload({ age_min: 30, advantage_audience: true });
+    expect(explicit.warnings[0].headline).toMatch(/25/);
+    expect(explicit.payload).toMatchObject({ ageMin: 25, age_min: 25 });
+    // Left unchanged, Advantage+ keeps its live value: on here, so the cap applies too.
+    const live = audiencePayload({ age_min: 30 }, { liveAdvantage: true });
+    expect(live.payload.ageMin).toBe(25);
+    expect(live.warnings[0].text).toMatch(/Holding 30 means turning Advantage\+ audience off/);
+  });
+
+  it("keeps a minimum above 25 when Advantage+ is off or unknown", () => {
+    expect(audiencePayload({ age_min: 30 }, { liveAdvantage: false }).payload.ageMin).toBe(30);
+    expect(audiencePayload({ age_min: 30 }).payload.ageMin).toBe(30);
   });
 
   it("refuses an empty change", () => {

@@ -1,19 +1,7 @@
 "use client";
 
 import { useMoney } from "@/contexts/CurrencyContext";
-
-const PLATFORM = { facebook: "Facebook", instagram: "Instagram", audience_network: "Audience Network", messenger: "Messenger" };
-
-/** An audience change in words, from only the parts that changed. */
-function audienceDone(done) {
-  const parts = [];
-  if (done.age_min && done.age_max) parts.push(`ages ${done.age_min} to ${done.age_max}`);
-  else if (done.age_min) parts.push(`minimum age ${done.age_min}`);
-  else if (done.age_max) parts.push(`maximum age ${done.age_max}`);
-  if (done.genders) parts.push(done.genders === "all" ? "all genders" : `${done.genders} only`);
-  if (typeof done.advantage_audience === "boolean") parts.push(`Advantage+ audience ${done.advantage_audience ? "on" : "off"}`);
-  return parts.length ? `Audience changed: ${parts.join(", ")}.` : "Audience changed.";
-}
+import { describeAudience, describePlatforms } from "@/lib/ads/actions/describeAdSetChange";
 
 /** What ran, in words, from the numbers the execute route recorded (fulfillRecommendations). */
 export function doneLine(done, money) {
@@ -30,9 +18,12 @@ export function doneLine(done, money) {
     case "archive": return `Archived${name}.`;
     case "resume": return `Turned${name} back on.`;
     case "edit_adset":
-      if (done.edit === "audience") return audienceDone(done);
+      if (done.edit === "audience") {
+        const text = describeAudience(done);
+        return text ? `Audience changed: ${text}.` : "Audience changed.";
+      }
       if (done.edit === "geo") return `Now runs in ${(done.countries || done.us_states || []).join(", ")}.`;
-      return `Now runs on ${(done.publisher_platforms || []).map((p) => PLATFORM[p] || p).join(", ")}.`;
+      return `Now runs on ${describePlatforms(done.publisher_platforms)}.`;
     case "add_creative": return `Added a new ad${angle}.`;
     case "add_adset_with_creative":
       return `Started "${done.new_adset_name}"${done.budget_cents ? ` at ${whole(done.budget_cents)} a day` : ""} with a new ad${angle}.`;

@@ -12,6 +12,7 @@
 
 import { tool } from "ai";
 import { z } from "zod";
+import { AWAITING_APPROVAL } from "./awaitingApproval";
 
 const ENTITY_TYPES = ["campaign", "adset", "ad"];
 
@@ -56,7 +57,7 @@ export function createArchiveEntityTool(context) {
         reason,
       };
 
-      return JSON.stringify({ pending_action: pendingAction });
+      return JSON.stringify({ status: AWAITING_APPROVAL, pending_action: pendingAction });
     },
   });
 }

@@ -13,6 +13,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { getRevertRules } from "@/playbooks/scalingDecisionPlaybook";
+import { AWAITING_APPROVAL } from "./awaitingApproval";
 
 const ENTITY_TYPES = ["campaign", "adset"];
 
@@ -129,7 +130,7 @@ export function createRecommendRevertScaleTool(context) {
         reason,
       };
 
-      return JSON.stringify({ pending_action: pendingAction });
+      return JSON.stringify({ status: AWAITING_APPROVAL, pending_action: pendingAction });
     },
   });
 }
