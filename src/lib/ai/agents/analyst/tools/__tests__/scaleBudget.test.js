@@ -62,7 +62,7 @@ describe("scaleBudget tool", () => {
     expect(payload.baseline_cpa_cents).toBeNull();
   });
 
-  it("surfaces ONE magnitude warning (not error) when increase is past Meta's 20% safe zone", async () => {
+  it("surfaces ONE magnitude warning (not error) past the common 20% step, never credited to Meta", async () => {
     const tool = createScaleBudgetTool({
       hasCampaignContext: true,
       supabase: makeSupabase({ dailyRows: [] }),
@@ -73,12 +73,13 @@ describe("scaleBudget tool", () => {
     const payload = extractPayload(out);
     expect(payload.increase_pct).toBe(50);
     // Phase 4I.1: magnitude warnings deduped into one severity-adaptive warning.
-    // 20–50% gets the Meta-learning-reset framing.
-    const magnitude = payload.warnings.filter((w) => /safe zone|big jump/i.test(w.headline || ""));
+    // 20–50%: a common buyer habit, not a Meta rule. Meta publishes no cutoff.
+    const magnitude = payload.warnings.filter((w) => /bigger step|big jump/i.test(w.headline || ""));
     expect(magnitude.length).toBe(1);
-    expect(magnitude[0].headline).toMatch(/safe zone/i);
-    expect(magnitude[0].source).toBe("meta_documented");
-    expect(magnitude[0].text).toMatch(/learning phase/i);
+    expect(magnitude[0].headline).toMatch(/bigger step than many buyers take/i);
+    expect(magnitude[0].source).toBe("practitioner_consensus");
+    expect(magnitude[0].text).toMatch(/doesn't publish a cutoff/i);
+    expect(magnitude[0].text).not.toMatch(/[;—]/);
   });
 
   it("surfaces ONE stronger magnitude warning when increase exceeds 50%", async () => {
@@ -92,11 +93,11 @@ describe("scaleBudget tool", () => {
     const payload = extractPayload(out);
     expect(payload.increase_pct).toBe(150);
     // Above 50% the single warning steps up to "big jump" framing + practitioner sources.
-    const magnitude = payload.warnings.filter((w) => /safe zone|big jump/i.test(w.headline || ""));
+    const magnitude = payload.warnings.filter((w) => /bigger step|big jump/i.test(w.headline || ""));
     expect(magnitude.length).toBe(1);
     expect(magnitude[0].headline).toMatch(/big jump/i);
     expect(magnitude[0].source).toBe("practitioner_consensus");
-    expect(magnitude[0].text).toMatch(/splitting into two steps/i);
+    expect(magnitude[0].text).toMatch(/two steps of about \+75%/i);
   });
 
   it("surfaces cooldown warning when recent scaling_history entry exists", async () => {
@@ -169,7 +170,7 @@ describe("scaleBudget tool", () => {
   });
 
   it("surfaces relearning warning (not error) when a >20% scale happened in the last few days", async () => {
-    // A +50% change 2 days ago reset Meta's learning; scaling again now restarts the clock.
+    // A +50% change 2 days ago may have restarted learning; changing again muddies what it did.
     const recentBigScale = new Date(Date.now() - 2 * 86400 * 1000).toISOString();
     const tool = createScaleBudgetTool({
       hasCampaignContext: true,
@@ -188,10 +189,10 @@ describe("scaleBudget tool", () => {
     });
     const out = await tool.execute({ ...base, current_budget_cents: 3000, new_budget_cents: 3300 });
     const payload = extractPayload(out);
-    const learning = payload.warnings.find((w) => /relearning/i.test(w.headline || ""));
+    const learning = payload.warnings.find((w) => /changed recently/i.test(w.headline || ""));
     expect(learning).toBeDefined();
-    expect(learning.source).toBe("meta_documented");
-    expect(learning.text).toMatch(/learning phase/i);
+    expect(learning.source).toBe("practitioner_consensus");
+    expect(learning.text).toMatch(/may have restarted/i);
     // Card still surfaces — no error
     expect(JSON.parse(out).error).toBeUndefined();
   });

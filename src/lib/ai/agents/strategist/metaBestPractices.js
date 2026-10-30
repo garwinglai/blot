@@ -103,8 +103,10 @@ Treat these as "unknown size, likely below 1000" not "1000 matched."
 - **50 events / 7 days per ad set** — documented floor for exit. Below this,
   the ad set never exits learning, CPAs are unstable, performance unreliable.
 - **Significant edits restart learning** — changing audience targeting,
-  optimization event, or budget by >20% triggers a re-learn. Plan major
-  changes deliberately, not iteratively.
+  creative or the optimization event, adding a new ad, or pausing an ad set
+  for 7+ days triggers a re-learn. A budget change counts only when it is
+  large: Meta publishes no cutoff, and ~20% steps are a cautious buyer habit,
+  not a Meta rule. Plan major changes deliberately, not iteratively.
 - **Learning-phase CPA is exploration cost, not real CPA** — don't read
   performance during learning as the actual ad set's potential.
 

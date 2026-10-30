@@ -5,7 +5,7 @@
  * Sources:
  * - Marpipe (2025): Meta Ads scaling methodology
  * - Admetrics (2025): Budget scaling best practices
- * - Meta official: Budget change impact on learning phase
+ * - Meta: a budget change may restart learning depending on its size (no % published); the 15-20% step is a buyer habit
  */
 
 export const PLAYBOOK_META = {

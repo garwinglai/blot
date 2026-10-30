@@ -6,8 +6,8 @@
  * itself never mutates Meta.
  *
  * Phase 4I.1: adds a learning-phase warning. If the entity is still in Meta's
- * learning phase, pausing + resuming later restarts the learning period — a
- * real, Meta-documented consequence the user should know before pausing.
+ * learning phase, its numbers have not settled, and Meta restarts learning when an ad set
+ * paused 7+ days runs again (a shorter pause does not; pausing one ad is not a significant edit).
  *
  * Per the no-hard-blocks rule, this tool never errors for policy reasons —
  * it only errors for genuinely impossible inputs (missing auth, malformed ID).
@@ -75,7 +75,9 @@ export function createPauseEntityTool(context) {
           if (inLearning) {
             warnings.push({
               headline: `This ${entity_type} is still in Meta's learning phase.`,
-              text: `Pausing now stops the learning process. When you resume, Meta restarts learning from scratch, so expect 3 to 5 days of higher, more volatile cost per result before it settles. A short pause (under a day or two) has less impact, but any pause interrupts the cycle.`,
+              text: entity_type === "ad"
+                ? `Its ad set's costs haven't settled yet, so this ad's numbers may look worse than where they'd end up.`
+                : `Its costs haven't settled yet, so its numbers may look worse than where they'd end up. If you turn it back on within 7 days, learning picks up where it left off. After 7 days it starts over.`,
               source: "meta_documented",
               sources_cited: ["Meta Help Center"],
             });

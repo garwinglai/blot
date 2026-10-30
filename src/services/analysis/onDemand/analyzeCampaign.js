@@ -57,7 +57,6 @@ import { getBusinessEconomics } from "@/lib/db/businessEconomics";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { daysSince } from "@/lib/utils/dateFormat";
 import { outcomeReadyDays } from "@/services/analysis/actionMonitorWindows";
-import { evaluateScaleReadiness } from "@/playbooks/scalingDecisionPlaybook";
 import { buildSyntheticFresh, syntheticContext, syntheticEntity, syntheticRawPlan, isSyntheticCampaignId, syntheticEnabled } from "./__fixtures__/syntheticCampaign";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 
@@ -332,13 +331,6 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
   const adWinnerSummary = summarizeAdWinners(adWinnerCohort);
   if (adWinnerSummary) facts.ad_winners = adWinnerSummary;
 
-  // 4a-ii. Deterministic scale-readiness gate. The chat scale tool runs this, but the
-  //        analyzer's own scale recommendation never did — so a scale call rested
-  //        entirely on the LLM honoring the prose rules (1.5x break-even ROAS, 3
-  //        consecutive days, learning-exited, frequency below fatigue). Compute the
-  //        same gate from the facts and hand the verdict to the model to grade against
-  //        (feedback_surface_the_llm — a fact, not a hard block).
-  facts.scale_readiness = computeScaleReadiness(facts);
 
   // 4a-iii. Where the gap between what a result costs and what it was supposed to cost comes
   //         from. Pure arithmetic on the fact sheet plus the plan's own cited bands — it exists
@@ -841,45 +833,6 @@ function buildDismissedLedger(rows, nowMs) {
       days_since: daysSince(sd.dismissed_at || r.created_at, nowMs),
     };
   });
-}
-
-/**
- * Deterministic scale-readiness verdict for the fact sheet. Mirrors the chat scale
- * tool's gate so the analyzer's scale calls are graded against the same rules, not
- * left to prose alone. A fact for the LLM to weigh — the guard still blocks scale-up
- * when profit is unconfirmed (feedback_no_hard_blocks / feedback_surface_the_llm).
- */
-function computeScaleReadiness(facts) {
-  const econ = facts.economics || {};
-  const beRoas = econ.breakeven_roas;
-  if (!(beRoas > 0)) {
-    return {
-      can_scale: false,
-      reasons: ["Break-even ROAS is unknown (margin not set), so scale readiness can't be assessed. Confirm unit economics before scaling."],
-      warnings: [],
-    };
-  }
-  const required = beRoas * 1.5;
-  const series = Array.isArray(facts.daily_series) ? facts.daily_series : [];
-  // Trailing consecutive days whose ROAS cleared 1.5x break-even. Count back from the
-  // most recent day; a real down day ends the streak, no-delivery (null) days are skipped.
-  let consecutiveDaysAbove = 0;
-  for (let i = series.length - 1; i >= 0; i--) {
-    const r = series[i]?.roas;
-    if (r == null) continue;
-    if (r >= required) consecutiveDaysAbove++;
-    else break;
-  }
-  const verdict = evaluateScaleReadiness({
-    roas: econ.roas,
-    breakEvenRoas: beRoas,
-    consecutiveDaysAbove,
-    learningExited: !(facts.learning_state?.is_learning),
-    frequency: facts.campaign?.frequency || 0,
-    hasDeliveryIssues: (facts.signals || []).includes("dormant"),
-    lastScaledAt: null, // cooldown is enforced at execution (scaleBudget tool); readiness focuses on ROAS/days/learning/frequency
-  });
-  return { can_scale: verdict.canScale, reasons: verdict.reasons, warnings: verdict.warnings };
 }
 
 /**

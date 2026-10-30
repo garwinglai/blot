@@ -8,7 +8,7 @@
  *
  * Sources:
  * - Meta Help Center (2628521100959440): Learning phase mechanics, reset conditions
- * - Meta Budget Change Guidelines: >20% change triggers learning reset [Meta documented]
+ * - Budget steps of ~20%: [practitioner habit: Meta publishes no % cutoff, only that a big change may restart learning]
  * - Jon Loomer, Andrew Hubbard: 7-day dormancy threshold [practitioner consensus]
  * - Benly.ai, Search Engine Land, Sagum: Frequency fatigue thresholds [industry consensus]
  * - Marpipe, Admetrics: Scaling cadence and cooldown [practitioner consensus]
@@ -28,7 +28,7 @@ export const LIFECYCLE_THRESHOLDS = {
   // Learning phase
   learningPhaseEvents: 50,           // ~50 optimization events to exit [Meta documented]
   learningPhaseDays: 7,              // 7-day window for 50 events [Meta documented]
-  learningResetBudgetPct: 20,        // >20% budget change triggers reset [Meta documented]
+  learningResetBudgetPct: 20,        // [practitioner habit: Meta publishes no % cutoff, only that a big change may restart learning]
 
   // Dormancy
   dormancyResetDays: 7,              // 7+ days no spend = learning likely reset [practitioner consensus, NOT Meta exact]
@@ -36,7 +36,7 @@ export const LIFECYCLE_THRESHOLDS = {
   dormancyActivityPct: 30,           // <30% activity ratio = effectively dormant [configurable default]
 
   // Scaling — imported from scalingPlaybook for single source of truth
-  maxBudgetIncreasePct: SCALING_RULES.MAX_INCREASE_PCT,       // 20% [Meta documented]
+  maxBudgetIncreasePct: SCALING_RULES.MAX_INCREASE_PCT,       // 20% [practitioner habit: Meta publishes no % cutoff, only that a big change may restart learning]
   budgetCooldownDays: SCALING_RULES.INTERVAL_DAYS,            // 3 days [practitioner consensus]
   scaleCpaRisePausePct: SCALING_RULES.CPA_RISE_PAUSE_PCT,     // 15% [practitioner consensus]
 

@@ -18,7 +18,9 @@ import { getRevertRules, computeAdaptiveCooldownHours } from "@/playbooks/scalin
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 
 const ENTITY_TYPES = ["campaign", "adset"];
-const LARGE_INCREASE_PCT = 20;  // Meta documented: >20% triggers learning reset
+// When to WARN, not a Meta rule: Meta publishes no budget-change cutoff (only that a large change
+// may restart learning), and ~20% a step is a cautious buyer habit. See metaBestPractices.js.
+const LARGE_INCREASE_PCT = 20;
 const MAX_SINGLE_INCREASE_PCT = 50;  // Practitioner guidance: single jumps >50% compound CPA volatility
 const TRAILING_DAYS_FOR_BASELINE = 7;
 
@@ -64,16 +66,18 @@ export function createScaleBudgetTool(context) {
         const half = Math.round(increase_pct / 2);
         warnings.push({
           headline: `${sign}${increase_pct}% is a big jump for one step.`,
-          text: `Meta resets the learning phase above a 20% budget change, and jumps over 50% tend to make your cost per result swing more. Consider splitting into two steps of about ${half > 0 ? "+" : ""}${half}% each with a 3-day pause between, which lets Meta settle between moves.`,
+          text: increase_pct > 0
+            ? `Each extra dollar usually buys results at a higher price than today's average, and a jump this size can also restart Meta's learning. Consider two steps of about +${half}% a few days apart, so you can see what the added spend really costs.`
+            : `A cut this size can restart Meta's learning, and the ad set may deliver unevenly for a few days. Consider two smaller steps a few days apart.`,
           source: "practitioner_consensus",
-          sources_cited: ["Meta Help Center", "Marpipe", "Admetrics"],
+          sources_cited: ["Meta Help Center", "Jon Loomer"],
         });
       } else if (magnitude > LARGE_INCREASE_PCT) {
         warnings.push({
-          headline: `${sign}${increase_pct}% is past Meta's ±20% safe zone.`,
-          text: `Meta resets the learning phase when daily budget changes by more than 20%. Expect 3 to 5 days of higher, more volatile cost per result while it re-learns on the new budget.`,
-          source: "meta_documented",
-          sources_cited: ["Meta Help Center"],
+          headline: `${sign}${increase_pct}% is a bigger step than many buyers take.`,
+          text: `Meta doesn't publish a cutoff, but a large budget change can restart learning. Many buyers change about 20% at a time to be safe, though Meta has allowed bigger raises without a restart. Expect a few days of choppier cost per result and watch what the new budget actually buys.`,
+          source: "practitioner_consensus",
+          sources_cited: ["Meta Help Center", "Jon Loomer"],
         });
       }
 
@@ -110,8 +114,8 @@ export function createScaleBudgetTool(context) {
       let dailyConversions = null;
       let cpaVariancePct = null;
 
-      // Is this entity likely still in Meta's learning phase? A >20% budget change
-      // resets learning, and the entity relearns for the next few days. We can't
+      // Is this entity likely still settling? A large budget change may restart learning (Meta gives
+      // no cutoff; the >20% trigger here is the same cautious habit as above). We can't
       // read Meta's live learning flag in this tool (no access token here), so infer
       // it from our OWN recent scaling history — the durable signal we do have.
       // (Fresh-launch learning is caught separately by the analyzer's live read.)
@@ -126,9 +130,9 @@ export function createScaleBudgetTool(context) {
         if (Math.abs(priorPct) > LARGE_INCREASE_PCT && daysAgo < RELEARN_DAYS) {
           inLearning = true;
           warnings.push({
-            headline: "This was just changed, so Meta is likely still relearning.",
-            text: `A ${priorPct > 0 ? "+" : ""}${priorPct}% change ${Math.round(daysAgo)} day(s) ago reset Meta's learning phase. Changing the budget again now restarts the clock and extends the stretch of higher cost per result.`,
-            source: "meta_documented",
+            headline: "This budget changed recently, so delivery may still be settling.",
+            text: `A ${priorPct > 0 ? "+" : ""}${priorPct}% change ${Math.round(daysAgo)} day(s) ago may have restarted Meta's learning. Changing it again now makes it harder to tell what the last change did.`,
+            source: "practitioner_consensus",
             sources_cited: ["Meta Help Center"],
           });
         }

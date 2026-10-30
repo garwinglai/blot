@@ -38,7 +38,6 @@ export const LENS = {
  * @property {string}  execClass      one of EXEC_CLASS
  * @property {boolean} executable     is a real Meta executor wired today
  * @property {boolean} resetsLearning editing in place re-enters Meta's learning phase
- * @property {?Object} bestPractice   { maxStepPct, minIntervalHours }
  * @property {?string} budgetOwnerReq 'adset' (ABO only) | 'campaign' (CBO only) | null
  * @property {string[]} params        values confirmed live in chat before execution
  * @property {?string} executor       logical executor name (resolved in runLifecycleAction)
@@ -61,7 +60,7 @@ export const ACTION_REGISTRY = {
   scale_budget: {
     key: "scale_budget", label: "Scale budget", lens: LENS.BUDGET, level: "budget_owner",
     execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false,
-    bestPractice: { maxStepPct: 20, minIntervalHours: 48 }, budgetOwnerReq: null,
+    budgetOwnerReq: null,
     params: ["step_pct", "new_amount_cents"], executor: "setBudget", confirm: "readBudget", v1: true,
     recommendable: true, liveOnly: true, increasesSpend: true,
     chat: { tool: "scale_budget", how: "set the budget the card decided: pass current_budget_cents from the campaign data and new_budget_cents = the card's budget, or the owner's own amount if they asked for another" },
@@ -69,7 +68,7 @@ export const ACTION_REGISTRY = {
   reduce_budget: {
     key: "reduce_budget", label: "Reduce budget", lens: LENS.BUDGET, level: "budget_owner",
     execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false,
-    bestPractice: { maxStepPct: 20, minIntervalHours: 48 }, budgetOwnerReq: null,
+    budgetOwnerReq: null,
     params: ["step_pct", "new_amount_cents"], executor: "setBudget", confirm: "readBudget", v1: true,
     recommendable: true, liveOnly: true,
     chat: { tool: "scale_budget", how: "set the lower budget the card decided: pass current_budget_cents from the campaign data and new_budget_cents = the card's budget, or the owner's own amount if they asked for another" },
@@ -78,14 +77,14 @@ export const ACTION_REGISTRY = {
   // ── Lifecycle / status (executable today) ───────────────────────────────────
   kill_ad: {
     key: "kill_ad", label: "Pause ad", lens: LENS.CREATIVE, level: "ad",
-    execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false, bestPractice: null,
+    execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false,
     budgetOwnerReq: null, params: [], executor: "pauseEntity", confirm: "readEntityStatus", v1: true,
     recommendable: true, liveOnly: true, requiresEntity: true,
     chat: { tool: "pause_entity", how: "pause that ad (entity_type 'ad') — pausing is reversible and keeps its data" },
   },
   kill_adset: {
     key: "kill_adset", label: "Pause ad set", lens: LENS.BUDGET, level: "adset",
-    execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false, bestPractice: null,
+    execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false,
     budgetOwnerReq: null, params: [], executor: "pauseEntity", confirm: "readEntityStatus", v1: true,
     recommendable: true, liveOnly: true, requiresEntity: true,
     chat: { tool: "pause_entity", how: "pause that ad set (entity_type 'adset') — pausing is reversible and keeps its data" },
@@ -98,19 +97,19 @@ export const ACTION_REGISTRY = {
    */
   creative_rotation: {
     key: "creative_rotation", label: "Turn a winning ad back on", lens: LENS.CREATIVE, level: "ad",
-    execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false, bestPractice: null,
+    execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false,
     budgetOwnerReq: null, params: [], executor: "resumeEntity", confirm: "readEntityStatus", v1: true,
     recommendable: true, liveOnly: true, requiresEntity: true,
     chat: { tool: "resume_entity", how: "turn that ad back on (entity_type 'ad'). Say what it did before it was paused, from its all-time numbers, and that it shares the ad set's budget with the ads running now. Its old numbers are what it did, not a promise: the same people have seen it" },
   },
   pause_campaign: {
     key: "pause_campaign", label: "Pause campaign", lens: LENS.BUDGET, level: "campaign",
-    execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false, bestPractice: null,
+    execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false,
     budgetOwnerReq: null, params: [], executor: "pauseEntity", confirm: "readEntityStatus", v1: false,
   },
   unpause_campaign: {
     key: "unpause_campaign", label: "Resume campaign", lens: LENS.BUDGET, level: "campaign",
-    execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false, bestPractice: null,
+    execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false,
     budgetOwnerReq: null, params: [], executor: "resumeEntity", confirm: "readEntityStatus", v1: false,
   },
   // "Promote the winner" is not a distinct move: in CBO/Advantage+, Meta already concentrates
@@ -118,7 +117,7 @@ export const ACTION_REGISTRY = {
   // its learning. Kept as advisory documentation, not `recommendable`, so it isn't re-added.
   promote_winner: {
     key: "promote_winner", label: "Promote the winner", lens: LENS.CREATIVE, level: "ad",
-    execClass: EXEC_CLASS.IN_PLACE, executable: false, resetsLearning: false, bestPractice: null,
+    execClass: EXEC_CLASS.IN_PLACE, executable: false, resetsLearning: false,
     budgetOwnerReq: null, params: [], executor: null, confirm: null, v1: false, advisory: true,
   },
 
@@ -126,7 +125,7 @@ export const ACTION_REGISTRY = {
   reallocate_budget: {
     key: "reallocate_budget", label: "Reallocate budget across ad sets", lens: LENS.BUDGET, level: "adset",
     execClass: EXEC_CLASS.COMPOSITE, executable: false, resetsLearning: false,
-    bestPractice: { maxStepPct: 20, minIntervalHours: 48 }, budgetOwnerReq: "adset",
+    budgetOwnerReq: "adset",
     params: ["moves"], executor: null, confirm: "readBudget", v1: false,
     // NOTE: no own CHECK key — emit as per-ad-set scale_budget/reduce_budget rows when built.
   },
@@ -134,14 +133,14 @@ export const ACTION_REGISTRY = {
   // ── Creative (executors deferred; route to manual until built) ───────────────
   refresh_creative: {
     key: "refresh_creative", label: "Refresh the creative", lens: LENS.CREATIVE, level: "ad",
-    execClass: EXEC_CLASS.CREATE_NEW, executable: false, resetsLearning: true, bestPractice: null,
+    execClass: EXEC_CLASS.CREATE_NEW, executable: false, resetsLearning: true,
     budgetOwnerReq: null, params: ["adset_id"], executor: null, confirm: "readEntityStatus", v1: false,
     recommendable: true,
     chat: { how: "build a new ad for the ad set on this card. work out the angle WITH the owner, because testing an angle is their call: read the EVERY CREATIVE BUILT block (the full history, including ads that are paused, deleted or were never pushed) and call view_running_creative on the ads that matter first, then recommend the angle and hook YOU would run, what it deliberately contrasts with, and why the data points there (a fatiguing creative means a fresh angle off the product image; a winner means vary that winner). Never re-pitch an angle that already ran and failed. Offer an alternative or two, and ask which they want, or whether they have their own idea or a picture in mind (a reference ad they like works too), or should you pick. Then STOP. Do NOT generate in the same turn you propose the angle. On their reply, generate with generate_ad: owner_said quotes their reply, `picture` carries a picture they described in their words, and results_say is your one-line read of what the data says to try. Show the copy exactly as it comes back, and iterate with edit_image or another generate_ad until they are happy. Then lay out the finished ad in chat (primary text, headline, button, destination URL, the card's ad set, format) and ask whether to push it. ONLY on their explicit go-ahead call propose_creative with the image id (or video_asset_id for a clip the owner already has in their library), the card's ad set, the copy, and the angle and hook they settled on; its card carries the button that actually writes to Meta. If the owner wants a different ad set, do theirs. Never duplicate the campaign" },
   },
   add_creative_to_existing_adset: {
     key: "add_creative_to_existing_adset", label: "Add a new creative", lens: LENS.CREATIVE, level: "adset",
-    execClass: EXEC_CLASS.CREATE_NEW, executable: false, resetsLearning: false, bestPractice: null,
+    execClass: EXEC_CLASS.CREATE_NEW, executable: false, resetsLearning: false,
     budgetOwnerReq: null, params: ["adset_id"], executor: null, confirm: "readEntityStatus", v1: false,
   },
 
@@ -158,7 +157,7 @@ export const ACTION_REGISTRY = {
    */
   test_new_angle: {
     key: "test_new_angle", label: "Test a new angle in its own ad set", lens: LENS.CREATIVE, level: "adset",
-    execClass: EXEC_CLASS.CREATE_NEW, executable: true, resetsLearning: false, bestPractice: null,
+    execClass: EXEC_CLASS.CREATE_NEW, executable: true, resetsLearning: false,
     budgetOwnerReq: null, params: ["source_adset_id"], executor: "addAdSetWithCreative", confirm: "readEntityStatus", v1: false,
     recommendable: true, liveOnly: true,
     chat: { how: "build the move the card decided: a new ad set with the card's audience and budget, and its first ad. Do not pick another audience or budget unless the owner asks. For the ad itself, work out the angle WITH the owner, because testing an angle is their call: read the EVERY CREATIVE BUILT block (the full history, including ads that are paused, deleted or were never pushed) and call view_running_creative on the ads that matter first, then recommend the angle and hook YOU would run, what it deliberately contrasts with, and why the data points there (a fatiguing creative means a fresh angle off the product image; a winner means vary that winner). Never re-pitch an angle that already ran and failed. Offer an alternative or two, and ask which they want, or whether they have their own idea or a picture in mind (a reference ad they like works too), or should you pick. Then STOP. Do NOT generate in the same turn you propose the angle. On their reply, generate with generate_ad: owner_said quotes their reply, `picture` carries a picture they described in their words, and results_say is your one-line read of what the data says to try. Show the copy exactly as it comes back, and iterate with edit_image or another generate_ad until they are happy. Then lay out the whole move: the new ad set's name, that it copies the audience and settings of the ad set on this card with the card's audience change if any, its daily budget from the card (or that it shares the campaign budget), and the ad (primary text, headline, button, destination URL, format). Ask whether to push it. ONLY on their explicit go-ahead call propose_creative with new_ad_set_name, new_ad_set_daily_budget and new_ad_set_age_min / new_ad_set_age_max from the card (the source ad set id and name are this card's), plus the image id, copy, and the angle and hook they settled on. If the owner wants a different budget or audience, do theirs. Never duplicate the campaign" },
@@ -167,7 +166,7 @@ export const ACTION_REGISTRY = {
   // ── Audience / structure (rebuild a new ad set; editing in place resets learning) ──
   test_new_audience: {
     key: "test_new_audience", label: "Test a new audience", lens: LENS.AUDIENCE, level: "adset",
-    execClass: EXEC_CLASS.CREATE_NEW, executable: false, resetsLearning: true, bestPractice: null,
+    execClass: EXEC_CLASS.CREATE_NEW, executable: false, resetsLearning: true,
     budgetOwnerReq: null, params: [], executor: null, confirm: null, v1: false,
   },
   // Advisory, not executable in place: the conversion event is immutable on a published ad set —
@@ -176,7 +175,7 @@ export const ACTION_REGISTRY = {
   // becomes recommendable again once a duplicate-rebuild executor exists.
   optimization_event_change: {
     key: "optimization_event_change", label: "Fix the optimization event", lens: LENS.MEASUREMENT, level: "adset",
-    execClass: EXEC_CLASS.CREATE_NEW, executable: false, resetsLearning: true, bestPractice: null,
+    execClass: EXEC_CLASS.CREATE_NEW, executable: false, resetsLearning: true,
     budgetOwnerReq: null, params: ["new_conversion_event"], executor: null, confirm: null, v1: false,
     advisory: true,
   },
@@ -185,7 +184,7 @@ export const ACTION_REGISTRY = {
   // Meta significant edit, so it restarts learning.
   placement_edit: {
     key: "placement_edit", label: "Adjust where ads run", lens: LENS.AUDIENCE, level: "adset",
-    execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: true, bestPractice: null,
+    execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: true,
     budgetOwnerReq: null, params: ["publisher_platforms"], executor: "editAdSet", confirm: "readAdSet", v1: false,
     recommendable: true, liveOnly: true, requiresEntity: true,
     chat: { tool: "edit_ad_set", how: "set the ad set's placements to the ones the card decided (or the owner's own choice if they asked for another) via targeting.publisher_platforms. This RESTARTS the ad set's learning phase" },
@@ -198,7 +197,7 @@ export const ACTION_REGISTRY = {
    */
   audience_edit: {
     key: "audience_edit", label: "Change who the ad set reaches", lens: LENS.AUDIENCE, level: "adset",
-    execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: true, bestPractice: null,
+    execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: true,
     budgetOwnerReq: null, params: ["age_min", "age_max", "genders", "advantage_audience"], executor: "editAdSet", confirm: "readAdSet", v1: false,
     recommendable: true, liveOnly: true, requiresEntity: true,
     chat: { tool: "edit_ad_set", how: "change the ad set's audience to the one the card decided (or the owner's own if they asked for another) with edit 'audience'. Pass only the fields the change touches, the rest stay as they are on Meta. Gender and a maximum age only hold with Advantage+ audience off, so turning it off is part of the change, and say so. This RESTARTS the ad set's learning phase" },
@@ -207,31 +206,31 @@ export const ACTION_REGISTRY = {
   // which is the Setup tab's job, not a card's.
   geo_edit: {
     key: "geo_edit", label: "Change where the ad set reaches", lens: LENS.AUDIENCE, level: "adset",
-    execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: true, bestPractice: null,
+    execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: true,
     budgetOwnerReq: null, params: ["countries", "us_states"], executor: "editAdSet", confirm: "readAdSet", v1: false,
     recommendable: true, liveOnly: true, requiresEntity: true,
     chat: { tool: "edit_ad_set", how: "set the ad set's locations to the ones the card decided (or the owner's own if they asked for another) with edit 'geo': countries as two-letter codes, or US states as two-letter codes. The list REPLACES where it runs now. This RESTARTS the ad set's learning phase" },
   },
   bid_strategy_change: {
     key: "bid_strategy_change", label: "Change the bid strategy", lens: LENS.BUDGET, level: "adset",
-    execClass: EXEC_CLASS.CREATE_NEW, executable: false, resetsLearning: true, bestPractice: null,
+    execClass: EXEC_CLASS.CREATE_NEW, executable: false, resetsLearning: true,
     budgetOwnerReq: null, params: ["bid_strategy"], executor: null, confirm: null, v1: false,
   },
 
   // ── Account / external (manual + poll, or info-check) ────────────────────────
   pixel_reconnect: {
     key: "pixel_reconnect", label: "Reconnect tracking", lens: LENS.MEASUREMENT, level: "account",
-    execClass: EXEC_CLASS.MANUAL_POLL, executable: false, resetsLearning: false, bestPractice: null,
+    execClass: EXEC_CLASS.MANUAL_POLL, executable: false, resetsLearning: false,
     budgetOwnerReq: null, params: [], executor: null, confirm: "readPixelHealth", v1: false, advisory: true,
   },
   lp_change: {
     key: "lp_change", label: "Fix the landing page", lens: LENS.OFFER, level: "external",
-    execClass: EXEC_CLASS.INFO_CHECK, executable: false, resetsLearning: false, bestPractice: null,
+    execClass: EXEC_CLASS.INFO_CHECK, executable: false, resetsLearning: false,
     budgetOwnerReq: null, params: [], executor: null, confirm: null, v1: false, advisory: true,
   },
   offer_change: {
     key: "offer_change", label: "Adjust the offer", lens: LENS.OFFER, level: "external",
-    execClass: EXEC_CLASS.INFO_CHECK, executable: false, resetsLearning: false, bestPractice: null,
+    execClass: EXEC_CLASS.INFO_CHECK, executable: false, resetsLearning: false,
     budgetOwnerReq: null, params: [], executor: null, confirm: null, v1: false, advisory: true,
   },
 };
