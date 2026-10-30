@@ -104,6 +104,14 @@ function readSources(research) {
  */
 const HEARD_THE_STEP_BEFORE = "[THEIR LAST ANSWER] Their last message answered the step BEFORE this one, not the questions below, which they have not seen yet. If it went ahead without what that step asked for, say in one short sentence what you will use instead, naming what it was. Then a blank line, then the step's message, which still asks every question below.";
 
+/**
+ * ⚠️ WHEN THE STEP'S QUESTION PRINTS IN CODE, THE ANSWER LINE ENDS AT THE ANSWER (dogfood 2026-10-30,
+ * Allbirds). HEARD_THEM went on "then a blank line, then the step's message" while the gaps brief
+ * said opening only, no question: Blot sometimes followed the first and wrote its own "Connect Meta"
+ * link above the printed one, so the owner saw two. Nothing is left for it to point at.
+ */
+const HEARD_ONLY = "[THEIR LAST ANSWER] If their last message answered what you asked, open with ONE short sentence showing it landed: their answer in your own words, and what you will do with it. If they skipped a question or went ahead without something, say plainly what you will use instead. Write it fresh each time: no stock opener like \"Got it\" or \"Great\". If their last message was a question, answer it instead.";
+
 const HEARD_THEM = "[THEIR LAST ANSWER] If their last message answered what you asked, open with ONE short sentence showing it landed: their answer in your own words, and what you will do with it. If they skipped a question, say plainly what you will use instead. Then a blank line, then the step's message. Write it fresh each time: no stock opener like \"Got it\" or \"Great\", and never the same opening two turns running. If their last message was a question, answer it instead.";
 
 /**
@@ -298,10 +306,16 @@ function productBrief({ productCheck, closedGaps }) {
  */
 const FIRST_ASK = "⚠️ THEY HAVE NOT SEEN THESE QUESTIONS YET. Research found them on this turn, so nothing in their last message answers them: if they just tapped or typed \"Continue without these\", that skipped the step before this one, not these. Ask every one below. Do not say you are building on benchmarks for them, and do not put an assumed number in place of an answer.";
 
+/** Every gap still asked is answered by opening a panel, so its question prints in code. Pure. */
+export function gapsPrintedInCode(research) {
+  const { asked } = splitAskedGaps(research?.gaps);
+  return asked.length > 0 && asked.every((g) => g.fix?.kind === "panel");
+}
+
 function gapsBrief({ research, closedGaps, gapsFirstAsk = false }) {
   const { asked } = splitAskedGaps(research?.gaps);
   // Only a button to open: its question prints under the message, so Blot writes the opening alone.
-  if (asked.length && asked.every((g) => g.fix?.kind === "panel")) {
+  if (gapsPrintedInCode(research)) {
     return [
       closedGaps?.length ? `Just fixed: ${closedGaps.join(", ")}. Say so briefly.` : null,
       `Research is done. The one thing still missing is ${joinAnd(asked.map((g) => g.label.toLowerCase()))}, and its question prints under your message on its own, with its button.`,
@@ -761,7 +775,10 @@ export function renderPhaseBrief(phase, ctx = {}) {
   if (!body) return "";
   // The opening first, so the step's own job is still the last thing read.
   const opens = opensTheCampaign(phase, ctx);
-  const heard = !opens && HEARS_AN_ANSWER.has(phase) ? (ctx.gapsFirstAsk && phase === PHASES.GAPS ? HEARD_THE_STEP_BEFORE : HEARD_THEM) : "";
+  const heard = !opens && HEARS_AN_ANSWER.has(phase)
+    ? (phase === PHASES.GAPS && gapsPrintedInCode(ctx.research) ? HEARD_ONLY
+      : ctx.gapsFirstAsk && phase === PHASES.GAPS ? HEARD_THE_STEP_BEFORE : HEARD_THEM)
+    : "";
   // Said last because the step's own question is the loudest thing above it. Owner call
   // 2026-09-30: a price check and the close-rate question in one message made them answer two
   // unrelated things at once.
