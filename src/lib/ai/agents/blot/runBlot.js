@@ -24,6 +24,7 @@ import { debitLLM } from "@/lib/billing/credits";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { buildSimplePromptParts } from "./simple/buildSimplePrompt";
 import { oneBlotBlock, ONE_BLOT_TIER } from "./oneBlot/oneBlot";
+import { loadProductBlock } from "./oneBlot/productBlock";
 import { renderPanelGapAsks } from "@/lib/ads/campaignFlow/prompt/renderPanelGapAsks";
 import { resolveMarket } from "@/lib/ads/business/marketProfile";
 import { renderPlanStructure } from "@/lib/ads/plan/renderPlanStructure";
@@ -681,10 +682,13 @@ async function runBlotImpl(args) {
   const oneBlot = !simpleCreative && !activePlan && !hasCampaignContext && !campaignIntent && !activeCampaignId;
   // Its facts are [BUSINESS CONTEXT], which every turn now carries (businessContext.js).
   const oneBlotPrompt = oneBlot ? oneBlotBlock() : null;
+  // The product its ideas are for, settled before any ideas: asked when there is a choice.
+  const oneBlotProduct = oneBlot ? await loadProductBlock({ supabase, userId, mentionScope, activeCampaignId }) : null;
   const systemPrompt = simpleCreative
     ? buildSimpleCreativePrompt({ creativePhase, businessContext, timeZone, priorResearch })
     : buildSimplePromptParts({
         oneBlot: oneBlotPrompt,
+        oneBlotProduct,
         businessContext,
         // Where this business advertises and in what currency, plus the two
         // market answers Blot has to ask for rather than assume. Renders

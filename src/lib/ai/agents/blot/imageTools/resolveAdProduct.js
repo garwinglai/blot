@@ -34,6 +34,19 @@ async function catalog({ supabase, userId }) {
 }
 
 /**
+ * The product a chat's ads are for before anything is asked or drawn, by the same rule as
+ * resolveAdProduct: the one in focus, the live campaign's, the catalog's only one; more than one to
+ * choose from means the owner is asked. Never throws.
+ * @returns {Promise<{ productId: string|null } | { needsProduct: true }>}
+ */
+export async function productForChat(context) {
+  const focus = await productInFocus(context).catch(() => null);
+  if (focus) return { productId: focus };
+  const ids = await catalog(context).catch(() => []);
+  return ids.length > 1 ? { needsProduct: true } : { productId: ids[0] || null };
+}
+
+/**
  * @param {{ screen?: boolean }} opts screen: the ad shows the owner's screenshot, which is what it is of
  * @returns {Promise<{ ok: true, productId: string|null, productUrls: string[], title: string|null }
  *   | { ok: false, error: string, suggestion: string } | { ok: false, needsProduct: true }>}

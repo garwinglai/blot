@@ -311,6 +311,9 @@ export function buildSimplePromptParts({
   // ONE BLOT (oneBlot.js): in plain chat, Blot's own job and the business's facts, in place of the
   // ideas-tool fork. Null on every other turn.
   oneBlot = null,
+  // [THE PRODUCT] for a One Blot turn (oneBlot/productBlock.js): the product its ideas are for, or
+  // the instruction to ask which one first. Per conversation, so it rides with the active product.
+  oneBlotProduct = null,
 } = {}) {
   const parts = [
     BLOT_VOICE,
@@ -409,6 +412,7 @@ export function buildSimplePromptParts({
   // still hands the model a real product_id when [MENTIONS] is empty this turn.
   const activeProductBlock = buildActiveProductBlock(activeProduct);
   if (activeProductBlock) convParts.push(activeProductBlock);
+  if (oneBlot && oneBlotProduct && !campaignInPlay) convParts.push(`\n${oneBlotProduct}`);
 
   // What this product has done before — the same graded read-back the plan decision
   // and the brief card use, so the conversational voice stops saying "no past winners"
