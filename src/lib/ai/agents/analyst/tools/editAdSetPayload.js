@@ -4,8 +4,13 @@
  *
  * ⚠️ UNDER ADVANTAGE+ AUDIENCE, GENDER AND A MAXIMUM AGE ARE NOT SETTINGS. Meta treats them as
  * hints it delivers past, and applyAudience drops them while Advantage+ is on. A card that said
- * "women only" and ran with Advantage+ on would read "Done" while nothing narrowed. So they are
- * refused unless the change turns Advantage+ off, which the owner is told it costs.
+ * "women only" and ran with Advantage+ on would read "Done" while nothing narrowed. So asking for
+ * either turns Advantage+ off, and the card says so before the owner approves.
+ *
+ * ⚠️ THIS USED TO REFUSE AND LEAVE THE RETRY TO THE MODEL. Live (2026-10-29) the model got the
+ * refusal, never called again, and told the owner the change was ready to approve: no card
+ * existed. A rule the code can apply is applied here, where it cannot be skipped. Only a real
+ * contradiction (gender with Advantage+ explicitly on) is still refused.
  */
 
 const GENDER_CODES = { all: [], men: [1], women: [2] };
@@ -19,12 +24,20 @@ export function audiencePayload({ age_min, age_max, genders, advantage_audience 
     return { error: "Say what changes: age_min, age_max, genders or advantage_audience." };
   }
   const narrows = (genders && genders !== "all") || age_max != null;
-  if (narrows && advantage_audience !== false) {
+  if (narrows && advantage_audience === true) {
     return {
-      error: "Gender and a maximum age only hold with Advantage+ audience off. Pass advantage_audience false and tell the owner it stops Meta reaching past their audience, or leave them out.",
+      error: "Gender and a maximum age only hold with Advantage+ audience off, so they cannot go with advantage_audience true. Ask the owner which they want.",
     };
   }
   const warnings = [];
+  if (narrows && advantage_audience !== false) {
+    advantage_audience = false;
+    warnings.push({
+      headline: "This turns off Advantage+ audience.",
+      text: "Meta only holds a gender or a maximum age with Advantage+ audience off, so this switches it off. Meta stops reaching people outside these settings.",
+      source: "meta_documented",
+    });
+  }
   if (advantage_audience === true && age_min > 25) {
     warnings.push({
       headline: "Meta caps this minimum age at 25.",

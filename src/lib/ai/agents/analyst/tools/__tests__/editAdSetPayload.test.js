@@ -14,10 +14,19 @@ describe("audiencePayload", () => {
     expect(warnings).toEqual([]);
   });
 
-  it("refuses gender or a maximum age unless Advantage+ audience goes off", () => {
-    expect(audiencePayload({ genders: "women" }).error).toMatch(/Advantage\+ audience off/);
-    expect(audiencePayload({ age_max: 44 }).error).toMatch(/Advantage\+ audience off/);
-    expect(audiencePayload({ genders: "women", advantage_audience: true }).error).toBeTruthy();
+  it("turns Advantage+ off for a gender or maximum age, and says so on the card", () => {
+    const w = audiencePayload({ genders: "women" });
+    expect(w.payload).toMatchObject({ genders: [2], advantage: false, advantage_audience: false });
+    expect(w.warnings[0].headline).toMatch(/turns off Advantage\+/);
+    expect(audiencePayload({ age_max: 44 }).payload.advantage).toBe(false);
+  });
+
+  it("refuses gender with Advantage+ explicitly on, a real contradiction", () => {
+    expect(audiencePayload({ genders: "women", advantage_audience: true }).error).toMatch(/Ask the owner/);
+  });
+
+  it("takes gender with Advantage+ already passed off, without a second warning", () => {
+    expect(audiencePayload({ genders: "women", advantage_audience: false }).warnings).toEqual([]);
     const ok = audiencePayload({ genders: "women", age_max: 44, advantage_audience: false });
     expect(ok.payload).toMatchObject({ genders: [2], ageMax: 44, advantage: false, genders_label: "women" });
   });
