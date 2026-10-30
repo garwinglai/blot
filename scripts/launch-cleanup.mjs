@@ -51,8 +51,11 @@ const PLAN = [
   ["plan_checkpoints", "id"],
   ["product_learnings", "id"],
   ["creative_cohort_drafts", "id"],
-  ["creative_experiments", "id"],
-  ["generated_ads", "id"],
+  // Ads and what ran on Meta (2026-10-29). Versions before the ads they name, both before
+  // the ad rows; the old launch copy (creative_experiments, generated_ads) was dropped.
+  ["meta_ad_versions", "id"],
+  ["meta_ads", "id"],
+  ["ad_creatives", "id"],
   ["canvas_sessions", "id"],
   ["campaign_plans", "id"],
   ["campaigns", "id"],

@@ -55,14 +55,9 @@ const { data: campaign } = entityId
   ? await sb.from("campaigns").select("id, name, status, meta_campaign_id, pushed_at, went_live_at").eq("id", entityId).maybeSingle()
   : { data: null };
 
-// Every ad that carries a Meta id from this plan's launch.
-const { data: experiments } = await sb
-  .from("creative_experiments").select("id").eq("plan_id", PLAN_ID);
-const expIds = (experiments || []).map((e) => e.id);
-const { data: ads } = expIds.length
-  ? await sb.from("generated_ads").select("id, meta_ad_id").in("experiment_id", expIds)
-  : { data: [] };
-const liveAds = (ads || []).filter((a) => a.meta_ad_id);
+// Every Meta ad this plan's launch recorded (meta_ads; their versions go with them).
+const { data: ads } = await sb.from("meta_ads").select("id, meta_ad_id").eq("plan_id", PLAN_ID);
+const liveAds = ads || [];
 
 console.log(`\nPlan       ${PLAN_ID}`);
 console.log(`  status         ${plan.status}`);
@@ -104,8 +99,9 @@ if (campaign) {
   console.log(`  campaigns.status             ${campaign.status} → planning`);
   console.log(`  campaigns.pushed_at          cleared`);
 }
-console.log(`  generated_ads.meta_ad_id     cleared on ${liveAds.length} ad(s)`);
-console.log("\nUntouched: the plan itself, every creative, all copy, all images.");
+console.log(`  meta_ads                     ${liveAds.length} record(s) removed, with their versions`);
+console.log(`  ad_creatives                 launch-time versions an edit replaced, removed`);
+console.log("\nUntouched: the plan itself, every current draft ad, all copy, all images.");
 
 if (!APPLY) {
   console.log("\nDry run. Re-run with --apply to perform it.\n");
@@ -129,9 +125,10 @@ if (campaign) {
 }
 
 if (liveAds.length) {
-  const { error: e3 } = await sb.from("generated_ads")
-    .update({ meta_ad_id: null }).in("id", liveAds.map((a) => a.id));
-  fail("Ad update", e3);
+  const { error: e3 } = await sb.from("meta_ads").delete().eq("plan_id", PLAN_ID);
+  fail("Meta ad records", e3);
 }
+const { error: e4 } = await sb.from("ad_creatives").delete().eq("plan_id", PLAN_ID).not("superseded_at", "is", null);
+fail("Replaced versions", e4);
 
 console.log("\n✓ Reset. The plan is a draft again and can be pushed.\n");

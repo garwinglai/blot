@@ -35,10 +35,10 @@
  *     stays hidden because the original plan-emit wiped working_draft.
  *
  *   --relaunch: light reset for re-testing the "Launch to Meta" button only.
- *     Unlike the full reset, this KEEPS the creatives (cohort + generated_ads)
+ *     Unlike the full reset, this KEEPS the creatives (the plan's draft ads)
  *     so you don't regenerate them. It flips the plan back to
  *     "creatives_approved", clears the Meta linkage (campaigns.meta_campaign_id,
- *     generated_ads.meta_ad_id, and meta_* ids inside plan_data), and resets
+ *     the plan's meta_ads records and their versions, and meta_* ids inside plan_data), and resets
  *     the campaign entity to "draft". Clearing campaigns.meta_campaign_id is
  *     what brings the wizard footer (and the launch button) back —
  *     resolveCampaignFetchTarget treats a UUID with a stored meta_campaign_id
@@ -154,25 +154,23 @@ async function runRelaunchReset(plan) {
     console.log("· no campaign_entity_id on plan, skipping campaigns reset");
   }
 
-  // 3. Unlink generated_ads from Meta (keep the ads themselves so push has
-  //    creatives + creativesReady stays true).
-  const { data: experiments } = await supabase
-    .from("creative_experiments")
-    .select("id")
-    .eq("plan_id", plan.id);
-  const expIds = (experiments || []).map((e) => e.id);
-  if (expIds.length > 0) {
-    const { data: unlinked, error } = await supabase
-      .from("generated_ads")
-      .update({ meta_ad_id: null })
-      .in("experiment_id", expIds)
-      .not("meta_ad_id", "is", null)
-      .select("id");
-    if (error) throw new Error(`generated_ads unlink failed: ${error.message}`);
-    console.log(`✓ generated_ads.meta_ad_id cleared (${unlinked?.length || 0} ad(s)); creatives kept`);
-  } else {
-    console.log("· no creative_experiments for plan, skipping generated_ads unlink");
-  }
+  // 3. Forget what the launch put on Meta: its meta_ads rows (their versions go with them)
+  //    and any launch-time version an edit replaced. The draft ads themselves stay, so push
+  //    has creatives and creativesReady stays true.
+  const { data: forgotten, error: adsErr } = await supabase
+    .from("meta_ads")
+    .delete()
+    .eq("plan_id", plan.id)
+    .select("meta_ad_id");
+  if (adsErr) throw new Error(`meta_ads reset failed: ${adsErr.message}`);
+  const { data: replaced, error: verErr } = await supabase
+    .from("ad_creatives")
+    .delete()
+    .eq("plan_id", plan.id)
+    .not("superseded_at", "is", null)
+    .select("id");
+  if (verErr) throw new Error(`replaced versions cleanup failed: ${verErr.message}`);
+  console.log(`✓ ${forgotten?.length || 0} Meta ad record(s) and ${replaced?.length || 0} replaced version(s) removed; draft ads kept`);
 
   console.log("\nRelaunch reset complete. Refresh the browser — the plan is back on");
   console.log('the Launch step with "Launch to Meta" clickable. Creatives are intact.');

@@ -25,12 +25,14 @@ DELETE FROM plan_checkpoints;
 DELETE FROM product_learnings;
 
 -- ---------------------------------------------------------------------------
--- 2. Creative + campaign tree. Order matters: cohort drafts and experiments
---    hang off campaign_plans, generated_ads hangs off experiments/branding.
+-- 2. Creative + campaign tree. Order matters: cohort drafts and ad rows hang off
+--    campaign_plans, meta_ad_versions hangs off meta_ads and ad_creatives.
+--    (creative_experiments and generated_ads were dropped 2026-10-29.)
 -- ---------------------------------------------------------------------------
 DELETE FROM creative_cohort_drafts;
-DELETE FROM creative_experiments;
-DELETE FROM generated_ads;
+DELETE FROM meta_ad_versions;
+DELETE FROM meta_ads;
+DELETE FROM ad_creatives;
 DELETE FROM canvas_sessions;
 DELETE FROM campaign_plans;
 DELETE FROM campaigns;

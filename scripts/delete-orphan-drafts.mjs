@@ -58,21 +58,17 @@ async function isSafeToDelete(plan) {
   // Must be a draft (never pushed).
   if (plan.status !== "draft") reasons.push(`status is "${plan.status}", not draft`);
 
-  // No creative cohort.
-  const { data: cohort } = await supabase
-    .from("creative_cohort_drafts")
-    .select("creatives")
-    .eq("plan_id", plan.id)
-    .maybeSingle();
-  const cohortCount = Array.isArray(cohort?.creatives) ? cohort.creatives.length : 0;
-  if (cohortCount > 0) reasons.push(`has ${cohortCount} cohort creative(s)`);
-
-  // No experiments.
-  const { count: expCount } = await supabase
-    .from("creative_experiments")
+  // No ads built (one ad_creatives row per ad, any version) and nothing launched to Meta.
+  const { count: adCount } = await supabase
+    .from("ad_creatives")
     .select("id", { count: "exact", head: true })
     .eq("plan_id", plan.id);
-  if ((expCount || 0) > 0) reasons.push(`has ${expCount} experiment(s)`);
+  if ((adCount || 0) > 0) reasons.push(`has ${adCount} ad(s)`);
+  const { count: metaCount } = await supabase
+    .from("meta_ads")
+    .select("id", { count: "exact", head: true })
+    .eq("plan_id", plan.id);
+  if ((metaCount || 0) > 0) reasons.push(`has ${metaCount} Meta ad record(s)`);
 
   // Campaign entity must not be live on Meta.
   if (plan.campaign_entity_id) {

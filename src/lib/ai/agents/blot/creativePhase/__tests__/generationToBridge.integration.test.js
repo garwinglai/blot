@@ -1,10 +1,10 @@
 /**
- * Integration test: generated ad shape → cohort_drafts row → bridge output.
+ * Integration test: generated ad shape → draft ad → push rows.
  *
- * Verifies end-to-end that copy produced by the new per-ad generator passes
- * through the existing bridge (creative_cohort_drafts → creative_experiments
- * + generated_ads) without losing fields or failing validation. This is the
- * round-trip Meta push depends on.
+ * Verifies end-to-end that copy produced by the per-ad generator passes through
+ * the launch's regrouping (pushRows: drafts → one experiment per angle + one row
+ * per ad, built in memory) without losing fields or failing validation. This is
+ * the round-trip Meta push depends on.
  */
 
 import { describe, it, expect } from "vitest";
