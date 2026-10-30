@@ -2,7 +2,10 @@
  * Turning an ad back on only does something to an ad paused on its own, in an ad set that runs.
  */
 import { describe, it, expect } from "vitest";
-import { guardRecommendations } from "../guard";
+import { guardRecommendations as guardWithDrops } from "../guard";
+
+// The cards that survive; the drop log is tested on its own below.
+const guardRecommendations = (...args) => guardWithDrops(...args).actions;
 
 const facts = ({ ad = "PAUSED", adSet = "ACTIVE" } = {}) => ({
   status: "ok",
@@ -34,7 +37,10 @@ describe("guardRecommendations — creative_rotation", () => {
     expect(guardRecommendations([rec("adset:0")], facts(), "CAMP_1")).toHaveLength(0);
   });
 
-  it("drops it on a campaign that is not delivering", () => {
-    expect(guardRecommendations([rec()], { ...facts(), campaign_state: "ended" }, "CAMP_1")).toHaveLength(0);
+  // A judgment, not an impossibility: the owner sees the card with the fact on it and decides.
+  it("keeps it on a campaign that is not delivering, and says so on the card", () => {
+    const out = guardRecommendations([rec()], { ...facts(), campaign_state: "ended" }, "CAMP_1");
+    expect(out).toHaveLength(1);
+    expect(out[0].signalData.cautions).toEqual([{ kind: "not_running" }]);
   });
 });

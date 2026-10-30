@@ -193,6 +193,13 @@ export async function reviseOpenMoves(adminClient, userId, actions, openMoves, c
     if (!id) continue;
     const update = { reasoning: a.reasoning, ...(a.priorityRank != null ? { priority_rank: a.priorityRank } : {}) };
     if (a.proposedValue && Object.keys(a.proposedValue).length) update.proposed_value = a.proposedValue;
+    // The card's cautions describe today's facts (an ad with 4 results last week may have 12 now),
+    // so they are replaced, not kept. The rest of signal_data (executed, dismissals) is the card's own.
+    const { data: row } = await adminClient.from("lifecycle_actions").select("signal_data").eq("id", id).eq("user_id", userId).maybeSingle();
+    if (row) {
+      const { cautions: _old, ...rest } = row.signal_data || {};
+      update.signal_data = { ...rest, ...(a.signalData?.cautions?.length ? { cautions: a.signalData.cautions } : {}) };
+    }
     await adminClient.from("lifecycle_actions").update(update).eq("id", id).eq("user_id", userId);
   }
 }

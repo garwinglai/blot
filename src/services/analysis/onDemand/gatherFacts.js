@@ -32,6 +32,7 @@ export const MIN_CLICKS = 20;
 // Below this many conversions a CVR / CPA read is directionally weak — we still
 // report it but flag low confidence so the LLM hedges instead of acting hard.
 import { RESULTS_TO_PRICE_ONE as MIN_CONVERSIONS_FOR_ECON } from "@/lib/ads/business/resultFloors";
+import { attachResultOdds } from "./resultOdds";
 export { MIN_CONVERSIONS_FOR_ECON };
 // A funnel step needs at least this many people reaching it before its drop-off
 // rate is trustworthy enough to be called "the leak". A 0-out-of-3 step looks
@@ -1767,6 +1768,8 @@ export function gatherFacts(fresh, businessContext = {}) {
   // LABEL the prompt uses to set the right tone (and the guard uses to block hard
   // moves on thin data) — it no longer strips data out from under the model.
   const { adSets, ads } = buildEntityHierarchy(fresh, economics);
+  // How likely each thin ad's result count is at a fair price (resultOdds): loser or small sample.
+  attachResultOdds([...adSets, ...ads], economics);
   // Per-entity GRADED funnel — stage each ad/ad set's own funnel, grade each step
   // against the campaign benchmark, flag thin steps. This is the spine of the per-ad
   // worklist: it localizes the leak to the specific ad/ad set instead of the campaign.

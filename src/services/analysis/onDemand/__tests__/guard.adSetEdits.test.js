@@ -2,7 +2,10 @@
  * An audience or location card lands on an ad set and carries a change chat can carry out.
  */
 import { describe, it, expect } from "vitest";
-import { guardRecommendations } from "../guard";
+import { guardRecommendations as guardWithDrops } from "../guard";
+
+// The cards that survive; the drop log is tested on its own below.
+const guardRecommendations = (...args) => guardWithDrops(...args).actions;
 
 const facts = {
   status: "ok", campaign_state: "active", economics: {},

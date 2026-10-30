@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ArrowRightIcon } from "@heroicons/react/24/outline";
 import MoveChange from "./MoveChange";
+import MoveCautions from "./MoveCautions";
 import { MoveIcon, MoveOrdinal, AskBlotButton, ResolvedFooter, DismissMoveModal, CardAge, resolvedAtOf, sendToBlot, withTopic } from "./reportMoveParts";
 
 // The card is just the directive + the decision. Title = the model's short imperative
@@ -106,6 +107,7 @@ export default function ReportActionItem({ action, campaignId, onStatusChange, o
       <div className="min-w-[12rem] flex-1">
         <p className={`text-[13px] font-semibold leading-snug ${isHistory ? "text-ink/70" : "text-ink"}`}>{title}</p>
         <MoveChange action={action} />
+        {!isHistory && <MoveCautions action={action} />}
         {action.signal_data?.goal && !isHistory && <p className="mt-1 text-[12px] text-ink/55 leading-relaxed">{action.signal_data.goal}</p>}
         {isCleared && action.resolution_reason && <p className="mt-1 text-[12px] text-ink/55 leading-relaxed">Cleared: {action.resolution_reason}</p>}
         {error && <p className="text-[11px] text-apricot mt-1.5">{error}</p>}

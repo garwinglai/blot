@@ -45,7 +45,7 @@ import { inferBusinessModel } from "@/playbooks/businessModelMap";
 import { relativeTime } from "@/lib/utils/dateFormat";
 import { getLever } from "@/lib/ads/actions/registry";
 import { buildLinkedStepsDirective, collectGroupSteps } from "./linkedSteps";
-import { decidedChangeLines } from "./decidedChange";
+import { decidedChangeLines, cautionLines } from "./decidedChange";
 import { parseFocusIntent, focusIntentLine } from "./focusIntent";
 import { rememberDefaultAdAccount } from "@/lib/ads/meta/resolveAdAccount";
 
@@ -877,6 +877,7 @@ export async function POST(request) {
               + groupLine
               + `- Move: ${move} (${rec.action_type})\n`
               + decidedChangeLines(rec.proposed_value, rec.action_type)
+              + cautionLines(sd.cautions)
               + `- Applies to: ${rec.entity_type}${rec.entity_id ? ` (${rec.entity_id})` : ""}${adSetChoiceLine}\n`
               + `- Why, from your own analysis: ${rec.reasoning || "see the analysis above"}`
               + (sd.goal ? `\n- Goal: ${sd.goal}` : "")

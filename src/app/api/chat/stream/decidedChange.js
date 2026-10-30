@@ -34,3 +34,27 @@ export function decidedChangeLines(spec, actionType = null) {
   );
   return `${lines.join("\n")}\n`;
 }
+
+/**
+ * The cautions shown on the card (guardCautions), as chat is handed them, so it can answer "why
+ * pause this on 4 results?" with the same facts the owner is looking at. Money in minor units.
+ */
+export function cautionLines(cautions = []) {
+  if (!Array.isArray(cautions) || !cautions.length) return "";
+  const said = cautions.map((c) => {
+    switch (c.kind) {
+      case "not_running": return "the campaign is not spending right now";
+      case "little_delivery": return "the campaign has had very little delivery";
+      case "profit_unconfirmed": return "profit is unconfirmed because no margin is set";
+      case "learning": return "Meta is still learning this ad set";
+      case "few_views": return `only ${c.impressions} impressions so far`;
+      case "few_results": return c.reference_cents == null
+        ? `only ${c.results} results so far`
+        : `only ${c.results} results on ${c.spend_cents} spent, where ${c.reference_cents} a result (${c.basis}) would usually buy ${c.expected_results}; a count this low happens ${c.chance_this_few_pct}% of the time by luck`;
+      default: return null;
+    }
+  }).filter(Boolean);
+  return said.length
+    ? `- Cautions on the card (the owner sees these): ${said.join(". ")}. Your analysis recommended it anyway, so be ready to say why, plainly.\n`
+    : "";
+}

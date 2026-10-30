@@ -56,12 +56,26 @@ describe("applyWorklistDecisions", () => {
 describe("reviseOpenMoves", () => {
   it("updates the open card when a move is recommended again, instead of dropping the new call", async () => {
     const calls = [];
-    const q = { update: (u) => { calls.push(u); return q; }, eq: () => q, then: (r) => r({ error: null }) };
+    const signal = { title: "Raise it", executed: null };
+    const q = { update: (u) => { calls.push(u); return q; }, select: () => q, eq: () => q, maybeSingle: async () => ({ data: { signal_data: signal } }), then: (r) => r({ error: null }) };
     const open = new Map([["campaign:C:scale_budget", "m1"]]);
     await reviseOpenMoves({ from: () => q }, "u", [
-      { entityType: "campaign", entityId: "C", actionType: "scale_budget", reasoning: "Still worth it", priorityRank: 1, proposedValue: { summary: "Raise to $130", budget_cents: 13000 } },
+      { entityType: "campaign", entityId: "C", actionType: "scale_budget", reasoning: "Still worth it", priorityRank: 1, proposedValue: { summary: "Raise to $130", budget_cents: 13000 }, signalData: {} },
       { entityType: "ad", entityId: "A", actionType: "kill_ad", reasoning: "New", proposedValue: {} },
     ], open, "C");
-    expect(calls).toEqual([{ reasoning: "Still worth it", priority_rank: 1, proposed_value: { summary: "Raise to $130", budget_cents: 13000 } }]);
+    expect(calls).toEqual([{ reasoning: "Still worth it", priority_rank: 1, proposed_value: { summary: "Raise to $130", budget_cents: 13000 }, signal_data: signal }]);
+  });
+
+  // Cautions describe today's facts, so a revised card carries this run's, and loses stale ones.
+  it("replaces the card's cautions with this run's and keeps the rest of its signal data", async () => {
+    const calls = [];
+    const stale = { title: "Pause it", cautions: [{ kind: "few_results", results: 4 }] };
+    const q = { update: (u) => { calls.push(u); return q; }, select: () => q, eq: () => q, maybeSingle: async () => ({ data: { signal_data: stale } }), then: (r) => r({ error: null }) };
+    const open = new Map([["ad:A:kill_ad", "m2"]]);
+    const fresh = (cautions) => [{ entityType: "ad", entityId: "A", actionType: "kill_ad", reasoning: "Still losing", proposedValue: {}, signalData: cautions ? { cautions } : {} }];
+    await reviseOpenMoves({ from: () => q }, "u", fresh([{ kind: "learning" }]), open, "C");
+    await reviseOpenMoves({ from: () => q }, "u", fresh(null), open, "C");
+    expect(calls[0].signal_data).toEqual({ title: "Pause it", cautions: [{ kind: "learning" }] });
+    expect(calls[1].signal_data).toEqual({ title: "Pause it" });
   });
 });

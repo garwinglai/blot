@@ -14,7 +14,7 @@ const AD_SET_KEYS = [
   "ref", "name", "effectiveStatus", "learningStatus", "dailyBudget", "lifetimeBudget", "bidStrategy",
   "targeting", "ageRange", "placements", "audience", "attribution_window", "optimization",
   "spend", "impressions", "reach", "frequency", "clicks", "conversions", "cpa_cents", "roas", "ctr", "cpm",
-  "funnel", "pct_of_campaign_spend", "learning_pace", "segments",
+  "funnel", "pct_of_campaign_spend", "learning_pace", "segments", "results_vs_reference",
 ];
 
 const AD_KEYS = [
@@ -22,7 +22,7 @@ const AD_KEYS = [
   "angle_id", "hypothesis", "hooks", "conversion_event",
   "spend", "impressions", "reach", "frequency", "clicks", "link_ctr_pct", "all_clicks_ctr_pct", "cpm",
   "conversions", "cpa_cents", "roas", "qualityRanking", "engagementRanking", "conversionRanking",
-  "video", "funnel", "pct_of_adset_spend",
+  "video", "funnel", "pct_of_adset_spend", "results_vs_reference",
 ];
 
 export const slimAdSets = (adSets) => (adSets || []).map((s) => pick(s, AD_SET_KEYS));

@@ -1,68 +1,60 @@
 /**
- * Analyzer — step 3: guard (the deterministic safety net).
+ * Analyzer — step 3: guard. Turns the model's moves into cards that can actually run.
  *
- * The LLM is trusted for judgment, not for safety. This filters its recommendations
- * down to ones that are valid and executable GIVEN the facts, and resolves each
- * target ref to a real Meta id. These are the moves that cost money if the model
- * gets them wrong, so they are code, not prose.
+ * It resolves each target ref to a real Meta id and drops only a move that cannot be carried out
+ * as written: an action that does not exist, a target that is not there, a creative with no ad
+ * set to land in, a pause aimed at the wrong level, an edit with nothing in it, a duplicate, half
+ * of a linked move.
+ *
+ * ⚠️ IT DOES NOT JUDGE. Owner's call 2026-10-29: Blot decides and the owner approves every card,
+ * so the five checks that used to delete a move on judgment (few results, few views, still
+ * learning, profit unconfirmed, campaign not running) now reach the owner as cautions on the card
+ * (guardCautions). The model sees the same facts on its sheet.
+ *
+ * Every drop is recorded with its rule (the second return value), and the analysis saves them
+ * with the run, so how often each rule fires, and what it removed, can be read back.
  */
 
-import { MIN_IMPRESSIONS, MIN_CONVERSIONS_FOR_ECON } from "./gatherFacts";
 import { changeSpec } from "./changeSpec";
+import { cautionsFor } from "./guardCautions";
 import { mapActionSeverity } from "@/services/analysis/lifecycleUpsert";
 import {
   RECOMMENDABLE_ACTION_KEYS as VALID_ACTIONS,
   ENTITY_REQUIRED_ACTION_KEYS as ENTITY_REQUIRED_ACTIONS,
-  LIVE_ONLY_ACTION_KEYS as HARD_ACTIONS,
-  SPEND_UP_ACTION_KEYS as SCALE_UP_ACTIONS,
   anchorsToAdSet,
 } from "@/lib/ads/actions/registry";
 
-// The action vocabulary + safety classifications all come from the registry (single source) —
-// see ACTION_REGISTRY. The guard is the gate: action_type outside the recommendable set is
-// dropped before it can hit the DB.
-//   VALID_ACTIONS          = recommendable levers (emit gate)
+// The action vocabulary comes from the registry (single source, see ACTION_REGISTRY).
+//   VALID_ACTIONS          = recommendable levers; anything else is dropped before the DB
 //   ENTITY_REQUIRED_ACTIONS = must resolve a specific ad/ad-set target (kill_ad, kill_adset)
-//   HARD_ACTIONS            = live spend/kill moves, incoherent on a non-delivering campaign
-//   SCALE_UP_ACTIONS        = raise spend, blocked when profit is unconfirmed
 // Edits made to a live ad set in place, through edit_ad_set.
 const AD_SET_EDITS = new Set(["placement_edit", "audience_edit", "geo_edit"]);
 
 const URGENCY_SEVERITY = { now: "warning", soon: "watch", monitor: "info" };
 
-// A "proven dud" has burned this many acquisition-costs' worth of spend without
-// reaching the conversion floor — killable even below the floor, because the spend
-// itself is the proof it isn't working.
-const DUD_SPEND_MULTIPLE = 3;
-
 /**
  * @param {Array} recs - reason() recommendations [{ action_type, target_ref, why, confidence, urgency }]
  * @param {object} facts - gatherFacts() output
  * @param {string} metaCampaignId
- * @returns {Array} persistence-shaped actions for upsertLifecycleResults
+ * @returns {{ actions: Array, drops: Array }} persistence-shaped actions for upsertLifecycleResults,
+ *   and every move that could not run, each with its `rule`
  */
 export function guardRecommendations(recs = [], facts, metaCampaignId) {
   const adsets = facts.ad_sets || [];
   const ads = facts.ads || [];
-  // Not live (thin data, ended, or dormant) → no live spend/kill actions. A dormant
-  // campaign (ACTIVE but not spending) needs a relaunch decision, not a budget/kill
-  // move against months-old delivery.
-  const noHardActions =
-    facts.status !== "ok" || facts.campaign_state === "ended" || facts.campaign_state === "dormant";
-  // Profit unconfirmed (revenue campaign, no margin/target) → no spend-up.
-  const econ = facts.economics || {};
-  const profitUnconfirmed = !!econ.revenue && econ.profitable == null;
   // A campaign that isn't delivering has no fire to put out today — cap "now" to
   // "soon" so a dormant/ended report never shows an URGENT badge on a relaunch move.
   const notDelivering = facts.campaign_state === "dormant" || facts.campaign_state === "ended";
   const seen = new Set();
   const out = [];
+  const drops = [];
   const named = (text) => nameRefs(text, adsets, ads);
+  const drop = (r, rule, detail = null) => {
+    drops.push({ rule, action_type: r.action_type || null, target_ref: r.target_ref || null, title: named(r.title) || null, why: named(r.why) || null, ...(detail ? { detail } : {}) });
+  };
 
   for (const r of recs) {
-    if (!VALID_ACTIONS.has(r.action_type)) continue; // unknown/hallucinated action → drop
-    if (noHardActions && HARD_ACTIONS.has(r.action_type)) continue;
-    if (profitUnconfirmed && SCALE_UP_ACTIONS.has(r.action_type)) continue;
+    if (!VALID_ACTIONS.has(r.action_type)) { drop(r, "unknown_action"); continue; }
 
     let entityType = "campaign";
     let entityId = metaCampaignId;
@@ -74,7 +66,7 @@ export function guardRecommendations(recs = [], facts, metaCampaignId) {
       const pool = kind === "adset" ? adsets : kind === "ad" ? ads : null;
       targetEntity = pool && Number.isInteger(idx) ? pool[idx] : null;
       if (kind === "adset" || kind === "ad") {
-        if (!targetEntity?.id) continue; // unresolvable / hallucinated target → drop
+        if (!targetEntity?.id) { drop(r, "unknown_target"); continue; }
         entityType = kind === "adset" ? "adset" : "ad";
         entityId = targetEntity.id;
       }
@@ -97,6 +89,7 @@ export function guardRecommendations(recs = [], facts, metaCampaignId) {
       if (!landing && adsets.length === 1) landing = adsets[0];
       if (!landing?.id) {
         console.warn(`[guard] dropped ${r.action_type} "${r.title || ""}": no ad set named for the new ad (${adsets.length} ad sets).`);
+        drop(r, "no_ad_set", `${adsets.length} ad sets`);
         continue;
       }
       entityType = "adset";
@@ -105,9 +98,12 @@ export function guardRecommendations(recs = [], facts, metaCampaignId) {
     }
 
     // Action / entity coherence.
-    if (r.action_type === "kill_ad" && entityType !== "ad") continue;
-    if (r.action_type === "kill_adset" && entityType !== "adset") continue;
-    if (ENTITY_REQUIRED_ACTIONS.has(r.action_type) && !targetEntity) continue;
+    if ((r.action_type === "kill_ad" && entityType !== "ad")
+      || (r.action_type === "kill_adset" && entityType !== "adset")
+      || (ENTITY_REQUIRED_ACTIONS.has(r.action_type) && !targetEntity)) {
+      drop(r, "wrong_target", `on a ${entityType}`);
+      continue;
+    }
 
     // An ad-set edit lands on an ad set, and an audience or location card with no change in it
     // would send chat to re-decide the move, which is the analysis's call.
@@ -117,7 +113,9 @@ export function guardRecommendations(recs = [], facts, metaCampaignId) {
         ? !["age_min", "age_max", "genders", "advantage_audience"].some((k) => spec[k] != null)
         : r.action_type === "geo_edit" ? !spec.countries && !spec.us_states : false;
       if (entityType !== "adset" || empty) {
-        console.warn(`[guard] dropped ${r.action_type} "${r.title || ""}": ${entityType !== "adset" ? `on a ${entityType}, not an ad set` : "no change it could carry out"}.`);
+        const why = entityType !== "adset" ? `on a ${entityType}, not an ad set` : "no change it could carry out";
+        console.warn(`[guard] dropped ${r.action_type} "${r.title || ""}": ${why}.`);
+        drop(r, entityType !== "adset" ? "wrong_target" : "empty_edit", why);
         continue;
       }
     }
@@ -128,41 +126,17 @@ export function guardRecommendations(recs = [], facts, metaCampaignId) {
     if (r.action_type === "creative_rotation") {
       const parent = adsets.find((as) => as.ref === targetEntity?.adset_ref);
       if (entityType !== "ad" || targetEntity?.effectiveStatus !== "PAUSED" || parent?.effectiveStatus !== "ACTIVE") {
-        console.warn(`[guard] dropped creative_rotation "${r.title || ""}": ad is ${targetEntity?.effectiveStatus || "unknown"}, its ad set ${parent?.effectiveStatus || "unknown"}.`);
+        const why = `ad is ${targetEntity?.effectiveStatus || "unknown"}, its ad set ${parent?.effectiveStatus || "unknown"}`;
+        console.warn(`[guard] dropped creative_rotation "${r.title || ""}": ${why}.`);
+        drop(r, "nothing_to_turn_on", why);
         continue;
       }
     }
 
-    // Per-entity significance: don't kill an ad that hasn't been seen enough.
-    if (r.action_type === "kill_ad" && (targetEntity?.impressions || 0) < MIN_IMPRESSIONS) continue;
-
-    // Money safety: never kill an entity Meta is still LEARNING on — pausing resets
-    // the learning phase and burns the spend already invested. The model is told this
-    // too (the best-practices policy), but a money-losing miss must be 0%, not rare.
-    if (r.action_type === "kill_adset" && targetEntity?.isLearning) continue;
-    if (r.action_type === "kill_ad") {
-      const parent = adsets.find((as) => as.ref === targetEntity?.adset_ref);
-      if (parent?.isLearning) continue;
-    }
-
-    // Money safety: don't kill an entity that hasn't had a fair shot. Below the
-    // economic-significance floor a CPA read is too thin to call it a loser, so a
-    // single model call shouldn't cut it early and waste the invested spend —
-    // UNLESS it's a proven dud that burned several acquisition-costs' worth without
-    // getting there, which stays killable. This is the deterministic backstop for
-    // the ~50-conversion best-practice the prompt teaches (kill-too-early is the
-    // exact mistake we're meant to beat agencies on, so it can't be prompt-only).
-    if (r.action_type === "kill_ad" || r.action_type === "kill_adset") {
-      const conv = targetEntity?.conversions || 0;
-      const beCpa = econ.breakeven_cpa_cents || null;
-      const spent = targetEntity?.spend || 0;
-      const provenDud = beCpa != null && spent >= beCpa * DUD_SPEND_MULTIPLE;
-      if (conv < MIN_CONVERSIONS_FOR_ECON && !provenDud) continue;
-    }
-
     const dedupeKey = `${entityType}:${entityId}:${r.action_type}`;
-    if (seen.has(dedupeKey)) continue;
+    if (seen.has(dedupeKey)) { drop(r, "duplicate"); continue; }
     seen.add(dedupeKey);
+    const cautions = cautionsFor(r.action_type, targetEntity, facts);
 
     const urgency = notDelivering && r.urgency === "now" ? "soon" : r.urgency;
     out.push({
@@ -183,10 +157,14 @@ export function guardRecommendations(recs = [], facts, metaCampaignId) {
         title: named(r.title) || null,
         // Non-empty = this move is one step of a single decision (see group integrity below).
         group_id: (typeof r.group_id === "string" && r.group_id.trim()) || null,
+        // What the owner should weigh before approving (few results, still learning, profit
+        // unconfirmed, not running). Shown on the card; empty when there is nothing to flag.
+        ...(cautions.length ? { cautions } : {}),
       },
     });
   }
-  return dropBrokenGroups(out, recs);
+  const actions = dropBrokenGroups(out, recs, drops);
+  return { actions, drops };
 }
 
 /**
@@ -222,7 +200,7 @@ export function nameRefs(text, adsets = [], ads = []) {
  * in the log, because "Blot reasoned to consolidation and the owner never saw it" is
  * invisible from the outside and would otherwise look like the model never suggested it.
  */
-function dropBrokenGroups(actions, recs) {
+function dropBrokenGroups(actions, recs, drops = []) {
   const counts = new Map();
   for (const a of actions) {
     const g = a.signalData?.group_id;
@@ -242,6 +220,11 @@ function dropBrokenGroups(actions, recs) {
       `[guard] dropped linked group "${g}": ${counts.get(g)} of ${asked.get(g) || 0} moves survived. ` +
       "Half a linked move is worse than none, so the whole group was withheld.",
     );
+  }
+  for (const a of actions) {
+    const g = a.signalData?.group_id;
+    if (!broken.has(g)) continue;
+    drops.push({ rule: "broken_group", action_type: a.actionType, target_ref: a.signalData?.target_ref || null, title: a.signalData?.title || null, why: a.reasoning || null, detail: `${counts.get(g)} of ${asked.get(g) || 0} moves in "${g}" could run` });
   }
   return actions.filter((a) => !broken.has(a.signalData?.group_id));
 }

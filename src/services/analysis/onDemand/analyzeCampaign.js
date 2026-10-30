@@ -593,12 +593,12 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
   //    index), resolve target refs to real Meta ids, drop unsafe/incoherent ones.
   //    A creative move that did not name its ad set gets one more ask first (placeCreative).
   const recs = await placeCreativeMoves(actionsFromRecommendations(analysis.recommendations), facts, reasonCtx);
-  const actions = guardRecommendations(recs, facts, metaCampaignId);
+  const { actions, drops: guardDrops } = guardRecommendations(recs, facts, metaCampaignId);
 
   // Replay stops here, before anything is saved: the eval needs the read, the account
   // must not gain a report it never asked for.
   if (replay) {
-    return { ok: result.ok, replay: true, facts, reasonCtx, analysis, compositeHealth, actions, error: result.ok ? null : result.error };
+    return { ok: result.ok, replay: true, facts, reasonCtx, analysis, compositeHealth, actions, guardDrops, error: result.ok ? null : result.error };
   }
 
   // 7. Persist (pre-expire stale rows; append a fresh health row). Operational +
@@ -611,7 +611,7 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
   // dismissed_at, and this analysis_at all survive, so history reads them back by run.
   const runAt = new Date().toISOString();
   await expireStaleOnDemand(adminClient, userId, metaCampaignId);
-  await insertHealthScore(adminClient, userId, metaCampaignId, toHealthScore(facts, analysis, compositeHealth, business.plan, landingPages), runAt);
+  await insertHealthScore(adminClient, userId, metaCampaignId, toHealthScore(facts, analysis, compositeHealth, business.plan, landingPages, guardDrops), runAt);
   await upsertDiagnoses(adminClient, userId, metaCampaignId, toDiagnoses(operational, platform));
   // Reconcile the persistent worklist. First apply Blot's re-rank / clear decisions to the cards
   // the owner already had open, then insert only the genuinely-NEW moves + advisories (a card Blot
@@ -1653,7 +1653,7 @@ export function factsToSignals(facts) {
 
 // ── Persistence mappers ─────────────────────────────────────────────
 
-function toHealthScore(facts, analysis, compositeHealth, plan = null, landingPages = []) {
+function toHealthScore(facts, analysis, compositeHealth, plan = null, landingPages = [], guardDrops = []) {
   return {
     compositeHealth: compositeHealth || analysis.composite_health || "unknown",
     funnel: funnelSignal(facts),
@@ -1682,6 +1682,9 @@ function toHealthScore(facts, analysis, compositeHealth, plan = null, landingPag
       // output, or null for imported campaigns). Persisted alongside the fact sheet so the pinned
       // chat reasons about the plan from the IDENTICAL object the report used — it cannot drift.
       plan: plan || null,
+      // Moves Blot recommended that could not run as written, each with the guard rule that
+      // removed it. Read back to see how often each rule fires and what it took off the board.
+      guard_drops: guardDrops,
       // The page reads behind this analysis, so the report can show a line per destination and a
       // button into the full read. Rides break_even_signal like everything else here (existing
       // JSONB column, no schema change). Absent on every report written before this shipped, which

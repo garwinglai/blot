@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { nameRefs, guardRecommendations } from "../guard";
+import { nameRefs, guardRecommendations as guardWithDrops } from "../guard";
+
+// The cards that survive; the drop log is tested on its own below.
+const guardRecommendations = (...args) => guardWithDrops(...args).actions;
 
 // A live campaign with one ad set and one ad under it.
 const baseFacts = (overrides = {}) => ({
@@ -91,14 +94,15 @@ describe("guardRecommendations — linked groups survive whole or not at all", (
     expect(out.every((a) => a.signalData.group_id === "pool")).toBe(true);
   });
 
-  it("drops the WHOLE group when one member is filtered out", () => {
-    // The kill fails the conversion floor and is not a proven dud, so it drops. The budget
-    // raise would sail through on its own — and would then argue, in its own `why`, for
-    // pooling two ad sets that are both still running. That card must not ship alone.
-    const facts = twoAdSets();
-    facts.ad_sets[1] = { ref: "adset:1", id: "AS_CUT", isLearning: false, conversions: 1, spend: 500 };
-    const out = guardRecommendations(pair(), facts, "CAMP_1");
-    expect(out).toHaveLength(0);
+  it("drops the WHOLE group when one member cannot run", () => {
+    // The pause names an ad set that is not there, so it drops. The budget raise would sail
+    // through on its own, and would then argue, in its own `why`, for pooling two ad sets that
+    // are both still running. That card must not ship alone.
+    const recs = pair();
+    recs[0].target_ref = "adset:7";
+    const { actions, drops } = guardWithDrops(recs, twoAdSets(), "CAMP_1");
+    expect(actions).toHaveLength(0);
+    expect(drops.map((d) => d.rule)).toEqual(["unknown_target", "broken_group"]);
   });
 
   it("drops a group the model only ever emitted one member for", () => {
@@ -122,9 +126,10 @@ describe("guardRecommendations — linked groups survive whole or not at all", (
 
   it("does not let one broken group take an unrelated one down with it", () => {
     const facts = twoAdSets();
-    facts.ad_sets[1] = { ref: "adset:1", id: "AS_CUT", isLearning: false, conversions: 1, spend: 500 };
+    const broken = pair();
+    broken[0].target_ref = "adset:7";
     const out = guardRecommendations(
-      [...pair(),
+      [...broken,
         { action_type: "kill_ad", target_ref: "ad:0", why: "loser", group_id: "other", priority_rank: 3 },
         { action_type: "reduce_budget", target_ref: null, why: "trim", group_id: "other", priority_rank: 4 }],
       { ...facts, ads: [{ ref: "ad:0", id: "AD_1", adset_ref: "adset:0", impressions: 9000, conversions: 15, spend: 40000 }] },
