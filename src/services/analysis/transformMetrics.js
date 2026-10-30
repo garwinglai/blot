@@ -241,6 +241,8 @@ function getBreakdownValue(insight, breakdownType) {
     case "placement": return [insight.publisherPlatform, insight.platformPosition].filter(Boolean).join("_") || null;
     case "device": return insight.devicePlatform;
     case "geo": return insight.country || insight.region;
+    case "country": return insight.country;
+    case "region": return insight.region;
     default: return null;
   }
 }

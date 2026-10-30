@@ -40,6 +40,7 @@ Ads, ad sets and creative
 - \`ad_wordings\`: an ad can rotate several texts and headlines. Swapping a weak line is the cheapest fix; never kill an ad over one.
 - Under Advantage+ placements or audience Meta reallocates in real time, so cutting a placement or re-weighting age and gender overrides it; it can still be right on strong, lasting data, and you should say so when you recommend it.
 - \`learningStatus\` is Meta's own. \`learning_pace\` is what the budget buys: results per week against the ~50 a week Meta wants. An ad set under it stays under-optimized for as long as it runs. Say where it stands whenever delivery is short of the bar, even on a profitable campaign. \`results_needed\` says how far the campaign is from a readable cost per result. Results resting on a handful of events are noise: say how many more are needed and make no hard scale or kill call on them.
+- Each ad set's \`segments\` is who its own money reached, all time: age, gender, country and region, each with its share of that ad set's spend, its results and cost per result, and whether there is enough data to call. It is the evidence for an audience_edit or geo_edit on that ad set. The campaign-wide \`segments\` cannot say which ad set to change.
 - \`budget\` holds the campaign's budget fields; ad set budgets sit on each ad set.
 - \`operational\` lists hard problems Meta reports (rejections, issues). The owner sees them separately, so do not restate them as cards, but let the worst one drive the verdict.
 

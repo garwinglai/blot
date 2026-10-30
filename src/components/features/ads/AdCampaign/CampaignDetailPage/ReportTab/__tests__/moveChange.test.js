@@ -12,6 +12,19 @@ const render = (action) => prose(renderToStaticMarkup(h(MoveChange, { action }))
 const proposed_value = { summary: "Raise the daily budget from $100 to $115", budget_cents: 11500 };
 
 describe("MoveChange", () => {
+  const done = (executed) => render({ status: "executed", proposed_value: { summary: "x" }, signal_data: { executed: { differs: false, ...executed } } });
+
+  it("says what an audience change set, and only the parts it touched", () => {
+    expect(done({ action: "edit_adset", edit: "audience", age_min: 25 })).toBe("Done: Audience changed: minimum age 25.");
+    expect(done({ action: "edit_adset", edit: "audience", age_min: 25, age_max: 44, genders: "women", advantage_audience: false }))
+      .toBe("Done: Audience changed: ages 25 to 44, women only, Advantage+ audience off.");
+  });
+
+  it("says where a location change runs, and placements as before", () => {
+    expect(done({ action: "edit_adset", edit: "geo", countries: ["US", "CA"] })).toBe("Done: Now runs in US, CA.");
+    expect(done({ action: "edit_adset", publisher_platforms: ["facebook"] })).toBe("Done: Now runs on Facebook.");
+  });
+
   it("says an ad was turned back on", () => {
     expect(render({ status: "executed", proposed_value: { summary: "Turn Glow Hero back on" }, signal_data: { executed: { action: "resume", entity_name: "Glow Hero", differs: false } } }))
       .toBe("Done: Turned Glow Hero back on.");

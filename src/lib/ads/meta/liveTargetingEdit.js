@@ -153,9 +153,27 @@ export function applyPlacements(current, { automatic, platforms, positions } = {
   return t;
 }
 
+/**
+ * A partial audience change (Blot's edit_ad_set, `keepUnset`) made whole from the live spec.
+ *
+ * ⚠️ applyAudience READS A MISSING VALUE AS A CHOICE: no `advantage` turns Advantage+ ON and no
+ * minimum age means 18. The Setup form always sends every field, so that is right there. A card
+ * that only raises the minimum age sends one field, and without this it would also switch on
+ * Advantage+ and drop the ad set's gender. Anything the change leaves out keeps its live value.
+ */
+export function audienceFromLive(current, change = {}) {
+  const t = current || {};
+  return {
+    advantage: change.advantage ?? t.targeting_automation?.advantage_audience === 1,
+    ageMin: change.ageMin ?? t.age_min,
+    ageMax: change.ageMax ?? t.age_max,
+    genders: change.genders ?? t.genders,
+  };
+}
+
 /** The one door: a semantic edit and the live spec in, the whole next spec out. */
 export const TARGETING_EDITS = {
-  audience: applyAudience,
+  audience: (current, payload) => applyAudience(current, payload?.keepUnset ? audienceFromLive(current, payload) : payload),
   geo: (current, payload) => applyGeo(current, payload?.geoLocations ?? payload),
   interests: (current, payload) => applyInterests(current, payload?.interests ?? payload),
   custom_audiences: applyCustomAudiences,

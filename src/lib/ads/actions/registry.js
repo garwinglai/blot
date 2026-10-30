@@ -190,6 +190,28 @@ export const ACTION_REGISTRY = {
     recommendable: true, liveOnly: true, requiresEntity: true,
     chat: { tool: "edit_ad_set", how: "set the ad set's placements to the ones the card decided (or the owner's own choice if they asked for another) via targeting.publisher_platforms. This RESTARTS the ad set's learning phase" },
   },
+  /**
+   * Who an ad set reaches, edited in place: ages, gender and Advantage+ audience. A RARE move:
+   * it restarts learning, and under Advantage+ Meta treats gender and a maximum age as hints it
+   * delivers past, so those hold only with Advantage+ off (edit_ad_set refuses them otherwise).
+   * Keys `audience_edit` / `geo_edit` are already in the lifecycle_actions CHECK.
+   */
+  audience_edit: {
+    key: "audience_edit", label: "Change who the ad set reaches", lens: LENS.AUDIENCE, level: "adset",
+    execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: true, bestPractice: null,
+    budgetOwnerReq: null, params: ["age_min", "age_max", "genders", "advantage_audience"], executor: "editAdSet", confirm: "readAdSet", v1: false,
+    recommendable: true, liveOnly: true, requiresEntity: true,
+    chat: { tool: "edit_ad_set", how: "change the ad set's audience to the one the card decided (or the owner's own if they asked for another) with edit 'audience'. Pass only the fields the change touches, the rest stay as they are on Meta. Gender and a maximum age only hold with Advantage+ audience off, so turning it off is part of the change, and say so. This RESTARTS the ad set's learning phase" },
+  },
+  // Countries or US states only. A local radius needs a street address (project_local_geo_needs_street_address),
+  // which is the Setup tab's job, not a card's.
+  geo_edit: {
+    key: "geo_edit", label: "Change where the ad set reaches", lens: LENS.AUDIENCE, level: "adset",
+    execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: true, bestPractice: null,
+    budgetOwnerReq: null, params: ["countries", "us_states"], executor: "editAdSet", confirm: "readAdSet", v1: false,
+    recommendable: true, liveOnly: true, requiresEntity: true,
+    chat: { tool: "edit_ad_set", how: "set the ad set's locations to the ones the card decided (or the owner's own if they asked for another) with edit 'geo': countries as two-letter codes, or US states as two-letter codes. The list REPLACES where it runs now. This RESTARTS the ad set's learning phase" },
+  },
   bid_strategy_change: {
     key: "bid_strategy_change", label: "Change the bid strategy", lens: LENS.BUDGET, level: "adset",
     execClass: EXEC_CLASS.CREATE_NEW, executable: false, resetsLearning: true, bestPractice: null,

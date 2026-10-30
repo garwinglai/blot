@@ -14,7 +14,7 @@ const AD_SET_KEYS = [
   "ref", "name", "effectiveStatus", "learningStatus", "dailyBudget", "lifetimeBudget", "bidStrategy",
   "targeting", "ageRange", "placements", "audience", "attribution_window", "optimization",
   "spend", "impressions", "reach", "frequency", "clicks", "conversions", "cpa_cents", "roas", "ctr", "cpm",
-  "funnel", "pct_of_campaign_spend", "learning_pace",
+  "funnel", "pct_of_campaign_spend", "learning_pace", "segments",
 ];
 
 const AD_KEYS = [

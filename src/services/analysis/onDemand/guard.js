@@ -25,6 +25,9 @@ import {
 //   ENTITY_REQUIRED_ACTIONS = must resolve a specific ad/ad-set target (kill_ad, kill_adset)
 //   HARD_ACTIONS            = live spend/kill moves, incoherent on a non-delivering campaign
 //   SCALE_UP_ACTIONS        = raise spend, blocked when profit is unconfirmed
+// Edits made to a live ad set in place, through edit_ad_set.
+const AD_SET_EDITS = new Set(["placement_edit", "audience_edit", "geo_edit"]);
+
 const URGENCY_SEVERITY = { now: "warning", soon: "watch", monitor: "info" };
 
 // A "proven dud" has burned this many acquisition-costs' worth of spend without
@@ -105,6 +108,19 @@ export function guardRecommendations(recs = [], facts, metaCampaignId) {
     if (r.action_type === "kill_ad" && entityType !== "ad") continue;
     if (r.action_type === "kill_adset" && entityType !== "adset") continue;
     if (ENTITY_REQUIRED_ACTIONS.has(r.action_type) && !targetEntity) continue;
+
+    // An ad-set edit lands on an ad set, and an audience or location card with no change in it
+    // would send chat to re-decide the move, which is the analysis's call.
+    if (AD_SET_EDITS.has(r.action_type)) {
+      const spec = changeSpec(r);
+      const empty = r.action_type === "audience_edit"
+        ? !["age_min", "age_max", "genders", "advantage_audience"].some((k) => spec[k] != null)
+        : r.action_type === "geo_edit" ? !spec.countries && !spec.us_states : false;
+      if (entityType !== "adset" || empty) {
+        console.warn(`[guard] dropped ${r.action_type} "${r.title || ""}": ${entityType !== "adset" ? `on a ${entityType}, not an ad set` : "no change it could carry out"}.`);
+        continue;
+      }
+    }
 
     // Turning an ad back on only does something to an ad paused at its own level, in an ad set
     // that is running. Meta reports a running ad inside a paused ad set as ADSET_PAUSED, and

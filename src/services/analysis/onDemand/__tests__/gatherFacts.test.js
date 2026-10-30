@@ -672,6 +672,31 @@ describe("gatherFacts (integration)", () => {
     expect(d.economics.profitable).toBe(true);
   });
 
+  it("gives each ad set its own segments, and keeps them out of the campaign's", () => {
+    const row = (entity_type, entity_id, breakdown_type, breakdown_value, spend_cents, conversions) =>
+      ({ entity_type, entity_id, breakdown_type, breakdown_value, spend_cents, impressions: 5000, conversions });
+    const fresh = {
+      last7Days: recentWindow(),
+      lifetime: recentWindow({ impressions: 300000 }),
+      adSetSummaries: [{ id: "AS_1", name: "AS1", spend: 300, conversions: 20 }, { id: "AS_2", name: "AS2", spend: 100, conversions: 2 }],
+      adSummaries: [{ name: "Ad1", spend: 200 }],
+      dailyTrend: {},
+      campaignDetail: { effectiveStatus: "ACTIVE", objective: "OUTCOME_SALES" },
+      breakdowns: [
+        row("campaign", undefined, "age", "18-24", 1000, 1),
+        row("adset", "AS_1", "age", "18-24", 3000, 0),
+        row("adset", "AS_1", "age", "25-34", 7000, 20),
+        row("adset", "AS_1", "country", "US", 10000, 20),
+      ],
+    };
+    const d = gatherFacts(fresh, {});
+    const as1 = d.ad_sets.find((a) => a.id === "AS_1");
+    expect(as1.segments.age.find((s) => s.value === "18-24")).toMatchObject({ spend_pct: 30, conversions: 0 });
+    expect(as1.segments.country[0]).toMatchObject({ value: "US", spend_pct: 100 });
+    expect(d.ad_sets.find((a) => a.id === "AS_2").segments).toBeNull();
+    expect(d.segments.age).toEqual([expect.objectContaining({ value: "18-24", spend_pct: 100 })]);
+  });
+
   it("returns no_data when Meta returns nothing", () => {
     expect(gatherFacts(null, {}).status).toBe("no_data");
     expect(gatherFacts({}, {}).status).toBe("no_data");

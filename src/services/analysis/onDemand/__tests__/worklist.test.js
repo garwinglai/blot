@@ -7,12 +7,14 @@ import { cardChange, worklistUpdate, applyWorklistDecisions, reviseOpenMoves } f
 
 const move = { id: "m1", table: "lifecycle_actions", action_type: "scale_budget" };
 const check = { id: "l1", table: "analysis_ledger" };
-const blank = { summary: "", budget: 0, audience: "", age_min: 0, age_max: 0, placements: [] };
+const blank = { summary: "", budget: 0, audience: "", age_min: 0, age_max: 0, targets: [] };
 
 describe("cardChange", () => {
   it("shows the read a card's change in the terms it writes one (dollars)", () => {
     expect(cardChange({ summary: "Raise to $120", budget_cents: 12000 })).toEqual({ summary: "Raise to $120", budget: 120 });
-    expect(cardChange({ publisher_platforms: ["facebook"] })).toEqual({ placements: ["facebook"] });
+    expect(cardChange({ publisher_platforms: ["facebook"] })).toEqual({ targets: ["facebook"] });
+    expect(cardChange({ age_min: 25, genders: "women", advantage_audience: false })).toEqual({ age_min: 25, targets: ["advantage_off", "women"] });
+    expect(cardChange({ us_states: ["TX"] })).toEqual({ targets: ["US-TX"] });
     expect(cardChange({})).toBeNull();
   });
 });

@@ -122,9 +122,13 @@ const changeSchema = () => z.object({
   summary: z.string(), // the exact change in one plain sentence, as the card shows it
   budget: z.number(), // dollars after the change (scale/reduce), or a new ad set's daily budget; 0 = n/a
   audience: z.string(), // test_new_angle: who the new ad set reaches, and why
-  age_min: z.number(), // test_new_angle: 0 = keep the copied ad set's
-  age_max: z.number(), // test_new_angle: 0 = keep the copied ad set's
-  placements: z.array(z.string()), // placement_edit: publisher platforms to run on
+  age_min: z.number(), // test_new_angle / audience_edit: 0 = keep the ad set's
+  age_max: z.number(), // test_new_angle / audience_edit: 0 = keep the ad set's
+  // ⚠️ ONE LIST, READ BY THE MOVE: placement_edit platforms, geo_edit places ("US", "US-CA"),
+  // audience_edit words ("women", "advantage_off"). Separate fields hit Anthropic's TOTAL grammar
+  // size (400 "compiled grammar is too large", every read failed) at three more fields, a limit
+  // apart from the optional/union ceilings, and this schema is embedded twice. Fold, don't add.
+  targets: z.array(z.string()),
 });
 
 // One executable move. Validated/resolved in guard, then persisted to

@@ -56,6 +56,28 @@ describe("AnalysisSchema — the shape Anthropic has to compile", () => {
 
   const { optional, union } = budgets(json);
 
+  /**
+   * ⚠️ A THIRD CEILING: TOTAL GRAMMAR SIZE. With nothing optional and no unions, three more
+   * plain fields in `change` still 400'd every read: "The compiled grammar is too large"
+   * (live, 2026-10-29). `change` is embedded twice (recommendations and worklist revisions), so
+   * each field there costs two. Measured live at 47 properties: +3 strings in both copies was
+   * accepted, +2 strings and an array in both was refused, so the edge is near 53 and arrays
+   * weigh more. The tripwire sits well short of it. Crossing it means: re-run the live probe
+   * (a schema refusal comes back in under a second), and prefer folding into an existing field
+   * (as `targets` does) over adding one.
+   */
+  it("stays well inside the total grammar size (live edge near 53 properties)", () => {
+    let total = 0;
+    const walk = (node) => {
+      if (!node || typeof node !== "object") return;
+      if (node.properties) for (const c of Object.values(node.properties)) { total++; walk(c); }
+      if (node.items) walk(node.items);
+      for (const b of ["anyOf", "oneOf", "allOf"]) if (Array.isArray(node[b])) node[b].forEach(walk);
+    };
+    walk(json);
+    expect(total).toBeLessThanOrEqual(49);
+  });
+
   it("spends nothing from the optional budget (ceiling 24)", () => {
     // Zero, not "under 24", because permissiveness here never needs an absent key:
     // grammar-constrained decoding forces every required key to be present, so a

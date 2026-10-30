@@ -2,7 +2,7 @@
  * The owner has the last say: a card completes with what actually ran, beside what Blot said.
  */
 import { describe, it, expect } from "vitest";
-import { executedRecord, differsFromRecommendation, fulfillRecommendations, FULFILLS_RECOMMENDATIONS } from "../fulfillRecommendations";
+import { executedRecord, differsFromRecommendation, fulfillRecommendations, FULFILLS_RECOMMENDATIONS, fulfilledTypes } from "../fulfillRecommendations";
 
 describe("executedRecord + differsFromRecommendation", () => {
   it("records a budget change and sees the owner chose 10% against Blot's 15%", () => {
@@ -24,6 +24,32 @@ describe("FULFILLS_RECOMMENDATIONS", () => {
   it("turning an ad back on closes the card that recommended it, as the owner's change on record", () => {
     expect(FULFILLS_RECOMMENDATIONS.resume).toContain("creative_rotation");
     expect(executedRecord("resume", { entity_name: "Glow Hero" })).toEqual({ action: "resume", entity_name: "Glow Hero" });
+  });
+});
+
+describe("audience and location edits", () => {
+  it("an ad-set edit closes only the card for its own kind of change", () => {
+    expect(fulfilledTypes("edit_adset", { edit: "audience" })).toEqual(["audience_edit"]);
+    expect(fulfilledTypes("edit_adset", { edit: "geo" })).toEqual(["geo_edit"]);
+    expect(fulfilledTypes("edit_adset", { publisher_platforms: ["facebook"] })).toEqual(["placement_edit"]);
+  });
+
+  it("records Blot's audience change and sees the owner chose differently", () => {
+    const done = executedRecord("edit_adset", { edit: "audience", age_min: 30, ageMin: 30, advantage_audience: false, genders_label: "women", genders: [2] });
+    expect(done).toMatchObject({ edit: "audience", age_min: 30, advantage_audience: false, genders: "women" });
+    expect(differsFromRecommendation({ age_min: 25 }, done)).toBe(true);
+    expect(differsFromRecommendation({ age_min: 30, genders: "women", advantage_audience: false }, done)).toBe(false);
+  });
+
+  it("reads the Setup tab's form payload the same way", () => {
+    const done = executedRecord("edit_adset", { edit: "audience", ageMin: 25, ageMax: 50, advantage: false, genders: [] });
+    expect(done).toMatchObject({ age_min: 25, age_max: 50, advantage_audience: false, genders: "all" });
+    expect(executedRecord("edit_adset", { edit: "geo", intent: { type: "countries", countries: ["US"] } }).countries).toEqual(["US"]);
+  });
+
+  it("a different set of countries differs", () => {
+    expect(differsFromRecommendation({ countries: ["US"] }, executedRecord("edit_adset", { edit: "geo", countries: ["US", "CA"] }))).toBe(true);
+    expect(differsFromRecommendation({ us_states: ["TX"] }, executedRecord("edit_adset", { edit: "geo", us_states: ["TX"] }))).toBe(false);
   });
 });
 

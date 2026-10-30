@@ -14,6 +14,8 @@ import {
   getInsightsByGender,
   getInsightsByPlacement,
   getInsightsByDevice,
+  getInsightsByCountry,
+  getInsightsByRegion,
 } from "@/services/meta/insights";
 import {
   transformCoreRow, transformBreakdownRow, transformFunnelRow,
@@ -185,27 +187,39 @@ export async function fetchCampaignBreakdownRows(accessToken, metaCampaignId, us
 
   // Age and gender split into their own calls for the same reason as the cron sync:
   // one row per breakdown VALUE, so an age bucket isn't collapsed across genders.
-  const [ages, genders, placements, devices] = await Promise.allSettled([
+  //
+  // ⚠️ THE AD-SET ROWS ARE WHAT AN AUDIENCE MOVE STANDS ON. Audience is set per ad set, and a
+  // campaign-wide age split cannot say which of two ad sets is buying the 18-24s that never
+  // convert. Country and region exist only at this grain, for a location move. Rows come back
+  // tagged entity_type "adset", so the campaign summary keeps reading only its own.
+  const adSetOpts = { ...opts, level: "adset", limit: 1000 };
+  const [ages, genders, placements, devices, setAges, setGenders, setCountries, setRegions] = await Promise.allSettled([
     getInsightsByAge(accessToken, metaCampaignId, campaignOpts),
     getInsightsByGender(accessToken, metaCampaignId, campaignOpts),
     getInsightsByPlacement(accessToken, metaCampaignId, campaignOpts),
     getInsightsByDevice(accessToken, metaCampaignId, campaignOpts),
+    getInsightsByAge(accessToken, metaCampaignId, adSetOpts),
+    getInsightsByGender(accessToken, metaCampaignId, adSetOpts),
+    getInsightsByCountry(accessToken, metaCampaignId, adSetOpts),
+    getInsightsByRegion(accessToken, metaCampaignId, adSetOpts),
   ]);
 
   const rows = [];
   const breakdownMap = [
-    { result: ages, types: ["age"] },
-    { result: genders, types: ["gender"] },
-    { result: placements, types: ["placement"] },
-    { result: devices, types: ["device"] },
+    { result: ages, type: "age", level: "campaign" },
+    { result: genders, type: "gender", level: "campaign" },
+    { result: placements, type: "placement", level: "campaign" },
+    { result: devices, type: "device", level: "campaign" },
+    { result: setAges, type: "age", level: "adset" },
+    { result: setGenders, type: "gender", level: "adset" },
+    { result: setCountries, type: "country", level: "adset" },
+    { result: setRegions, type: "region", level: "adset" },
   ];
-  for (const { result, types } of breakdownMap) {
+  for (const { result, type, level } of breakdownMap) {
     if (result.status !== "fulfilled") continue;
     for (const row of result.value.data || []) {
-      for (const type of types) {
-        const br = transformBreakdownRow(row, userId, "campaign", type);
-        if (br) rows.push(br);
-      }
+      const br = transformBreakdownRow(row, userId, level, type);
+      if (br) rows.push(br);
     }
   }
   return dedupeRowsByKey(rows, breakdownRowKey).rows;

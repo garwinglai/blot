@@ -41,7 +41,15 @@ export function cardChange(spec) {
   if (spec.audience) out.audience = spec.audience;
   if (spec.age_min) out.age_min = spec.age_min;
   if (spec.age_max) out.age_max = spec.age_max;
-  if (spec.publisher_platforms?.length) out.placements = spec.publisher_platforms;
+  // One card holds one kind of target, in the read's own `targets` words.
+  const targets = [
+    ...(spec.publisher_platforms || []),
+    ...(typeof spec.advantage_audience === "boolean" ? [spec.advantage_audience ? "advantage_on" : "advantage_off"] : []),
+    ...(spec.genders ? [spec.genders === "all" ? "all_genders" : spec.genders] : []),
+    ...(spec.countries || []),
+    ...(spec.us_states || []).map((st) => `US-${st}`),
+  ];
+  if (targets.length) out.targets = targets;
   return Object.keys(out).length ? out : null;
 }
 

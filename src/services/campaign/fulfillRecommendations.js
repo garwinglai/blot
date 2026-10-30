@@ -15,12 +15,22 @@ export const FULFILLS_RECOMMENDATIONS = {
   pause: ["kill_ad", "kill_adset", "pause_campaign"],
   resume: ["unpause_campaign", "creative_rotation"],
   archive: ["kill_ad", "kill_adset"],
-  edit_adset: ["placement_edit"],
+  edit_adset: ["placement_edit", "audience_edit", "geo_edit"],
   edit_campaign: ["bid_strategy_change"],
   add_creative: ["refresh_creative"],
   // entity_id is the ad set the new one copied, which is the ad set the card is anchored to.
   add_adset_with_creative: ["test_new_angle"],
 };
+
+// One edit_adset action carries three kinds of change, and a placement edit must not close an
+// audience card on the same ad set. The Setup tab sends these same `edit` values.
+const EDIT_FULFILLS = { placements: ["placement_edit"], audience: ["audience_edit"], geo: ["geo_edit"] };
+
+/** The card types an executed action closes. */
+export function fulfilledTypes(actionType, params = {}) {
+  if (actionType === "edit_adset") return EDIT_FULFILLS[params.edit || "placements"] || [];
+  return FULFILLS_RECOMMENDATIONS[actionType] || [];
+}
 
 const pick = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null && v !== ""));
 
@@ -35,9 +45,30 @@ export function executedRecord(actionType, p = {}) {
     angle: p.angle || null,
     hook: p.hook || null,
     new_adset_name: p.new_adset_name || null,
-    age_min: p.new_age_min || null,
-    age_max: p.new_age_max || null,
+    edit: actionType === "edit_adset" ? p.edit || "placements" : null,
+    ...audienceRecord(p),
   });
+}
+
+const GENDER_LABEL = { 1: "men", 2: "women" };
+const firstBool = (...vals) => vals.find((v) => typeof v === "boolean") ?? null;
+const list = (v) => (Array.isArray(v) && v.length ? v : null);
+
+/**
+ * Who and where the ad set reaches after the change. Blot's card sends its own terms (age_min,
+ * genders_label, countries); the Setup tab sends the form's (ageMin, genders [2], intent), and
+ * both close the same card, so both are read. A new ad set's ages ride as new_age_*.
+ */
+function audienceRecord(p) {
+  const g = p.genders_label || (Array.isArray(p.genders) ? (p.genders.length === 1 ? GENDER_LABEL[p.genders[0]] : "all") : null);
+  return {
+    age_min: p.new_age_min || p.age_min || p.ageMin || null,
+    age_max: p.new_age_max || p.age_max || p.ageMax || null,
+    advantage_audience: firstBool(p.advantage_audience, p.advantage),
+    genders: g || null,
+    countries: list(p.countries) || (p.intent?.type === "countries" ? list(p.intent.countries) : null),
+    us_states: list(p.us_states) || (p.intent?.type === "states" ? list(p.intent.states) : null),
+  };
 }
 
 const sameSet = (a = [], b = []) => a.length === b.length && a.every((x) => b.includes(x));
@@ -50,6 +81,10 @@ export function differsFromRecommendation(proposed = {}, done = {}) {
   if (proposed.angle && done.angle && norm(proposed.angle) !== norm(done.angle)) return true;
   if ((proposed.age_min || null) !== (done.age_min || null) && (proposed.age_min || done.age_min)) return true;
   if ((proposed.age_max || null) !== (done.age_max || null) && (proposed.age_max || done.age_max)) return true;
+  if (typeof proposed.advantage_audience === "boolean" && proposed.advantage_audience !== (done.advantage_audience ?? proposed.advantage_audience)) return true;
+  if (proposed.genders && done.genders && proposed.genders !== done.genders) return true;
+  if (proposed.countries && !sameSet(proposed.countries, done.countries || [])) return true;
+  if (proposed.us_states && !sameSet(proposed.us_states, done.us_states || [])) return true;
   return false;
 }
 
@@ -59,7 +94,7 @@ export function differsFromRecommendation(proposed = {}, done = {}) {
  * Best-effort: the change is already live on Meta.
  */
 export async function fulfillRecommendations({ supabase, userId, campaignId, actionType, entityId, params, at }) {
-  const types = FULFILLS_RECOMMENDATIONS[actionType];
+  const types = fulfilledTypes(actionType, params);
   if (!types?.length || !campaignId) return;
   let query = supabase
     .from("lifecycle_actions").select("id, proposed_value, signal_data")

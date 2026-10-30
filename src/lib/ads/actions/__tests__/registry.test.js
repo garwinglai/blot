@@ -15,19 +15,19 @@ describe("action registry — derived sets (single source for reason + guard)", 
   // emit and how the guard gates it.
   it("RECOMMENDABLE = the analyzer's emit vocabulary (promote_winner folded out)", () => {
     expect(sorted(RECOMMENDABLE_ACTION_KEYS)).toEqual(
-      sorted(new Set(["scale_budget", "reduce_budget", "kill_ad", "kill_adset", "refresh_creative", "placement_edit", "test_new_angle", "creative_rotation"])),
+      sorted(new Set(["scale_budget", "reduce_budget", "kill_ad", "kill_adset", "refresh_creative", "placement_edit", "test_new_angle", "creative_rotation", "audience_edit", "geo_edit"])),
     );
   });
   it("LIVE_ONLY = live spend/kill moves (guard HARD_ACTIONS)", () => {
     expect(sorted(LIVE_ONLY_ACTION_KEYS)).toEqual(
-      sorted(new Set(["scale_budget", "reduce_budget", "kill_ad", "kill_adset", "placement_edit", "test_new_angle", "creative_rotation"])),
+      sorted(new Set(["scale_budget", "reduce_budget", "kill_ad", "kill_adset", "placement_edit", "test_new_angle", "creative_rotation", "audience_edit", "geo_edit"])),
     );
   });
   it("SPEND_UP = spend-raising moves (guard SCALE_UP_ACTIONS)", () => {
     expect(sorted(SPEND_UP_ACTION_KEYS)).toEqual(sorted(new Set(["scale_budget"])));
   });
   it("ENTITY_REQUIRED = moves needing a resolved target (guard ENTITY_REQUIRED_ACTIONS)", () => {
-    expect(sorted(ENTITY_REQUIRED_ACTION_KEYS)).toEqual(sorted(new Set(["kill_ad", "kill_adset", "placement_edit", "creative_rotation"])));
+    expect(sorted(ENTITY_REQUIRED_ACTION_KEYS)).toEqual(sorted(new Set(["kill_ad", "kill_adset", "placement_edit", "creative_rotation", "audience_edit", "geo_edit"])));
   });
   it("optimization_event_change is advisory — event is immutable in place (verified live), needs a rebuild", () => {
     expect(getLever("optimization_event_change").advisory).toBe(true);

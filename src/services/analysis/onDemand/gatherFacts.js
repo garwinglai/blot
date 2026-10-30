@@ -1223,6 +1223,9 @@ function buildEntityHierarchy(fresh, economics) {
     // Attached per ad set because the learning phase is an ad-set-level mechanic —
     // a campaign clearing the bar in aggregate can be three ad sets that each never will.
     learning_pace: learningPace(as.conversions, daysWithSpend),
+    // Who this ad set's money reached (age, gender, country, region), the evidence an audience
+    // or location move on it stands on. null when Meta returned no split.
+    segments: summarizeSegments((fresh.breakdowns || []).filter((r) => r.entity_type === "adset" && r.entity_id === as.id)),
   }));
   const ads = attachEntityFacts(
     (fresh.adSummaries || []).slice(0, 12).map((ad, i) => ({ ref: `ad:${i}`, ...ad })),
@@ -1329,6 +1332,9 @@ function buildOptimizationSummary(campaignDetail, adSets = []) {
  * LLM can localize WHERE to optimize (shift to the cheaper placement, flag the
  * audience burning budget). Facts only — the LLM judges. null when no breakdowns.
  */
+/** The campaign-wide split, without the per-ad-set rows that ride in the same list. */
+const campaignRows = (rows) => (rows || []).filter((r) => r.entity_type !== "adset");
+
 export function summarizeSegments(rows = []) {
   if (!Array.isArray(rows) || !rows.length) return null;
   const byType = {};
@@ -1871,7 +1877,7 @@ export function gatherFacts(fresh, businessContext = {}) {
     creative_portfolio: creativePortfolio,
     // Spend broken down by placement / age / gender / device (from the daily sync),
     // so the LLM can localize WHERE the budget is winning or wasting. null if unsynced.
-    segments: summarizeSegments(fresh.breakdowns),
+    segments: summarizeSegments(campaignRows(fresh.breakdowns)),
     // Validity flags only (rejected, budget out, tracking suspect). The performance
     // JUDGMENT — fatigue, weak CTR, scale/kill — is the LLM's call from the facts
     // above, no longer pre-decided here (see feedback_surface_the_llm).

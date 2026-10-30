@@ -18,7 +18,13 @@ export function decidedChangeLines(spec, actionType = null) {
   if (spec.summary) lines.push(`- The change your analysis decided (shown on the card): ${spec.summary}`);
   if (spec.budget_cents) lines.push(`- Budget it decided: ${spec.budget_cents} in minor units (cents) of the account's currency`);
   if (spec.audience) lines.push(`- New ad set's audience: ${spec.audience}`);
-  if (spec.age_min || spec.age_max) lines.push(`- New ad set's ages: ${spec.age_min || "same as copied"} to ${spec.age_max || "same as copied"}`);
+  const whose = actionType === "test_new_angle" ? "New ad set's" : "The ad set's";
+  const keep = actionType === "test_new_angle" ? "same as copied" : "unchanged";
+  if (spec.age_min || spec.age_max) lines.push(`- ${whose} ages: ${spec.age_min || keep} to ${spec.age_max || keep}`);
+  if (typeof spec.advantage_audience === "boolean") lines.push(`- Advantage+ audience: ${spec.advantage_audience ? "on" : "off"}`);
+  if (spec.genders) lines.push(`- Gender: ${spec.genders}`);
+  if (spec.countries?.length) lines.push(`- Countries it runs in (replacing today's): ${spec.countries.join(", ")}`);
+  if (spec.us_states?.length) lines.push(`- US states it runs in (replacing today's): ${spec.us_states.join(", ")}`);
   if (spec.publisher_platforms?.length) lines.push(`- Placements: ${spec.publisher_platforms.join(", ")}`);
   if (ANGLE_IN_CHAT.has(actionType)) {
     lines.push("- The angle is NOT decided yet. Testing an angle is the owner's call: recommend one, offer alternatives, and let them choose before anything is made.");

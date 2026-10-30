@@ -1,0 +1,56 @@
+/**
+ * An audience or location change that cannot hold on Meta is refused with the sentence the model
+ * reads, never sent to run and reported "Done".
+ */
+import { describe, it, expect } from "vitest";
+import { audiencePayload, geoPayload } from "../editAdSetPayload";
+
+describe("audiencePayload", () => {
+  it("sends only what changes, the rest kept live", () => {
+    const { payload, warnings } = audiencePayload({ age_min: 25 });
+    expect(payload).toMatchObject({ edit: "audience", keepUnset: true, ageMin: 25, age_min: 25 });
+    expect(payload.advantage).toBeUndefined();
+    expect(payload.genders).toBeUndefined();
+    expect(warnings).toEqual([]);
+  });
+
+  it("refuses gender or a maximum age unless Advantage+ audience goes off", () => {
+    expect(audiencePayload({ genders: "women" }).error).toMatch(/Advantage\+ audience off/);
+    expect(audiencePayload({ age_max: 44 }).error).toMatch(/Advantage\+ audience off/);
+    expect(audiencePayload({ genders: "women", advantage_audience: true }).error).toBeTruthy();
+    const ok = audiencePayload({ genders: "women", age_max: 44, advantage_audience: false });
+    expect(ok.payload).toMatchObject({ genders: [2], ageMax: 44, advantage: false, genders_label: "women" });
+  });
+
+  it("allows 'all genders' under Advantage+", () => {
+    expect(audiencePayload({ genders: "all" }).payload.genders).toEqual([]);
+  });
+
+  it("warns that Meta caps the minimum age at 25 with Advantage+ on", () => {
+    expect(audiencePayload({ age_min: 30, advantage_audience: true }).warnings[0].headline).toMatch(/25/);
+  });
+
+  it("refuses an empty change", () => {
+    expect(audiencePayload({}).error).toBeTruthy();
+  });
+});
+
+describe("geoPayload", () => {
+  it("countries become a countries intent", () => {
+    expect(geoPayload({ countries: ["us", "CA"] }).payload).toEqual({
+      edit: "geo", intent: { type: "countries", countries: ["US", "CA"] }, countries: ["US", "CA"],
+    });
+  });
+
+  it("US states become a states intent, with or without the US- prefix", () => {
+    expect(geoPayload({ us_states: ["US-TX", "ca"] }).payload).toMatchObject({
+      intent: { type: "states", states: ["TX", "CA"] }, us_states: ["TX", "CA"],
+    });
+  });
+
+  it("refuses both kinds at once, neither, or a code that is not two letters", () => {
+    expect(geoPayload({ countries: ["US"], us_states: ["TX"] }).error).toBeTruthy();
+    expect(geoPayload({}).error).toBeTruthy();
+    expect(geoPayload({ countries: ["USA"] }).error).toMatch(/USA/);
+  });
+});

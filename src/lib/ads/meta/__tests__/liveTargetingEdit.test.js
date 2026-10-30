@@ -147,3 +147,18 @@ describe("applyTargetingEdit — the one door", () => {
     expect(() => applyTargetingEdit(LIVE, "conversion_event", {})).toThrow(/Unsupported/);
   });
 });
+
+describe("audienceFromLive — a partial change keeps what it leaves out", () => {
+  const live = { age_min: 21, age_max: 50, genders: [2], targeting_automation: { advantage_audience: 0 }, geo_locations: { countries: ["US"] } };
+
+  it("raising the minimum age keeps Advantage+ off, the maximum and the gender", () => {
+    const t = applyTargetingEdit(live, "audience", { keepUnset: true, ageMin: 25 });
+    expect(t).toMatchObject({ age_min: 25, age_max: 50, genders: [2], targeting_automation: { advantage_audience: 0 } });
+    expect(t.geo_locations).toEqual({ countries: ["US"] });
+  });
+
+  it("without keepUnset the form's full payload rules, as before", () => {
+    const t = applyTargetingEdit(live, "audience", { ageMin: 25 });
+    expect(t.targeting_automation.advantage_audience).toBe(1);
+  });
+});

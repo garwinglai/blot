@@ -17,6 +17,8 @@ const ACTION_LABELS = {
   refresh_creative: "Refresh the creative",
   test_new_angle: "Test a new angle in its own ad set",
   creative_rotation: "Turn this ad back on",
+  audience_edit: "Change who this ad set reaches",
+  geo_edit: "Change where this ad set reaches",
 };
 
 export default function ReportActionItem({ action, campaignId, onStatusChange, ordinal = null }) {

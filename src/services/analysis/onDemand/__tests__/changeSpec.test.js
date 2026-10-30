@@ -4,7 +4,7 @@
 import { describe, it, expect } from "vitest";
 import { changeSpec } from "../changeSpec";
 
-const blank = { summary: "", budget: 0, audience: "", age_min: 0, age_max: 0, placements: [] };
+const blank = { summary: "", budget: 0, audience: "", age_min: 0, age_max: 0, targets: [] };
 const rec = (action_type, change) => ({ action_type, change: { ...blank, ...change } });
 
 describe("changeSpec", () => {
@@ -30,7 +30,7 @@ describe("changeSpec", () => {
   });
 
   it("keeps only placements chat can set", () => {
-    expect(changeSpec(rec("placement_edit", { placements: ["Facebook", "instagram", "tiktok"] })).publisher_platforms)
+    expect(changeSpec(rec("placement_edit", { targets: ["Facebook", "instagram", "tiktok"] })).publisher_platforms)
       .toEqual(["facebook", "instagram"]);
   });
 
@@ -41,5 +41,25 @@ describe("changeSpec", () => {
 
   it("survives a read with no change block at all", () => {
     expect(changeSpec({ action_type: "kill_ad" })).toEqual({});
+  });
+});
+
+describe("changeSpec — audience and location moves", () => {
+  const change = (c) => ({ summary: "s", budget: 0, audience: "", age_min: 0, age_max: 0, targets: [], ...c });
+
+  it("keeps only what an audience_edit changes", () => {
+    expect(changeSpec({ action_type: "audience_edit", change: change({ age_min: 25 }) })).toEqual({ summary: "s", age_min: 25 });
+    expect(changeSpec({ action_type: "audience_edit", change: change({ targets: ["Women", "advantage_off"], age_max: 44 }) }))
+      .toEqual({ summary: "s", genders: "women", advantage_audience: false, age_max: 44 });
+  });
+
+  it("a geo_edit holds countries or US states, never a mix", () => {
+    expect(changeSpec({ action_type: "geo_edit", change: change({ targets: ["us", "CA"] }) })).toEqual({ summary: "s", countries: ["US", "CA"] });
+    expect(changeSpec({ action_type: "geo_edit", change: change({ targets: ["US-TX", "US-CA"] }) })).toEqual({ summary: "s", us_states: ["TX", "CA"] });
+    expect(changeSpec({ action_type: "geo_edit", change: change({ targets: ["US", "US-TX"] }) })).toEqual({ summary: "s" });
+  });
+
+  it("ignores audience fields on moves that do not use them", () => {
+    expect(changeSpec({ action_type: "scale_budget", change: change({ targets: ["women", "US"] }) })).toEqual({ summary: "s" });
   });
 });
