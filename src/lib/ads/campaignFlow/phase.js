@@ -31,15 +31,14 @@ import { BUILD_ESTIMATE_PHRASE } from "./buildEstimate";
 import { hasOpenGaps } from "./research/researchRecord";
 import { productCheckOpen } from "./research/productCheck";
 import { currentStrategy } from "./strategy/strategyRecord";
-import { anglePickSettled, currentAngleOptions } from "./angles/anglePickRecord";
 import { conceptsSettled, currentConcepts, chosenConcepts } from "./concepts/conceptsRecord";
+import { currentAngleOptions } from "./angles/anglePickRecord";
 import { imagesSettled, imagesAsked, needsConfirm } from "./images/imagesRecord";
 import { offerSettled } from "./offer/offerRecord";
 import { findPageDiscount } from "./offer/pageDiscount";
 import { ownAdsAnswered, ownAdsAsked } from "./ownAds/ownAdsRecord";
 import { creativePlan } from "./ownAds/creativePlan";
-import { MORE_IDEAS_TEXT } from "./angles/menuPicks";
-import { creativeV2On } from "@/lib/ads/creative/v2/flag";
+import { panelGaps } from "./prompt/renderPanelGapAsks";
 
 export const PHASES = Object.freeze({
   CREATIVE: "creative",
@@ -72,14 +71,9 @@ export const PHASES = Object.freeze({
    * what to argue and how to argue it in the same call, so the owner only ever judged
    * finished ads — and a set rejected on its argument still cost a copy pass and an
    * art-direction call per ad, twice over when the server sent it back. Angles are agreed
-   * here first, as a list of one-line cases with nothing drafted behind them.
+   * here first, talked through in chat (owner call 2026-10-28), and only the chosen ones are written.
    */
   ANGLE_PICK: "angle_pick",
-  /**
-   * One short idea per ad under each chosen angle: the line it opens on and how it makes
-   * the case. The owner keeps the ones to run; the full copy is written at the build.
-   */
-  CONCEPTS: "concepts",
   /**
    * Where each kept concept's picture comes from: their own ad, a reference, their
    * description, or Blot. Asked per ad, which is only possible once the ads exist.
@@ -96,7 +90,7 @@ export const PHASES = Object.freeze({
 });
 
 /** The steps Blot walks while building a campaign, as opposed to reviewing or managing one. */
-const FLOW = new Set([PHASES.INTAKE, PHASES.PRODUCT, PHASES.OFFER, PHASES.GAPS, PHASES.OWN_ADS, PHASES.AD_COUNT, PHASES.ANGLE_PICK, PHASES.CONCEPTS, PHASES.IMAGES, PHASES.CONFIRM, PHASES.BUILD]);
+const FLOW = new Set([PHASES.INTAKE, PHASES.PRODUCT, PHASES.OFFER, PHASES.GAPS, PHASES.OWN_ADS, PHASES.AD_COUNT, PHASES.ANGLE_PICK, PHASES.IMAGES, PHASES.CONFIRM, PHASES.BUILD]);
 export const inCampaignFlow = (phase) => FLOW.has(phase);
 
 /**
@@ -145,7 +139,8 @@ export function resolveCampaignPhase({
   if (plan?.open) return PHASES.AD_COUNT;
   // No plan is a conversation from before the own-ads step: it always had the picker.
   if (!plan || plan.needsPicker) {
-    if (!conceptsSettled(concepts)) return anglePickSettled(anglePick) ? PHASES.CONCEPTS : PHASES.ANGLE_PICK;
+    // The angles and their ads are settled together (choose_campaign_angles).
+    if (!conceptsSettled(concepts)) return PHASES.ANGLE_PICK;
     if (!imagesSettled(images, chosenConcepts(concepts))) return PHASES.IMAGES;
     if (needsConfirm(images)) return PHASES.CONFIRM;
   }
@@ -163,7 +158,6 @@ const STATUS = {
   [PHASES.CONFIRM]: "Matching your pictures to your ads...",
   [PHASES.GAPS]: "Going over what's missing...",
   [PHASES.ANGLE_PICK]: "Working out your angles...",
-  [PHASES.CONCEPTS]: "Working out your concepts...",
   [PHASES.IMAGES]: "Looking at your pictures...",
   [PHASES.REVIEW]: "Going over your plan...",
 };
@@ -212,34 +206,15 @@ const BUILDING_RESUMED = "Building your campaign draft...";
  * forcing a tool there would answer "what's a hook?" by rewriting the ads.
  */
 export function phaseSettings(phase, { strategy = null, anglePick = null, concepts = null, images = null, ownAds = null, research = null, said = "" } = {}) {
-  const base = { writesStrategy: false, buildsCampaign: false, mustCall: null, thenCall: null, composes: false, assembles: false, appendsMatchup: false, appendsAdCount: false };
+  const base = { writesStrategy: false, buildsCampaign: false, mustCall: null, thenCall: null, composes: false, assembles: false, appendsMatchup: false, appendsAdCount: false, appendsPanelGaps: false };
   /**
-   * The angles run on the strongest model, and at HIGH effort while the menu is being
-   * written: coming up with the ideas is the whole job, the reply is a few lines, and the
-   * thinking is where the ideas come from. Once the menu is up, a pick or a question is
-   * ordinary work.
-   *
-   * ⚠️ `composes` ONLY RENDERS A MENU THAT THIS TURN PUT UP (see runBlot's composedDocument).
-   * A turn that answers a question records nothing new and falls back to what Blot said.
-   *
-   * ⚠️ ON v2 THE CHAT DOES NOT WRITE THE MENU (2026-10-02). writeAdIdeas thinks the ideas up in
-   * its own Opus call at high effort; the chat only passes what it heard and what the owner
-   * asked for, so HIGH here bought thinking about two sentences before the writer could start.
-   * The same goes for the model: Opus here wrote the same short request slower, so the turn
-   * runs on Sonnet 5.5 and the writer keeps its own model (2026-10-11).
+   * The angles are talked through in chat (owner call 2026-10-28), so the thinking behind them is
+   * this turn's own: HIGH effort, as One Blot runs (eval 2026-10-28: one call at high effort tied a
+   * separate buyer read and answered in 10s). Nothing is forced and nothing is composed: the reply
+   * streams, and choose_campaign_angles records the choice when the owner makes it.
    */
   if (phase === PHASES.ANGLE_PICK) {
-    const up = Boolean(currentAngleOptions(anglePick));
-    // The picker's "Generate more" is a tap asking for exactly one piece of work.
-    const more = up && String(said || "").trim().toLowerCase() === MORE_IDEAS_TEXT.toLowerCase();
-    return {
-      ...base,
-      effortTier: up || creativeV2On() ? EFFORT_TIERS.MID : EFFORT_TIERS.HIGH,
-      forcedModel: "claude-sonnet-5",
-      restingStatus: more ? "Coming up with more angles..." : STATUS[PHASES.ANGLE_PICK],
-      mustCall: more ? "add_angle_options" : up ? null : "propose_angle_options",
-      composes: true,
-    };
+    return { ...base, effortTier: EFFORT_TIERS.HIGH, forcedModel: "claude-sonnet-5", restingStatus: STATUS[PHASES.ANGLE_PICK] };
   }
   /**
    * ⚠️ BOTH QUESTIONS ARE ASSEMBLED, WITH NO MODEL CALL, the first time they are put: they are
@@ -259,17 +234,6 @@ export function phaseSettings(phase, { strategy = null, anglePick = null, concep
   if (phase === PHASES.CONFIRM) {
     return { ...base, effortTier: EFFORT_TIERS.BASE, forcedModel: null, restingStatus: STATUS[PHASES.CONFIRM], appendsMatchup: true };
   }
-  /** The concepts are written by writeAdIdeas, so the chat turn only asks. Short, so MID. */
-  if (phase === PHASES.CONCEPTS) {
-    return {
-      ...base,
-      effortTier: EFFORT_TIERS.MID,
-      forcedModel: "claude-sonnet-5",
-      restingStatus: STATUS[PHASES.CONCEPTS],
-      mustCall: currentConcepts(concepts) ? null : "propose_concepts",
-      composes: true,
-    };
-  }
   /**
    * ⚠️ THE FIRST IMAGES MESSAGE IS ASSEMBLED, WITH NO MODEL CALL. It is the same question
    * every time (the kept concepts, then four ways to answer), so a model would only be
@@ -278,7 +242,11 @@ export function phaseSettings(phase, { strategy = null, anglePick = null, concep
    */
   if (phase === PHASES.IMAGES) {
     const asked = imagesAsked(images, chosenConcepts(concepts));
-    return { ...base, effortTier: EFFORT_TIERS.BASE, forcedModel: null, restingStatus: STATUS[PHASES.IMAGES], assembles: !asked };
+    // Once asked, a turn here is the owner talking the pictures through (owner call 2026-10-28),
+    // and suggesting a picture per ad is real creative work, so it gets the angle step's model.
+    return asked
+      ? { ...base, effortTier: EFFORT_TIERS.MID, forcedModel: "claude-sonnet-5", restingStatus: STATUS[PHASES.IMAGES] }
+      : { ...base, effortTier: EFFORT_TIERS.BASE, forcedModel: null, restingStatus: STATUS[PHASES.IMAGES], assembles: true };
   }
   if (phase === PHASES.BUILD) {
     const resumed = Boolean(currentStrategy(strategy));
@@ -294,6 +262,10 @@ export function phaseSettings(phase, { strategy = null, anglePick = null, concep
       // made to call it rather than spending Opus thinking on deciding to (chatStreamUnified).
       thenCall: resumed ? null : { after: "propose_strategy", call: "build_campaign" },
     };
+  }
+  // A research question a button answers is printed in code (renderPanelGapAsks).
+  if (phase === PHASES.GAPS && panelGaps(research).length) {
+    return { ...base, effortTier: EFFORT_TIERS.MID, forcedModel: null, restingStatus: STATUS[PHASES.GAPS], appendsPanelGaps: true };
   }
   const effortTier = phase === PHASES.INTAKE || phase === PHASES.PRODUCT
     || phase === PHASES.OFFER || phase === PHASES.MANAGING || !phase ? EFFORT_TIERS.BASE : EFFORT_TIERS.MID;

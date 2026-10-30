@@ -39,16 +39,12 @@ describe("the steps hold the tools their own work needs, and no more", () => {
    * wait a turn to see what comes next. Neither choice step can build: a build tool there
    * would let a turn skip the owner's pick.
    */
-  it("gives each choice step its own tools and nothing that could skip the pick", () => {
-    const pick = Object.keys(toolsFor(PHASES.ANGLE_PICK));
-    expect(pick).toEqual(expect.arrayContaining(["propose_angle_options", "record_angle_choice", "propose_concepts"]));
-    expect(pick).not.toContain("record_concept_choice");
-    const concepts = Object.keys(toolsFor(PHASES.CONCEPTS));
-    expect(concepts).toEqual(expect.arrayContaining(["propose_concepts", "record_concept_choice"]));
-    expect(concepts).not.toContain("propose_angle_options");
-    for (const phase of [PHASES.ANGLE_PICK, PHASES.CONCEPTS]) {
-      expect(Object.keys(toolsFor(phase)), phase).not.toContain("build_campaign");
-      expect(Object.keys(toolsFor(phase)), phase).not.toContain("propose_strategy");
+  // Owner call 2026-10-28: the angles are talked through in chat, and one tool records the choice.
+  it("gives the angle step only the tool that records the choice, and nothing that could skip the pictures", () => {
+    const names = Object.keys(toolsFor(PHASES.ANGLE_PICK));
+    expect(names).toContain("choose_campaign_angles");
+    for (const gone of ["propose_angle_options", "record_angle_choice", "propose_concepts", "add_angle_options", "show_angle_picker", "build_campaign", "propose_strategy"]) {
+      expect(names).not.toContain(gone);
     }
   });
 

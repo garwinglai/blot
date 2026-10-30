@@ -4,6 +4,7 @@ import { renderCampaignTail } from "../renderCampaignTail";
 import { renderResearchBlock } from "../renderResearchBlock";
 import { renderPhaseBrief } from "../phaseBrief";
 import { PHASES } from "../../phase";
+import { renderPanelGapAsks } from "../renderPanelGapAsks";
 
 const research = {
   product_id: "p1", gathered_at: "2026-09-14T12:00:00Z",
@@ -147,7 +148,9 @@ describe("the first thing Blot says about a campaign", () => {
 
   // "It sharpens the plan" names no use for the number. The asks say what each answer decides.
   it("makes the gaps and product asks say what each answer is for", () => {
-    const gaps = opens(PHASES.GAPS, { firstFlowTurn: false });
+    // A typed ask beside the button, so the model writes the asks (a button alone is printed in code).
+    const typed = { id: "lead_value", label: "How many leads become paying customers", why: "a lead is not a sale", fix: { kind: "ask" } };
+    const gaps = opens(PHASES.GAPS, { firstFlowTurn: false, research: { ...READ, gaps: [...(READ.gaps || []), typed] } });
     expect(gaps).toContain("SAY WHAT EACH ANSWER IS FOR, EXPLICITLY");
     expect(gaps).toContain("what these answers are FOR on this campaign");
     expect(gaps).not.toContain("One line of context");
@@ -216,10 +219,11 @@ describe("what the offer step is shown", () => {
     expect(out).toContain("you will use where it fits, without asking");
   });
 
-  // Owner call 2026-09-29: both answers are taps, matched with no model call.
-  it("offers both answers as tabs", () => {
-    expect(tail()).toContain("[Use it in the ads](/action/say?text=Use%20it%20in%20the%20ads)");
-    expect(tail()).toContain("[Leave it out](/action/say?text=Leave%20it%20out)");
+  // Owner call 2026-09-29: both answers are taps, matched with no model call. Code prints them
+  // (withStepWayOut), so the brief names them and never asks the model to write them.
+  it("names both answers and leaves the buttons to the code", () => {
+    expect(tail()).toContain("Use it in the ads and Leave it out, print under your message on their own: never write them");
+    expect(tail()).not.toContain("/action/say?text=Use%20it");
   });
 });
 
@@ -331,15 +335,16 @@ describe("renderCampaignTail", () => {
   it("asks only the gaps that stop the build, after the research", () => {
     const tail = renderCampaignTail({ phase: PHASES.GAPS, research, productTitle: "Blot", closedGaps: ["Which ad account"], sharedImages: [{ asset_id: "a1", url: "https://x/a1.png" }] });
     expect(tail.indexOf("[RESEARCH]")).toBeLessThan(tail.indexOf("[THIS STEP: gaps]"));
-    expect(tail).toContain("[Connect Meta](/panel/integrations)");
+    // Dogfood 2026-10-29: the Connect Meta question is printed in code, so the brief never asks for it.
+    expect(tail).not.toContain("[Connect Meta](/panel/integrations)");
+    expect(tail).toContain("its question prints under your message on its own");
     expect(tail).not.toContain("[Add your voice](/panel/brandkit?tab=voice)");
     expect(tail).not.toContain("- Profit margin:");
     expect(tail).toContain("Could not see: the landing page would not load.");
     expect(tail).toContain("thumbnail url: https://x/a1.png");
     expect(tail).toContain("Just fixed: Which ad account.");
-    expect(tail).toContain("(/action/say?text=Continue%20without%20these)");
-    // Says what the step is, never what comes after it: naming the angles summoned them.
-    expect(tail).toContain("These questions are the whole of this message");
+    // Blot writes only the opening; the question, its button and Continue are added in code.
+    expect(tail).toContain("Write one or two sentences of opening and nothing else");
     expect(tail.slice(tail.indexOf("[THIS STEP: gaps]"))).not.toMatch(/angles|hooks/i);
     expect(tail).not.toMatch(/say done/i);
   });
@@ -389,7 +394,7 @@ describe("renderCampaignTail", () => {
      */
     it("says nothing about rough answers when every ask is a button or a picker", () => {
       const tail = asks([research.gaps[0]]);
-      expect(tail).toContain("[Connect Meta](/panel/integrations)");
+      expect(renderPanelGapAsks({ ...research, gaps: [research.gaps[0]] })).toContain("[Connect Meta](/panel/integrations)");
       expect(tail).not.toContain("a rough answer is enough");
     });
   });
@@ -464,8 +469,8 @@ describe("renderCampaignTail", () => {
      * nothing read it, so the angles were written from the brand kit alone and came back the
      * same every time. The research is the context the ideas come from.
      */
-    it("hands the angle, concept and picture steps the research", () => {
-      for (const phase of [PHASES.ANGLE_PICK, PHASES.CONCEPTS, PHASES.IMAGES]) {
+    it("hands the angle and picture steps the research", () => {
+      for (const phase of [PHASES.ANGLE_PICK, PHASES.IMAGES]) {
         expect(renderCampaignTail({ phase, research: withKit }), phase).toContain("An AI agent that runs Meta ads.");
       }
     });
@@ -485,9 +490,11 @@ describe("renderCampaignTail", () => {
       expect(tail).not.toContain("META ACCOUNT");
       expect(tail).not.toContain("3.8s");
       expect(tail).not.toContain("Slow on phones");
+      // Only in a sentence saying how many ads it pays for: the research block's, and the count
+      // the angle step opens on so the owner knows how many to pick (owner call 2026-10-28).
       const budgetLines = tail.split("\n").filter((l) => l.includes("$300"));
-      expect(budgetLines).toHaveLength(1);
-      expect(budgetLines[0]).toContain("realistically funds");
+      expect(budgetLines.length).toBeGreaterThan(0);
+      for (const line of budgetLines) expect(line).toMatch(/realistically funds|supports \d+ ads?/);
       // The audit's summary is its verdict in prose, so it stays with the build too.
       expect(tail).not.toContain("A subscription for ads");
       expect(tail).toContain("Ads that run themselves");
@@ -513,7 +520,7 @@ describe("renderCampaignTail", () => {
       const tail = renderCampaignTail({ phase: PHASES.ANGLE_PICK, research });
       expect(tail).not.toContain("objection: Corrects a belief");
       expect(tail).not.toContain("EACH ANGLE ATTACKS A DIFFERENT BUYER MOTIVATION");
-      expect(tail).toMatch(/the ideas are yours/i);
+      expect(tail).toMatch(/\[RESEARCH\] is everything you know about this business/);
     });
 
     // How the past angles did is evidence, with no instruction attached to it.
@@ -545,7 +552,7 @@ describe("renderCampaignTail", () => {
       const priced = { ...research, intake: { ...research.intake, daily_budget_cents: 5000, goal: "free signups" }, sections: { ...research.sections,
         economics: { priced: true, leads_likely: true, options: [{ priced: true, objective: "LEADS", result_noun: "lead", projected: { cents: 9400 }, projected_cost_display: "$94", learning_floor_display: "$470", what_this_budget_can_learn: "brings in about 3.7 leads a week" }] },
       } };
-      const tail = renderCampaignTail({ phase: PHASES.CONCEPTS, research: priced });
+      const tail = renderCampaignTail({ phase: PHASES.ANGLE_PICK, research: priced });
       expect(tail).toContain("WHAT THIS BUDGET CAN TEST");
       expect(tail).toContain("$50 a day realistically funds about 2 ads");
       expect(tail).not.toContain("PRICING");
@@ -563,7 +570,7 @@ describe("renderCampaignTail", () => {
      * (2026-09-29); the value props are the conclusion left, and what they were drawn FROM stays.
      */
     it("keeps the kit's conclusions out of the steps that write the arguments", () => {
-      for (const phase of [PHASES.ANGLE_PICK, PHASES.CONCEPTS]) {
+      for (const phase of [PHASES.ANGLE_PICK]) {
         const tail = renderCampaignTail({ phase, research: withKit });
         expect(tail, phase).not.toContain("Agency-level recommendations at 10x the speed");
         expect(tail, phase).toContain("founders running their own ads");
@@ -574,32 +581,16 @@ describe("renderCampaignTail", () => {
 
     // The buyer is the owner's own answer; everything else in the kit is evidence.
     it("holds the buyer as the owner's answer", () => {
-      const tail = renderCampaignTail({ phase: PHASES.CONCEPTS, research: withKit });
+      const tail = renderCampaignTail({ phase: PHASES.ANGLE_PICK, research: withKit });
       expect(tail).toContain("WHO THE BUYER IS is the owner's own answer and stands");
-      expect(tail).toContain("Who the buyer is was the owner's to say");
     });
 
-    // The hook is the line set on the picture, to a stranger.
-    it("writes each hook for a stranger who has lived it", () => {
-      const tail = renderCampaignTail({ phase: PHASES.CONCEPTS, research });
-      expect(tail).toContain("THE HOOK IS THE LINE SET LARGE ON THE PICTURE");
-      expect(tail).toContain("something they have already lived");
-      expect(tail).toContain("Call propose_concepts.");
-    });
-
-    it("answers a question about the concepts without listing them again", () => {
-      const up = { ...CHOSEN_CONCEPTS, chosen_at: null, chosen_version: null, chosen: [] };
-      const tail = renderCampaignTail({ phase: PHASES.CONCEPTS, research, concepts: up });
-      expect(tail).toContain("record_concept_choice");
-      expect(tail).toContain("do not list the concepts again");
-      expect(tail).not.toContain("Call propose_concepts.");
-    });
-
-    it("tells the picture step what is still open, by id", () => {
+    it("tells the picture step what is still open, by number", () => {
       const open = { ...ANSWERED_IMAGES, choices: [] };
       const tail = renderCampaignTail({ phase: PHASES.IMAGES, research, concepts: CHOSEN_CONCEPTS, images: open });
-      expect(tail).toContain('1a "Your ads shouldn\'t need you": not answered yet');
-      expect(tail).toContain("Do not list the ads or the four options again");
+      expect(tail).toMatch(/Ad 1, [^\n]+: not answered yet/);
+      // Owner call 2026-10-28: the pictures can be talked through, one suggestion per ad.
+      expect(tail).toContain("WHEN THEY WANT TO TALK THEM THROUGH");
     });
 
     // The build writes the copy the owner never saw, so it carries what a cold reader needs.

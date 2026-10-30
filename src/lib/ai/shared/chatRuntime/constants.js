@@ -17,10 +17,7 @@ export const TOOL_THINKING_STEPS = {
   consult_campaign_summary: "Pulling campaign overview...",
   consult_brand_context: "Loading your brand kit...",
 
-  propose_angle_options: "Checking the angles...",
-  record_angle_choice: "Noting your angles...",
-  propose_concepts: "Checking the hooks hold up...",
-  record_concept_choice: "Noting your picks...",
+  choose_campaign_angles: "Writing your ads...",
   propose_strategy: "Checking the strategy's numbers...",
   build_campaign: "Building your campaign...",
   generate_remaining_creatives: "Finishing the ads that are still empty...",

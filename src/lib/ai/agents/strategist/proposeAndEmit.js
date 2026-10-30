@@ -56,7 +56,7 @@ export async function articulateProposedPlan({ workingDraft, contextSnapshot, bu
   // strategy that will not route is a build that bails, and build_campaign logs the bail.
   if (decided) {
     console.error("[articulateProposedPlan] the decided strategy did not route (reason logged above)");
-    return { workingDraft, ok: false, source: null };
+    return { workingDraft, ok: false, source: null, reason: adaptive.reason || null };
   }
 
   // Only here does the deterministic path need the budget number. Resolve it now

@@ -12,8 +12,7 @@
  * go on a strategy is recorded here too, so the step closes on their word rather than on
  * a tool the model may not call.
  */
-import { creativeV2On, isV2 } from "@/lib/ads/creative/v2/flag";
-import { writeOwnerIdeas } from "@/lib/ads/creative/v2/writeOwnerIdea";
+import { isV2 } from "@/lib/ads/creative/v2/flag";
 import { writeDescribedAd } from "@/lib/ads/creative/v3/describedAd";
 import { wordsTheyAsked } from "@/lib/ads/creative/v3/askedWords";
 import { normalizeSaid, lastUserText, ownerSaidGo } from "@/lib/ai/agents/blot/simple/ownerQuote";
@@ -26,7 +25,7 @@ import { readProductCheck, productCheckOpen } from "./research/productCheck";
 import { checkProduct } from "./productStep";
 import { readResearch, hasOpenGaps, mergeIntake, settleLeadDestination, persistResearch, markContinuedWithout, refreshSharedCreatives, CONTINUE_WITHOUT_TEXT, productMoved } from "./research/researchRecord";
 import { readStrategyRecord } from "./strategy/strategyRecord";
-import { readAnglePickRecord, currentAngleOptions, anglePickSettled, markAnglesChosen, saidBlotPicks } from "./angles/anglePickRecord";
+import { readAnglePickRecord, currentAngleOptions } from "./angles/anglePickRecord";
 import { readOfferRecord, offerSettled, persistOffer, saidNoOffer, NO_OFFER_TEXTS, saidUseDiscount, saidLeaveDiscount, USE_DISCOUNT_TEXT, LEAVE_DISCOUNT_TEXT } from "./offer/offerRecord";
 import { findPageDiscount } from "./offer/pageDiscount";
 import {
@@ -38,14 +37,12 @@ import { ownAdsShared } from "./ownAds/ownAdConcepts";
 import { readCountReply } from "./ownAds/readCountReply";
 import { readProvided, PICTURE_WORDS } from "./ownAds/readProvided";
 import { extractOffer } from "./offer/extractOffer";
-import { readConceptsRecord, currentConcepts, conceptsSettled, chosenConcepts, markConceptsChosen, saidBlotPicksConcepts, idsOnlyReply, blotConceptPicks, BLOT_PICKS_CONCEPTS_TEXT } from "./concepts/conceptsRecord";
+import { readConceptsRecord, currentConcepts, chosenConcepts } from "./concepts/conceptsRecord";
 import {
   readImagesRecord, imagesAsked, imagesSettled, imageChoiceFor, persistImageChoices, saidGenerateAll, GENERATE_ALL_TEXT,
-  persistAllGenerate, persistImagesConfirmed, saidConfirmBuild, CONFIRM_BUILD_TEXT,
+  persistImagesConfirmed, saidConfirmBuild, CONFIRM_BUILD_TEXT, saidDiscussImages, DISCUSS_IMAGES_TEXT,
 } from "./images/imagesRecord";
 import { extractImageChoices } from "./images/extractImageChoices";
-import { deriveAdCapacity } from "./angles/adCapacity";
-import { angleCount, defaultPicks, anglesOf, conceptsOnMenu, readPickReply, ideaConcepts, MORE_IDEAS_TEXT } from "./angles/menuPicks";
 import { readCampaignRecords, CAMPAIGN_RECORD_KEYS } from "./campaignRecords";
 import { ownerToldUsSomething, ownerClaimsAFix, factsThatMoved, withLifetimeGap } from "./research/ownerUpdate";
 import { PHASES } from "./phase";
@@ -62,8 +59,8 @@ const GO_AHEAD = /\b(continue|carry on|keep going|go ahead|proceed|move on|skip 
  * constants rather than by how their words look.
  */
 const ELSEWHERE = new Set([
-  ...NO_OFFER_TEXTS, BLOT_PICKS_CONCEPTS_TEXT, GENERATE_ALL_TEXT, USE_DISCOUNT_TEXT, LEAVE_DISCOUNT_TEXT,
-  ...RECONCILE_TEXTS, CONFIRM_BUILD_TEXT, MORE_IDEAS_TEXT,
+  ...NO_OFFER_TEXTS, GENERATE_ALL_TEXT, DISCUSS_IMAGES_TEXT, USE_DISCOUNT_TEXT, LEAVE_DISCOUNT_TEXT,
+  ...RECONCILE_TEXTS, CONFIRM_BUILD_TEXT,
 ].map(normalizeSaid));
 
 /**
@@ -408,11 +405,17 @@ async function advanceOwnAds({ io, productId, transcript, gatherArgs = {}, meter
  * and naming one to drop builds without it. Both close on this turn, so the build (or the
  * picker) follows at once.
  */
-async function advanceAdCount({ io, productId, transcript, gatherArgs = {}, meter, readCount = readCountReply, nowIso }) {
+async function advanceAdCount({ io, productId, transcript, gatherArgs = {}, meter, readCount = readCountReply, answeredNow = false, nowIso }) {
   const before = readOwnAdsRecord(io.conversation, { productId });
   const research = readResearch(io.conversation, { productId });
   const asked = creativePlan({ ownAds: before, research });
-  if (!asked?.open || !(before.reconcile?.asked_at && before.reconcile.own_count === asked.own)) return;
+  /**
+   * ⚠️ THE MESSAGE THAT SHARED THEIR ADS CAN ALREADY ANSWER THE COUNT (dogfood 2026-10-29). "#ad0
+   * use this for one, and generate the other" recorded the ad, then asked the count question it
+   * had just been told the answer to. That same message is read for the count before it is asked.
+   */
+  const sameTurn = answeredNow && !before?.reconcile?.asked_at;
+  if (!asked?.open || !(sameTurn || (before.reconcile?.asked_at && before.reconcile.own_count === asked.own))) return;
   const said = lastUserText(transcript);
 
   /**
@@ -420,7 +423,8 @@ async function advanceAdCount({ io, productId, transcript, gatherArgs = {}, mete
    * 2026-09-29: "#ad7 use this one then generate the rest" added the picture and then asked the
    * count question again, because the reply was only read for its pictures.
    */
-  const attached = gatherArgs.turnAssetIds || [];
+  // On the turn they shared them, the own-ads step already recorded what was attached.
+  const attached = sameTurn ? [] : gatherArgs.turnAssetIds || [];
   if (attached.length) {
     await refreshSharedCreatives({ ...io, productId, sharedImages: gatherArgs.sharedImages, referenceUrls: gatherArgs.referenceUrls });
     await persistOwnAdsAnswer({ ...io, productId, answer: "shared", items: attached.map((id) => ({ key: id, source: "own_ad", asset_id: id })), nowIso });
@@ -432,7 +436,7 @@ async function advanceAdCount({ io, productId, transcript, gatherArgs = {}, mete
   const decide = (d) => persistReconcileDecision({ ...io, decision: d.decision, dropped: d.dropped || [], ownCount: plan.own, nowIso });
   if (plan.gap === "under" && saidExactly(said, FILL_REST_TEXT)) return decide({ decision: "fill" });
   if (saidExactly(said, plan.gap === "under" ? KEEP_CURRENT_TEXT : KEEP_AS_IS_TEXT)) return decide({ decision: "keep" });
-  const words = attached.length ? said.replace(/#\S+/g, "").trim() : said;
+  const words = attached.length || sameTurn ? said.replace(/#\S+/g, "").trim() : said;
   const read = await readCount({ text: words, gap: plan.gap, ads: ownAdsShared(record, research), target: plan.target, meter });
   if (read) await decide(read);
 }
@@ -464,7 +468,16 @@ async function advanceImages({ io, productId, transcript, meter, extractImages, 
   if (imagesSettled(record, concepts) && saidConfirmBuild(said)) {
     return () => persistImagesConfirmed({ ...io, nowIso });
   }
-  if (saidGenerateAll(said)) {
+  // They want to talk the pictures through: Blot suggests one per ad on this turn (imagesBrief).
+  if (saidDiscussImages(said)) return;
+  /**
+   * ⚠️ AFTER THEY TALKED THE PICTURES THROUGH, THE TAP GOES WITH WHAT BLOT SUGGESTED (dogfood
+   * 2026-10-28). Matched as "Blot makes them", it built both ads from their first plans: the one
+   * the owner had asked to replace and the one Blot had just reworked. So it is read like any
+   * answer, as agreeing to Blot's latest suggestion for each ad.
+   */
+  const discussed = (transcript || []).some((m) => m?.role === "user" && saidDiscussImages(m.content));
+  if (saidGenerateAll(said) && !discussed) {
     const rest = concepts.filter((c) => !imageChoiceFor(record, c.id)).map((c) => ({ concept_id: c.id, source: "generate" }));
     return () => persistImageChoices({ ...io, choices: rest, nowIso });
   }
@@ -498,103 +511,16 @@ async function advanceImages({ io, productId, transcript, meter, extractImages, 
    * makes, and the matchup that follows shows that for every ad, so they correct it there in
    * one pass instead of being asked about each ad in turn.
    */
-  const covered = new Set([...read.map((c) => c.concept_id), ...(record.choices || []).map((c) => c.concept_id)]);
+  // An ad they asked to rethink stays open, its earlier answer dropped, so Blot suggests a new one.
+  const reopen = read.filter((c) => c.rethink).map((c) => c.concept_id);
+  const answered = read.filter((c) => !c.rethink);
+  const covered = new Set([...answered.map((c) => c.concept_id), ...(record.choices || []).map((c) => c.concept_id), ...reopen]);
   const rest = concepts.filter((c) => !covered.has(c.id)).map((c) => ({ concept_id: c.id, source: "generate", by_default: true }));
-  return () => persistImageChoices({ ...io, choices: [...read, ...rest], nowIso });
-}
-
-/**
- * The concepts step, closed by the tab or by a reply that is only ids ("1a and 2b").
- *
- * Neither needs a model, so neither waits for one; a pick written in words, or a concept of
- * their own, goes through record_concept_choice. The tab takes as many as the budget can
- * read, the strongest of each angle first and in turn across the angles, so every angle
- * the owner chose is tested. Blot's order within an angle IS its recommendation.
- */
-async function advanceConcepts({ io, productId, transcript, nowIso }) {
-  const record = readConceptsRecord(io.conversation, { productId });
-  if (!record || conceptsSettled(record)) return;
-  const concepts = currentConcepts(record)?.concepts || [];
-  if (!concepts.length) return;
-
-  const said = lastUserText(transcript);
-  if (saidBlotPicksConcepts(said)) {
-    const angles = new Set(concepts.map((c) => c.angle_index)).size;
-    const max = deriveAdCapacity(readResearch(io.conversation, { productId }))?.max_ads || angles;
-    const chosen = blotConceptPicks(concepts, Math.max(max, angles));
-    await markConceptsChosen({ ...io, chosen, chosenBy: "blot", ownerSaid: said, nowIso });
-    return;
-  }
-  const ids = idsOnlyReply(said, concepts);
-  if (ids) {
-    const chosen = ids.map((id) => concepts.find((c) => c.id === id));
-    await markConceptsChosen({ ...io, chosen, chosenBy: "owner", ownerSaid: said, nowIso });
-  }
+  return () => persistImageChoices({ ...io, choices: [...answered, ...rest], reopen, nowIso });
 }
 
 /** Every record, explicitly empty. Built from the one list so it cannot fall behind it. */
 const NO_RECORDS = Object.freeze(Object.fromEntries(CAMPAIGN_RECORD_KEYS.map((k) => [k, null])));
-
-/**
- * The owner handing the angle choice back to Blot.
- *
- * ⚠️ CLOSED HERE, NOT BY A TOOL, AND FOR THE SAME REASON THE IMAGES STEP IS. The phase is
- * resolved once at the top of a turn, so a tool that settles the step runs after the tool
- * set is already fixed — the turn that recorded the answer would have no way to put up the
- * concepts it just unblocked. The tap closes it before the model is even picked.
- *
- * ⚠️ AND IT IS MATCHED, NEVER READ. The one answer an owner gives with a tap is the one
- * answer that must not depend on a model noticing it. Typing a choice goes the other way,
- * through `record_angle_choice`, because naming two of five arguments in your own words is
- * exactly the judgement a match cannot make.
- *
- * Blot's own order IS the recommendation (see anglePickSchema), so handing it back takes
- * the top N. Recorded as `chosen_by: "blot"` because an angle the owner never argued for
- * teaches less when it loses than one they asked for.
- */
-async function advanceAnglePick({ io, productId, productTitle = null, transcript, meter = null, nowIso }) {
-  const record = readAnglePickRecord(io.conversation, { productId });
-  // Settled by either record: a pick made only of the owner's own ideas chooses no menu angle.
-  if (!record || anglePickSettled(record) || conceptsSettled(readConceptsRecord(io.conversation, { productId }))) return;
-  const options = currentAngleOptions(record)?.options || [];
-  if (!options.length) return;
-
-  const said = lastUserText(transcript);
-  const research = readResearch(io.conversation, { productId });
-  const concepts = conceptsOnMenu(record, readConceptsRecord(io.conversation, { productId }));
-  const tapped = saidBlotPicks(said);
-
-  if (concepts.length) {
-    const slots = creativePlan({ ownAds: readOwnAdsRecord(io.conversation, { productId }), research })?.slots || null;
-    const pick = tapped ? null : readPickReply(said, concepts);
-    if (!tapped && !pick) return;
-    const picked = pick ? pick.ids.map((id) => concepts.find((c) => c.id === id)) : defaultPicks(concepts, research, options.length, slots);
-    // The owner's own ideas are written up whole here, on the v2 road, before anything reads them
-    // (writeOwnerIdea). The old road leaves them as seeds for the build to write up.
-    const seeds = ideaConcepts(pick?.ideas);
-    const own = seeds.length && creativeV2On() ? await writeOwnerIdeas(seeds, { research, productTitle, meter }) : seeds;
-    const chosen = [...picked, ...own];
-    const chosenBy = pick ? "owner" : "blot";
-    const angles = anglesOf(picked, options);
-    if (angles.length) await markAnglesChosen({ ...io, chosen: angles, chosenBy, ownerSaid: said, nowIso });
-    await markConceptsChosen({ ...io, chosen, chosenBy, ownerSaid: said, nowIso });
-    /**
-     * ⚠️ "GENERATE N ADS" IS A GO. Owner call 2026-09-29: every picture is Blot's, so the
-     * picture question is never put and the build runs on this same turn. The sentence beside
-     * the button ("I have pictures in mind") leaves the images step open, and its question
-     * is assembled on this turn (composeStepDocument), which is also where it is recorded.
-     */
-    if (pick && !pick.pictures) await persistAllGenerate({ ...io, productId, concepts: chosen, nowIso });
-    return;
-  }
-
-  // A menu put up before it carried concepts: the tab picks the angles, and the concepts
-  // step follows as it used to.
-  if (!tapped) return;
-  // The count the menu told them their budget carries, so the tab takes exactly that many.
-  const n = tapped === true ? angleCount(research, options.length) : tapped;
-  await markAnglesChosen({ ...io, chosen: options.slice(0, n), chosenBy: "blot", ownerSaid: said, nowIso });
-}
 
 export async function advanceCampaignFlow({
   supabase, userId, conversationId, conversation, productId, productTitle = null, transcript,
@@ -655,10 +581,9 @@ export async function advanceCampaignFlow({
   for (const [i, write] of writes.entries()) {
     if (write) await write().catch(failed(i === 0 ? "offer" : "images"));
   }
-  await advanceOwnAds(args).catch(failed("own ads"));
-  await advanceAdCount(args).catch(failed("ad count"));
-  await advanceAnglePick(args).catch(failed("angle pick"));
-  await advanceConcepts(args).catch(failed("concepts"));
+  const own = await advanceOwnAds(args).catch(failed("own ads"));
+  const answeredNow = Boolean(own?.persisted) && readOwnAdsRecord(conversation, { productId })?.answer === "shared";
+  await advanceAdCount({ ...args, answeredNow }).catch(failed("ad count"));
 
   // ⚠️ READ BACK THROUGH THE SHARED READER, so what this returns and what runBlot reads
   // are the same four keys by construction. They used to be two hand-written lists, which

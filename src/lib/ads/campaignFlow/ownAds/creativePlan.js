@@ -11,11 +11,24 @@
  */
 import { deriveAdCapacity } from "../angles/adCapacity";
 import { ownAdsAnswered, ownAdItems } from "./ownAdsRecord";
+import { formatMoney } from "@/lib/utils/money";
 
 /** The ads this budget reads cleanly. Two when nothing has priced a result yet. */
 export function budgetAdCount(research) {
   const max = deriveAdCapacity(research)?.max_ads;
   return Number.isInteger(max) && max > 0 ? max : 2;
+}
+
+/**
+ * The count, said where the ads are first asked about (owner call 2026-10-28): the own-ads
+ * question, so the owner knows how many to bring or have made before anything is chosen. More is
+ * theirs to run. Counted here, never by the model. Pure.
+ */
+export function budgetSupportsLine(research) {
+  const n = budgetAdCount(research);
+  const i = research?.intake || {};
+  const budget = i.daily_budget_cents ? `Your ${formatMoney(i.daily_budget_cents, i.currency || "USD")} a day` : "Your budget";
+  return `${budget} supports ${n} ad${n === 1 ? "" : "s"} well, so I'd plan on ${n}. You can run more if you want.`;
 }
 
 /**

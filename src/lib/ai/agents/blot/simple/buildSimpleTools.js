@@ -30,8 +30,7 @@ import { createCreateLeadFormTool } from "@/lib/ai/shared/createLeadForm";
 import { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
 import { createBuildCampaignTool } from "./buildCampaign";
 import { createProposeStrategyTool } from "./proposeStrategy";
-import { createProposeAngleOptionsTool, createRecordAngleChoiceTool, createAddAngleOptionsTool, createShowAnglePickerTool } from "./proposeAngleOptions";
-import { createProposeConceptsTool, createRecordConceptChoiceTool } from "./proposeConcepts";
+import { createChooseCampaignAnglesTool } from "./chooseCampaignAngles";
 import { PHASES, inCampaignFlow } from "@/lib/ads/campaignFlow/phase";
 import { createGenerateRemainingCreativesTool } from "@/lib/ai/agents/blot/creativePhase/tools/generateRemainingCreatives";
 import { createAddAdTool } from "@/lib/ai/agents/blot/creativePhase/tools/addAd";
@@ -290,24 +289,12 @@ export function buildSimpleTools(ctx = {}) {
  * strategy and building it used to be two steps with the owner's approval between them;
  * owner call 2026-09-18 removed the approval, so Blot calls them back to back.
  *
- * ⚠️ NO CHOICE STEP HOLDS build_campaign. The angle and concept steps each end on the
- * owner's pick; a build tool there would let a turn skip it.
+ * ⚠️ NO CHOICE STEP HOLDS build_campaign. The angle step ends on the owner's choice and the
+ * pictures question; a build tool there would let a turn skip both.
  */
 const STEP_TOOLS = {
-  /**
-   * The angle step also holds propose_concepts: once the owner picks, the same turn records
-   * the pick and puts the concepts up, so they never wait a turn to see what comes next.
-   * mergeConversationKey updates the in-memory conversation, so the second tool reads the
-   * pick the first one wrote.
-   */
-  [PHASES.ANGLE_PICK]: {
-    propose_angle_options: createProposeAngleOptionsTool,
-    record_angle_choice: createRecordAngleChoiceTool,
-    propose_concepts: createProposeConceptsTool,
-    add_angle_options: createAddAngleOptionsTool,
-    show_angle_picker: createShowAnglePickerTool,
-  },
-  [PHASES.CONCEPTS]: { propose_concepts: createProposeConceptsTool, record_concept_choice: createRecordConceptChoiceTool },
+  // The angles are talked through in chat (owner call 2026-10-28); the one tool records the choice.
+  [PHASES.ANGLE_PICK]: { choose_campaign_angles: createChooseCampaignAnglesTool },
   [PHASES.BUILD]: { propose_strategy: createProposeStrategyTool, build_campaign: createBuildCampaignTool },
 };
 

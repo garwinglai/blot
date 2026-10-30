@@ -123,6 +123,18 @@ export function shapedWithBlot(history, text) {
 }
 
 /**
+ * A picture or line Blot itself put in front of the owner in a recent reply, word for word, so an
+ * owner agreeing to it agrees to that (owner call 2026-10-28: the pictures are talked through
+ * before the build). The same 8-character floor as ownerReallySaid. Pure.
+ */
+export function blotShowed(history, text) {
+  const q = normalizeSaid(text);
+  if (!q || q.length < 8) return false;
+  return (history || []).filter((m) => m?.role === "assistant" && typeof m.content === "string").slice(-4)
+    .some((m) => normalizeSaid(m.content).includes(q));
+}
+
+/**
  * What the owner wrote, when the model hands over its retelling of it.
  *
  * ⚠️ A RETELLING IS NOT THEIR WORDS (dogfood 2026-10-11). Asked to pass the picture the owner

@@ -2,7 +2,7 @@
  * The images step: where each chosen concept's picture comes from, per ad, in any mix.
  */
 import { describe, it, expect } from "vitest";
-import { imagesAsked, imagesSettled, saidGenerateAll, GENERATE_ALL_TEXT } from "../imagesRecord";
+import { imagesAsked, imagesSettled, saidGenerateAll, GENERATE_ALL_TEXT, DISCUSS_IMAGES_TEXT } from "../imagesRecord";
 import { verifyImageChoices, byListNumber, extractImageChoices } from "../extractImageChoices";
 import { renderImagesDocument } from "../../prompt/renderImagesDocument";
 import { composeStepDocument, stepSnapshot } from "../../prompt/composeStepDocument";
@@ -76,6 +76,27 @@ describe("what survives the read", () => {
       .toEqual([{ concept_id: "1a", source: "own_ad", asset_id: "v1" }]);
   });
 
+  // Owner call 2026-10-28: the pictures can be talked through, so a picture Blot suggested and the
+  // owner agreed to is theirs. Only one Blot really showed them, and only a change in their words.
+  it("keeps a picture Blot suggested that they agreed to, with their change", () => {
+    const talk = [
+      { role: "assistant", content: "1. A torn invoice on a desk, with \"No retainer\" set large. 2. A phone with three ads." },
+      { role: "user", content: "love 1, but make it at night" },
+    ];
+    const agreed = (c) => verifyImageChoices({ answered: true, choices: [{ concept_id: "1a", source: "describe", ...c }], rest_generate: false }, { concepts, shared, transcript: talk });
+    expect(agreed({ agreed_suggestion: "A torn invoice on a desk", change: "make it at night" }))
+      .toEqual([{ concept_id: "1a", source: "describe", description: "The owner's change, which wins over anything below it: make it at night\nThe picture it changes: A torn invoice on a desk" }]);
+    expect(agreed({ agreed_suggestion: "A torn invoice on a desk", change: "make it purple" }))
+      .toEqual([{ concept_id: "1a", source: "describe", description: "A torn invoice on a desk" }]);
+    expect(agreed({ agreed_suggestion: "A smiling founder on a beach" })).toBe(null);
+  });
+
+  // Dogfood 2026-10-28: "can you come up with a different picture for ad 2?" was settled as Blot makes it.
+  it("keeps an ad they asked to rethink open, even when the rest are generated", () => {
+    const out = verifyImageChoices(byListNumber({ answered: true, choices: [{ ad: 1, source: "own_ad", asset_id: "a1" }], rest_generate: true, rethink: [2] }, concepts), { concepts, shared, transcript });
+    expect(out).toEqual([{ concept_id: "1a", source: "own_ad", asset_id: "a1" }, { concept_id: "2a", rethink: true }]);
+  });
+
   it("fills the rest with generate when they said so, and reads nothing when they did not answer", () => {
     expect(read([{ concept_id: "1a", source: "own_ad", asset_id: "a1" }], { rest_generate: true }))
       .toEqual([{ concept_id: "1a", source: "own_ad", asset_id: "a1" }, { concept_id: "2a", source: "generate" }]);
@@ -86,14 +107,15 @@ describe("what survives the read", () => {
 describe("the question the owner reads", () => {
   const record = (by) => ({ current: 1, versions: [{ n: 1, concepts }], chosen_at: "t", chosen_version: 1, chosen: concepts, chosen_by: by });
 
-  // Owner call 2026-09-29: say back what they chose, list it, then ask what they have.
-  it("opens on the angles they chose, asks what pictures they have, then the tab", () => {
+  // Owner call 2026-10-28: say back the ads they chose, then talk the pictures through or have Blot make them.
+  it("opens on the ads they chose, then offers to discuss the pictures or have Blot make them", () => {
     const doc = renderImagesDocument({ concepts: record("owner"), sharedCount: 2 });
-    expect(doc.indexOf("Here are the 2 angles you chose to test:")).toBe(0);
+    expect(doc.indexOf("Here are the 2 ads you chose to test:")).toBe(0);
     expect(doc).toContain("2. **Your retainer ate the budget.**");
-    expect(doc).toContain("**Do you have specific images in mind for these?**");
-    expect(doc.indexOf("Do you have specific images")).toBeGreaterThan(doc.indexOf("2. **"));
+    expect(doc).toContain("**Want to talk through the pictures together, or have me make them and build the campaign?**");
+    expect(doc.indexOf("Want to talk through")).toBeGreaterThan(doc.indexOf("2. **"));
     expect(doc).toContain("You've already shared 2 pictures");
+    expect(doc).toContain(`(/action/say?text=${encodeURIComponent(DISCUSS_IMAGES_TEXT)})`);
     expect(doc.trim().endsWith(`(/action/say?text=${encodeURIComponent(GENERATE_ALL_TEXT)})`)).toBe(true);
     expect(doc).not.toMatch(/[—;]/);
   });
@@ -132,14 +154,9 @@ describe("which message a turn sends", () => {
     return { doc, row: supabase.row.metadata };
   };
 
-  it("puts the concepts up when this turn recorded them", async () => {
-    const { doc } = await compose(null, up);
-    expect(doc).toContain('{"id":"1a","text":"hook 1a"}');
-  });
-
   it("asks about the pictures, and records asking, when this turn recorded the pick", async () => {
     const { doc, row } = await compose(up, chosen);
-    expect(doc).toContain("Do you have specific images in mind");
+    expect(doc).toContain("Want to talk through the pictures together");
     expect(row.campaign_images).toMatchObject({ product_id: "p1", concept_ids: ["1a"], choices: [] });
   });
 
@@ -150,6 +167,17 @@ describe("which message a turn sends", () => {
   // The picture question is fixed, so a turn that opens the step needs no model at all.
   it("assembles the picture question with no model when the pick came in by tap", async () => {
     const { doc } = await compose(chosen, chosen, true);
-    expect(doc).toContain("Do you have specific images in mind");
+    expect(doc).toContain("Want to talk through the pictures together");
+  });
+});
+
+// Dogfood 2026-10-30: the picture they already run as their own ad was counted as one still to place.
+describe("pictures still to place", () => {
+  it("leaves out a picture already running as their own ad", async () => {
+    const { unplacedShared } = await import("../../ownAds/ownAdsRecord");
+    const research = { sections: { creatives: { shared: [{ asset_id: "a1" }, { asset_id: "a2" }] } } };
+    const ownAds = { answer: "shared", items: [{ key: "a1", source: "own_ad", asset_id: "a1" }] };
+    expect(unplacedShared(research, ownAds).map((c) => c.asset_id)).toEqual(["a2"]);
+    expect(unplacedShared(research, null)).toHaveLength(2);
   });
 });

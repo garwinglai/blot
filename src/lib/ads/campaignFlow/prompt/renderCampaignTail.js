@@ -22,12 +22,11 @@ import { renderPhaseBrief } from "./phaseBrief";
  * OFFER is in here because with no research block the step could not see the product's own
  * price, so it asked for it — see renderResearchBlock.
  */
-const RESEARCH_IN = new Set([PHASES.OFFER, PHASES.GAPS, PHASES.OWN_ADS, PHASES.AD_COUNT, PHASES.ANGLE_PICK, PHASES.CONCEPTS, PHASES.IMAGES, PHASES.CONFIRM, PHASES.BUILD]);
+const RESEARCH_IN = new Set([PHASES.OFFER, PHASES.GAPS, PHASES.OWN_ADS, PHASES.AD_COUNT, PHASES.ANGLE_PICK, PHASES.IMAGES, PHASES.CONFIRM, PHASES.BUILD]);
 /** The creative steps see the creative half only, so the ideas do not arrive wrapped in load times and budget maths. */
 const RESEARCH_SCOPE_BY_PHASE = {
   [PHASES.OFFER]: RESEARCH_SCOPES.OFFER,
   [PHASES.ANGLE_PICK]: RESEARCH_SCOPES.CREATIVE,
-  [PHASES.CONCEPTS]: RESEARCH_SCOPES.CREATIVE,
   [PHASES.IMAGES]: RESEARCH_SCOPES.CREATIVE,
   [PHASES.OWN_ADS]: RESEARCH_SCOPES.CREATIVE,
   [PHASES.AD_COUNT]: RESEARCH_SCOPES.CREATIVE,
@@ -35,7 +34,7 @@ const RESEARCH_SCOPE_BY_PHASE = {
 };
 // Told to every step that writes words or prices them, including when the answer was "no
 // promotion", which is what stops one being invented into a hook.
-const OFFER_IN = new Set([PHASES.GAPS, PHASES.ANGLE_PICK, PHASES.CONCEPTS, PHASES.BUILD]);
+const OFFER_IN = new Set([PHASES.GAPS, PHASES.ANGLE_PICK, PHASES.BUILD]);
 // The build writes one ad per chosen concept, so it has to see them and their pictures.
 const CONCEPTS_IN = new Set([PHASES.BUILD]);
 const STRATEGY_IN = new Set([PHASES.BUILD]);

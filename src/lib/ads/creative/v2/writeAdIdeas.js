@@ -16,7 +16,7 @@ import { renderAdWriterBrief } from "@/lib/ads/campaignFlow/prompt/phaseBrief";
 import { judgeClaims } from "@/lib/ads/creative/v3/judgeClaims";
 import { anglesBlock } from "./findAngles";
 
-/** The whole prompt, by job ("menu", "more", "typed"; see renderAdWriterBrief). Pure. */
+/** The whole prompt, by job ("typed", "chat", "ideas", "menu" for the eval; see renderAdWriterBrief). Pure. */
 export function adWriterPrompt({ kind = "menu", research, productTitle = null, offer = null, ownerAsked = null, reference = null, screen = false, carousel = false, angles = null, ...briefCtx }) {
   const asked = String(ownerAsked || "").trim();
   return [

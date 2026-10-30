@@ -7,23 +7,20 @@
  * writer gets its one rewrite.
  */
 import { adWriterPrompt, writeAdIdeas, withoutFaultedAds } from "@/lib/ads/creative/v2/writeAdIdeas";
-import { ideasInputSchema, moreIdeasInputSchema, typedIdeasInputSchema } from "@/lib/ads/creative/v2/ideaSchema";
+import { typedIdeasInputSchema } from "@/lib/ads/creative/v2/ideaSchema";
 import { readOfferRecord } from "@/lib/ads/campaignFlow/offer/offerRecord";
 import { meterFor } from "@/lib/billing/credits";
 import { writerDeadline } from "@/lib/ai/agents/blot/imageTools/turnClock";
 import { recordCheckRejection } from "@/lib/ads/campaignFlow/checkRejections";
-import { offeredBefore } from "@/lib/ads/creative/v2/offeredBefore";
-import { findAngles } from "@/lib/ads/creative/v2/findAngles";
-import { adsToWrite, menuLines } from "@/lib/ads/campaignFlow/prompt/phaseBrief";
-import { MORE_IDEAS } from "@/lib/ads/creative/v2/ideaSchema";
 
-const SCHEMAS = { menu: ideasInputSchema, more: moreIdeasInputSchema, typed: typedIdeasInputSchema };
+const SCHEMAS = { typed: typedIdeasInputSchema };
 
 /**
  * @param {object} ctx the tool's ctx
- * @param {{ kind: "menu"|"more"|"typed", request: { heard?, owner_asked? }, research, productId, check: (object) => string[], minAds?: number }} args
- *   plus what the brief reads (ownAds, anglePick, concepts). minAds: how few ads the set may be
- *   cut to (see below); absent, nothing is cut.
+ * @param {{ kind: "typed", request: { heard?, owner_asked? }, research, productId, check: (object) => string[], minAds?: number }} args
+ *   plus what the brief reads (anglePick, onePerAngle). minAds: how few ads the set may be cut to
+ *   (see below); absent, nothing is cut. The angles are the ones the owner chose in chat
+ *   (choose_campaign_angles), so nothing here finds angles of its own.
  */
 export async function writeAdsForTool(ctx, { kind, request = {}, research, productId, check, minAds = null, ...briefCtx }) {
   const meter = meterFor(ctx, "creative");
@@ -31,16 +28,7 @@ export async function writeAdsForTool(ctx, { kind, request = {}, research, produ
     research, productTitle: research?.sections?.product?.title || null,
     offer: readOfferRecord(ctx.conversation, { productId }), ownerAsked: request.owner_asked,
   };
-  // ⚠️ THE ANGLES ARE FOUND BEFORE THE FACTS ARE READ (owner call 2026-10-26, findAngles.js): with
-  // Business Context in view, 93% of angles were its lines said back. Typed angles are the owner's own.
-  const fresh = kind === "menu" || kind === "more";
-  const offered = fresh ? await offeredBefore(ctx, { productId }) : [];
-  const angles = fresh ? await findAngles({
-    research, ownerAsked: request.owner_asked, offered, meter,
-    count: kind === "more" ? MORE_IDEAS : adsToWrite({ ownAds: briefCtx.ownAds, research }).write,
-    alreadyMade: kind === "more" ? menuLines(briefCtx.anglePick, briefCtx.concepts) : [],
-  }) : null;
-  const prompt = adWriterPrompt({ kind, ...base, offered, angles, ...briefCtx });
+  const prompt = adWriterPrompt({ kind, ...base, ...briefCtx });
   const written = await writeAdIdeas({ prompt, schema: SCHEMAS[kind], check, research, meter, deadline: writerDeadline(ctx) });
   const { firstFaults, faults } = written;
   let { object } = written;
@@ -80,5 +68,5 @@ export async function writeAdsForTool(ctx, { kind, request = {}, research, produ
 export function withNotes(result, notes = []) {
   const lines = [...new Set(notes)].filter(Boolean);
   if (!lines.length) return result;
-  return { ...result, say_nothing_more: false, check_these: lines, say: "Under the menu, tell the owner in one short plain line which ad to read closely and why. Nothing else." };
+  return { ...result, say_nothing_more: false, check_these: lines, say: "After that, tell the owner in one short plain line which ad to read closely and why." };
 }

@@ -159,3 +159,15 @@ describe("the value fold", () => {
     expect(figureValue("50%")).not.toBe(figureValue("50x"));
   });
 });
+
+/** Dogfood 2026-10-30: a dash in the read of the owner's own ad refused the strategy five times. */
+describe("an ad they run as it is", () => {
+  const copy = { primary_text: "Try it free for 7 days.", headline: "Your ads, remembered", description: "Start free" };
+  it("is judged only on the copy Blot writes for it, never on what their picture already says", () => {
+    const theirs = { ...copy, creative_source: "owner_asset", angle: "your first campaign — drafted; you approve", hook: "Drafted — approve" };
+    expect(checkAdCopy([theirs], { sections: {} }).join(" ")).not.toMatch(/em dash/);
+    const blots = { ...copy, creative_source: "generate", angle: "your first campaign — drafted", hook: "Drafted" };
+    expect(checkAdCopy([blots], { sections: {} }).join(" ")).toMatch(/em dash/);
+    expect(checkAdCopy([{ ...theirs, headline: "Ads; remembered" }], { sections: {} }).join(" ")).toMatch(/headline uses an em dash/);
+  });
+});

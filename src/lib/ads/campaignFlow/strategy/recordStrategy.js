@@ -15,6 +15,7 @@ import { defaultReaders } from "../research/researchReaders";
 import { withMoney } from "../prompt/factLines";
 import { computeStrategyMath } from "./strategyMath";
 import { checkStrategy, withSourcedFindings } from "./checkStrategy";
+import { loadBusinessLocation } from "@/lib/ai/agents/strategist/loaders/tier1Loaders";
 import { readOfferRecord, offerText } from "../offer/offerRecord";
 import { ownerTyped } from "@/lib/ai/agents/blot/simple/ownerQuote";
 import { persistStrategyVersion, readStrategyRecord, currentStrategy } from "./strategyRecord";
@@ -124,8 +125,12 @@ export async function recordStrategy({
       goal_cost_why: math.plan_goal.goal.why,
     });
   }
+  // Read only when the strategy asks for a radius, which is the one scope that needs a point.
+  const located = strategy.geo?.scope === "local" ? await loadBusinessLocation({ supabase, userId }).catch(() => undefined) : undefined;
+  const a = located?.address;
+  const hasStreetAddress = located === undefined ? null : Boolean(a?.line1 && Number.isFinite(a?.latitude) && Number.isFinite(a?.longitude));
   const { errors, warnings } = checkStrategy({
-    strategy, sections: research.sections, math, priced,
+    strategy, sections: research.sections, math, priced, hasStreetAddress,
     pageUrl: product ? product.product_url || null : research.sections?.product?.url || null,
     ownerDestination: research.intake?.lead_destination || null,
     offer: offerText(readOfferRecord(conversation, { productId })),

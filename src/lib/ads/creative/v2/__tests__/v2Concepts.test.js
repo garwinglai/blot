@@ -6,9 +6,7 @@ import { renderClientBlock } from "@/lib/ads/campaignFlow/prompt/renderClientBlo
 import { checkV2Concepts, checkAdCopy, quotedInPicture } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
 import { renderPhaseBrief, renderAdWriterBrief } from "@/lib/ads/campaignFlow/prompt/phaseBrief";
 import { PHASES } from "@/lib/ads/campaignFlow/phase";
-import { renderAngleOptionsDocument } from "@/lib/ads/campaignFlow/prompt/renderAngleOptionsDocument";
 import { menuConcepts } from "@/lib/ads/campaignFlow/angles/menuPicks";
-import { pickBlock } from "@/lib/ads/campaignFlow/prompt/pickBlock";
 import { renderConceptsBlock } from "@/lib/ads/campaignFlow/prompt/renderConceptsBlock";
 import { adsFromConcepts } from "@/lib/ads/campaignFlow/strategy/adsFromConcepts";
 
@@ -172,14 +170,9 @@ describe("v2 concept", () => {
 describe("v2 concepts through the flow", () => {
   const options = [{ label: "Straight answers", concepts: [concept(), concept({ hook: "Why is my CPA up?" })] }];
 
-  it("keeps design and draft on the menu, and shows the copy and the picture under the line", () => {
+  it("keeps design and draft on the concept", () => {
     const concepts = menuConcepts(options);
     expect(concepts[0].design).toEqual(design);
-    const block = pickBlock({ concepts, flat: true });
-    expect(block).toContain("A straight answer, not a dashboard");
-    expect(block).toContain("a chat demo: A founder asks");
-    // With words on the picture, the row carries the headline and primary text beneath them.
-    expect(block).toContain("A straight answer, not a dashboard · Ask Blot about your ads and get a plain answer.");
   });
 
   it("hands the build the drafted copy and never a headline for a wordless picture", () => {
@@ -242,11 +235,11 @@ describe("the ad-idea brief", () => {
     expect(brief).not.toMatch(/#[0-9a-f]{6}|\baccent\b|ground colou?r/i);
   });
 
-  it("has the chat ask for the ads and never write them", () => {
+  // Owner call 2026-10-28: the chat talks the angles through, and the writer writes the chosen ads.
+  it("has the chat talk the angles through and never write the ads", () => {
     const research = { intake: { daily_budget_cents: 5000 }, sections: {} };
     const chat = renderPhaseBrief(PHASES.ANGLE_PICK, { research, creativeV2: true });
-    expect(chat).toContain("propose_angle_options");
-    expect(chat).toContain("owner_asked");
+    expect(chat).toContain("choose_campaign_angles");
     expect(chat).not.toContain("Get inside the buyer's head first.");
   });
 
@@ -263,22 +256,15 @@ describe("the ad-idea brief", () => {
   });
 });
 
-describe("typed angles and the menu message", () => {
+describe("typed angles", () => {
   it("writes typed angles' ads whole, with the v2 guidance", () => {
     expect(typedIdeasInputSchema.safeParse({ heard: null, change_summary: null, ads: [idea({ argument: "Their own" })] }).success).toBe(true);
     const anglePick = { current: 1, versions: [{ n: 1, options: [{ label: "Their own", argument: "a" }] }], chosen: [{ label: "Their own", argument: "a", from_owner: true }], chosen_at: "t" };
     const brief = renderAdWriterBrief("typed", { anglePick });
     expect(brief).toContain("Each ad is a different bet");
     expect(brief).toContain("its angle's label, word for word");
-    expect(renderPhaseBrief(PHASES.CONCEPTS, { anglePick, creativeV2: true })).not.toContain("Each ad is a different bet");
   });
 
-  it("says the buyer back above the picker, without machine dashes", () => {
-    const concepts = menuConcepts([{ label: "Straight answers", concepts: [concept()] }]);
-    const anglePick = { current: 1, versions: [{ n: 1, at: "2026-09-30T00:00:00Z", buyer_read: "Busy founder \u2014 no time; wants answers.", options: [{ label: "Straight answers" }] }] };
-    const doc = renderAngleOptionsDocument({ anglePick, concepts: { current: 1, versions: [{ n: 1, at: "2026-09-30T00:00:01Z", concepts }] } });
-    expect(doc).toContain("Who I wrote these for:\n\n> Busy founder, no time, wants answers.");
-  });
 });
 
 describe("a v2 box settles", () => {

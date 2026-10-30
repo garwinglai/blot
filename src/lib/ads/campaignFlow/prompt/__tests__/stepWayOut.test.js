@@ -15,8 +15,6 @@ import { stepWayOut, offersWayOut, withStepWayOut, sayTab } from "../stepWayOut"
 import { PHASES } from "../../phase";
 import { NO_OFFER_TEXT, USE_DISCOUNT_TEXT, LEAVE_DISCOUNT_TEXT } from "../../offer/offerRecord";
 import { CONTINUE_WITHOUT_TEXT } from "../../research/researchRecord";
-import { BLOT_PICKS_TEXT } from "../../angles/anglePickRecord";
-import { BLOT_PICKS_CONCEPTS_TEXT } from "../../concepts/conceptsRecord";
 import { GENERATE_ALL_TEXT, CONFIRM_BUILD_TEXT } from "../../images/imagesRecord";
 
 describe("which way out a step offers", () => {
@@ -32,9 +30,9 @@ describe("which way out a step offers", () => {
    * The choice steps assemble their tab into the message they put up; this keeps it under
    * the replies in between, so a question answered mid-step never strands the owner.
    */
-  it("keeps each choice step's one-tap answer", () => {
-    expect(stepWayOut(PHASES.ANGLE_PICK)).toBe(BLOT_PICKS_TEXT);
-    expect(stepWayOut(PHASES.CONCEPTS)).toBe(BLOT_PICKS_CONCEPTS_TEXT);
+  // The angles are a conversation now (owner call 2026-10-28), so that step has no tab.
+  it("keeps the pictures step's one-tap answer, and none on the angles", () => {
+    expect(stepWayOut(PHASES.ANGLE_PICK)).toBe(null);
     expect(stepWayOut(PHASES.IMAGES)).toBe(GENERATE_ALL_TEXT);
   });
 
@@ -87,22 +85,30 @@ describe("appending it", () => {
 
   // An assembled message already carries its tab, so a second is never added.
   it("leaves an assembled message's own tab alone", () => {
-    const doc = `Pick by number.\n\n${sayTab(BLOT_PICKS_CONCEPTS_TEXT)}`;
-    expect(withStepWayOut(doc, PHASES.CONCEPTS)).toBe(doc);
+    const doc = `Want to talk the pictures through?\n\n${sayTab(GENERATE_ALL_TEXT)}`;
+    expect(withStepWayOut(doc, PHASES.IMAGES)).toBe(doc);
   });
 });
 
 /**
- * ⚠️ ONE DEFINITION, USED TO ASK AND TO ENFORCE. A guard reading a different constant than
- * the brief prints would append a SECOND tab beside a perfectly good one.
+ * ⚠️ ONE WRITER FOR A STEP'S BUTTONS: THE CODE. Dogfood 2026-10-28: Blot wrote its own
+ * [Have Blot generate](…text=Have Blot generate the ads), the guard missed it and printed the real
+ * one beside it, and the one Blot wrote sent words the step does not match.
  */
-describe("the brief and the guard agree", () => {
-  it("accepts the exact tab the offer brief tells the model to print", async () => {
+describe("one button per way out", () => {
+  const generate = sayTab(GENERATE_ALL_TEXT);
+
+  it("turns a button Blot wrote under the label into the real one, never a second", () => {
+    const wrote = "Tap below.\n\n[Have Blot generate](/action/say?text=Have%20Blot%20generate%20the%20ads)";
+    const out = withStepWayOut(wrote, PHASES.OWN_ADS);
+    expect(out).toBe(`Tap below.\n\n${generate}`);
+    expect(out.match(/\[Have Blot generate\]/g)).toHaveLength(1);
+  });
+
+  it("never asks the model to write a button the code prints", async () => {
     const { renderPhaseBrief } = await import("../phaseBrief");
-    const brief = renderPhaseBrief(PHASES.OFFER, { research: null });
-    for (const tab of [USE_DISCOUNT_TEXT, LEAVE_DISCOUNT_TEXT]) {
-      expect(brief).toContain(sayTab(tab));
-      expect(offersWayOut(brief, tab)).toBe(true);
+    for (const [phase, ctx] of [[PHASES.OFFER, { research: null }], [PHASES.OWN_ADS, {}], [PHASES.OWN_ADS, { ownAds: { asked_at: "t" } }]]) {
+      expect(renderPhaseBrief(phase, ctx), phase).not.toContain("/action/say?text=");
     }
   });
 });

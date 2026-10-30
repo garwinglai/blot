@@ -9,6 +9,9 @@
  */
 import { ownAdItems } from "./ownAdsRecord";
 
+/** A read's label without the em dashes and semicolons UI copy never carries. Pure. */
+const plainLabel = (text) => String(text || "").replace(/\s*[—;]\s*/g, ", ").replace(/,\s*,/g, ",").trim();
+
 const USE_WORDS = { remake_for_product: "copying its layout", inspiration: "borrowing its idea" };
 
 /**
@@ -37,7 +40,8 @@ export function ownAdConcepts(ownAds, research) {
         ...base,
         // The argument it makes, as the read saw it. What it shows stands in when the read found
         // no argument (a photo rather than a finished ad).
-        angle: c.argues || c.shows || "Your ad",
+        // Shown as the ad's name in their editor, so no machine dash or semicolon (UI copy rule).
+        angle: plainLabel(c.argues || c.shows) || "Your ad",
         angle_strategy: c.angle_strategy || null,
         hook: c.words || null,
         idea: c.shows || null,

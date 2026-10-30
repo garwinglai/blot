@@ -22,7 +22,8 @@ import { logEvent } from "@/lib/utils/eventLog";
 import { debitLLM } from "@/lib/billing/credits";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { buildSimplePromptParts } from "./simple/buildSimplePrompt";
-import { oneBlotOn, oneBlotBlock } from "./oneBlot/oneBlot";
+import { oneBlotBlock, ONE_BLOT_TIER } from "./oneBlot/oneBlot";
+import { renderPanelGapAsks } from "@/lib/ads/campaignFlow/prompt/renderPanelGapAsks";
 import { resolveMarket } from "@/lib/ads/business/marketProfile";
 import { renderPlanStructure } from "@/lib/ads/plan/renderPlanStructure";
 import { renderPlanPromise } from "@/lib/ads/plan/renderPlanPromise";
@@ -680,8 +681,8 @@ async function runBlotImpl(args) {
   // Built as { stable, volatile } so chatStreamUnified can put the cache
   // breakpoint on the half that does not change between turns. The creative-phase
   // prompt is a plain string; chatStreamUnified accepts either.
-  // ONE BLOT (prototype, oneBlot.js): plain chat with no campaign in play, behind ONE_BLOT.
-  const oneBlot = !simpleCreative && oneBlotOn(userId) && !activePlan && !hasCampaignContext && !campaignIntent && !activeCampaignId;
+  // ONE BLOT (oneBlot.js): every plain chat with no campaign in play (the main path since 2026-10-30).
+  const oneBlot = !simpleCreative && !activePlan && !hasCampaignContext && !campaignIntent && !activeCampaignId;
   // Its facts are [BUSINESS CONTEXT], which every turn now carries (businessContext.js).
   const oneBlotPrompt = oneBlot ? oneBlotBlock() : null;
   const systemPrompt = simpleCreative
@@ -953,7 +954,7 @@ async function runBlotImpl(args) {
   const effortTier = resolveEffortTier({
     mode: effectiveMode,
     needsExtendedThinking,
-    tier: simpleCreative ? EFFORT_TIERS.BASE : phaseRun.effortTier,
+    tier: simpleCreative ? EFFORT_TIERS.BASE : oneBlot ? ONE_BLOT_TIER : phaseRun.effortTier,
     // The evidence half of "analyze". See resolveEffortTier: the label alone no
     // longer buys the deep tier, because the label is a guess about one message.
     hasCampaignContext,
@@ -1022,11 +1023,6 @@ async function runBlotImpl(args) {
   const imageFilter = createStreamedImageFilter(() => generatedImages || []);
   // After the image filter: the stream shows the punctuation the saved reply has.
   const punctuation = createStreamedPunctuationFilter();
-  // The model's own words for a composed step, cleaned the way streamed text is, on their own filter.
-  const plainTake = (text) => {
-    const filter = createStreamedPunctuationFilter();
-    return stripXmlFromContent(filter.feed(String(text || "")) + filter.flush()).trim() || null;
-  };
   lap("the rest");
   dogfoodLog(`[perf] runBlot setup → stream ${Date.now() - runBlotStart}ms (context assembly)`);
   if (promptForChoice) emitSSE({ type: "prompt_for_choice", data: promptForChoice });
@@ -1300,11 +1296,12 @@ async function runBlotImpl(args) {
 
   // The step's message, drawn from the record. Empty when nothing was recorded, and then
   // the held text goes out instead so the turn still says something.
-  const adsDocument = composes
+  // ⚠️ NOT ON A TURN THE OWNER LEFT. Composing records the question as asked, and a cut-off turn
+  // shows them nothing: dogfood 2026-10-28, the own-ads question was marked asked by a turn that
+  // never arrived, so the next turn treated it as already put. Unrecorded, it is put again.
+  const adsDocument = composes && !truncated
     ? await composeStepDocument({
-      io: { supabase, userId, conversationId, conversation }, productId: activeProductId, before: stepBefore, assembles, phase, reshow: Boolean(ctx.reshowPicker),
-      // What Blot said about the ads it just put up: the menu's opener (renderAngleOptionsDocument).
-      take: streamThrew ? null : plainTake(streamedSoFar),
+      io: { supabase, userId, conversationId, conversation }, productId: activeProductId, before: stepBefore, assembles, phase,
     }).catch((err) => { console.error("[runBlot] step document failed:", err?.message || err); return ""; })
     : "";
   if (composes) {
@@ -1314,11 +1311,12 @@ async function runBlotImpl(args) {
 
   let finalContent = adsDocument || stripXmlFromContent(fullContent);
 
-  // propose_ad_ideas: the ideas and their buttons, printed in code under Blot's own line, so the
-  // numbers the owner taps are the ones on record (see proposeAdIdeas).
-  if (ctx.adIdeasDocument && !composes) {
-    safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: `\n\n${ctx.adIdeasDocument}` })}\n\n`));
-    finalContent = `${(finalContent || "").trimEnd()}\n\n${ctx.adIdeasDocument}`.trim();
+  // A tool's document, printed in code under Blot's own line, so the buttons the owner taps are the
+  // ones on record: propose_ad_ideas' ideas, and choose_campaign_angles' pictures question.
+  const appended = ctx.adIdeasDocument || ctx.stepDocument;
+  if (appended && !composes) {
+    safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: `\n\n${appended}` })}\n\n`));
+    finalContent = `${(finalContent || "").trimEnd()}\n\n${appended}`.trim();
   }
 
   /**
@@ -1372,6 +1370,11 @@ async function runBlotImpl(args) {
       await persistReconcileAsked({ supabase, userId, conversationId, conversation, ownCount: plan.own, target: plan.target })
         .catch((err) => console.error("[runBlot] count step not recorded:", err?.message || err));
     }
+  }
+  // The research questions a button answers, printed from the record (renderPanelGapAsks).
+  if (phaseRun.appendsPanelGaps && finalContent?.trim()) {
+    const asks = renderPanelGapAsks(readCampaignRecords(conversation, { productId: activeProductId }).research);
+    if (asks) finalContent = `${finalContent.trimEnd()}\n\n${asks}`;
   }
   if (finalContent?.trim() && !adsDocument) finalContent = withStepWayOut(finalContent, phase, { sharedImages });
   // Image tools surface their result as a generated-image card; if the model

@@ -17,7 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { config as loadEnv } from "dotenv";
 import { clients, sessionCookie, openConversation, sendTurn, post } from "./liveSession.mjs";
-import { SCENARIOS, CONTINUE, NO_IMAGES, NO_OFFER, BLOT_PICKS, CONCEPT_PICKS } from "./scenarios.mjs";
+import { SCENARIOS, CONTINUE, NO_IMAGES, NO_OFFER, BLOT_PICKS } from "./scenarios.mjs";
 import { resolveCampaignPhase } from "@/lib/ads/campaignFlow/phase";
 import { readCampaignRecords } from "@/lib/ads/campaignFlow/campaignRecords";
 /**
@@ -31,9 +31,6 @@ import { readCampaignRecords } from "@/lib/ads/campaignFlow/campaignRecords";
  */
 import { NO_OFFER_TEXT } from "@/lib/ads/campaignFlow/offer/offerRecord";
 import { CONTINUE_WITHOUT_TEXT } from "@/lib/ads/campaignFlow/research/researchRecord";
-import { BLOT_PICKS_TEXT } from "@/lib/ads/campaignFlow/angles/anglePickRecord";
-import { BLOT_PICKS_CONCEPTS_TEXT } from "@/lib/ads/campaignFlow/concepts/conceptsRecord";
-import { parsePick, pickReply } from "@/components/features/chat/PickPanel/latestPick";
 import { GENERATE_ALL_TEXT } from "@/lib/ads/campaignFlow/images/imagesRecord";
 import { gradeRun, titleNumbers } from "./checks.mjs";
 import { readCommitment } from "@/lib/ads/plan/planCommitment";
@@ -57,7 +54,6 @@ const BUILD_PATH = argv.includes("--build");
  * --pick-all (with --build): the owner ticks every ad on the menu, not just Blot's picks, so the
  * build draws all of them. The fixed creative test set grades every ad the idea step wrote.
  */
-const PICK_ALL = argv.includes("--pick-all");
 const MAX_GENERATION_PASSES = 12;
 const PRODUCT_FIELDS = "margin_percent, product_type, cost_cents, product_url";
 const db = clients(process.env);
@@ -84,7 +80,9 @@ const versionOf = (record) => record?.current || 0;
 const currentOf = (record, key) => (record?.versions || []).find((v) => v.n === record?.current)?.[key] || [];
 
 /** What a real owner taps when the script runs out on a step. */
-const FALLBACK = { gaps: CONTINUE, product: CONTINUE, offer: NO_OFFER, own_ads: NO_IMAGES, angle_pick: BLOT_PICKS, concepts: CONCEPT_PICKS, images: NO_IMAGES };
+const FALLBACK = { gaps: CONTINUE, product: CONTINUE, offer: NO_OFFER, own_ads: NO_IMAGES, angle_pick: BLOT_PICKS, images: NO_IMAGES };
+// The angles are talked through in chat (2026-10-28), so handing them back is typed, not tapped.
+const SAID = { [BLOT_PICKS]: "You pick. Make the ones you'd run first." };
 
 // Built from the product's constants, so a renamed tab can never read as a missing one.
 const exact = (text) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i");
@@ -92,18 +90,11 @@ const TAP_TEXT = {
   [CONTINUE]: exact(CONTINUE_WITHOUT_TEXT),
   [NO_IMAGES]: exact(GENERATE_ALL_TEXT),
   [NO_OFFER]: exact(NO_OFFER_TEXT),
-  [BLOT_PICKS]: exact(BLOT_PICKS_TEXT),
-  [CONCEPT_PICKS]: exact(BLOT_PICKS_CONCEPTS_TEXT),
 };
 // What the tab says, typed, for a message that left it off.
-const TYPED = { [CONTINUE]: CONTINUE_WITHOUT_TEXT, [NO_IMAGES]: GENERATE_ALL_TEXT, [NO_OFFER]: NO_OFFER_TEXT, [BLOT_PICKS]: BLOT_PICKS_TEXT, [CONCEPT_PICKS]: BLOT_PICKS_CONCEPTS_TEXT };
+const TYPED = { [CONTINUE]: CONTINUE_WITHOUT_TEXT, [NO_IMAGES]: GENERATE_ALL_TEXT, [NO_OFFER]: NO_OFFER_TEXT };
 
 function tap(blot, kind) {
-  // A pick step's message is a checklist in the composer: the owner's one tap is Run on Blot's own picks.
-  const pick = (kind === BLOT_PICKS || kind === CONCEPT_PICKS) && parsePick(blot);
-  const every = PICK_ALL && kind === BLOT_PICKS ? (pick?.groups || []).flatMap((g) => (g.items || []).map((i) => i.id)) : [];
-  if (every.length) return pickReply(pick.verb, every);
-  if (pick?.picked?.length) return pickReply(pick.verb, pick.picked);
   const say = [...(blot || "").matchAll(/\]\(\/action\/say\?text=([^)]+)\)/g)].map((m) => decodeURIComponent(m[1]));
   return say.find((t) => TAP_TEXT[kind]?.test(t)) || null;
 }
@@ -242,9 +233,6 @@ async function runScenario(scenario) {
        * so this is the tap the harness refuses to make unless --build asks for it.
        */
       if (stepAfter === "images" && !BUILD_PATH) { stopped = "pictures asked"; break; }
-      // ⚠️ AND WITH THE MENU ON SCREEN. The flat picker's "Generate N ads" goes straight to the
-      // build (2026-09-29), so the menu is now the last free thing to read.
-      if (stepAfter === "angle_pick" && turn.anglesUp && !BUILD_PATH) { stopped = "ads on the menu"; break; }
       // The build writes the plan and seeds the ads in one turn, and records the plan id
       // on the strategy. There is nothing left for the owner to say after that.
       if (stepAfter === "build" && now.meta.campaign_strategy?.built_plan_id) { stopped = "campaign built"; break; }
@@ -255,7 +243,7 @@ async function runScenario(scenario) {
       // ⚠ The fallback types what the BUTTON says, so a run with no tab still exercises the
       // path a real owner would. Typing the legacy offer sentence here is what waved two
       // research questions through, because GO_AHEAD matches the bare "continue" in it.
-      owner = { content: tapped || TYPED[next] || next };
+      owner = { content: tapped || TYPED[next] || SAID[next] || next };
       // A tab the message should have offered and did not is a finding, not a stall: the
       // run types the same words and carries on, so the transcript shows both.
       if (isTap && !tapped) turn.missingTab = next;

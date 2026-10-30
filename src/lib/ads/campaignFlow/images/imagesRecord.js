@@ -26,9 +26,12 @@ export const REFERENCE_USES = Object.freeze(["remake_for_product", "inspiration"
 
 /** The tab that answers "make them all". Matched, never interpreted. */
 export const GENERATE_ALL_TEXT = "Have Blot generate";
+/** The other way on from the angles (owner call 2026-10-28): talk the pictures through with Blot first. */
+export const DISCUSS_IMAGES_TEXT = "Discuss the images together";
 
 const normalize = (text) => String(text || "").trim().toLowerCase().replace(/[.!,]+$/, "");
 export const saidGenerateAll = (text) => normalize(text) === normalize(GENERATE_ALL_TEXT);
+export const saidDiscussImages = (text) => normalize(text) === normalize(DISCUSS_IMAGES_TEXT);
 
 export function readImagesRecord(conversation, { productId } = {}) {
   const record = conversation?.metadata?.[CAMPAIGN_IMAGES_KEY];
@@ -68,14 +71,16 @@ export async function persistImagesAsked({ supabase, userId, conversationId, con
 }
 
 /** Add what the owner just said to what they said before; a concept answered again takes the new answer. */
-export async function persistImageChoices({ supabase, userId, conversationId, conversation, choices, nowIso }) {
-  if (!choices?.length) return { persisted: false, skipped: "nothing_answered" };
+/** `reopen`: ads the owner asked Blot to rethink, whose earlier answer no longer stands. */
+export async function persistImageChoices({ supabase, userId, conversationId, conversation, choices, reopen = [], nowIso }) {
+  if (!choices?.length && !reopen?.length) return { persisted: false, skipped: "nothing_answered" };
   return mergeConversationKey({
     supabase, userId, conversationId, conversation, key: CAMPAIGN_IMAGES_KEY,
     mutate: (existing) => {
       if (existing?.version !== IMAGES_RECORD_VERSION) return null;
       const next = new Map((existing.choices || []).map((c) => [c.concept_id, c]));
-      for (const c of choices) next.set(c.concept_id, c);
+      for (const c of choices || []) next.set(c.concept_id, c);
+      for (const id of reopen || []) next.delete(id);
       // A changed answer is a new matchup, so it waits on a new confirmation.
       return { ...existing, choices: [...next.values()], answered_at: nowIso || new Date().toISOString(), confirmed_at: null };
     },

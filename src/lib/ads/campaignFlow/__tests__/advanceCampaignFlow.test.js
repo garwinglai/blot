@@ -3,12 +3,10 @@ import { advanceCampaignFlow, ownerWentAhead } from "../advanceCampaignFlow";
 import { mergeIntake, CONTINUE_WITHOUT_TEXT, productMoved } from "../research/researchRecord";
 import { buildProductSection } from "../research/productSection";
 import { productPatch, economicsPatch } from "../research/saveProductFacts";
-import { GENERATE_ALL_TEXT, CONFIRM_BUILD_TEXT } from "../images/imagesRecord";
+import { GENERATE_ALL_TEXT, CONFIRM_BUILD_TEXT, DISCUSS_IMAGES_TEXT } from "../images/imagesRecord";
 import { FILL_REST_TEXT, KEEP_CURRENT_TEXT } from "../ownAds/ownAdsRecord";
 import { USE_DISCOUNT_TEXT } from "../offer/offerRecord";
 import { buildCreativesSection } from "../research/creativesSection";
-import { BLOT_PICKS_CONCEPTS_TEXT } from "../concepts/conceptsRecord";
-import { BLOT_PICKS_TEXT } from "../angles/anglePickRecord";
 
 /** An in-memory conversations row that mergeConversationKey can read and write. */
 function fakeSupabase(metadata = {}) {
@@ -455,7 +453,6 @@ describe("mergeIntake", () => {
 describe("the choice steps close on the owner's own answer", () => {
   const research = (shared = []) => ({ product_id: "p1", intake: { daily_budget_cents: 5000, goal: "signups" }, gaps: [], sections: { creatives: { shared, references: [], finished_ads: 0 } } });
   const option = (label) => ({ label, argument: "a", buyer_reason: "b", angle_strategy: "pain", awareness: "problem_aware" });
-  const menu = { version: 1, product_id: "p1", current: 1, versions: [{ n: 1, options: [option("One"), option("Two"), option("Three")] }], chosen_at: null, chosen_version: null, chosen: [] };
   const concept = (id, angleIndex) => ({ id, angle: angleIndex ? "Two" : "One", hook: `hook ${id}`, idea: "i", angle_index: angleIndex });
   const conceptsUp = { version: 1, product_id: "p1", current: 1, versions: [{ n: 1, concepts: [concept("1a", 0), concept("1b", 0), concept("2a", 1), concept("2b", 1)] }], chosen_at: null, chosen_version: null, chosen: [] };
   const chosen = { ...conceptsUp, chosen_at: "t", chosen_version: 1, chosen: [concept("1a", 0), concept("2a", 1)], chosen_by: "owner" };
@@ -463,89 +460,18 @@ describe("the choice steps close on the owner's own answer", () => {
   // The earlier-material read is a model call, so it is stubbed unless a test gives its own.
   const run = (supabase, text, over = {}) => advanceCampaignFlow(args(supabase, { transcript: t(text), extract: async () => ({}), gather: gathered(), extractProvided: async () => [], ...over }));
 
-  it("takes the angle tab as the budget's count off the top of the menu", async () => {
-    const supabase = fakeSupabase({ campaign_research: research(), campaign_angle_pick: menu });
-    await run(supabase, BLOT_PICKS_TEXT);
-    const pick = supabase.row.metadata.campaign_angle_pick;
-    expect(pick.chosen_by).toBe("blot");
-    expect(pick.chosen.map((o) => o.label)[0]).toBe("One");
-  });
-
-  /**
-   * ⚠️ ONE PICK SETTLES BOTH. A menu that carries its concepts is answered once, by the tab or
-   * by the picker's "Run …", and the angles are the ones the kept concepts argue.
-   */
-  const withLines = { ...menu, versions: [{ ...menu.versions[0], at: "2026-09-28T10:00:00Z" }] };
-  const onMenu = { ...conceptsUp, versions: [{ ...conceptsUp.versions[0], at: "2026-09-28T10:00:01Z" }] };
-
-  it("settles the angles and the concepts from the picker's reply", async () => {
-    const supabase = fakeSupabase({ campaign_research: research(), campaign_angle_pick: withLines, campaign_concepts: onMenu });
-    await run(supabase, "Run 1b and 2a");
-    const meta = supabase.row.metadata;
-    expect(meta.campaign_angle_pick.chosen.map((o) => o.label)).toEqual(["One", "Two"]);
-    expect(meta.campaign_angle_pick.chosen_by).toBe("owner");
-    expect(meta.campaign_concepts.chosen.map((c) => c.id)).toEqual(["1b", "2a"]);
-  });
-
-  it("settles both from the tab with Blot's own picks", async () => {
-    const supabase = fakeSupabase({ campaign_research: research(), campaign_angle_pick: withLines, campaign_concepts: onMenu });
-    await run(supabase, BLOT_PICKS_TEXT);
-    const meta = supabase.row.metadata;
-    expect(meta.campaign_concepts.chosen_by).toBe("blot");
-    expect(meta.campaign_concepts.chosen[0].id).toBe("1a");
-    expect(meta.campaign_angle_pick.chosen[0].label).toBe("One");
-  });
-
-  it("leaves a sentence at the menu to the model", async () => {
-    const supabase = fakeSupabase({ campaign_research: research(), campaign_angle_pick: withLines, campaign_concepts: onMenu });
-    await run(supabase, "can you make 1a funnier");
-    expect(supabase.row.metadata.campaign_angle_pick.chosen).toEqual([]);
-    expect(supabase.row.metadata.campaign_concepts.chosen).toEqual([]);
-  });
-
-  it("takes the concepts tab across every chosen angle, strongest first", async () => {
-    const supabase = fakeSupabase({ campaign_research: research(), campaign_concepts: conceptsUp });
-    await run(supabase, BLOT_PICKS_CONCEPTS_TEXT);
-    const ids = supabase.row.metadata.campaign_concepts.chosen.map((c) => c.id);
-    expect(ids.slice(0, 2)).toEqual(["1a", "2a"]);
-    expect(supabase.row.metadata.campaign_concepts.chosen_by).toBe("blot");
-  });
-
-  it("records a reply that is only ids, and leaves a sentence to the model", async () => {
-    const ids = fakeSupabase({ campaign_research: research(), campaign_concepts: conceptsUp });
-    await run(ids, "1b and 2a");
-    expect(ids.row.metadata.campaign_concepts.chosen.map((c) => c.id)).toEqual(["1b", "2a"]);
-
-    const sentence = fakeSupabase({ campaign_research: research(), campaign_concepts: conceptsUp });
-    await run(sentence, "1b, but make it funnier");
-    expect(sentence.row.metadata.campaign_concepts.chosen).toEqual([]);
-  });
-
-  /**
-   * ⚠️ OWNER CALL 2026-09-29: "GENERATE N ADS" IS A GO. The picks settle, every picture is
-   * Blot's and confirmed, so the phase resolves straight to the build on this same turn.
-   */
-  it("takes Generate as the picks and every picture Blot's", async () => {
-    const supabase = fakeSupabase({ campaign_research: research(), campaign_angle_pick: withLines, campaign_concepts: onMenu });
-    await run(supabase, "Generate 1b and 2a");
-    const meta = supabase.row.metadata;
-    expect(meta.campaign_concepts.chosen.map((c) => c.id)).toEqual(["1b", "2a"]);
-    expect(meta.campaign_images.choices.map((c) => c.source)).toEqual(["generate", "generate"]);
-    expect(meta.campaign_images.confirmed_at).toBeTruthy();
-  });
-
-  it("keeps the picture question open when they have pictures in mind, with their own ideas", async () => {
-    const supabase = fakeSupabase({ campaign_research: research(), campaign_angle_pick: withLines, campaign_concepts: onMenu });
-    await run(supabase, "Use 1a and 1 idea of my own:\n- founder on camera\nI have pictures in mind for these.");
-    const meta = supabase.row.metadata;
-    expect(meta.campaign_concepts.chosen.map((c) => c.id)).toEqual(["1a", "o1"]);
-    expect(meta.campaign_concepts.chosen[1]).toMatchObject({ idea: "founder on camera", needs_writing: true });
-    expect(meta.campaign_images).toBeUndefined();
-  });
-
   describe("the owner's own ads", () => {
     const askedOwn = { version: 1, product_id: "p1", asked_at: "t", answer: null, asset_ids: [], reconcile: null };
     const seen = [{ asset_id: "a1", image_kind: "finished_ad", depicts: "x", name: "spring.png" }, { asset_id: "a2", image_kind: "finished_ad", depicts: "y", name: "summer.png" }, { asset_id: "a3", image_kind: "finished_ad", depicts: "z", name: "fall.png" }];
+
+    // Dogfood 2026-10-29: the message that shared the ad also answered the count, and was asked it anyway.
+    it("reads the count from the same message that shared their ads", async () => {
+      const supabase = fakeSupabase({ campaign_research: research(), campaign_own_ads: askedOwn });
+      const readCount = vi.fn(async ({ text }) => (text.includes("generate the other") ? { decision: "fill" } : null));
+      await run(supabase, "#creative-ad0.png use this for one, and generate the other", { readCount, extractProvided: async () => [], gatherArgs: { sharedImages: seen.slice(0, 1), referenceUrls: [], turnAssetIds: ["a1"] } });
+      expect(readCount).toHaveBeenCalledWith(expect.objectContaining({ text: "use this for one, and generate the other", gap: "under" }));
+      expect(supabase.row.metadata.campaign_own_ads.reconcile).toMatchObject({ decision: "fill", own_count: 1 });
+    });
 
     it("takes the images attached to the reply as the answer", async () => {
       const supabase = fakeSupabase({ campaign_research: research(), campaign_own_ads: askedOwn });
@@ -635,12 +561,43 @@ describe("the choice steps close on the owner's own answer", () => {
     expect(supabase.row.metadata.campaign_offer.offer).toEqual({ text: "Get 20% off your first order", source: "page_confirmed" });
   });
 
+  // Owner call 2026-10-28: talking the pictures through is Blot's turn, with nothing read or recorded.
+  it("leaves the pictures open, with no read, when they want to discuss them", async () => {
+    const supabase = fakeSupabase({ campaign_research: research(), campaign_concepts: chosen, campaign_images: asked });
+    const extractImages = vi.fn();
+    await run(supabase, DISCUSS_IMAGES_TEXT, { extractImages });
+    expect(extractImages).not.toHaveBeenCalled();
+    expect(supabase.row.metadata.campaign_images.choices).toEqual([]);
+  });
+
   it("closes the pictures on the tab without a model call", async () => {
     const supabase = fakeSupabase({ campaign_research: research(), campaign_concepts: chosen, campaign_images: asked });
     const extractImages = vi.fn();
     await run(supabase, GENERATE_ALL_TEXT, { extractImages });
     expect(extractImages).not.toHaveBeenCalled();
     expect(supabase.row.metadata.campaign_images.choices).toEqual([{ concept_id: "1a", source: "generate" }, { concept_id: "2a", source: "generate" }]);
+  });
+
+  // Dogfood 2026-10-28: an ad they asked to rethink is open again, never Blot's by default.
+  it("reopens an ad they asked to rethink, and does not fill it as Blot makes it", async () => {
+    const before = { ...asked, choices: [{ concept_id: "1a", source: "generate" }, { concept_id: "2a", source: "generate" }] };
+    const supabase = fakeSupabase({ campaign_research: research(), campaign_concepts: chosen, campaign_images: before });
+    await run(supabase, "keep 1, but come up with a different picture for 2", { extractImages: async () => [{ concept_id: "2a", rethink: true }] });
+    expect(supabase.row.metadata.campaign_images.choices).toEqual([{ concept_id: "1a", source: "generate" }]);
+  });
+
+  // Dogfood 2026-10-28: after a discussion, the tap built both ads from their first plans.
+  it("reads the tap as agreeing to Blot's suggestions once they talked the pictures through", async () => {
+    const supabase = fakeSupabase({ campaign_research: research(), campaign_concepts: chosen, campaign_images: asked });
+    const talked = [
+      { role: "user", content: DISCUSS_IMAGES_TEXT },
+      { role: "assistant", content: "Ad 1: a pile of pasted screenshots running off the frame." },
+      { role: "user", content: GENERATE_ALL_TEXT },
+    ];
+    const extractImages = vi.fn(async () => [{ concept_id: "1a", source: "describe", description: "a pile of pasted screenshots running off the frame" }]);
+    await advanceCampaignFlow(args(supabase, { transcript: talked, extract: async () => ({}), gather: gathered(), extractProvided: async () => [], extractImages }));
+    expect(extractImages).toHaveBeenCalled();
+    expect(supabase.row.metadata.campaign_images.choices[0]).toMatchObject({ concept_id: "1a", source: "describe" });
   });
 
   it("records what the read found, and keeps the step open on nothing", async () => {

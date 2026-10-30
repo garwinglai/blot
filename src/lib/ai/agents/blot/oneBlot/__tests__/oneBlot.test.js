@@ -1,21 +1,8 @@
-import { describe, it, expect, afterEach } from "vitest";
-import { oneBlotOn, oneBlotBlock } from "../oneBlot";
+import { describe, it, expect } from "vitest";
+import { oneBlotBlock, ONE_BLOT_TIER } from "../oneBlot";
 import { withOneBlot } from "../oneBlotTools";
 import { adBrief, ownerSaidInChat } from "../makeAds";
 import { judgePrompt } from "@/lib/ads/creative/v3/judgeClaims";
-
-const env = process.env.ONE_BLOT;
-afterEach(() => { process.env.ONE_BLOT = env; });
-
-describe("ONE BLOT switch", () => {
-  it("is off unless set, on for all, or on for listed owners", () => {
-    delete process.env.ONE_BLOT; expect(oneBlotOn("u1")).toBe(false);
-    process.env.ONE_BLOT = "off"; expect(oneBlotOn("u1")).toBe(false);
-    process.env.ONE_BLOT = "on"; expect(oneBlotOn("u1")).toBe(true);
-    process.env.ONE_BLOT = "u2, u1"; expect(oneBlotOn("u1")).toBe(true);
-    expect(oneBlotOn("u3")).toBe(false);
-  });
-});
 
 describe("Blot owns the ideas and the decisions", () => {
   it("keeps stable numbers, makes every ad in one call, and reads the one [BUSINESS CONTEXT]", () => {
@@ -34,11 +21,26 @@ describe("Blot owns the ideas and the decisions", () => {
     expect(block).toMatch(/is a request for your ideas first/);
   });
 
-  it("swaps the ideas tool and the ad tool for make_ads only when the switch is on", () => {
+  // The main path since 2026-10-30: no switch, every plain chat with no campaign in play (runBlot).
+  it("swaps the ideas tool and the ad tool for make_ads in plain chat", () => {
     const images = { propose_ad_ideas: 1, generate_ad: 2, edit_image: 3 };
     expect(withOneBlot(images, {})).toBe(images);
     const swapped = withOneBlot(images, { oneBlot: true });
     expect(Object.keys(swapped).sort()).toEqual(["edit_image", "make_ads"]);
+  });
+});
+
+// Eval 2026-10-28: thinking the buyers through in the one call tied a separate read_buyers call on
+// grade and spoke first in 10s, not 29s, so that call is gone.
+describe("the buyers are thought through in the one call", () => {
+  it("thinks the buyers through first, before ideas and before it picks, at high effort", () => {
+    const block = oneBlotBlock();
+    expect(block).toMatch(/In your thinking, work out the different people who buy this/);
+    expect(block).toMatch(/never where one comes from/);
+    expect(block).toMatch(/at least two angles are buyers or moments \[THE CLIENT\] never mentions/);
+    expect(block).toMatch(/When you pick, think the buyers through first too/);
+    expect(block).not.toMatch(/read_buyers/);
+    expect(ONE_BLOT_TIER).toBe("high");
   });
 });
 

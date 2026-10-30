@@ -234,6 +234,23 @@ describe("checkStrategy", () => {
     expect(check({ mode: "interest_bound", interests: ["Yoga"], reason: "Niche." })).toEqual([]);
   });
 
+  // Dogfood 2026-10-29 (Harbor): a radius with no address on file was agreed, then could not be built.
+  it("refuses a local radius when no street address is on file, and only then", () => {
+    const withPhoto = { ...sections, creatives: { shared: [{ asset_id: "a1", kind: "photo" }], references: [] } };
+    const s = strategy({
+      test_plan: { question: "q", compares: "nothing" },
+      findings: [{ claim: "x", source: "owner" }],
+      ads: [ad({ creative_source: "owner_asset", asset_id: "a1" })],
+      geo: { scope: "local", cities: [], states: [], countries: [], radius_miles: 25 },
+    });
+    const math = computeStrategyMath({ strategy: s, priced, product: BLOT, nowIso: NOW });
+    const radius = /A local radius needs the business's street address/;
+    expect(checkStrategy({ strategy: s, sections: withPhoto, math, priced, hasStreetAddress: false }).errors.join(" ")).toMatch(radius);
+    expect(checkStrategy({ strategy: s, sections: withPhoto, math, priced, hasStreetAddress: true }).errors.join(" ")).not.toMatch(radius);
+    // Unknown (the read failed) never blocks.
+    expect(checkStrategy({ strategy: s, sections: withPhoto, math, priced }).errors.join(" ")).not.toMatch(radius);
+  });
+
   it("refuses a city campaign with no city, and an offer pinned past the set", () => {
     const withPhoto = { ...sections, creatives: { shared: [{ asset_id: "a1", kind: "photo" }], references: [] } };
     const s = strategy({

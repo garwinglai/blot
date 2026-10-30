@@ -373,7 +373,17 @@ export function checkV2Concepts(concepts, research, { offer = null, typed = "" }
 }
 
 /** The whole ad as it will run, named by position (Ad 1). */
-export function checkAdCopy(ads, research, { offer = null, typed = "" } = {}) {
+/**
+ * ⚠️ AN AD THEY RUN AS IT IS IS JUDGED ONLY ON THE COPY BLOT WRITES FOR IT (dogfood 2026-10-30).
+ * Its hook is the words already on their picture and its argument is the vision read's, and
+ * propose_strategy can rewrite neither, so a dash in the read's argument refused the strategy
+ * five times running, 45s of Opus each, until the owner stopped it. A check is only for what the
+ * caller can change. Pure.
+ */
+const theirsAsIs = (ad) => (ad?.creative_source === "owner_asset" ? { ...ad, hook: null, angle: null, picture: null, design: null } : ad);
+
+export function checkAdCopy(given, research, { offer = null, typed = "" } = {}) {
+  const ads = (given || []).map(theirsAsIs);
   // A v2 set was written whole at the concept step and the owner picked it on that basis, so it is
   // held to the facts only: what Meta cuts off, a banned word, a machine dash, an invented number.
   if (ads.some(isV2)) {

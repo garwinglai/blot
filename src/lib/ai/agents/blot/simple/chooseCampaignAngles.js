@@ -1,0 +1,93 @@
+/**
+ * choose_campaign_angles (owner call 2026-10-28): the campaign's angles are talked through in chat,
+ * the way One Blot does it, and this records the ones the owner chose. It writes one finished ad
+ * per angle with the one writer (campaign copy included), saves them as the angles and concepts the
+ * build reads, and puts the pictures question under Blot's line: discuss them, or Blot makes them.
+ *
+ * ⚠️ THE ADS ARE WRITTEN BEFORE ANYTHING IS SAVED. The phase moves on the records, so saving the
+ * angles first and failing on the ads would strand the campaign between steps.
+ */
+import { tool } from "ai";
+import { z } from "zod";
+import { persistAngleOptions, markAnglesChosen } from "@/lib/ads/campaignFlow/angles/anglePickRecord";
+import { persistConcepts, markConceptsChosen, numberConcepts, readConceptsRecord } from "@/lib/ads/campaignFlow/concepts/conceptsRecord";
+import { persistImagesAsked } from "@/lib/ads/campaignFlow/images/imagesRecord";
+import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
+import { readOwnAdsRecord, unplacedShared } from "@/lib/ads/campaignFlow/ownAds/ownAdsRecord";
+import { readOfferRecord, offerText } from "@/lib/ads/campaignFlow/offer/offerRecord";
+import { checkV2Concepts } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
+import { adsToWrite } from "@/lib/ads/campaignFlow/prompt/phaseBrief";
+import { renderImagesDocument } from "@/lib/ads/campaignFlow/prompt/renderImagesDocument";
+import { ideaToConcept } from "@/lib/ads/creative/v2/ideasToMenu";
+import { startImageProgress } from "../imageTools/imageProgress";
+import { writeAdsForTool, withNotes } from "./writeAdsForTool";
+import { ownerTyped, withCurrentUserMessage } from "./ownerQuote";
+
+const angleSchema = z.object({
+  name: z.string().max(120).describe("The short bold name it had in the chat."),
+  angle: z.string().max(2000).describe("Who it is for, what they are dealing with, and why this business is the answer, as you discussed it."),
+  words: z.string().max(500).optional().describe("Exact words for the ad, ONLY when you and the owner settled them."),
+  picture: z.string().max(2000).optional().describe("What was agreed about the picture, ONLY when it was settled."),
+  their_own: z.boolean().optional().describe("True when the angle is the owner's own idea."),
+});
+
+const io = (ctx) => ({ supabase: ctx.supabase, userId: ctx.userId, conversationId: ctx.conversationId, conversation: ctx.conversation });
+const fail = (error) => JSON.stringify({ recorded: false, error });
+
+/** The chosen angles as a settled pick, in memory, for the writer's brief. Pure. */
+export const pickOf = (options) => ({ current: 1, versions: [{ n: 1, options }], chosen: options, chosen_version: 1, chosen_at: new Date().toISOString() });
+
+/** The first ad per angle, renumbered: the writer may write two. Pure. */
+export const onePerAngle = (concepts) => concepts.filter((c, i) => concepts.findIndex((x) => x.angle_index === c.angle_index) === i).map((c, i) => ({ ...c, id: String(i + 1) }));
+
+export function createChooseCampaignAnglesTool(ctx) {
+  return tool({
+    description: "Record the angles the owner chose for this campaign (or the ones you picked when they told you to) and write one ad for each. "
+      + "Call it once, with every chosen angle as you discussed it. Returns what was recorded, or too_many with what the budget runs.",
+    inputSchema: z.object({
+      angles: z.array(angleSchema).min(1).max(12),
+      blot_picked: z.boolean().describe("True when the owner told you to pick."),
+    }),
+    execute: async ({ angles, blot_picked: blotPicked }) => {
+      const productId = ctx.mentionScope?.activeProductId || null;
+      if (!ctx.supabase || !ctx.userId || !productId) return fail("No product is in focus for this campaign.");
+      const research = readResearch(ctx.conversation, { productId });
+      const { runs } = adsToWrite({ ownAds: readOwnAdsRecord(ctx.conversation, { productId }), research });
+      if (angles.length > runs) {
+        return JSON.stringify({ recorded: false, too_many: true, budget_runs: runs, do_this_next: `Their budget runs ${runs} ads well and they chose ${angles.length}. Tell them in one line and ask which to drop. Record nothing until they answer.` });
+      }
+      const options = angles.map((a) => ({ label: a.name.trim(), argument: a.angle.trim(), buyer_reason: null, angle_strategy: null, awareness: null, words: a.words?.trim() || null, picture: a.picture?.trim() || null, ...(a.their_own && { from_owner: true }) }));
+      const labels = options.map((o) => o.label);
+      const typed = ownerTyped(withCurrentUserMessage(ctx.history, ctx.userMessage)) || "";
+      const facts = { offer: offerText(readOfferRecord(ctx.conversation, { productId })), typed };
+      const numbered = (o) => numberConcepts((o.ads || []).map((ad) => ({ angle: ad.argument, ...ideaToConcept(ad) })), labels);
+      const progress = startImageProgress(ctx, [angles.length === 1 ? "Writing your ad" : `Writing your ${angles.length} ads`]);
+      try {
+        const input = await writeAdsForTool(ctx, {
+          kind: "typed", research, productId, anglePick: pickOf(options), onePerAngle: true,
+          check: (o) => { const n = numbered(o); return n.unknown ? [`Use the angles' names word for word as each ad's argument: ${labels.map((l) => `"${l}"`).join(", ")}.`] : checkV2Concepts(n.concepts, research, facts); },
+        });
+        const { concepts: all, unknown } = numbered(input);
+        if (unknown) { progress.clear(); return fail("The ads came back under the wrong angles. Try once more."); }
+        const concepts = onePerAngle(all);
+        const missing = labels.filter((_, i) => !concepts.some((c) => c.angle_index === i));
+        if (missing.length) { progress.clear(); return fail(`No ad came back for: ${missing.join(", ")}. Try once more.`); }
+        const chosenBy = blotPicked ? "blot" : "owner";
+        const ownerSaid = typed.slice(-600) || null;
+        await persistAngleOptions({ ...io(ctx), productId, options });
+        await markAnglesChosen({ ...io(ctx), chosen: options, chosenBy, ownerSaid });
+        await persistConcepts({ ...io(ctx), productId, concepts });
+        const saved = await markConceptsChosen({ ...io(ctx), chosen: concepts, chosenBy, ownerSaid });
+        if (!saved?.persisted) { progress.clear(); return fail("Couldn't save the ads. Try again in a moment."); }
+        await persistImagesAsked({ ...io(ctx), productId, concepts });
+        // Printed in code under Blot's line (runBlot), so the two ways on are always the same buttons.
+        ctx.stepDocument = renderImagesDocument({ concepts: readConceptsRecord(ctx.conversation, { productId }), sharedCount: unplacedShared(research, readOwnAdsRecord(ctx.conversation, { productId })).length });
+        progress.finish();
+        return JSON.stringify(withNotes({ recorded: true, ads: labels, do_this_next: "Write one short line, your own take on the set. Do not list the ads or ask anything: the ads and the question about their pictures print under your line." }, input.leftover || []));
+      } catch (err) {
+        progress.clear();
+        return fail(err?.message || "Couldn't write the ads. Try again in a moment.");
+      }
+    },
+  });
+}

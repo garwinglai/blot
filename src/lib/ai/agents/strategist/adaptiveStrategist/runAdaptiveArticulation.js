@@ -158,12 +158,14 @@ export async function runAdaptiveArticulation({ workingDraft, contextSnapshot, d
     });
   } catch (err) {
     console.warn("[adaptiveStrategist] runAdaptiveStrategist threw, falling back:", err?.message);
-    return { workingDraft, ok: false, source: null };
+    return { workingDraft, ok: false, source: null, reason: err?.message || null };
   }
 
+  // The reason travels with the failure, so a build that bails can say why (dogfood 2026-10-29:
+  // it said "couldn't articulate a plan", and Blot made up a missing Meta connection).
   if (!result?.ok) {
     console.warn("[adaptiveStrategist] no viable choice, falling back:", result?.reason);
-    return { workingDraft, ok: false, source: null };
+    return { workingDraft, ok: false, source: null, reason: result?.reason || null };
   }
 
   const proposedPlan = structureToProposedPlan(result.structure, result.choice);

@@ -48,7 +48,7 @@ describe("resolveCampaignPhase", () => {
    * ⚠️ THE ARGUMENT, THEN ONE IDEA PER AD, THEN THE PICTURES. Owner call 2026-09-28: three
    * short picks before the build, each closed by a saved record, never by a guess.
    */
-  it("agrees the angles, then the concepts, then the pictures", () => {
+  it("agrees the angles and their ads, then the pictures", () => {
     const afterGaps = { ...base, research: research() };
     expect(resolveCampaignPhase({ ...afterGaps, anglePick: null, concepts: null, images: null })).toBe(PHASES.ANGLE_PICK);
     const unchosen = { ...settledAnglePick, chosen_at: null, chosen_version: null, chosen: [] };
@@ -57,9 +57,10 @@ describe("resolveCampaignPhase", () => {
     const stale = { ...settledAnglePick, current: 2, versions: [...settledAnglePick.versions, { n: 2, options: [] }] };
     expect(resolveCampaignPhase({ ...afterGaps, anglePick: stale, concepts: null, images: null })).toBe(PHASES.ANGLE_PICK);
 
-    expect(resolveCampaignPhase({ ...afterGaps, concepts: null, images: null })).toBe(PHASES.CONCEPTS);
+    // The angles and their ads settle together (choose_campaign_angles, owner call 2026-10-28).
+    expect(resolveCampaignPhase({ ...afterGaps, concepts: null, images: null })).toBe(PHASES.ANGLE_PICK);
     const conceptsUp = { ...settledConcepts, chosen_at: null, chosen_version: null, chosen: [] };
-    expect(resolveCampaignPhase({ ...afterGaps, concepts: conceptsUp, images: null })).toBe(PHASES.CONCEPTS);
+    expect(resolveCampaignPhase({ ...afterGaps, concepts: conceptsUp, images: null })).toBe(PHASES.ANGLE_PICK);
 
     expect(resolveCampaignPhase({ ...afterGaps, images: null })).toBe(PHASES.IMAGES);
     expect(resolveCampaignPhase({ ...afterGaps, images: { ...settledImages, choices: [] } })).toBe(PHASES.IMAGES);
@@ -169,7 +170,7 @@ describe("phaseSettings", () => {
   // The panel opens on this flag the moment the turn starts, so a question step must
   // never carry it: it would put a building spinner up over a turn that is asking.
   it("only the build claims to be building", () => {
-    for (const phase of [PHASES.INTAKE, PHASES.PRODUCT, PHASES.GAPS, PHASES.ANGLE_PICK, PHASES.CONCEPTS, PHASES.IMAGES, PHASES.REVIEW, PHASES.MANAGING, PHASES.CREATIVE]) {
+    for (const phase of [PHASES.INTAKE, PHASES.PRODUCT, PHASES.GAPS, PHASES.ANGLE_PICK, PHASES.IMAGES, PHASES.REVIEW, PHASES.MANAGING, PHASES.CREATIVE]) {
       expect(phaseSettings(phase).buildsCampaign, phase).toBe(false);
     }
   });
@@ -182,16 +183,16 @@ describe("phaseSettings", () => {
     expect(phaseSettings(PHASES.BUILD, { strategy: strategy() }).restingStatus).not.toContain(BUILD_ESTIMATE_PHRASE);
   });
 
-  // Coming up with the angles is the whole job, so it thinks hardest while the menu is
-  // being written. A pick or a question once it is up is ordinary work.
-  it("thinks hardest while the angles are being come up with, unless the v2 writer comes up with them", () => {
-    const was = process.env.CREATIVE_V2;
-    process.env.CREATIVE_V2 = "off";
-    expect(phaseSettings(PHASES.ANGLE_PICK, {})).toMatchObject({ forcedModel: "claude-sonnet-5", effortTier: EFFORT_TIERS.HIGH, composes: true });
-    process.env.CREATIVE_V2 = was ?? "";
-    expect(phaseSettings(PHASES.ANGLE_PICK, {})).toMatchObject({ forcedModel: "claude-sonnet-5", effortTier: EFFORT_TIERS.MID, mustCall: "propose_angle_options" });
-    expect(phaseSettings(PHASES.ANGLE_PICK, { anglePick: settledAnglePick }).effortTier).toBe(EFFORT_TIERS.MID);
-    expect(phaseSettings(PHASES.CONCEPTS, {})).toMatchObject({ forcedModel: "claude-sonnet-5", effortTier: EFFORT_TIERS.MID, composes: true });
+  // Coming up with the angles is the whole job, and they are talked through in chat (owner call
+  // 2026-10-28), so the turn thinks hard and streams, with nothing forced or composed.
+  it("thinks hardest on the angles, which are a conversation", () => {
+    expect(phaseSettings(PHASES.ANGLE_PICK, {})).toMatchObject({ forcedModel: "claude-sonnet-5", effortTier: EFFORT_TIERS.HIGH, mustCall: null, composes: false });
+    expect(phaseSettings(PHASES.ANGLE_PICK, { anglePick: settledAnglePick }).effortTier).toBe(EFFORT_TIERS.HIGH);
+  });
+
+  // Once asked, the pictures are talked through, which is creative work on the angle step's model.
+  it("talks the pictures through on a stronger model once the question is up", () => {
+    expect(phaseSettings(PHASES.IMAGES, { concepts: settledConcepts, images: { ...settledImages, choices: [] } })).toMatchObject({ forcedModel: "claude-sonnet-5", effortTier: EFFORT_TIERS.MID });
   });
 
   // The picture question is the same every time, so its first message needs no model.
@@ -215,20 +216,6 @@ describe("phaseSettings", () => {
 describe("the tool a step cannot end without", () => {
   const strategy = { versions: [{ n: 1, strategy: {} }], current: 1 };
 
-  it("forces the menu, then the concepts, on the turn each opens", () => {
-    expect(phaseSettings(PHASES.ANGLE_PICK, {}).mustCall).toBe("propose_angle_options");
-    expect(phaseSettings(PHASES.CONCEPTS, {}).mustCall).toBe("propose_concepts");
-  });
-
-  /**
-   * ⚠️ ONLY WHILE THE STEP IS OPEN. Once the list is up, a pick or a question is an ordinary
-   * turn, and forcing the tool would answer "what does 1b mean?" by rewriting the set.
-   */
-  it("lets go once the list is up, so a question stays a question", () => {
-    expect(phaseSettings(PHASES.ANGLE_PICK, { anglePick: settledAnglePick }).mustCall).toBeNull();
-    expect(phaseSettings(PHASES.CONCEPTS, { concepts: settledConcepts }).mustCall).toBeNull();
-  });
-
   // The build step writes the strategy and builds it in one turn, so the tool it must
   // reach for depends on which half is already done.
   it("forces the strategy first, then the build on a resumed turn", () => {
@@ -238,7 +225,7 @@ describe("the tool a step cannot end without", () => {
 
   // Every other step closes on the server, so there is no tool to force and forcing one
   // would take the turn away from the question it is supposed to be asking.
-  it.each([PHASES.INTAKE, PHASES.PRODUCT, PHASES.GAPS, PHASES.IMAGES, PHASES.MANAGING, PHASES.REVIEW])(
+  it.each([PHASES.INTAKE, PHASES.PRODUCT, PHASES.GAPS, PHASES.ANGLE_PICK, PHASES.IMAGES, PHASES.MANAGING, PHASES.REVIEW])(
     "forces nothing in the %s step",
     (phase) => expect(phaseSettings(phase, {}).mustCall).toBeNull(),
   );
@@ -246,7 +233,7 @@ describe("the tool a step cannot end without", () => {
   // Named, not spelled: a forced name with no tool behind it is a provider error, and
   // buildSimpleTools is where the names live. See stepTools.test.js.
   it("only ever names a tool that step is actually given", () => {
-    for (const [phase, records] of [[PHASES.ANGLE_PICK, {}], [PHASES.CONCEPTS, {}], [PHASES.BUILD, {}], [PHASES.BUILD, { strategy }]]) {
+    for (const [phase, records] of [[PHASES.BUILD, {}], [PHASES.BUILD, { strategy }]]) {
       const { mustCall } = phaseSettings(phase, records);
       expect(Object.keys(buildSimpleTools({ campaignPhase: phase })), `${phase} → ${mustCall}`).toContain(mustCall);
     }
@@ -274,7 +261,7 @@ describe("the tool a step cannot end without", () => {
  * ads hold up..." for three minutes is the thing this replaced.
  */
 describe("what the owner is told they are waiting for", () => {
-  const every = [PHASES.INTAKE, PHASES.PRODUCT, PHASES.GAPS, PHASES.ANGLE_PICK, PHASES.CONCEPTS, PHASES.IMAGES, PHASES.BUILD, PHASES.REVIEW, PHASES.CREATIVE];
+  const every = [PHASES.INTAKE, PHASES.PRODUCT, PHASES.GAPS, PHASES.ANGLE_PICK, PHASES.IMAGES, PHASES.BUILD, PHASES.REVIEW, PHASES.CREATIVE];
 
   it.each(every)("names the work in the %s step, in the owner's terms", (phase) => {
     const { restingStatus } = phaseSettings(phase, {});
@@ -304,7 +291,7 @@ describe("what the owner is told they are waiting for", () => {
    */
   it("promises a duration exactly where there is one worth naming", () => {
     expect(phaseSettings(PHASES.BUILD, {}).restingStatus).toContain(BUILD_ESTIMATE_PHRASE);
-    for (const phase of [PHASES.INTAKE, PHASES.PRODUCT, PHASES.GAPS, PHASES.ANGLE_PICK, PHASES.CONCEPTS, PHASES.IMAGES, PHASES.REVIEW]) {
+    for (const phase of [PHASES.INTAKE, PHASES.PRODUCT, PHASES.GAPS, PHASES.ANGLE_PICK, PHASES.IMAGES, PHASES.REVIEW]) {
       expect(phaseSettings(phase, {}).restingStatus, phase).not.toContain(BUILD_ESTIMATE_PHRASE);
     }
   });

@@ -88,7 +88,7 @@ describe("every consumer reads the records by the names the reader produces", ()
   it("resolveCampaignPhase sees every choice, so each unsettled one holds its step", () => {
     expect(resolveCampaignPhase({ ...base, ...records })).toBe(PHASES.BUILD);
     expect(resolveCampaignPhase({ ...base, ...records, images: null })).toBe(PHASES.IMAGES);
-    expect(resolveCampaignPhase({ ...base, ...records, concepts: null, images: null })).toBe(PHASES.CONCEPTS);
+    expect(resolveCampaignPhase({ ...base, ...records, concepts: null, images: null })).toBe(PHASES.ANGLE_PICK);
     expect(resolveCampaignPhase({ ...base, ...records, anglePick: null, concepts: null, images: null })).toBe(PHASES.ANGLE_PICK);
     expect(resolveCampaignPhase({ ...base, ...records, ownAds: null, anglePick: null, concepts: null, images: null })).toBe(PHASES.OWN_ADS);
   });

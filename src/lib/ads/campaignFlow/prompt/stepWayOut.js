@@ -27,8 +27,6 @@
  * Pure. Knows nothing about the turn beyond its step and whether pictures were shared.
  */
 import { PHASES } from "../phase";
-import { BLOT_PICKS_TEXT } from "../angles/anglePickRecord";
-import { BLOT_PICKS_CONCEPTS_TEXT } from "../concepts/conceptsRecord";
 import { GENERATE_ALL_TEXT } from "../images/imagesRecord";
 import { CONTINUE_WITHOUT_TEXT } from "../research/researchRecord";
 import { USE_DISCOUNT_TEXT, LEAVE_DISCOUNT_TEXT } from "../offer/offerRecord";
@@ -50,8 +48,6 @@ const WAY_OUT = {
   [PHASES.OWN_ADS]: GENERATE_ALL_TEXT,
   [PHASES.CONFIRM]: CONFIRM_BUILD_TEXT,
   [PHASES.GAPS]: CONTINUE_WITHOUT_TEXT,
-  [PHASES.ANGLE_PICK]: BLOT_PICKS_TEXT,
-  [PHASES.CONCEPTS]: BLOT_PICKS_CONCEPTS_TEXT,
   [PHASES.IMAGES]: GENERATE_ALL_TEXT,
 };
 
@@ -85,11 +81,21 @@ export function offersWayOut(content, text) {
  * ⚠️ AN EMPTY MESSAGE IS LEFT ALONE. A turn that produced no text failed for some other
  * reason, and a lone button under nothing would be the only thing the owner sees.
  */
+/** A say-link under this exact label, whatever text it sends. */
+const underLabel = (text) => new RegExp(`\\[${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\]\\(/action/say\\?text=[^)]*\\)`, "gi");
+
 export function withStepWayOut(content, phase, ctx = {}) {
   const body = typeof content === "string" ? content : "";
   if (!body.trim()) return content;
   const texts = [stepWayOut(phase, ctx)].flat().filter(Boolean);
-  const missing = texts.filter((t) => !offersWayOut(body, t));
-  if (!missing.length) return content;
-  return `${body.trimEnd()}\n\n${missing.map(sayTab).join("\n")}`;
+  /**
+   * ⚠️ A BUTTON UNDER A WAY OUT'S OWN LABEL IS THAT WAY OUT, so it sends the text the step matches.
+   * Dogfood 2026-10-28: Blot wrote [Have Blot generate](…text=Have Blot generate the ads). This
+   * check missed it and printed the real tab beside it, two buttons with one label, and the one Blot
+   * wrote sent words saidGenerateAll does not match, so tapping it closed nothing.
+   */
+  const fixed = texts.reduce((b, t) => b.replace(underLabel(t), sayTab(t)), body);
+  const missing = texts.filter((t) => !offersWayOut(fixed, t));
+  if (!missing.length) return fixed === body ? content : fixed;
+  return `${fixed.trimEnd()}\n\n${missing.map(sayTab).join("\n")}`;
 }

@@ -1,11 +1,9 @@
 import { describe, it, expect } from "vitest";
-import {
-  saidBlotPicks, anglePickSettled, chosenAngles, currentAngleOptions, optionsByLabel, BLOT_PICKS_TEXT,
-} from "../anglePickRecord";
-import { renderAngleOptionsDocument, angleCount } from "../../prompt/renderAngleOptionsDocument";
-import { checkAngleOptions } from "@/lib/ai/agents/blot/simple/proposeAngleOptions";
+import { anglePickSettled, chosenAngles, currentAngleOptions, optionsByLabel } from "../anglePickRecord";
 import { renderPhaseBrief } from "../../prompt/phaseBrief";
+import { renderOwnAdsDocument } from "../../prompt/renderOwnAdsDocument";
 import { PHASES, phaseSettings } from "../../phase";
+import { budgetAdCount, budgetSupportsLine } from "../../ownAds/creativePlan";
 
 const option = (label, strategy) => ({
   label, argument: `${label}, argued`, buyer_reason: "because they feel it", angle_strategy: strategy, awareness: "problem_aware",
@@ -19,26 +17,6 @@ const record = (over = {}) => ({
 
 const settled = () => record({ chosen_at: "t", chosen_version: 1, chosen: [option("Money out", "pain")] });
 
-describe("the hand-it-back tab", () => {
-  /**
-   * ⚠️ MATCHED, NEVER INTERPRETED. The one answer an owner gives with a tap is the one that
-   * must not depend on a model noticing it — the loop creativesRecord was written about.
-   */
-  it("matches the tab it prints, and the count-bearing tab older chats still show", () => {
-    expect(saidBlotPicks(BLOT_PICKS_TEXT)).toBe(true);
-    expect(saidBlotPicks("go with blot's recommendation.")).toBe(true);
-    expect(saidBlotPicks("have blot select 3")).toBe(3);
-    expect(saidBlotPicks("Have Blot pick 2.")).toBe(2);
-  });
-
-  it("is not fooled by a sentence that merely mentions it", () => {
-    expect(saidBlotPicks("can you have blot select 2 of these for me")).toBe(null);
-    expect(saidBlotPicks("I'll take 2")).toBe(null);
-    expect(saidBlotPicks("")).toBe(null);
-    expect(saidBlotPicks(null)).toBe(null);
-  });
-});
-
 describe("the record", () => {
   it("is not settled until something is chosen from the current set", () => {
     expect(anglePickSettled(null)).toBe(false);
@@ -47,9 +25,9 @@ describe("the record", () => {
   });
 
   /**
-   * ⚠️ CHOSEN MEANS CHOSEN FROM *THIS* VERSION, the same rule the ads' own go follows.
-   * Asking for different options replaces the list, and a pick off the old one would send
-   * the ads step an argument the owner is no longer looking at.
+   * ⚠️ CHOSEN MEANS CHOSEN FROM *THIS* VERSION, the same rule the ads' own go follows. A new
+   * choice replaces the list, and a pick off the old one would send the build an argument the
+   * owner is no longer looking at.
    */
   it("reopens when a different set of options replaces the one they picked from", () => {
     const stale = { ...settled(), current: 2, versions: [...settled().versions, { n: 2, at: "t", options: [] }] };
@@ -69,153 +47,49 @@ describe("the record", () => {
   });
 });
 
-describe("the options themselves", () => {
-  /**
-   * ⚠️ THE MOTIVATION IS A TAG, NOT A CHECKLIST. Owner call 2026-09-28: a rule that every
-   * option take a different motivation made the menu a form to fill in, and the angles came
-   * back the same each time. Two ideas working on the same motivation can be two ideas.
-   */
-  it("passes options that share a motivation", () => {
-    expect(checkAngleOptions([option("a", "pain"), option("b", "pain"), option("c", "mechanism")])).toEqual([]);
+/** Owner call 2026-10-28: the angles are talked through in chat, One Blot style, and the picker is gone. */
+describe("the angle step, in chat", () => {
+  const research = { budget: { ad_capacity: { max_ads: 3 } } };
+  const brief = renderPhaseBrief(PHASES.ANGLE_PICK, { research });
+
+  it("thinks the buyers through first, on One Blot's own rules", () => {
+    expect(brief).toMatch(/In your thinking, work out the different people who buy this/);
+    expect(brief).toMatch(/at least two angles are buyers or moments \[THE CLIENT\] never mentions/);
+    expect(brief).toMatch(/bullets, never numbers, each opening with a short bold name/);
   });
 
-  it("sends back two options the owner could not tell apart", () => {
-    const [err] = checkAngleOptions([option("Same words", "pain"), option("same words", "cost_value")]);
-    expect(err).toContain("repeats an earlier option's wording");
+  it("records the choice with one tool, and prints nothing of a menu", () => {
+    expect(brief).toMatch(/call choose_campaign_angles once with every chosen angle/);
+    expect(brief).not.toMatch(/propose_angle_options|record_angle_choice|add_angle_options|show_angle_picker|checklist/);
   });
 
-  it("says nothing about wording, order, or whether an argument is any good", () => {
-    const rambling = { ...option("A very long label that nobody would ever write on a bullet", "pain"), argument: "x".repeat(400) };
-    expect(checkAngleOptions([rambling, option("b", "offer")])).toEqual([]);
-  });
-});
-
-describe("the message the owner reads", () => {
-  const research = (maxAds) => ({ sections: {}, intake: { daily_budget_cents: 5000 }, __maxAds: maxAds });
-
-  it("prints every option, numbered, with the hand-it-back tab", () => {
-    const doc = renderAngleOptionsDocument({ anglePick: record(), research: null });
-    expect(doc).toContain("Founders running their own Meta ads.");
-    expect(doc).toContain("1. **Money out**");
-    expect(doc).toContain("2. **Agency bill**");
-    // Labels only, so the list scans. The argument stays on the record.
-    expect(doc).not.toContain("Money out, argued");
-    expect(doc).toContain("/action/say?text=");
-    expect(doc).toContain(encodeURIComponent(BLOT_PICKS_TEXT));
+  it("streams at high effort with nothing forced or composed", () => {
+    expect(phaseSettings(PHASES.ANGLE_PICK, {})).toMatchObject({ effortTier: "high", mustCall: null, composes: false, forcedModel: "claude-sonnet-5" });
   });
 
-  /**
-   * ⚠️ EMPTY RATHER THAN A BARE MENU. runBlot falls back to what Blot actually said when
-   * this returns nothing, which is how a turn that answers a question gets to answer it
-   * instead of printing the same five bullets again.
-   */
-  it("says nothing when no options are on record", () => {
-    expect(renderAngleOptionsDocument({ anglePick: null })).toBe("");
-    expect(renderAngleOptionsDocument({ anglePick: { versions: [] } })).toBe("");
-  });
-
-  /**
-   * ⚠⚠ THE CEILING IS IN ADS AND THIS LINE WAS SPENDING IT AS ANGLES. `angleCount` returns
-   * `max_ads`, and the sentence called it an angle count — so an owner on $50/day was told
-   * "2 angles", picked two, and the ads step wrote two executions of each. Four ads on a
-   * budget that reads two. Owner, 2026-09-25: "says budget cleanly supports 2, then why
-   * does blot offer 4 ads?" The number was right; the unit was not.
-   */
-  it("names the ceiling in ads, not in angles", () => {
-    const doc = renderAngleOptionsDocument({ anglePick: record(), research: research(2) });
-    expect(doc).toMatch(/Your budget reads about \*\*\d+ ads?\*\*/);
-    expect(doc).toContain("Fewer angles means more executions of the ones you keep");
-  });
-
-  /**
-   * ⚠ "ONE AD EACH" IS ONLY TRUE WHEN THE ANGLES USE UP THE ADS. Two options against a
-   * budget that reads five ads is not one ad each, and saying so would repeat the unit
-   * error one layer down. `angleCount` caps angles at ads, so these are the only two cases.
-   */
-  it("only claims one ad each when the angles use up the budget", () => {
-    const many = { ...record(), versions: [{ ...record().versions[0], options: Array.from({ length: 9 }, (_, i) => option(`Angle ${i}`, "pain")) }] };
-    const roomy = renderAngleOptionsDocument({ anglePick: record(), research: research(2) });
-    const tight = renderAngleOptionsDocument({ anglePick: many, research: research(2) });
-
-    expect(roomy).toContain("with room for more than one ad each");
-    expect(roomy).not.toContain(", one ad each");
-    expect(tight).toContain(", one ad each");
-    expect(tight).not.toContain("room for more than one ad each");
-  });
-
-  it("falls back to the angle count alone when the budget reads nothing", () => {
-    const doc = renderAngleOptionsDocument({ anglePick: record(), research: null });
-    expect(doc).toMatch(/Your budget reads \*\*\d+ angles?\*\* cleanly/);
-  });
-
-  /**
-   * ⚠ IT HAS TO SAY WHAT IT IS. The buyer read was printed as a bare paragraph, so the
-   * message opened with an unattributed description of a founder and the owner had to work
-   * out it was Blot's read of THEIR buyer. Owner: "it talks about it randomly without
-   * prefacing it".
-   */
-  it("prefaces the buyer read instead of opening on it cold", () => {
-    const doc = renderAngleOptionsDocument({ anglePick: record(), research: null });
-    expect(doc).toContain("Here's the buyer I'm writing these for.");
-    expect(doc.indexOf("Here's the buyer")).toBeLessThan(doc.indexOf("Founders running their own Meta ads."));
-  });
-
-  // The menu is assembled, so what they just said can only be acknowledged from the record.
-  it("opens on what they just said, and says what an angle is for before the list", () => {
-    const base = record();
-    base.versions[0].heard = "No images, so I'll make every picture myself.";
-    const doc = renderAngleOptionsDocument({ anglePick: base, research: research(2) });
-    expect(doc.indexOf("No images, so I'll make")).toBe(0);
-    // The budget's count opens the step, before the buyer and the list.
-    expect(doc.indexOf("Your budget reads")).toBeLessThan(doc.indexOf("Here's the buyer"));
-    expect(doc).toContain("An angle is the reason an ad gives this buyer to act");
-    expect(doc).toContain("Each ad needs enough spend behind it for its results to mean something");
-    expect(doc.indexOf("An angle is the reason")).toBeLessThan(doc.indexOf("1. **Money out**"));
-  });
-
-  it("never asks for more angles than there are options", () => {
-    expect(angleCount(null, 2)).toBeLessThanOrEqual(2);
-    expect(angleCount(null, 5)).toBeGreaterThanOrEqual(1);
-    expect(angleCount(research(9), 3)).toBe(3);
+  // Owner call 2026-10-28: the count is said at the ads question, and each list asks for that many.
+  it("ends every list by asking them to pick what the budget supports", () => {
+    const priced = { intake: { daily_budget_cents: 5000, currency: "USD" } };
+    const brief = renderPhaseBrief(PHASES.ANGLE_PICK, { research: priced });
+    expect(brief).toContain(`end every list by asking them to pick ${budgetAdCount(priced)}`);
+    expect(brief).not.toContain("Open your first list");
   });
 });
 
-describe("the step's own brief", () => {
-  it("asks for the menu before any options exist, and forces the tool", () => {
-    const brief = renderPhaseBrief(PHASES.ANGLE_PICK, { anglePick: null });
-    expect(brief).toContain("propose_angle_options");
-    expect(brief).toMatch(/the ideas are yours/i);
-    expect(phaseSettings(PHASES.ANGLE_PICK, { anglePick: null }).mustCall).toBe("propose_angle_options");
+/** Owner call 2026-10-28: the ads question is where the owner first hears how many ads the budget supports. */
+describe("the ads question says how many", () => {
+  const priced = { intake: { daily_budget_cents: 5000, currency: "USD" } };
+  const n = budgetAdCount(priced);
+
+  it("counts in code, in their money, and leaves room for more", () => {
+    expect(budgetSupportsLine(priced)).toBe(`Your $50 a day supports ${n} ads well, so I'd plan on ${n}. You can run more if you want.`);
+    expect(budgetSupportsLine(null)).toBe("Your budget supports 2 ads well, so I'd plan on 2. You can run more if you want.");
   });
 
-  /**
-   * ⚠️ NO FORCED TOOL ONCE THE LIST IS UP. The owner is choosing, and a turn made to call a
-   * tool would answer "what does cost_value mean?" by replacing all five options.
-   */
-  it("lets the owner talk once the options are up", () => {
-    const brief = renderPhaseBrief(PHASES.ANGLE_PICK, { anglePick: record() });
-    expect(brief).toContain("record_angle_choice");
-    expect(brief).toMatch(/just answer it/i);
-    expect(phaseSettings(PHASES.ANGLE_PICK, { anglePick: record() }).mustCall).toBe(null);
-  });
-});
-
-describe("what the concepts step is handed", () => {
-  /**
-   * ⚠️ WITHOUT THIS THE MENU IS DECORATION. The owner picks two arguments, and the concepts
-   * are written against exactly those.
-   */
-  it("carries every chosen angle into the concepts brief", () => {
-    const brief = renderPhaseBrief(PHASES.CONCEPTS, { concepts: null, anglePick: settled() });
-    expect(brief).toContain("THE ANGLES THE OWNER CHOSE");
-    expect(brief).toContain("Money out");
-    expect(brief).toContain("because they feel it");
-    expect(brief).toContain("propose_concepts");
-  });
-
-  // Recording a pick and putting the concepts up happen on the same turn, so the angle
-  // step's brief carries how a concept is written.
-  it("tells the angle step how to write the concepts it puts up after a pick", () => {
-    expect(renderPhaseBrief(PHASES.ANGLE_PICK, { anglePick: record() })).toContain("WRITING THE CONCEPTS");
+  it("puts the count under the question, in the assembled message and in the brief", () => {
+    const doc = renderOwnAdsDocument({ research: priced });
+    expect(doc.indexOf(budgetSupportsLine(priced))).toBeGreaterThan(doc.indexOf("Do you have any ad images"));
+    expect(renderPhaseBrief(PHASES.OWN_ADS, { research: priced })).toContain(budgetSupportsLine(priced));
+    expect(renderPhaseBrief(PHASES.OWN_ADS, { research: priced, ownAds: { asked_at: "t" } })).toContain(budgetSupportsLine(priced));
   });
 });

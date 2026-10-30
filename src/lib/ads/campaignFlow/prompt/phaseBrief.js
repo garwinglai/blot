@@ -7,26 +7,23 @@
 import { CONCEPT_CRAFT_V2 } from "@/lib/ads/creative/v2/conceptCraft";
 import { reviseBrief } from "@/lib/ads/creative/v2/reviseBrief";
 import { describedWriterBrief } from "@/lib/ads/creative/v3/brief";
-import { MORE_IDEAS } from "@/lib/ads/creative/v2/ideaSchema";
 import { deriveAdCapacity } from "../angles/adCapacity";
 import { isV2 } from "@/lib/ads/creative/v2/flag";
 import { USE_DISCOUNT_TEXT, LEAVE_DISCOUNT_TEXT } from "../offer/offerRecord";
 import { findPageDiscount } from "../offer/pageDiscount";
-import { GENERATE_ALL_TEXT, CONFIRM_BUILD_TEXT } from "../images/imagesRecord";
-import { creativePlan } from "../ownAds/creativePlan";
+import { GENERATE_ALL_TEXT, CONFIRM_BUILD_TEXT, DISCUSS_IMAGES_TEXT } from "../images/imagesRecord";
+import { creativePlan, budgetSupportsLine } from "../ownAds/creativePlan";
 import { ownAdsShared } from "../ownAds/ownAdConcepts";
 import { KEEP_CURRENT_TEXT, FILL_REST_TEXT, KEEP_AS_IS_TEXT } from "../ownAds/ownAdsRecord";
-import { MORE_IDEAS_TEXT, conceptsOnMenu } from "../angles/menuPicks";
-import { tagWords } from "@/lib/ads/creative/creativeTags";
 import { formatMoney } from "@/lib/utils/money";
 import { META_LIMITS } from "@/lib/ai/agents/blot/creativePhase/generation/metaLimits";
 import { PHASES } from "../phase";
 import { sayTab } from "./stepWayOut";
 import { currentStrategy } from "../strategy/strategyRecord";
-import { currentAngleOptions, chosenAngles } from "../angles/anglePickRecord";
-import { MIN_ANGLE_OPTIONS } from "../angles/anglePickSchema";
+import { chosenAngles } from "../angles/anglePickRecord";
+import { IDEAS_THINK } from "@/lib/ai/agents/blot/oneBlot/oneBlot";
 import { CONTINUE_WITHOUT_TEXT } from "../research/researchRecord";
-import { currentConcepts, chosenConcepts } from "../concepts/conceptsRecord";
+import { chosenConcepts } from "../concepts/conceptsRecord";
 import { imageChoiceFor } from "../images/imagesRecord";
 import { splitAskedGaps } from "../research/gaps";
 
@@ -241,7 +238,7 @@ function intakeBrief({ productTitle, productType, intake, intakeUnread = false }
 }
 
 function gapLine(g) {
-  const fix = g.fix?.kind === "panel" ? `button: [${g.fix.label}](${g.fix.href})`
+  const fix = g.fix?.kind === "panel" ? "its question and button print under your message on their own (renderPanelGapAsks), so never write either"
     : g.fix?.kind === "picker" ? "a picker card appears under your message"
       : "a question they answer in chat";
   return `- ${g.label}: ${g.why}. Fix: ${fix}.`;
@@ -303,6 +300,14 @@ const FIRST_ASK = "⚠️ THEY HAVE NOT SEEN THESE QUESTIONS YET. Research found
 
 function gapsBrief({ research, closedGaps, gapsFirstAsk = false }) {
   const { asked } = splitAskedGaps(research?.gaps);
+  // Only a button to open: its question prints under the message, so Blot writes the opening alone.
+  if (asked.length && asked.every((g) => g.fix?.kind === "panel")) {
+    return [
+      closedGaps?.length ? `Just fixed: ${closedGaps.join(", ")}. Say so briefly.` : null,
+      `Research is done. The one thing still missing is ${joinAnd(asked.map((g) => g.label.toLowerCase()))}, and its question prints under your message on its own, with its button.`,
+      "Write one or two sentences of opening and nothing else: what you read for them, in plain words. No question of your own and no buttons.",
+    ].filter(Boolean).join("\n");
+  }
   // "Roughly is fine" only makes sense for the ones they type. It reads as nonsense
   // against a step whose whole answer is opening a picker.
   const typed = asked.some((g) => g.fix?.kind === "ask");
@@ -358,24 +363,6 @@ function assumedFrom(research) {
 }
 
 /**
- * How a concept is written: the same guidance whether the concepts go up on the angle
- * step's turn (right after the pick) or on the concepts step's own.
- *
- * ⚠️ PRINCIPLES, NEVER EXAMPLES. Any phrase written here is one written without knowing
- * what this business sells, and a model handed one reaches for it. What goes in is how a
- * good hook works; what it says is Blot's.
- */
-const CONCEPT_CRAFT = `WRITING THE CONCEPTS. Two under each angle, strongest first. A concept is one ad: the hook it opens on, one sentence on how it makes the case, and its tags. Concepts under one angle are different ways of making the same argument, not rewordings of one line.
-THE HOOK IS THE LINE SET LARGE ON THE PICTURE, read by a stranger who has never heard of this business. It opens on something they have already lived, that they could have said to a friend last month, rather than on something only the product can show them. Short enough to read at a glance.
-EVERY CONCEPT IS A DIFFERENT AD TO META. Meta shows each ad to the people it predicts will respond and moves spend to its pick within days, and ads that look alike are treated as one ad sharing one slot. So the set is a spread, not variations: vary the picture, who it speaks to, and how the hook opens, as well as the angle. Two concepts with the same picture and new words are one test, not two. Your top picks (the ones that run if the owner hands the choice back) should each have a different picture.
-LEAN ON WHAT HAS WON, AND KEEP ONE WILDCARD. When [RESEARCH] shows what won for this product before (angles, pictures, hook types, offers), build on the winners with new executions, since a winner's own picture has already tired. Keep at least one concept on something untested, so the next winner can still be found.
-THE OFFER IS YOUR CALL PER AD. Lead with what the business already gives a new customer where it fits that ad, per [OFFER], and tag each concept with the offer it leads with (none when it leads with none).
-Use only numbers this business actually has. Who the buyer is was the owner's to say, so write to that buyer.`;
-
-/** The acknowledgement a concepts-only turn records, since its message is assembled. */
-const CONCEPTS_HEARD = "Fill `heard` with one short sentence saying back the angles they chose, in your own words. Say nothing else in your reply: the message they read is assembled from what you record.";
-
-/**
  * How many ads the v2 menu holds: what the budget runs (or the slots their own ads leave), plus
  * two alternates the owner can swap in. Owner call 2026-09-30.
  */
@@ -383,34 +370,6 @@ export function adsToWrite({ ownAds, research }) {
   const runs = creativePlan({ ownAds, research })?.slots || deriveAdCapacity(research)?.max_ads || 2;
   return { runs, write: runs + 2 };
 }
-
-/**
- * ⚠️ THE CHAT DOES NOT WRITE THE ADS, IT ASKS FOR THEM (owner call 2026-10-02). Dogfood 2026-10-01:
- * the same model, brief and checks wrote ads graded A− in the test script and B inside the chat,
- * because the chat's 150k-token turn also carried the old shot menu and the brand colors, and the
- * pictures came back "on a soft brand-purple field" in that menu's own words. The tools now write
- * the ads in their own short call (writeAdIdeas) on the brief below, so the chat and the test
- * script run one writer, and a test round says what a real campaign will get.
- */
-const ASK_THE_WRITER = "The tool writes the ads itself, from [RESEARCH] and [OFFER], on the same brief every campaign gets."
-  + " Pass owner_asked: what the owner said in this chat about what the ads should say, show or avoid, in their own words,"
-  + " or null when they said nothing about it. Never describe an ad yourself.";
-
-function anglePickV2ChatBrief() {
-  return [
-    `Put the ads worth testing up with propose_angle_options now. ${ASK_THE_WRITER}`,
-    "Fill `heard` with one short sentence saying back what they just told you and what you will do with it."
-    + " It is printed first, and it is the only place an acknowledgement can go.",
-    TALK_AFTER_THE_TOOL,
-  ].join("\n\n");
-}
-
-/**
- * ⚠️ BLOT SPEAKS AFTER THE ADS ARE UP, NEVER BEFORE (owner call 2026-10-26). The checklist is still
- * assembled from the record; what Blot writes once the tool returns becomes its opener (menuTake.js).
- * Words written before the call would land there too, ahead of ads that did not exist yet.
- */
-const TALK_AFTER_THE_TOOL = "Write nothing before you call the tool. After it returns, its result says what to write: your own take on the ads, which goes above the checklist.";
 
 const CREATIVE_DIRECTOR = "You are the creative director at the best performance ad shop in the world. This client is paying you to make Meta feed ads you would genuinely bet their money on.";
 
@@ -478,16 +437,12 @@ export function renderAdWriterBrief(kind, ctx = {}) {
   if (kind === "chat") return chatAdBrief(ctx);
   if (kind === "ideas") return chatIdeasBrief(ctx);
   if (kind === "revise") return [reviseBrief(ctx), CONCEPT_CRAFT_V2].join("\n\n");
-  if (kind === "more") {
-    return [
-      CREATIVE_DIRECTOR,
-      menuBlock(ctx.anglePick, ctx.concepts),
-      `Make ${MORE_IDEAS} more ads, each a different bet from every one already on the list, and never one of its lines again.`,
-      CONCEPT_CRAFT_V2,
-    ].filter(Boolean).join("\n\n");
-  }
   if (kind === "typed") {
-    return [chosenAnglesBlock(ctx.anglePick), "Write one or two finished ads for each of these angles, strongest first. Each ad's argument is its angle's label, word for word.", CONCEPT_CRAFT_V2].filter(Boolean).join("\n\n");
+    // One ad per angle when the owner chose them in chat (choose_campaign_angles).
+    const ask = ctx.onePerAngle
+      ? "Write one finished ad for each of these angles, in this order. Each ad's argument is its angle's label, word for word. Where words or a picture were settled with the owner, the ad uses them exactly."
+      : "Write one or two finished ads for each of these angles, strongest first. Each ad's argument is its angle's label, word for word.";
+    return [chosenAnglesBlock(ctx.anglePick), ask, CONCEPT_CRAFT_V2].filter(Boolean).join("\n\n");
   }
   return `[THIS STEP: ${PHASES.ANGLE_PICK}]\n${anglePickV2Brief(ctx)}`;
 }
@@ -507,74 +462,24 @@ function anglePickV2Brief(ctx) {
 }
 
 /**
- * [THIS STEP] for the angle menu: pick the arguments WITH the owner, before writing any ad.
- *
- * ⚠️ THE LIST IS RENDERED FROM THE RECORD, SO DO NOT WRITE IT OUT. A model retelling its
- * own list renumbers one, drops another, and offers a way out that does not exist. What the
- * owner reads is assembled from what `propose_angle_options` recorded.
+ * [THIS STEP] for the angles: talked through in chat, the way One Blot does it (owner call
+ * 2026-10-28), and recorded by choose_campaign_angles once the owner chooses. The rules for
+ * coming up with them are One Blot's own (IDEAS_THINK), so the two cannot drift apart.
  *
  * ⚠️ AND IT IS CONTEXT, NOT A MENU. Owner call 2026-09-28: the angles came back the same,
  * often in the same order, because the step was handed a checklist (a motivation menu, the
  * brand kit's pain points one per angle). [RESEARCH] is what Blot knows; the ideas are its own.
  */
-function anglePickBrief({ anglePick, concepts, creativeV2 = false, ...ctx }) {
-  const options = currentAngleOptions(anglePick);
-  const craft = creativeV2 ? CONCEPT_CRAFT_V2 : CONCEPT_CRAFT;
-  if (!options && creativeV2) return anglePickV2ChatBrief();
-  if (!options) {
-    return [
-      "WHAT WOULD YOU TEST ON THIS BUYER? Come up with the angles yourself. [RESEARCH] is what you know about"
-      + " the business, the buyer and what its campaigns have run before; the ideas are yours.",
-      `Put them up with propose_angle_options, ${MIN_ANGLE_OPTIONS} at least, in your order of preference:`
-      + " the owner can hand the choice back, and then the ones at the top are what runs.",
-      "An option is the argument: what the ad would claim, and why this buyer acts on it. Under each, two"
-      + " concepts. The owner picks concepts, and keeping one is how an angle gets chosen, so every option's"
-      + " concepts have to be ones you would run.",
-      craft,
-      "Fill `heard` with one short sentence saying back what they just told you and what you will do with it."
-      + " It is printed first, and it is the only place an acknowledgement can go.",
-      "Say nothing else in your reply. The message the owner reads is assembled from what you record,"
-      + " so writing the list out as well would print it twice.",
-    ].join("\n\n");
-  }
+function anglePickBrief({ ownAds, research }) {
+  const { runs, write } = adsToWrite({ ownAds, research });
   return [
-    "THE ANGLES ARE UP, EACH WITH ITS CONCEPTS, AND THE OWNER IS CHOOSING FROM A CHECKLIST.",
-    menuBlock(anglePick, concepts),
-    "A pick that is only concept ids (\"Generate 1 and 3\"), or the hand-it-back tab, was already recorded before"
-    + " you ran. You will not see one here.",
-    "They named angles rather than concepts → call record_angle_choice with the labels word for word, then put"
-    + " fresh concepts up for those angles with propose_concepts in the same turn.",
-    "They described an angle of their own → record it with record_angle_choice as their_own, alongside any they"
-    + " picked from the list, then put the concepts up.",
-    creativeV2
-      ? `They tapped "${MORE_IDEAS_TEXT}" → call add_angle_options, and it writes ${MORE_IDEAS} more. Everything they already checked stays as it is.`
-      : `They tapped "${MORE_IDEAS_TEXT}" → call add_angle_options with ${5} new concepts, each a different ad from every one already up. Everything they already checked stays as it is.`,
-    creativeV2
-      ? "They want a whole different set → call propose_angle_options again, with what they want different in owner_asked."
-      : "They want a whole different set → call propose_angle_options again with a new set, and say what changed.",
-    "They asked a question about one of them → just answer it. Record nothing, and do not put the list up again.",
-    "They ask to see the angles, the options or the picker again → call show_angle_picker and say nothing else.",
-    creativeV2 ? ASK_THE_WRITER : craft,
-    creativeV2 ? `${TALK_AFTER_THE_TOOL} A reply that calls no tool is simply your answer.` : CONCEPTS_HEARD,
+    "YOU ARE THEIR CREATIVE STRATEGIST, AND THIS IS WHERE THE CAMPAIGN'S ANGLES ARE DECIDED. Talk them through with the owner the way you would across the table, and help them choose.",
+    `- IDEAS. When you put angles up, ${IDEAS_THINK}: who the person is, what they are dealing with or want, and why this business is the answer for them, in your own words and as much as each one needs. Each a different person, moment or reason to buy, not one idea reworded. [RESEARCH] is everything you know about this business and what its campaigns ran before: build on what won with new executions, and keep at least one untested.`,
+    `- HOW MANY. They were told at the ads question how many the budget supports. Put up about ${write}, say which ${runs} you would run first and why, and end every list by asking them to pick ${runs}${ownAds && creativePlan({ ownAds, research })?.own ? ", since their own ads fill the rest" : ""}.`,
+    "- HOW THEY READ. List them as bullets, never numbers, each opening with a short bold name they can say back to pick it. Talk about the angle itself, not the ad yet: leave out what the picture shows and the words on it unless they ask. Share your own view where it helps them choose.",
+    "- THEY STEER. More like one, weirder, a mix of two, their own idea: talk it through with them. Shaping their own idea, say how you would make it stronger and ask.",
+    `- CHOOSING. When they say which to make, or tell you to pick, call choose_campaign_angles once with every chosen angle as you discussed it, plus exact words or a picture only where you and the owner settled them. When you pick, pick the ${runs} you would bet on. Never choose for them otherwise. Write nothing before the call. After it, follow what it returns: the ads and the question about their pictures print under your line.`,
   ].join("\n\n");
-}
-
-/**
- * What the checklist holds right now, so "more" is written against it. The chat only carries the
- * menu inside a fenced block, and a model working from that re-sent lines already up.
- */
-function menuBlock(anglePick, concepts) {
-  const up = conceptsOnMenu(anglePick, concepts);
-  if (!up.length) return null;
-  const options = currentAngleOptions(anglePick)?.options || [];
-  const line = (c) => `${c.id}. [${options[c.angle_index]?.label || c.angle || "?"}${c.tags?.picture ? `, ${tagWords(c.tags.picture)}` : ""}] ${c.hook}`;
-  return `ON THE CHECKLIST NOW (${up.length}):\n${up.map(line).join("\n")}`;
-}
-
-/** The ads on the menu now, as lines the bet picker reads ("- argument: hook"). Pure. */
-export function menuLines(anglePick, concepts) {
-  const options = currentAngleOptions(anglePick)?.options || [];
-  return conceptsOnMenu(anglePick, concepts).map((c) => `- ${options[c.angle_index]?.label || c.angle || "?"}: "${c.hook}"`);
 }
 
 /** The angles the owner chose, as the concepts are written against them. */
@@ -583,27 +488,9 @@ function chosenAnglesBlock(anglePick) {
   if (!chosen.length) return null;
   return [
     "THE ANGLES THE OWNER CHOSE, in their order:",
-    ...chosen.map((o, i) => `  ${i + 1}. ${o.label}: ${o.argument}${o.buyer_reason ? ` (why them: ${o.buyer_reason})` : ""}${o.from_owner ? " [their own]" : ""}`),
+    ...chosen.map((o, i) => `  ${i + 1}. ${o.label}: ${o.argument}${o.buyer_reason ? ` (why them: ${o.buyer_reason})` : ""}${o.from_owner ? " [their own]" : ""}`
+      + `${o.words ? `\n     Words settled with the owner: "${o.words}"` : ""}${o.picture ? `\n     Picture settled with the owner: ${o.picture}` : ""}`),
   ].join("\n");
-}
-
-/** [THIS STEP] for the concepts: write them, or help the owner choose between them. */
-function conceptsBrief({ anglePick, concepts, creativeV2 = false }) {
-  const up = currentConcepts(concepts);
-  if (!up && creativeV2) {
-    return [chosenAnglesBlock(anglePick), `Put the ads for these angles up with propose_concepts now. ${ASK_THE_WRITER}`, CONCEPTS_HEARD].filter(Boolean).join("\n\n");
-  }
-  if (!up) return [chosenAnglesBlock(anglePick), CONCEPT_CRAFT, CONCEPTS_HEARD, "Call propose_concepts."].filter(Boolean).join("\n\n");
-  return [
-    chosenAnglesBlock(anglePick),
-    `THE CONCEPTS ARE UP AND THE OWNER IS CHOOSING:\n${up.concepts.map((c) => `  ${c.id}: "${c.hook}". ${c.idea}`).join("\n")}`,
-    "They picked some → call record_concept_choice with the ids. A pick that is only ids was already recorded before you ran.",
-    "They described a concept of their own → record it as their_own under the chosen angle it argues, alongside any ids they picked.",
-    creativeV2
-      ? "They want different ones → call propose_concepts again, with what they want different in owner_asked."
-      : "They want different ones → call propose_concepts again with the whole new set and a change_summary.",
-    "They asked a question → just answer it. Record nothing, and do not list the concepts again: they are on screen.",
-  ].filter(Boolean).join("\n\n");
 }
 
 const PICTURE_SOURCE = {
@@ -620,14 +507,17 @@ const PICTURE_SOURCE = {
  */
 function imagesBrief({ concepts, images }) {
   const chosen = chosenConcepts(concepts);
-  const line = (c) => {
+  const line = (c, i) => {
     const choice = imageChoiceFor(images, c.id);
-    return `  ${c.id} "${c.hook}": ${choice ? PICTURE_SOURCE[choice.source] : "not answered yet"}`;
+    const planned = c.design?.picture ? ` Planned picture: ${c.design.picture}` : "";
+    return `  Ad ${i + 1}, ${c.angle || c.hook}: ${choice ? PICTURE_SOURCE[choice.source] : "not answered yet"}.${planned}`;
   };
   return [
-    "THE PICTURE QUESTION IS UP. For each ad the owner says where its picture comes from: their own image, a reference to copy, a description, or you make it. They can mix these however they like.",
+    "THE PICTURES ARE BEING DECIDED. For each ad the owner can talk the picture through with you, share their own image or a reference, or leave it to you.",
     `WHERE EACH AD STANDS:\n${chosen.map(line).join("\n")}`,
-    "Their answers are read before you run, so reaching you means something is still open. If they asked a question, answer it in a sentence or two. If it is unclear which ad a picture they shared is for, ask about just those, by id. Do not list the ads or the four options again: they are on screen.",
+    `WHEN THEY WANT TO TALK THEM THROUGH ("${DISCUSS_IMAGES_TEXT}", or anything like it): suggest one picture for each ad, by its number, in a line or two each: what the picture shows and the few words set on it, starting from its planned picture and making it stronger. Name colours in plain words, never a hex code. Then ask what they would change. When they agree to a picture or change one, it is recorded from what you both said before you run, so keep each suggestion concrete enough to draw.`,
+    "AN AD STILL OPEN AFTER THEY ANSWERED is one they asked you to rethink: suggest a new picture for it now, clearly different from the one you suggested before, and ask what they think. Say nothing about the ads already settled beyond a few words.",
+    "Otherwise their answers are read before you run, so reaching you means something is still open. If they asked a question, answer it in a sentence or two. If it is unclear which ad a picture they shared is for, ask about just those, by number.",
   ].join("\n\n");
 }
 
@@ -695,7 +585,7 @@ const offerBrief = ({ research }) => [
   `Their page shows money off: "${findPageDiscount(research) || "a discount"}". Ask ONE question: should the ads use it? It is the only thing you put to them this turn.`,
   "SHAPE: the ask on its own line, in bold, in the second person, ending in a question mark, and nothing else in the message is bold. Under it at most two plain sentences, then the tabs.",
   "In those sentences, say why you are checking, in their terms: a discount changes what a sale can cost them, and a banner can outlive the sale. Do not price it. What else they offer a new customer (a free trial, a guarantee) you will use where it fits, without asking, and there is no need to say so.",
-  `End with the tabs, each on its own line: ${sayTab(USE_DISCOUNT_TEXT)} then ${sayTab(LEAVE_DISCOUNT_TEXT)}.`,
+  `The two buttons, ${USE_DISCOUNT_TEXT} and ${LEAVE_DISCOUNT_TEXT}, print under your message on their own: never write them.`,
 ].join("\n\n");
 
 /**
@@ -703,15 +593,16 @@ const offerBrief = ({ research }) => [
  * research ran on, where Blot writes it after its opening line. After that, a turn reaching the
  * model is a question about it.
  */
-const ownAdsBrief = ({ ownAds }) => (ownAds?.asked_at
+const ownAdsBrief = ({ ownAds, research }) => (ownAds?.asked_at
   ? [
     "YOU ASKED WHETHER THEY HAVE AD IMAGES TO RUN. Attaching them is the answer and is read before you run, so reaching you means they said something else.",
-    `Answer what they asked in a sentence or two. Then remind them in one line: they can drop images in chat or type # to reference them, or tap ${GENERATE_ALL_TEXT} and you will make them.`,
+    `Answer what they asked in a sentence or two. Then remind them in one line how many ads the budget supports ("${budgetSupportsLine(research)}"), and that they can drop images in chat or type # to reference them, or tap ${GENERATE_ALL_TEXT} under your message and you will make them. The button prints there on its own: never write it.`,
   ].join("\n\n")
   : [
     "Ask ONE question: **Do you have any ad images you want to run?** On its own line, in bold, as written.",
-    "Under it, this line as written: \"If you do, drop them in chat or type # to reference them. If you want me to generate them, tap the button below.\"",
-    `End with the tab on its own line: ${sayTab(GENERATE_ALL_TEXT)}. Nothing else: no budget read, no cost estimate, no second question.`,
+    `Under it, how many the budget supports, as written: "${budgetSupportsLine(research)}"`,
+    "Then this line as written: \"If you do, drop them in chat or type # to reference them. If you want me to generate them, tap the button below.\"",
+    `Nothing else: no budget read, no cost estimate, no second question. The ${GENERATE_ALL_TEXT} button prints under your message on its own: never write it.`,
   ].join("\n\n"));
 
 /** The count check. Its question is assembled; a turn reaching the model is a question about it. */
@@ -880,7 +771,6 @@ export function renderPhaseBrief(phase, ctx = {}) {
       : phase === PHASES.OFFER ? offerBrief(ctx)
       : phase === PHASES.GAPS ? gapsBrief(ctx)
         : phase === PHASES.ANGLE_PICK ? anglePickBrief(ctx)
-        : phase === PHASES.CONCEPTS ? conceptsBrief(ctx)
         : phase === PHASES.IMAGES ? imagesBrief(ctx)
         : phase === PHASES.OWN_ADS ? ownAdsBrief(ctx)
         : phase === PHASES.AD_COUNT ? adCountBrief(ctx)

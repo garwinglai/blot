@@ -53,6 +53,15 @@ export const itemKey = (item) => item.source === "own_ad" || (item.source === "r
   ? item.asset_id
   : item.source === "reference" ? `ref-${item.reference_index}` : item.key || null;
 
+/**
+ * Pictures they shared that no ad uses yet. One already running as their own ad is placed, so
+ * asking which ad it goes with makes no sense (dogfood 2026-10-30). Pure.
+ */
+export function unplacedShared(research, record) {
+  const placed = new Set(ownAdItems(record).map((i) => i.asset_id).filter(Boolean));
+  return (research?.sections?.creatives?.shared || []).filter((c) => !placed.has(c.asset_id));
+}
+
 export function ownAdItems(record) {
   if (record?.answer !== "shared") return [];
   const items = Array.isArray(record.items)

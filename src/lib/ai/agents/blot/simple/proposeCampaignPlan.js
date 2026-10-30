@@ -967,7 +967,13 @@ export async function runCampaignPlanEmit({ args, context, decidedChoice = null 
       }
 
       if (!articulated?.ok || !articulated.workingDraft?.blot_decisions?.proposed_plan) {
-        return JSON.stringify({ error: "Couldn't articulate a plan from those inputs. Try restating the budget and product." });
+        // ⚠️ THE REAL REASON, NOT A GUESS (dogfood 2026-10-29). Told only "couldn't articulate a
+        // plan", Blot told the owner the Meta account had to be connected; the build had failed on a
+        // local radius with no address on file.
+        const why = String(articulated?.reason || "").replace(/^build_failed:\s*/, "");
+        return JSON.stringify(why
+          ? { error: "plan_not_built", reason: why, say_to_user: `Nothing was built. Tell the owner the reason plainly and what fixes it: ${why}` }
+          : { error: "Couldn't articulate a plan from those inputs. Try restating the budget and product." });
       }
 
       // The cascade ran concurrently, so the articulated draft doesn't yet carry

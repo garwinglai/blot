@@ -8,14 +8,11 @@
  * one tool call and six and a half minutes on the turn. All of that work was spent arguing
  * about executions of angles nobody had agreed on yet.
  *
- * So the argument is settled first, on its own, cheaply: no copy, no pictures, no art
- * direction. Blot reads the buyer out of the brand kit, says what the budget can carry, and
- * puts up more angles than there is room for. The owner picks, asks for different ones, or
- * hands the choice back. Only then does the ads step execute what was agreed, which is the
- * half it is actually good at.
+ * So the argument is settled first, cheaply, in chat (owner call 2026-10-28): Blot talks the
+ * angles through, the owner steers and chooses, and choose_campaign_angles records the ones
+ * chosen here. Only then are ads written, one per chosen angle.
  *
- * Versioned like the ads themselves: asking for a different set is a new version, so
- * "the second one" means the same angle to the owner and to the step that executes it.
+ * Versioned: a new choice is a new version, and offeredBefore reads the labels across chats.
  * Scoped to one product, like every other campaign record.
  */
 import { mergeConversationKey } from "../mergeConversationKey";
@@ -24,31 +21,7 @@ export const CAMPAIGN_ANGLE_PICK_KEY = "campaign_angle_pick";
 export const ANGLE_PICK_RECORD_VERSION = 1;
 const KEEP_VERSIONS = 5;
 
-/**
- * The tab that hands the choice back to Blot.
- *
- * ⚠️ MATCHED, NEVER INTERPRETED — the same rule `creativesRecord` learned. A button whose
- * effect depends on a model read is a button that can silently fail and re-ask. How many
- * it takes is the budget's count (angleCount), worked out where the tap is read.
- */
-export const BLOT_PICKS_TEXT = "Go with Blot's recommendation";
-// The count-bearing tab older chats still show ("Have Blot select 2").
-const OLD_BLOT_PICKS_RE = /^have blot (?:select|pick|choose) (\d+)$/;
-
 const normalize = (text) => String(text || "").trim().toLowerCase().replace(/[.!,]+$/, "");
-
-/**
- * Did they tap the hand-it-back tab? Returns `true` for the current tab, the count for an
- * older one, or null. Pure.
- */
-export function saidBlotPicks(text) {
-  const said = normalize(text);
-  if (said === normalize(BLOT_PICKS_TEXT)) return true;
-  const match = said.match(OLD_BLOT_PICKS_RE);
-  if (!match) return null;
-  const n = Number.parseInt(match[1], 10);
-  return Number.isInteger(n) && n > 0 ? n : null;
-}
 
 export function readAnglePickRecord(conversation, { productId } = {}) {
   const record = conversation?.metadata?.[CAMPAIGN_ANGLE_PICK_KEY];

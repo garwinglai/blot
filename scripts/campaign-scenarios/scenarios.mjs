@@ -15,8 +15,6 @@
 export const CONTINUE = "<continue without>";
 /** The images step's way out: Blot makes every picture. */
 export const NO_IMAGES = "<blot generates>";
-/** The concepts step's way out: Blot picks the concepts. */
-export const CONCEPT_PICKS = "<blot picks the concepts>";
 /**
  * ⚠️ THE ANGLE_PICK BEAT LANDED 2026-09-24 AND EVERY SCENARIO STOPPED DEAD AT IT.
  * The step shows the angles and waits, so a run with no answer for it reports "no answer

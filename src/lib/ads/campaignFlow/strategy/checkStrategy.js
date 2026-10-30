@@ -102,7 +102,7 @@ export function withSourcedFindings(strategy, sections) {
  * @param {string|null} pageUrl           the product's page link as it stands now
  * @param {string|null} ownerDestination  where the owner said leads go, if they did
  */
-export function checkStrategy({ strategy, sections, math, priced, pageUrl = null, ownerDestination = null, offer = null, typed = "" }) {
+export function checkStrategy({ strategy, sections, math, priced, pageUrl = null, ownerDestination = null, offer = null, typed = "", hasStreetAddress = null }) {
   const s = sections || {};
   const errors = [];
   const warnings = [];
@@ -122,6 +122,14 @@ export function checkStrategy({ strategy, sections, math, priced, pageUrl = null
 
   const g = strategy.geo;
   if (g.scope === "city" && !g.cities.length) errors.push("A city campaign needs its cities.");
+  /**
+   * ⚠️ A RADIUS NEEDS A STREET ADDRESS, AND THE BUILD WOULD FAIL AFTER THE OWNER AGREED (dogfood
+   * 2026-10-29, Harbor). Local with nothing on file reached build_campaign, which cannot target a
+   * radius from no point, so nothing was built. Caught here, where Blot can still change it.
+   */
+  if (g.scope === "local" && hasStreetAddress === false) {
+    errors.push("A local radius needs the business's street address located on a map, and there isn't one on file. Use scope city with the city or cities they serve, from [RESEARCH] or what they said, or ask them for the street address first.");
+  }
   if (g.scope === "regional" && !g.states.length) errors.push("A regional campaign needs its states.");
   if (g.scope === "international" && !g.countries.length) errors.push("An international campaign needs its countries.");
 
