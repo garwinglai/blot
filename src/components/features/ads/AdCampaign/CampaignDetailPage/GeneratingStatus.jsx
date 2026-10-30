@@ -34,7 +34,7 @@ const FOLDED_WIDTH = 44;
  * StopGeneratingModal. It is a square, not an ✕: an ✕ next to a progress indicator reads
  * as "dismiss this", and dismissing is the opposite of what it does.
  */
-export default function GeneratingStatus({ onViewAds, onCancel, done = 0, total = 0, ads = [], onGoToAd = null, startedAt = null }) {
+export default function GeneratingStatus({ onViewAds, onCancel, done = 0, total = 0, inBuild = null, ads = [], onGoToAd = null, startedAt = null }) {
   const [stopping, setStopping] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [open, setOpen] = useState(true);
@@ -79,6 +79,7 @@ export default function GeneratingStatus({ onViewAds, onCancel, done = 0, total 
           <GeneratingPanelBody
             {...shared}
             width={OPEN_WIDTH - 2}
+            inBuild={inBuild}
             ads={ads}
             onGoToAd={onGoToAd}
             onViewAds={onViewAds}

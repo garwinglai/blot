@@ -14,6 +14,20 @@ export function expectedMinutes(total) {
   return { low: rounds + 1, high: rounds + 3 };
 }
 
+/**
+ * How many ads THIS build makes, which is what the time depends on.
+ *
+ * ⚠️ NOT THE DRAFT'S TOTAL (dogfood 2026-10-30). Two ads built into an 8-ad draft said "Usually 5
+ * to 7 min", the range for 10. The build records what it owes when it starts (startGeneration:
+ * total minus the ads already complete); with no record, what is still not done. Pure.
+ */
+export function adsInBuild(progress, { done = 0, total = 0 } = {}) {
+  const t = Number(progress?.total);
+  const c = Number(progress?.completed);
+  if (Number.isFinite(t) && t > 0) return Math.max(0, t - (Number.isFinite(c) ? c : 0));
+  return Math.max(0, total - done);
+}
+
 /** "1:05", or "1:02:05" past an hour. */
 export function formatElapsed(seconds) {
   const s = Math.max(0, Math.floor(seconds || 0));

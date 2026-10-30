@@ -17,8 +17,9 @@ import { etaLine, formatElapsed } from "./generatingEta";
  * ⚠️ FIXED WIDTH ON PURPOSE. The aside animates its own width when it folds; at a fixed width
  * this content is clipped as it closes instead of reflowing into a squashed column mid-slide.
  */
-export default function GeneratingPanelBody({ width, stopping, done, total, elapsed = 0, ads, onGoToAd, onViewAds, onStop }) {
-  const eta = stopping ? null : etaLine(total, elapsed);
+export default function GeneratingPanelBody({ width, stopping, done, total, inBuild = null, elapsed = 0, ads, onGoToAd, onViewAds, onStop }) {
+  // The range is for the ads this build makes, not every ad on the draft (adsInBuild).
+  const eta = stopping ? null : etaLine(inBuild ?? total, elapsed);
   const count = stopping ? "Finishing the one in progress" : total > 0 ? `${done} of ${total} ready` : "Getting started";
   return (
     <div className="flex h-full flex-col" style={{ width }}>

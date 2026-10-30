@@ -31,6 +31,7 @@ import PlanAdSetsTab from "./PlanAdSetsTab";
 import DraftBuilder from "./DraftBuilder";
 import { AutoAgentChip } from "./AutoAgent";
 import GeneratingStatus from "./GeneratingStatus";
+import { adsInBuild } from "./generatingEta";
 import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
 import { getAdSetCoverage } from "@/lib/ads/plan/adSetReadiness";
 import { buildCompleteness } from "@/lib/ads/plan/completeness";
@@ -1227,6 +1228,8 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
                 onCancel={handleCancelGeneration}
                 done={creativesCompleteCount}
                 total={creativesTotal}
+                // The time range is for the ads this build makes, not the whole draft.
+                inBuild={adsInBuild(getPhaseState(readinessCohort?.locked_state).generation_progress, { done: creativesCompleteCount, total: creativesTotal })}
                 // One row per ad, ticked as it lands; a finished one opens read-only.
                 ads={ads}
                 onGoToAd={goToAd}
