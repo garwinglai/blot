@@ -52,7 +52,7 @@ export const REGEN_ANSWERS = "Their answer goes to propose_ad_regeneration with 
   + "'up to you' as owner_said; on a carousel, the one card they named as card_number.";
 
 /** How each kind of answer reaches build_ad_from_idea. */
-export const BUILD_ANSWERS = "Their answer goes to build_ad_from_idea: what they said (an angle, a picture) quoted in "
-  + "owner_said; an image to build from as reference_image_name with reference_mode; their own finished ad as "
+export const BUILD_ANSWERS = "Their answer goes to build_ad_from_idea: what they said quoted in owner_said, the angle "
+  + "you settled with them in angle (on 'you pick', the one you would bet on), a picture you agreed in picture; an image to build from as reference_image_name with reference_mode; their own finished ad as "
   + "own_ad_image_name; another take on one of the campaign's ads ('like Ad 2 but different') as new_take_on_ad; "
-  + "'you pick' with none of these. Wanting ideas to pick from is propose_ad_ideas.";
+  + "'you pick' with your own angle. When they want ideas to pick from, talk the angles through with them first.";

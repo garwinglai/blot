@@ -8,38 +8,38 @@ describe("Blot owns the ideas and the decisions", () => {
   it("keeps stable numbers, makes every ad in one call, and reads the one [BUSINESS CONTEXT]", () => {
     const block = oneBlotBlock();
     // Dogfood 2026-10-27: numbers across several lists were misread, so angles are bullets picked by name.
-    expect(block).toMatch(/List them as bullets, never numbers, each opening with a short bold name/);
+    expect(block).toMatch(/List them as bullets, never numbers/);
     expect(block).toMatch(/say in one line which ads you are making, by name/);
     // Dogfood 2026-10-27: a per-idea recipe (picture, words, why, then "first" and "riskier bet") came back
     // as the same skeleton every reply. The goal is stated, the shape is Blot's.
-    expect(block).toMatch(/who the person is, what they are dealing with or want, and why this business is the answer/);
     expect(block).not.toMatch(/riskier bet/);
     expect(block).toMatch(/call make_ads ONCE with every ad they chose/);
     expect(block).toMatch(/what the owner said in this chat/);
-    expect(block).toMatch(/\[THE CLIENT\] in \[BUSINESS CONTEXT\]/);
+    expect(block).toMatch(/\[THE CLIENT\] is what is true/);
     // Dogfood 2026-10-27: "make 3 ads for me" drew three blind; ideas come first unless they said what or "you pick".
     expect(block).toMatch(/is a request for your ideas first/);
   });
 
   // The main path since 2026-10-30: no switch, every plain chat with no campaign in play (runBlot).
-  it("swaps the ideas tool and the ad tool for make_ads in plain chat", () => {
-    const images = { propose_ad_ideas: 1, generate_ad: 2, edit_image: 3 };
+  it("swaps the ad tool for make_ads in plain chat", () => {
+    const images = { generate_ad: 2, edit_image: 3 };
     expect(withOneBlot(images, {})).toBe(images);
     const swapped = withOneBlot(images, { oneBlot: true });
     expect(Object.keys(swapped).sort()).toEqual(["edit_image", "make_ads"]);
   });
 });
 
-// Eval 2026-10-28: thinking the buyers through in the one call tied a separate read_buyers call on
-// grade and spoke first in 10s, not 29s, so that call is gone.
-describe("the buyers are thought through in the one call", () => {
-  it("thinks the buyers through first, before ideas and before it picks, at high effort", () => {
+// Owner call 2026-10-30: a role, not a recipe. The per-buyer checklist came back as every angle's
+// outline, so Blot is told who it is and how each angle reads, at high effort.
+describe("the angles come from a senior media buyer, not a checklist", () => {
+  it("names the role and spells each angle out, with no per-buyer checklist", () => {
     const block = oneBlotBlock();
-    expect(block).toMatch(/In your thinking, work out the different people who buy this/);
-    expect(block).toMatch(/never where one comes from/);
-    expect(block).toMatch(/at least two angles are buyers or moments \[THE CLIENT\] never mentions/);
-    expect(block).toMatch(/When you pick, think the buyers through first too/);
-    expect(block).not.toMatch(/read_buyers/);
+    expect(block).toMatch(/You're a senior media buyer who has run Meta ads for hundreds of businesses like this one/);
+    expect(block).toMatch(/a bold line that tells the owner plainly who it targets and what they get, in your own words/);
+    expect(block).toMatch(/never the same bet twice/);
+    expect(block).not.toMatch(/market to …/);
+    expect(block).toMatch(/When you pick, pick the angles the same way/);
+    expect(block).not.toMatch(/the moment it hurts|what they tried|afraid of|who else has a say|never mentions|read_buyers/);
     expect(ONE_BLOT_TIER).toBe("high");
   });
 });

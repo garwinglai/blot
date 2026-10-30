@@ -34,7 +34,7 @@
  * an image the owner already has — they cannot produce a campaign creative, so
  * holding them would only take away something harmless.
  */
-export const STUDIO_AD_TOOLS = ["edit_image", "propose_ad_ideas", "generate_ad", "replicate_ad", "compose_images"];
+export const STUDIO_AD_TOOLS = ["edit_image", "generate_ad", "replicate_ad", "compose_images"];
 
 /**
  * Is this turn building a NEW campaign?
@@ -77,12 +77,8 @@ function redirect(toolName) {
 export function holdStudioToolsDuringBuild(tools, ctx) {
   if (!isCampaignBuildTurn(ctx)) return tools;
   const next = { ...tools };
-  // ⚠️ IDEAS FOR A DRAFT'S OWN AD ARE NOT A LOOSE CHAT IMAGE: with a draft in scope, a pick builds
-  // into that ad (migration item 3, 2026-10-02), so propose_ad_ideas stays open for it.
-  const draftInScope = Boolean(ctx.creativePhasePlanId || (ctx.plan && ctx.planId));
   for (const name of STUDIO_AD_TOOLS) {
     if (!next[name]) continue;
-    if (name === "propose_ad_ideas" && draftInScope) continue;
     next[name] = { ...next[name], execute: async () => redirect(name) };
   }
   return next;

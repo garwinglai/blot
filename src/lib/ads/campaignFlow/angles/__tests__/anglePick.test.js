@@ -52,10 +52,10 @@ describe("the angle step, in chat", () => {
   const research = { budget: { ad_capacity: { max_ads: 3 } } };
   const brief = renderPhaseBrief(PHASES.ANGLE_PICK, { research });
 
-  it("thinks the buyers through first, on One Blot's own rules", () => {
-    expect(brief).toMatch(/In your thinking, work out the different people who buy this/);
-    expect(brief).toMatch(/at least two angles are buyers or moments \[THE CLIENT\] never mentions/);
-    expect(brief).toMatch(/bullets, never numbers, each opening with a short bold name/);
+  it("comes up with angles on One Blot's own rules", () => {
+    expect(brief).toMatch(/You're a senior media buyer/);
+    expect(brief).toMatch(/bullets, never numbers\. Each opens with a bold line that tells the owner plainly who it targets/);
+    expect(brief).not.toMatch(/the moment it hurts|never mentions/);
   });
 
   it("records the choice with one tool, and prints nothing of a menu", () => {

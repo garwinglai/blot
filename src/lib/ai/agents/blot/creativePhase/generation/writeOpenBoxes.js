@@ -48,18 +48,28 @@ async function describedBox(ctx, box, product) {
   return { ideas: [{ ...idea, argument: box.angle?.label || idea.argument }] };
 }
 
-/** @returns {Promise<object[]>} the draft's creatives after the write (unchanged when nothing needed it) */
-export async function writeOpenBoxes(ctx, { plan, creatives = [], boxes = null }) {
+/** An open box with nothing to go on: no angle, no reference. Pure. */
+export const isBlankBox = (box) => needsWriting(box) && !box?.angle?.label && !isReferenceBox(box);
+
+/**
+ * `angles`: ad_index → the angle Blot chose for a blank box in chat (one angle engine, 2026-10-30).
+ * @returns {Promise<object[]>} the draft's creatives after the write (unchanged when nothing needed it)
+ */
+export async function writeOpenBoxes(ctx, { plan, creatives = [], boxes = null, angles = null }) {
   const toWrite = (boxes || creatives).filter(needsWriting);
   if (!toWrite.length) return creatives;
   const product = planProduct(plan);
   // ⚠️ ADS WITH NOTHING TO GO ON ARE WRITTEN TOGETHER (2026-10-05). Written one call each, side by
   // side, each saw only the ads already there, so two added ads could make the same bet as each
   // other. One call writes them as a set: each a different bet from the rest and from the campaign.
-  const blank = toWrite.filter((b) => !b.angle?.label && !isReferenceBox(b));
+  const blank = toWrite.filter(isBlankBox);
   const own = toWrite.filter((b) => !blank.includes(b));
+  // The angles Blot chose, one per blank box in order; the writer picks only when there are none
+  // (a build resumed with no chat turn).
+  const chosen = blank.map((b) => String(angles?.get?.(b.ad_index) || "").trim());
+  const fromChat = chosen.every(Boolean) ? chosen : null;
   const together = blank.length
-    ? writeChatIdeas(ctx, { product, kind: "chat", count: blank.length, alreadyMade: otherAdLines(creatives, null) })
+    ? writeChatIdeas(ctx, { product, kind: "chat", count: blank.length, angles: fromChat, alreadyMade: otherAdLines(creatives, null) })
       .then((r) => blank.map((b, i) => [b.ad_index, r.ideas?.[i] || null]))
       .catch((err) => {
         console.warn("[writeOpenBoxes] write failed, the boxes build as they are", { count: blank.length, err: err?.message });

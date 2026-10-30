@@ -50,10 +50,11 @@ describe("makeChatAds", () => {
     expect(writeAdIdeas.mock.calls[0][0].prompt).toMatch(/WHAT THIS CAMPAIGN HAS ALREADY TESTED[\s\S]*Half the cost/);
   });
 
-  it("draws picked ideas as offered, without writing again", async () => {
-    const out = await makeChatAds(ctx, { product, ideas: [idea({ argument: "Picked" })], ownerSaid: "Make idea 1", aspectRatio: "4:5" });
-    expect(writeAdIdeas).not.toHaveBeenCalled();
-    expect(out.ads[0].ad.label).toBe("Picked");
+  it("writes one ad per angle Blot settled in chat, in order (one angle engine, 2026-10-30)", async () => {
+    await makeChatAds(ctx, { product, angles: ["Host the holidays", "No project managing"], ownerSaid: "those two", aspectRatio: "4:5" });
+    const { prompt, schema } = writeAdIdeas.mock.calls[0][0];
+    expect(prompt).toContain("THE ANGLES, settled with the owner in this chat:\n1. Host the holidays\n2. No project managing");
+    expect(schema.shape.ads._def.exactLength?.value ?? schema.shape.ads._def.minLength?.value).toBe(2);
   });
 
   it("draws on the v2 road inside the chat's budget and names the card by the ad", async () => {
@@ -153,22 +154,11 @@ describe("a new take on an ad the campaign has (2026-10-05)", () => {
   });
 });
 
-describe("ideas for a campaign's ad never offer one of its ads again (dogfood 2026-10-05)", () => {
-  it("drops an idea still re-arguing an ad, and keeps a set with nothing left", async () => {
-    const { withoutRepeats } = await import("../makeChatAds");
-    const made = ['- One product photo becomes 20 ad creatives in 10 minutes: "1 photo in. 20 ads out." | picture: a grid'];
-    const set = { ads: [{ argument: "Agency-level work without the retainer", on_image_words: "Agency vs. Blot" }, { argument: "One product photo becomes 20 different ad creatives in ten minutes", on_image_words: "1 photo. 20 ads. 10 minutes." }] };
-    expect(withoutRepeats(set, made).ads.map((a) => a.on_image_words)).toEqual(["Agency vs. Blot"]);
-    const lone = { ads: [set.ads[1]] };
-    expect(withoutRepeats(lone, made)).toBe(lone);
-  });
-});
-
 describe("the writer chooses its own bets, with the facts judged (owner call 2026-10-11)", async () => {
   const { writeChatIdeas } = await import("../makeChatAds");
-  it("writes ideas on the one brief and hands the writer the research for the truth judge", async () => {
-    await writeChatIdeas(ctx, { product, kind: "ideas", count: 3 });
-    expect(writeAdIdeas.mock.calls[0][0].prompt).toContain("Offer 3, each a different angle");
+  it("writes on the one brief and hands the writer the research for the truth judge", async () => {
+    await writeChatIdeas(ctx, { product, kind: "chat", count: 3 });
+    expect(writeAdIdeas.mock.calls[0][0].prompt).toContain("Make 3 ads.");
     expect(writeAdIdeas.mock.calls[0][0]).toHaveProperty("research");
   });
 });

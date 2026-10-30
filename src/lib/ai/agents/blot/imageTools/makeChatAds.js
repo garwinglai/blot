@@ -20,7 +20,6 @@ import { checkV2Concepts, photoFaults } from "@/lib/ads/campaignFlow/strategy/ch
 import { repeatsAnAd } from "@/lib/ads/creative/v2/repeatsAnAd";
 import { judgeRepeats } from "@/lib/ads/creative/v2/sameBet";
 import { offeredBefore } from "@/lib/ads/creative/v2/offeredBefore";
-import { findAngles } from "@/lib/ads/creative/v2/findAngles";
 import { saysTheSame } from "@/lib/ads/creative/v2/repeatsAnAd";
 import { samePicture } from "@/lib/ads/creative/v2/reviseAd";
 import { copiesReference, deviceInPhoto } from "@/lib/ads/creative/v2/reference/referenceBrief";
@@ -65,12 +64,6 @@ export function sameTake(ideas = [], ads = null) {
   });
 }
 
-/** The set without ideas that repeat an ad already made, when any are left. Pure. */
-export function withoutRepeats(object, alreadyMade = []) {
-  const ads = (object?.ads || []).filter((idea) => !repeatsAnAd([idea], alreadyMade).length);
-  return ads.length && ads.length < (object?.ads || []).length ? { ...object, ads } : object;
-}
-
 /** One written idea as the ad renderV2Creative draws. Pure. */
 export function ideaToAd(idea) {
   const concept = ideaToConcept(idea);
@@ -78,15 +71,16 @@ export function ideaToAd(idea) {
 }
 
 /**
- * Writes ideas with the one writer: "ideas" (a range to pick from) or "chat" (ads to draw now).
+ * Writes ads with the one writer. `angles`: the ones Blot settled with the owner in chat, one ad
+ * each (chosenAngles.js). Without them the writer picks, reading what the owner has seen.
  * @returns {Promise<{ ideas: object[], checkThese: string[], research: object }>}
  */
-export async function writeChatIdeas(context, { product, kind = "chat", ownerSaid = null, resultsSay = null, count = 1, alreadyMade: given = null, copy = true, reference = null, screen = false, carousel = false, newTakeOf = null }) {
+export async function writeChatIdeas(context, { product, kind = "chat", angles = null, ownerSaid = null, resultsSay = null, count = 1, alreadyMade: given = null, copy = true, reference = null, screen = false, carousel = false, newTakeOf = null }) {
   // `given`: the draft's own ads, when the ideas are for a campaign being built (a different bet
   // from each). Otherwise only a live campaign's history counts; plain chat reads none.
   // A new take and a picked ad made a carousel keep their argument, and a reference sets the ad,
-  // so only fresh bets read what the owner has seen.
-  const fresh = !newTakeOf && !reference && !carousel;
+  // so only fresh bets read what the owner has seen. Angles from the chat are already chosen.
+  const fresh = !newTakeOf && !reference && !carousel && !angles?.length;
   const [research, alreadyMade, offered] = await Promise.all([
     researchForAd(context, product.productId),
     given || (context.activeCampaignId ? adsAlreadyMade(context) : []),
@@ -96,8 +90,6 @@ export async function writeChatIdeas(context, { product, kind = "chat", ownerSai
   const typed = ownerSaid || "";
   const productTitle = research?.sections?.product?.title || product.title;
   const meter = meterOf(context)("creative");
-  // Fresh bets are found from the buyer before the writer reads the facts (findAngles.js).
-  const angles = fresh ? await findAngles({ research, count, ownerAsked: typed, offered, alreadyMade, resultsSay, meter }) : null;
   const prompt = adWriterPrompt({
     kind, research, productTitle,
     offer, ownerAsked: typed, count, alreadyMade, resultsSay, imageOnly: !copy, reference, screen, carousel, offered, angles,
@@ -112,13 +104,9 @@ export async function writeChatIdeas(context, { product, kind = "chat", ownerSai
   ];
   // Ideas for a campaign's ad must be new bets; a reworded repeat takes judgment (sameBet.js).
   const judge = alreadyMade.length ? (o) => judgeRepeats(o.ads, alreadyMade, { meter }) : null;
-  const written = await writeAdIdeas({ prompt, schema: carousel ? carouselIdeasSchema(count) : chatIdeasSchema(count, { copy }), check, judge, research, meter, repairs: 1, deadline: writerDeadline(context, { drawing: kind !== "ideas" }) });
-  const { firstFaults } = written;
-  // ⚠️ AN IDEA STILL RE-ARGUING ONE OF THE CAMPAIGN'S ADS IS NEVER OFFERED (dogfood 2026-10-05: Ad 2
-  // came back as idea 3 for Ad 3). The rest are offered. Ads written to build (kind "chat") each fill
-  // a box by position, so they all stay, a fault reported.
-  const object = kind === "ideas" ? withoutRepeats(written.object, alreadyMade) : written.object;
-  const faults = object === written.object ? written.faults : check(object);
+  const written = await writeAdIdeas({ prompt, schema: carousel ? carouselIdeasSchema(count) : chatIdeasSchema(count, { copy }), check, judge, research, meter, repairs: 1, deadline: writerDeadline(context, { drawing: true }) });
+  // Each ad fills a box by position, so a repeat stays, its fault reported.
+  const { firstFaults, object, faults } = written;
   if (firstFaults.length) {
     await recordCheckRejection({ supabase: context.supabase, userId: context.userId, conversationId: context.conversationId, conversation: context.conversation, tool: `ad_writer:${kind}`, errors: firstFaults }).catch(() => {});
   }
@@ -183,14 +171,14 @@ async function makeDescribedAds(context, { product, description, count, aspectRa
 const DESCRIBED_ASK = "This is their ad as they described it, with nothing added and no words on it, since they wrote none. Ask in one short line whether they want a line on it.";
 
 /**
- * Writes (unless the ideas were already offered and picked) and draws.
+ * Writes and draws. `angles`: the ones Blot settled in chat, one ad each.
  * @returns {Promise<{ ads: { entry: object|null, idea: object, ad: object, error?: string }[], checkThese: string[] }>}
  */
-export async function makeChatAds(context, { product, ideas = null, ownerSaid, picture = null, resultsSay = null, count = 1, aspectRatio, progress = null, reference = null, screenUrl = null }) {
-  if (picture && !ideas?.length && !reference) {
+export async function makeChatAds(context, { product, angles = null, ownerSaid, picture = null, resultsSay = null, count = 1, aspectRatio, progress = null, reference = null, screenUrl = null }) {
+  if (picture && !angles?.length && !reference) {
     return makeDescribedAds(context, { product, description: theirOwnWords(context.history, picture), count, aspectRatio, progress, screenUrl });
   }
-  const written = ideas?.length ? { ideas, checkThese: [], research: null } : await writeChatIdeas(context, { product, ownerSaid, resultsSay, count, copy: Boolean(context.activeCampaignId), reference, screen: Boolean(screenUrl) });
+  const written = await writeChatIdeas(context, { product, angles, ownerSaid, resultsSay, count: angles?.length || count, copy: Boolean(context.activeCampaignId), reference, screen: Boolean(screenUrl) });
   progress?.next?.();
   const ads = await drawChatAds(context, { ideas: written.ideas, product, aspectRatio, research: written.research, reference, screenUrl });
   return { ads, checkThese: written.checkThese };

@@ -11,14 +11,8 @@ export const GENERATE_AD_INPUT = {
   product_name: z.string().max(120).optional().describe("The product's name, when the owner named it in prose and you have no id. Resolved against their catalog server-side."),
   product_image_urls: z.array(z.string().url()).optional().describe("ONLY a photo of the product the owner attached this conversation. Never a logo, a competitor ad or a running ad: whatever is here is drawn as the product."),
   screen_image_url: z.string().url().optional().describe("A picture the owner attached that should appear ON a phone, laptop or screen inside the ad, reproduced exactly. Not the product, not a style reference."),
-  idea_numbers: z.array(z.number().int().min(1)).optional().describe(
-    "The ideas the owner picked from the ones propose_ad_ideas offered, by number ('the second one' is [2], 'all of them' is every number). Each is drawn exactly as offered, unless they changed it (change). Leave off for anything else.",
-  ),
-  combine: z.boolean().optional().describe(
-    "True when they want the picked ideas mixed into ONE ad ('combine 1 and 3', 'the first with the third's picture'). Put what to take from each in change when they said. Leave off to make one ad per idea.",
-  ),
-  change: z.string().max(400).optional().describe(
-    "When they picked an idea AND changed it ('the third one, but early morning with coffee'), what they changed, in their words. The idea is rewritten with it. Leave off for a plain pick.",
+  angles: z.array(z.string().max(600)).max(MAX_CHAT_ADS).optional().describe(
+    "One per ad, in order: the angle you and the owner settled in this chat (who to market to and why they would buy), as you discussed it. On 'you pick', the one you would bet on. A mix of two is one angle that keeps something of each. Leave off only for an ad the owner described themselves (picture).",
   ),
   owner_said: z.string().max(600).optional().describe(
     "What the OWNER said about this ad, quoted: their request ('make an ad about how fast it ships') or their reply to your one question ('just make it'). REQUIRED. Quote them, never write it yourself.",
@@ -29,14 +23,14 @@ export const GENERATE_AD_INPUT = {
   results_say: z.string().max(300).optional().describe(
     "On a live campaign only: what the results say this new ad should try, in one or two plain sentences ('the two price ads are tiring; nothing has tested the buyer's morning'). Leave it off in plain chat.",
   ),
-  count: z.number().int().min(1).max(MAX_CHAT_ADS).optional().describe(`How many ads, when the owner asked for more than one (at most ${MAX_CHAT_ADS}). They are written together as different bets, in ONE call. Default 1.`),
+  count: z.number().int().min(1).max(MAX_CHAT_ADS).optional().describe(`Only for an ad the owner described (picture): how many versions of it. Otherwise it is one ad per angle. Default 1.`),
   aspect_ratio: z.enum(AD_IMAGE_ASPECTS).optional().describe("'4:5' portrait (the default, more of the feed) or '1:1' square when they ask for square."),
 };
 
 export const ASK_FIRST =
-  "Don't make it yet. Outside a campaign, call propose_ad_ideas to offer a few angles to pick from. "
-  + "On a live campaign, say in one line what you would test and why the results point there, then ask ONE short question: an idea or picture in mind, or should you pick? "
-  + "Then call this again with their reply quoted in owner_said. 'You pick' is a full answer. "
+  "Don't make it yet. Talk the angles through first: which you would make first and why "
+  + "(on a live campaign, why the results point there), then ask which they want, or whether they have an idea or picture in mind. "
+  + "Then call this again with their reply quoted in owner_said and the chosen angles. 'You pick' is a full answer. "
   + "If their request already says what the ad should argue or show, skip the question and quote the request. "
   + "Never ask them for a photo of the product: it is on file.";
 

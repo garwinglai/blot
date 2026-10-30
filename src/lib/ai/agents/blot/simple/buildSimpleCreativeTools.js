@@ -69,8 +69,8 @@ export function buildSimpleCreativeTools(ctx = {}) {
     // first: the count was sized off the budget, so Blot gives its read before
     // calling it. See the ADDING AN AD beat in the creative prompt.
     add_ad: createAddAdTool(ctx),
-    // An ad with no idea yet (added after the lock) is built from the idea the owner picks
-    // from propose_ad_ideas.
+    // An ad with no idea yet (added after the lock) is built from the angle Blot and the owner
+    // settle in chat.
     build_ad_from_idea: createBuildAdFromIdeaTool(ctx),
   };
 }

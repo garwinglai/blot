@@ -29,10 +29,11 @@ describe("telling one picture apart from a campaign", () => {
     expect(buildAdScopeBlock(true)).toMatch(/belongs to it/);
   });
 
-  it("offers ideas for an ad, draws a pick as offered, and never writes the ad itself", () => {
+  it("talks the angles through itself, passes the pick to generate_ad, and never writes the words", () => {
     expect(idle()).toMatch(/A short reply to your own question answers that question/);
-    expect(idle()).toMatch(/propose_ad_ideas/);
-    expect(idle()).toMatch(/idea_numbers/);
+    expect(idle()).toMatch(/You're a senior media buyer/);
+    expect(idle()).toMatch(/generate_ad with the chosen angles/);
+    expect(idle()).not.toMatch(/propose_ad_ideas|idea_numbers|\$\{/);
     expect(idle()).toMatch(/free creation/);
     expect(idle()).toMatch(/never write them yourself/);
     expect(idle()).not.toMatch(/text_owner_said/);

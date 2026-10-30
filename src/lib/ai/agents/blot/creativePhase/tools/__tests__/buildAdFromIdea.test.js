@@ -1,13 +1,13 @@
 /**
- * Item 3 of the v2 migration: an ad added to a draft is built from an idea the owner picks. The
- * idea goes into the box, and the background build is started for that ad only.
+ * Item 3 of the v2 migration: an ad added to a draft is built from the angle Blot and the owner
+ * settled in chat (one angle engine, 2026-10-30). The ad writer writes it into the box, and the
+ * background build is started for that ad only.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const draft = { creatives: [], locked: {} };
 const patches = [];
 const writeChatIdeas = vi.fn();
-let offered = { planId: null, adIndex: null, ideas: [] };
 
 vi.mock("../sharedHelpers", () => ({
   verifyPlan: async (_s, _u, planId) => (planId === "plan1" ? { ok: true, plan: { id: "plan1", plan_data: {} } } : { ok: false, error: "plan_not_found" }),
@@ -17,7 +17,6 @@ vi.mock("../sharedHelpers", () => ({
 }));
 vi.mock("@/lib/ai/agents/blot/imageTools/makeChatAds", () => ({ writeChatIdeas: (...a) => writeChatIdeas(...a) }));
 vi.mock("@/lib/ai/agents/blot/imageTools/imageProgress", () => ({ startImageProgress: () => ({ finish: () => {}, clear: () => {} }) }));
-vi.mock("@/lib/ads/creative/v2/chatAdIdeas", async (orig) => ({ ...(await orig()), readChatAdIdeas: () => offered }));
 const readReference = vi.fn(async () => ({ kind: "review card", words: [] }));
 vi.mock("@/lib/ads/creative/v2/reference/readReference", () => ({ readReference: (...a) => readReference(...a) }));
 vi.mock("@/lib/billing/credits", () => ({ meterFor: () => null }));
@@ -39,38 +38,30 @@ const run = (input, ctx = {}) => createBuildAdFromIdeaTool({ supabase: {}, userI
 beforeEach(() => {
   draft.creatives = [built(0), built(1), { ad_index: 2, ad_set_index: 0, status: "empty" }];
   patches.length = 0;
-  offered = { planId: "plan1", adIndex: 2, ideas: [idea("Straight answers"), idea("No retainer")] };
   writeChatIdeas.mockReset().mockResolvedValue({ ideas: [idea("Blot's own")] });
 });
 
 describe("build_ad_from_idea", () => {
-  it("writes the picked idea into the ad and starts a build for that ad only", async () => {
-    const out = await run({ idea_number: 2 });
+  it("writes the chosen angle into the ad and starts a build for that ad only", async () => {
+    writeChatIdeas.mockResolvedValue({ ideas: [idea("No retainer")] });
+    const out = await run({ angle: "No retainer: the owner turned away by agencies", owner_said: "the no retainer one" });
     expect(out).toMatchObject({ ok: true, building: "Ad 3", argues: "No retainer" });
+    expect(writeChatIdeas.mock.calls[0][1]).toMatchObject({ kind: "chat", count: 1, angles: ["No retainer: the owner turned away by agencies"], ownerSaid: "the no retainer one" });
+    expect(Array.isArray(writeChatIdeas.mock.calls[0][1].alreadyMade)).toBe(true);
     expect(isV2(draft.creatives[2].angle)).toBe(true);
     expect(draft.creatives[2].agreed_copy.headline).toBe("No retainer, today");
     expect(patches[0]).toMatchObject({ status: "generating", generation_only_ad_indexes: [2], canceled_at: null, generation_progress: { total: 1, completed: 0 } });
+  });
+
+  it("carries a picture agreed in chat after what the owner said", async () => {
+    await run({ angle: "Straight answers", owner_said: "yes, that one", picture: "a phone on a desk with \"Ask anything\"" });
+    expect(writeChatIdeas.mock.calls[0][1].ownerSaid).toBe('yes, that one. Agreed about the picture: a phone on a desk with "Ask anything"');
+  });
+
+  it("never lets the writer pick the angle: no angle, no build", async () => {
+    const out = await run({ owner_said: "you pick" });
+    expect(out.error).toBe("needs_angle");
     expect(writeChatIdeas).not.toHaveBeenCalled();
-  });
-
-  it("on 'you pick' writes its own idea, a different bet from the campaign's other ads", async () => {
-    const out = await run({ owner_said: "something about time" });
-    expect(out.argues).toBe("Blot's own");
-    expect(writeChatIdeas.mock.calls[0][1]).toMatchObject({ kind: "chat", count: 1, ownerSaid: "something about time" });
-    expect(Array.isArray(writeChatIdeas.mock.calls[0][1].alreadyMade)).toBe(true);
-  });
-
-  it("rewrites a picked idea with the owner's change ('the second one but warmer')", async () => {
-    await run({ idea_number: 2, owner_said: "the second one but warmer" });
-    expect(writeChatIdeas.mock.calls[0][1].ownerSaid).toMatch(/^the second one but warmer\. Start from this idea: No retainer/);
-    expect(draft.creatives[2].angle.label).toBe("Blot's own");
-  });
-
-  it("refuses ideas offered for another campaign, or a number not on record", async () => {
-    offered = { ...offered, planId: "planX" };
-    expect((await run({ idea_number: 1 })).error).toBe("ideas_not_for_this_campaign");
-    offered = { ...offered, planId: "plan1" };
-    expect((await run({ idea_number: 7 })).error).toBe("idea_not_on_record");
     expect(patches).toHaveLength(0);
   });
 
@@ -122,15 +113,14 @@ describe("an image in their answer (owner call 2026-10-03)", () => {
 });
 
 describe("a new draft ad built as a carousel (switch on, campaign drafts only)", () => {
-  it("is written as a carousel, from the picked idea when there is one", async () => {
+  it("is written as a carousel, from the chosen angle", async () => {
     vi.resetModules();
     vi.stubEnv("CAROUSEL_ADS_ENABLED", "true");
     const { createBuildAdFromIdeaTool: withSwitch } = await import("../buildAdFromIdea");
     const tool = withSwitch({ supabase: {}, userId: "u1", creativePhasePlanId: "plan1" });
     expect(tool.inputSchema.shape.carousel).toBeTruthy();
-    await tool.execute({ idea_number: 1, carousel: true });
-    expect(writeChatIdeas.mock.calls.at(-1)[1]).toMatchObject({ carousel: true });
-    expect(writeChatIdeas.mock.calls.at(-1)[1].ownerSaid).toMatch(/Start from this idea: Straight answers/);
+    await tool.execute({ angle: "Straight answers", carousel: true });
+    expect(writeChatIdeas.mock.calls.at(-1)[1]).toMatchObject({ carousel: true, angles: ["Straight answers"] });
     vi.unstubAllEnvs();
     vi.resetModules();
   });

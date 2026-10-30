@@ -42,11 +42,6 @@ describe("the chat briefs", () => {
     expect(brief).not.toMatch(/ALREADY TESTED/);
   });
 
-  it("offers a range of ideas to pick from", () => {
-    const brief = renderAdWriterBrief("ideas", { count: 3 });
-    expect(brief).toMatch(/Offer 3, each a different angle/);
-    expect(brief).toMatch(/different kind of picture/);
-  });
 });
 
 describe("the profile", () => {

@@ -21,7 +21,7 @@ import { PHASES } from "../phase";
 import { sayTab } from "./stepWayOut";
 import { currentStrategy } from "../strategy/strategyRecord";
 import { chosenAngles } from "../angles/anglePickRecord";
-import { IDEAS_THINK } from "@/lib/ai/agents/blot/oneBlot/oneBlot";
+import { ANGLE_THINKING, ANGLE_LIST } from "@/lib/ai/agents/blot/oneBlot/oneBlot";
 import { CONTINUE_WITHOUT_TEXT } from "../research/researchRecord";
 import { chosenConcepts } from "../concepts/conceptsRecord";
 import { imageChoiceFor } from "../images/imagesRecord";
@@ -408,34 +408,13 @@ function chatAdBrief({ count = 1, alreadyMade = [], resultsSay = null, imageOnly
 }
 
 /**
- * Ideas offered in a chat that is not building a campaign: a range to pick from, Blot's own
- * creativity, nothing about what was tested (owner call 2026-10-02).
- */
-function chatIdeasBrief({ count = 3, alreadyMade = [], imageOnly = false, offered = [] }) {
-  return [
-    CREATIVE_DIRECTOR,
-    // A campaign's own ads, when the ideas are for an ad added to it: each idea is a new bet.
-    alreadyMade.length
-      ? `THE CAMPAIGN'S ADS SO FAR:\n${alreadyMade.join("\n")}\nEvery idea argues a reason to buy that none of these argue. The same reason told through a new picture, a new moment or new words is the same bet, and the campaign would pay to test it twice.`
-      : null,
-    offeredBlock(offered),
-    `The owner wants ads for this business and will pick from what you offer. Offer ${count}, each a different angle: a different person, a different pain or desire, or a different moment, and each a different kind of picture.`
-    + " When the owner said what they want, every one serves it, in its own way. Each is a finished ad, the one you would make if they picked it.",
-    imageOnly ? IMAGE_ONLY : null,
-    CONCEPT_CRAFT_V2,
-  ].filter(Boolean).join("\n\n");
-}
-
-/**
  * What writeAdIdeas sends, by job: "menu" (the first set, word for word what creativeEval graded),
- * "more" (five more under a menu that is up), "typed" (ads for angles the owner named), "ideas"
- * (a few angles to pick from in plain chat), "chat" (ads made in chat, or a new test on a live campaign)
+ * "more" (five more under a menu that is up), "typed" (ads for angles the owner named), "chat" (ads made in chat, or a new test on a live campaign)
  * and "described" (the one ad the owner described, with only their words: v3/brief.js).
  */
 export function renderAdWriterBrief(kind, ctx = {}) {
   if (kind === "described") return [describedWriterBrief(ctx.description, ctx.words), ctx.imageOnly ? IMAGE_ONLY : null].filter(Boolean).join("\n\n");
   if (kind === "chat") return chatAdBrief(ctx);
-  if (kind === "ideas") return chatIdeasBrief(ctx);
   if (kind === "revise") return [reviseBrief(ctx), CONCEPT_CRAFT_V2].join("\n\n");
   if (kind === "typed") {
     // One ad per angle when the owner chose them in chat (choose_campaign_angles).
@@ -464,7 +443,7 @@ function anglePickV2Brief(ctx) {
 /**
  * [THIS STEP] for the angles: talked through in chat, the way One Blot does it (owner call
  * 2026-10-28), and recorded by choose_campaign_angles once the owner chooses. The rules for
- * coming up with them are One Blot's own (IDEAS_THINK), so the two cannot drift apart.
+ * coming up with them are One Blot's own (ANGLE_THINKING, ANGLE_LIST), so the two cannot drift apart.
  *
  * ⚠️ AND IT IS CONTEXT, NOT A MENU. Owner call 2026-09-28: the angles came back the same,
  * often in the same order, because the step was handed a checklist (a motivation menu, the
@@ -473,10 +452,10 @@ function anglePickV2Brief(ctx) {
 function anglePickBrief({ ownAds, research }) {
   const { runs, write } = adsToWrite({ ownAds, research });
   return [
-    "YOU ARE THEIR CREATIVE STRATEGIST, AND THIS IS WHERE THE CAMPAIGN'S ANGLES ARE DECIDED. Talk them through with the owner the way you would across the table, and help them choose.",
-    `- IDEAS. When you put angles up, ${IDEAS_THINK}: who the person is, what they are dealing with or want, and why this business is the answer for them, in your own words and as much as each one needs. Each a different person, moment or reason to buy, not one idea reworded. [RESEARCH] is everything you know about this business and what its campaigns ran before: build on what won with new executions, and keep at least one untested.`,
+    "THIS IS WHERE THE CAMPAIGN'S ANGLES ARE DECIDED. Talk them through with the owner and help them choose.",
+    `- IDEAS. ${ANGLE_THINKING} [RESEARCH] is everything you know about this business and what its campaigns ran before: build on what won with new executions, and keep at least one untested.`,
     `- HOW MANY. They were told at the ads question how many the budget supports. Put up about ${write}, say which ${runs} you would run first and why, and end every list by asking them to pick ${runs}${ownAds && creativePlan({ ownAds, research })?.own ? ", since their own ads fill the rest" : ""}.`,
-    "- HOW THEY READ. List them as bullets, never numbers, each opening with a short bold name they can say back to pick it. Talk about the angle itself, not the ad yet: leave out what the picture shows and the words on it unless they ask. Share your own view where it helps them choose.",
+    `- HOW THEY READ. ${ANGLE_LIST} Talk about the angle itself, not the ad yet: leave out what the picture shows and the words on it unless they ask.`,
     "- THEY STEER. More like one, weirder, a mix of two, their own idea: talk it through with them. Shaping their own idea, say how you would make it stronger and ask.",
     `- CHOOSING. When they say which to make, or tell you to pick, call choose_campaign_angles once with every chosen angle as you discussed it, plus exact words or a picture only where you and the owner settled them. When you pick, pick the ${runs} you would bet on. Never choose for them otherwise. Write nothing before the call. After it, follow what it returns: the ads and the question about their pictures print under your line.`,
   ].join("\n\n");

@@ -757,7 +757,7 @@ async function runBlotImpl(args) {
   const imageManifestBlock = renderImageManifest(imageManifest);
 
   const ctx = {
-    // ONE BLOT: make_ads in place of propose_ad_ideas and generate_ad (buildSimpleTools).
+    // ONE BLOT: make_ads in place of generate_ad (buildSimpleTools).
     oneBlot,
     turnStartedAt,
     // The named list every image-resolving tool reads (generate_creative's
@@ -1308,8 +1308,8 @@ async function runBlotImpl(args) {
   let finalContent = adsDocument || stripXmlFromContent(fullContent);
 
   // A tool's document, printed in code under Blot's own line, so the buttons the owner taps are the
-  // ones on record: propose_ad_ideas' ideas, and choose_campaign_angles' pictures question.
-  const appended = ctx.adIdeasDocument || ctx.stepDocument;
+  // ones on record: choose_campaign_angles' pictures question.
+  const appended = ctx.stepDocument;
   if (appended && !composes) {
     safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: `\n\n${appended}` })}\n\n`));
     finalContent = `${(finalContent || "").trimEnd()}\n\n${appended}`.trim();

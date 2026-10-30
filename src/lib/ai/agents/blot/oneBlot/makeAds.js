@@ -28,11 +28,12 @@ import { chatAdProgress } from "../imageTools/chatAdProgress";
 import { writerDeadline } from "../imageTools/turnClock";
 import { chatAdResult } from "../imageTools/generateAdSchema";
 import { ownerTyped, withCurrentUserMessage } from "../simple/ownerQuote";
+import { ANGLE_FIELD } from "./oneBlot";
 
 const MAX_ADS = 5;
 
 const adSchema = z.object({
-  angle: z.string().max(600).describe("The angle this ad makes: who it is for, what they are dealing with, and why this business is the answer, as you discussed it."),
+  angle: z.string().max(600).describe(ANGLE_FIELD),
   words: z.string().max(300).optional().describe("Exact words for the image, ONLY when you and the owner settled them in this chat. Leave off and the writer writes them."),
   picture: z.string().max(800).optional().describe("Anything agreed about the picture in this chat. Leave off and the writer designs it. For an exact ad: the owner's description, with every piece of text that goes on the image in quotes."),
   exact: z.boolean().optional().describe("True for an ad the OWNER described themselves (what it says and shows): it is made exactly as they described, nothing added. Put their description in picture and leave words off."),

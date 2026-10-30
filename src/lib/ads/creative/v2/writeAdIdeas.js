@@ -14,7 +14,7 @@ import { renderResearchBlock, RESEARCH_SCOPES } from "@/lib/ads/campaignFlow/pro
 import { renderOfferBlock } from "@/lib/ads/campaignFlow/prompt/renderOfferBlock";
 import { renderAdWriterBrief } from "@/lib/ads/campaignFlow/prompt/phaseBrief";
 import { judgeClaims } from "@/lib/ads/creative/v3/judgeClaims";
-import { anglesBlock } from "./findAngles";
+import { anglesBlock } from "./chosenAngles";
 
 /** The whole prompt, by job ("typed", "chat", "ideas", "menu" for the eval; see renderAdWriterBrief). Pure. */
 export function adWriterPrompt({ kind = "menu", research, productTitle = null, offer = null, ownerAsked = null, reference = null, screen = false, carousel = false, angles = null, ...briefCtx }) {
@@ -29,7 +29,7 @@ export function adWriterPrompt({ kind = "menu", research, productTitle = null, o
     renderAdWriterBrief(kind, { research, ...briefCtx }),
     // A campaign ad made as a carousel: one ad, cards in swipe order (carousel/carouselIdea.js).
     carousel ? CAROUSEL_BRIEF : null,
-    // The angles found before the facts were read (findAngles.js).
+    // The angles Blot settled with the owner in chat (chosenAngles.js).
     anglesBlock(angles),
   ].filter(Boolean).join("\n\n");
 }

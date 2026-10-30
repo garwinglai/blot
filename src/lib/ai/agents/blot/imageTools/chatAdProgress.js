@@ -4,13 +4,11 @@
  */
 import { startImageProgress, claimBatchRow } from "./imageProgress";
 
-// written: the ad was already written (a picked idea), so the list is only the drawing. A "Writing"
-// row there ticked in under a second for work that had happened a turn earlier (2026-10-10).
-export function chatAdProgress(context, count, { written = false } = {}) {
+export function chatAdProgress(context, count) {
   if (count < 2) {
-    const p = startImageProgress(context, written ? ["Drawing your ad"] : ["Writing your ad", "Drawing your ad"]);
+    const p = startImageProgress(context, ["Writing your ad", "Drawing your ad"]);
     return {
-      next: written ? () => {} : p.next,
+      next: p.next,
       finish: p.finish,
       fail: p.clear,
       settle: (ads) => (ads.some((a) => a.entry) ? p.finish() : p.clear()),

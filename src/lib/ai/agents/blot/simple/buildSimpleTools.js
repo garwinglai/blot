@@ -216,7 +216,7 @@ export function buildSimpleTools(ctx = {}) {
   // "Add ad" button, so the plan's ad count moves with the box and the change
   // lands in the edit ledger. Consent-gated by the prompt, not by the tool —
   // Blot gives its read on whether the extra ad is worth the budget split first.
-  // An added ad is built from an idea the owner picks (propose_ad_ideas → build_ad_from_idea).
+  // An added ad is built from the angle Blot and the owner settle in chat (build_ad_from_idea).
   const addAd = ctx.plan && ctx.planId ? { add_ad: createAddAdTool(ctx), build_ad_from_idea: createBuildAdFromIdeaTool(ctx) } : {};
 
   // Resolve interest terms to real Meta ids while discussing a new ad set's
