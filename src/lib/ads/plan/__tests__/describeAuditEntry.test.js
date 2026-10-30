@@ -4,7 +4,7 @@
  * describe someone editing the campaign in Ads Manager.
  */
 import { describe, it, expect } from "vitest";
-import { describeAuditEntry, auditActor, ACTOR_LABELS } from "../describeAuditEntry";
+import { isHistoryEntry, describeAuditEntry, auditActor, ACTOR_LABELS } from "../describeAuditEntry";
 
 describe("describeAuditEntry", () => {
   it("credits a change made in Ads Manager to Ads Manager", () => {
@@ -92,5 +92,13 @@ describe("describeAuditEntry", () => {
   it("names exactly three actors", () => {
     // A fourth would need its own colour in the timeline, so adding one is deliberate.
     expect(Object.keys(ACTOR_LABELS)).toEqual(["blot", "user", "meta"]);
+  });
+});
+
+describe("isHistoryEntry", () => {
+  it("keeps Blot's drift baseline notes out of the change history, and everything else in", () => {
+    expect(isHistoryEntry({ action: "drift_baseline" })).toBe(false);
+    expect(isHistoryEntry({ action: "drift_detected" })).toBe(true);
+    expect(isHistoryEntry({ action: "edit_adset", by: "blot" })).toBe(true);
   });
 });

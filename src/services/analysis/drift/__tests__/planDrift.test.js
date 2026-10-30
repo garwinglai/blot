@@ -4,7 +4,11 @@
  * morning until the change history is thirty identical lines.
  */
 import { describe, it, expect } from "vitest";
-import { detectDrift, lastObservedValue, recentDrift, DRIFT_ACTION } from "../planDrift";
+import { detectDrift, lastObservedValue, recentDrift, DRIFT_ACTION, DRIFT_BASELINE } from "../planDrift";
+
+/** What is reported as a change made outside Blot; a `baseline` is written down silently. */
+const changes = (out) => out.filter((d) => d.kind === "drift");
+const baselines = (out) => out.filter((d) => d.kind === "baseline");
 
 const CBO_PLAN = {
   campaign: { bid_strategy: "LOWEST_COST_WITHOUT_CAP" },
@@ -92,10 +96,12 @@ describe("detectDrift — what must never fire", () => {
     expect(run(CBO_PLAN, [], { campaign: null })).toEqual([]);
   });
 
-  it("does not report a campaign that planned nothing", () => {
-    // An imported campaign has no intended value, so its first reading is not a change.
+  it("does not report a campaign that planned nothing, but writes down what it saw", () => {
+    // An imported campaign has no intended value, so its first reading is not a change. It is
+    // the BEFORE the next read compares with, or no change to it would ever be noticed.
     const out = run({ campaigns: [{ meta_campaign_id: "120c" }] }, [], { campaign: { bidStrategy: "COST_CAP" } });
-    expect(out).toEqual([]);
+    expect(changes(out)).toEqual([]);
+    expect(baselines(out)).toEqual([expect.objectContaining({ field: "bid_strategy", entityId: "120c", to: "COST_CAP", reason: null })]);
   });
 
   it("does nothing without a plan at all", () => {
@@ -162,7 +168,7 @@ describe("detectDrift — targeting, the two switches that restart learning", ()
     const out = run(silent, [], {
       adSets: [{ id: "as1", name: "Broad", placements: { mode: "advantage_plus_automatic" }, audience: { mode: "manual" } }],
     });
-    expect(out).toEqual([]);
+    expect(changes(out)).toEqual([]);
   });
 
   it("reports both switches separately when both moved", () => {
@@ -323,7 +329,7 @@ describe("detectDrift — age band", () => {
   it("says nothing about an ad set the plan does not know", () => {
     // An ad set created in Ads Manager has no planned band, so there is no "before" it moved
     // from. The first read of an imported campaign is not a change.
-    expect(run(planned, [], { adSets: [{ id: "unknown", ageRange: { min: 30, max: 40 } }] })
+    expect(changes(run(planned, [], { adSets: [{ id: "unknown", ageRange: { min: 30, max: 40 } }] }))
       .some((d) => d.field === "age_band")).toBe(false);
   });
 });
@@ -374,7 +380,7 @@ describe("ad_set_count", () => {
 
   it("says nothing on an imported campaign Blot never pushed", () => {
     // Nothing was promised, so nothing has been broken.
-    expect(count(run({ campaigns: [{ meta_campaign_id: "120c", ad_sets: [] }] }, [], { adSets: live(4) }))).toBeNull();
+    expect(count(changes(run({ campaigns: [{ meta_campaign_id: "120c", ad_sets: [] }] }, [], { adSets: live(4) })))).toBeNull();
   });
 
   /**
@@ -465,5 +471,73 @@ describe("unrecognized_ads", () => {
   it("stays silent when an ad came back without an id", () => {
     // Half a list cannot be judged either way, and guessing would blame the owner.
     expect(go([{ id: "a1" }, { name: "no id" }], new Set(["a1"]))).toBeNull();
+  });
+});
+
+/**
+ * A campaign built outside Blot has no plan values, so its first read writes down what it saw and
+ * the NEXT change is caught. Before this, an outside campaign never had a "before" at all.
+ */
+describe("detectDrift — an outside campaign gets a before", () => {
+  const OUTSIDE = { source: "meta_inferred", objective: "OUTCOME_SALES" };
+  const seen = (field, entityId, to) => ({ action: DRIFT_BASELINE, by: "blot", field, entity_id: entityId, to, timestamp: "2026-10-01T00:00:00Z" });
+
+  it("catches a placement change on the read after the baseline", () => {
+    const log = [seen("placement_mode", "as1", "advantage_plus")];
+    const out = run(OUTSIDE, log, { adSets: [{ id: "as1", name: "Broad", placements: { mode: "manual" } }] });
+    expect(changes(out)).toEqual([expect.objectContaining({ field: "placement_mode", entityId: "as1", from: "advantage_plus", to: "manual" })]);
+  });
+
+  it("stays silent while nothing moves", () => {
+    const log = [seen("placement_mode", "as1", "advantage_plus")];
+    expect(run(OUTSIDE, log, { adSets: [{ id: "as1", name: "Broad", placements: { mode: "advantage_plus_automatic" } }] })
+      .filter((d) => d.field === "placement_mode")).toEqual([]);
+  });
+});
+
+/**
+ * Blot executes ad set edits, campaign edits and new ad sets itself. A field that moved after one
+ * of those is Blot's own work: re-baselined silently, never reported as Ads Manager.
+ */
+describe("detectDrift — Blot's own changes are not Ads Manager's", () => {
+  const PLANNED = { campaigns: [{ meta_campaign_id: "120c", ad_sets: [{ meta_adset_id: "as1", targeting: { publisher_platforms: ["facebook", "instagram"] } }] }] };
+  const blotEdit = (action, entityId, at) => ({ action, by: "blot", entity_type: "adset", entity_id: entityId, timestamp: at });
+
+  it("re-baselines placements Blot itself changed", () => {
+    const log = [blotEdit("edit_adset", "as1", "2026-10-20T00:00:00Z")];
+    const out = run(PLANNED, log, { adSets: [{ id: "as1", name: "Broad", placements: { mode: "advantage_plus_automatic" } }] });
+    expect(changes(out).some((d) => d.field === "placement_mode")).toBe(false);
+    expect(baselines(out).some((d) => d.field === "placement_mode")).toBe(true);
+  });
+
+  it("still reports a change made in Ads Manager AFTER Blot last looked", () => {
+    const log = [
+      blotEdit("edit_adset", "as1", "2026-10-20T00:00:00Z"),
+      { action: DRIFT_BASELINE, by: "blot", field: "placement_mode", entity_id: "as1", to: "advantage_plus", timestamp: "2026-10-21T00:00:00Z" },
+    ];
+    const out = run(PLANNED, log, { adSets: [{ id: "as1", name: "Broad", placements: { mode: "manual" } }] });
+    expect(changes(out).some((d) => d.field === "placement_mode")).toBe(true);
+  });
+
+  it("does not credit Blot with an edit to a different ad set", () => {
+    const log = [blotEdit("edit_adset", "as9", "2026-10-20T00:00:00Z")];
+    const out = run({ campaigns: [{ meta_campaign_id: "120c", ad_sets: [{ meta_adset_id: "as1", targeting: { age_min: 18, age_max: 65 } }] }] }, log, { adSets: [{ id: "as1", name: "Broad", ageRange: { min: 30, max: 40 } }] });
+    expect(changes(out).some((d) => d.field === "age_band")).toBe(true);
+  });
+
+  it("re-baselines the ad set count after Blot started a new ad set", () => {
+    const two = { campaigns: [{ meta_campaign_id: "120c", ad_sets: [{ meta_adset_id: "as0" }, { meta_adset_id: "as1" }] }] };
+    const log = [{ action: "add_adset_with_creative", by: "blot", entity_type: "adset", entity_id: "as0", timestamp: "2026-10-20T00:00:00Z" }];
+    const live3 = [0, 1, 2].map((i) => ({ id: `as${i}`, name: `Set ${i}` }));
+    const out = run(two, log, { adSets: live3 });
+    expect(changes(out).some((d) => d.field === "ad_set_count")).toBe(false);
+  });
+});
+
+describe("recentDrift — baselines are bookkeeping, never news", () => {
+  it("does not hand the analysis a baseline as a change", () => {
+    const now = Date.parse("2026-10-30T00:00:00Z");
+    const log = [{ action: DRIFT_BASELINE, by: "blot", field: "placement_mode", entity_type: "adset", entity_id: "as1", to: "manual", timestamp: "2026-10-29T00:00:00Z" }];
+    expect(recentDrift(log, { now })).toEqual([]);
   });
 });

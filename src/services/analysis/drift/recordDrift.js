@@ -12,7 +12,7 @@
  */
 
 import { appendAuditEntry } from "@/lib/ads/business/planAudit";
-import { DRIFT_ACTION } from "./planDrift";
+import { DRIFT_ACTION, DRIFT_BASELINE } from "./planDrift";
 
 /**
  * @param {object} adminClient
@@ -26,9 +26,12 @@ export async function recordDrift(adminClient, planRow, drifts) {
 
   let recorded = 0;
   for (const d of drifts) {
+    // A baseline is Blot noting what it saw (a first sighting, or its own change): silent, and
+    // by Blot. Only a drift is a change someone made in Ads Manager.
+    const baseline = d.kind === "baseline";
     const entry = {
-      action: DRIFT_ACTION,
-      by: "meta",
+      action: baseline ? DRIFT_BASELINE : DRIFT_ACTION,
+      by: baseline ? "blot" : "meta",
       trigger: "meta_drift",
       action_type: "observed",
       field: d.field,
@@ -39,7 +42,7 @@ export async function recordDrift(adminClient, planRow, drifts) {
       entity_name: d.entityName || null,
       from: d.from,
       to: d.to,
-      reason: d.reason,
+      ...(d.reason ? { reason: d.reason } : {}),
     };
     try {
       await appendAuditEntry(adminClient, planRow.id, entry);

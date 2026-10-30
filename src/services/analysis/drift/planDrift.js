@@ -25,6 +25,16 @@
  *
  * That last line falls out for free and is worth having.
  *
+ * ⚠️ A FIRST SIGHTING IS A BASELINE, NOT A CHANGE. With nothing planned and nothing recorded (every
+ * field on a campaign built outside Blot, whose plan holds no settings), the live value is written
+ * down silently as `drift_baseline`, so the NEXT read has a before. Without it an outside campaign
+ * never had a baseline and no change to it was ever noticed.
+ *
+ * ⚠️ BLOT'S OWN CHANGES ARE NOT ADS MANAGER'S. Blot executes ad set edits (placements, audience,
+ * age), campaign edits and new ad sets itself. The execute route logs those with `by: "blot"`; a
+ * field that moved after one of them is re-baselined silently instead of reported as someone in
+ * Ads Manager changing it, which accused the owner of Blot's own work.
+ *
  * ⚠️ A NULL LIVE VALUE IS NOT A CHANGE. Meta reports no campaign-level bid strategy on
  * an ABO campaign and none on an ad set under CBO, because it lives at the other
  * grain. Reading that as "changed to nothing" would cry wolf on every run, on the one
@@ -42,6 +52,21 @@ import {
 
 /** Entries this module writes and reads back. */
 export const DRIFT_ACTION = "drift_detected";
+/** A value Blot observed without it being news (first sighting, or Blot's own change). Silent. */
+export const DRIFT_BASELINE = "drift_baseline";
+
+/**
+ * The executed actions (execute route, `by: "blot"`) that can move each watched field. An ad set
+ * count moves when Blot adds or archives an ad set, whichever entity the entry names.
+ */
+const BLOT_EDITS = {
+  bid_strategy: new Set(["edit_campaign", "edit_adset"]),
+  placement_mode: new Set(["edit_adset"]),
+  audience_mode: new Set(["edit_adset"]),
+  age_band: new Set(["edit_adset"]),
+  ad_set_count: new Set(["add_adset_with_creative", "archive"]),
+};
+const ANY_ENTITY = new Set(["ad_set_count"]);
 
 /** What each field is called when the analyzer is told about it. */
 const FIELD_LABELS = {
@@ -104,15 +129,35 @@ export function recentDrift(auditLog, { now = Date.now(), days = 30 } = {}) {
  * Scans backwards because the log is append-only and the newest entry wins.
  */
 export function lastObservedValue(auditLog, field, entityId = null) {
+  return lastObservation(auditLog, field, entityId)?.value ?? null;
+}
+
+/** The newest drift or baseline entry for one field on one entity: its value and when. */
+function lastObservation(auditLog, field, entityId = null) {
   const log = Array.isArray(auditLog) ? auditLog : [];
   for (let i = log.length - 1; i >= 0; i -= 1) {
     const e = log[i];
-    if (e?.action !== DRIFT_ACTION || e.field !== field) continue;
+    if ((e?.action !== DRIFT_ACTION && e?.action !== DRIFT_BASELINE) || e.field !== field) continue;
     // Six ad sets share a field name, so the entity is part of the key.
     if ((e.entity_id || null) !== (entityId || null)) continue;
-    return e.to ?? null;
+    return { value: e.to ?? null, at: timeOf(e) };
   }
   return null;
+}
+
+const timeOf = (e) => {
+  const t = e?.timestamp ? new Date(e.timestamp).getTime() : NaN;
+  return Number.isNaN(t) ? null : t;
+};
+
+/** Did Blot itself execute something that moves this field since `sinceMs` (null = ever)? */
+export function blotChangedSince(auditLog, field, entityId, sinceMs = null) {
+  const actions = BLOT_EDITS[field];
+  if (!actions) return false;
+  return (Array.isArray(auditLog) ? auditLog : []).some((e) =>
+    e?.by === "blot" && actions.has(e.action)
+    && (ANY_ENTITY.has(field) || (e.entity_id || null) === (entityId || null))
+    && (sinceMs == null || (timeOf(e) ?? 0) > sinceMs));
 }
 
 /**
@@ -183,7 +228,9 @@ function unrecognizedAdCount(adSummaries, knownAdIds) {
  * @param {string} args.metaCampaignId
  * @param {object|null} args.campaignDetail - fresh.campaignDetail
  * @param {Array|null} args.adSetSummaries - fresh.adSetSummaries
- * @returns {Array<{field, entityType, entityId, entityName, from, to, reason}>}
+ * @returns {Array<{kind, field, entityType, entityId, entityName, from, to, reason}>} `kind` is
+ *   "drift" (a change made outside Blot, recorded and reported) or "baseline" (written down
+ *   silently: a first sighting, or a value Blot's own executed change produced)
  */
 export function detectDrift({ planData, auditLog, metaCampaignId, campaignDetail, adSetSummaries, adSummaries = null, knownAdIds = null }) {
   if (!planData || !metaCampaignId) return [];
@@ -281,11 +328,17 @@ export function detectDrift({ planData, auditLog, metaCampaignId, campaignDetail
 /** One field on one entity: has it moved since Blot last looked. */
 function consider(out, { field, entityType, entityId, entityName, live, planned, auditLog }) {
   if (!live) return;
-  const baseline = lastObservedValue(auditLog, field, entityId) ?? planned;
-  // Nothing planned and nothing recorded means there is no "before" to have moved
-  // from. The first analysis of an imported campaign is not a change.
-  if (!baseline || baseline === live) return;
+  const seen = lastObservation(auditLog, field, entityId);
+  const baseline = seen?.value ?? planned;
+  const quiet = { kind: "baseline", field, entityType, entityId, entityName, from: baseline || null, to: live, reason: null };
+  // Nothing planned and nothing recorded: no "before" to have moved from, so this reading becomes
+  // the before. The first analysis of an imported campaign is not a change.
+  if (!baseline) { out.push(quiet); return; }
+  if (baseline === live) return;
+  // Blot moved it (an executed edit since it last looked): its own work, not news.
+  if (blotChangedSince(auditLog, field, entityId, seen?.at ?? null)) { out.push(quiet); return; }
   out.push({
+    kind: "drift",
     field,
     entityType,
     entityId,

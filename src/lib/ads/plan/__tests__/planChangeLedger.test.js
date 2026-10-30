@@ -68,3 +68,11 @@ describe("planChangeLedger", () => {
     expect(planChangeLedger([null, {}, { action: "plan_updated" }, { timestamp: "nonsense", action: "plan_updated" }], { now: NOW })).toEqual([]);
   });
 });
+
+describe("planChangeLedger — a drift baseline is not a change", () => {
+  it("leaves Blot's silent baseline notes out", () => {
+    const now = Date.parse("2026-10-30T00:00:00Z");
+    const log = [{ action: "drift_baseline", by: "blot", field: "placement_mode", entity_id: "as1", to: "manual", timestamp: "2026-10-29T00:00:00Z" }];
+    expect(planChangeLedger(log, { now })).toEqual([]);
+  });
+});

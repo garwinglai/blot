@@ -509,7 +509,7 @@ export function computeEconomics(window, businessContext = {}, profile = SALES) 
    */
   const resultsClicked = stageCountClicked(window, profile.resultStage);
   // window.spend is ALREADY in cents (transformInsightsData converts dollars→cents).
-  // Multiplying by 100 here was a 100x bug (see generateInferredPlan.js note).
+  // Multiplying by 100 here was a 100x bug, so it must not come back.
   const spendCents = Math.round(window.spend || 0);
   const resultCostCents = results > 0 ? roundCostCents(costPerResult(spendCents, results, profile)) : null;
 

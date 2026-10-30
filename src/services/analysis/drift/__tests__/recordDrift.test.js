@@ -35,6 +35,16 @@ describe("recordDrift", () => {
     });
   });
 
+  // A first sighting, or a value Blot's own edit produced: Blot's note, never an Ads Manager change.
+  it("writes a baseline as Blot's silent note, read back as the next run's before", async () => {
+    const planRow = { id: "plan1", audit_log: [] };
+    await recordDrift({}, planRow, [{ kind: "baseline", field: "placement_mode", entityType: "adset", entityId: "as1", entityName: "Broad", from: null, to: "manual", reason: null }]);
+    const entry = appendAuditEntry.mock.calls[0][2];
+    expect(entry).toMatchObject({ action: "drift_baseline", by: "blot", field: "placement_mode", entity_id: "as1", to: "manual" });
+    expect(entry).not.toHaveProperty("reason");
+    expect(lastObservedValue(planRow.audit_log, "placement_mode", "as1")).toBe("manual");
+  });
+
   it("updates the in-memory log so the ledger is correct within one run", async () => {
     const planRow = { id: "plan1", audit_log: [] };
     await recordDrift({}, planRow, [DRIFT]);

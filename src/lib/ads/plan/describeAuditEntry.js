@@ -109,6 +109,13 @@ export function auditActor(entry) {
 }
 
 /**
+ * Log entries that are bookkeeping, not events: a `drift_baseline` is Blot noting what Ads Manager
+ * showed (a first sighting, or the result of Blot's own change) so the next read has a before.
+ * Listing it would read as a change nobody made.
+ */
+export const isHistoryEntry = (entry) => entry?.action !== "drift_baseline";
+
+/**
  * @param {object} entry - one `campaign_plans.audit_log` row
  * @returns {{ actor: "blot"|"user"|"meta", actorLabel: string, title: string, note: string|null }}
  */

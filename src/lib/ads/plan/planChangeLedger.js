@@ -23,12 +23,13 @@
  * Pure.
  */
 
-import { DRIFT_ACTION } from "@/services/analysis/drift/planDrift";
+import { DRIFT_ACTION, DRIFT_BASELINE } from "@/services/analysis/drift/planDrift";
 import { MEASURABLE_ACTIONS } from "@/services/analysis/measureActionOutcomes";
 
 /** Reported by a better-shaped block elsewhere in the same prompt. */
 const REPORTED_ELSEWHERE = new Set([
   DRIFT_ACTION,            // → changed_outside_blot, with from/to labels
+  DRIFT_BASELINE,          // Blot noting what it saw, not a change to the campaign
   ...MEASURABLE_ACTIONS,   // → actions_taken, with a measured outcome
   "living_state_updated",  // Blot's own assessment, not a change to the campaign
   "analysis_run",
