@@ -178,14 +178,18 @@ export async function fetchCampaignBreakdownRows(accessToken, metaCampaignId, us
   const opts = options.timeRange
     ? { timeRange: options.timeRange }
     : { datePreset: options.datePreset || "maximum" };
+  // ⚠️ `level` IS WHAT PUTS campaign_id ON EACH ROW. Without it Meta returns no id, every row's
+  // key is null, and dedupeRowsByKey throws them ALL away: the campaign-wide age, gender,
+  // placement and device split read empty in every analysis from 2026-08-26 to 2026-10-29.
+  const campaignOpts = { ...opts, level: "campaign", limit: 1000 };
 
   // Age and gender split into their own calls for the same reason as the cron sync:
   // one row per breakdown VALUE, so an age bucket isn't collapsed across genders.
   const [ages, genders, placements, devices] = await Promise.allSettled([
-    getInsightsByAge(accessToken, metaCampaignId, opts),
-    getInsightsByGender(accessToken, metaCampaignId, opts),
-    getInsightsByPlacement(accessToken, metaCampaignId, opts),
-    getInsightsByDevice(accessToken, metaCampaignId, opts),
+    getInsightsByAge(accessToken, metaCampaignId, campaignOpts),
+    getInsightsByGender(accessToken, metaCampaignId, campaignOpts),
+    getInsightsByPlacement(accessToken, metaCampaignId, campaignOpts),
+    getInsightsByDevice(accessToken, metaCampaignId, campaignOpts),
   ]);
 
   const rows = [];
