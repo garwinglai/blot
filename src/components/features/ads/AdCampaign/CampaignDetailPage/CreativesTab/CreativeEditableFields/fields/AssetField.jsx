@@ -8,6 +8,7 @@ import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { CREATIVE_ASPECTS, aspectToCss } from "@/lib/ads/creative/aspectRatio";
 import { useFieldSaver } from "../useFieldSaver";
 import { useRegenPulse } from "../useRegenPulse";
+import { useAssetRowFetch } from "../useAssetRowFetch";
 import FieldShell from "./FieldShell";
 import AssetPickerModal from "./AssetPickerModal";
 import ThumbImage from "./ThumbImage";
@@ -36,7 +37,7 @@ const PRIMARY_SIZE = "clamp(240px, 50cqw, 440px)";
 export default function AssetField({ planId, adIndex, creative, needed = false, onSaved, onPreviewChange, onOpenPreview = null }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [viewing, setViewing] = useState(null); // { url, label, asset, origin } | null
-  const { rawAssets, isLoading: assetsLoading } = useAssets();
+  const { rawAssets, isLoading: assetsLoading, refetch: refetchAssets } = useAssets();
   const { openCanvasModal } = useWorkspace();
   const lock = useFieldLock(AD_FIELDS.ASSET);
   const { onReplaceAsset } = useAdFormSource();
@@ -103,10 +104,12 @@ export default function AssetField({ planId, adIndex, creative, needed = false, 
   const secondaries = thumbs.slice(1);
 
   // The ad knows its asset_id from the plan, but the asset ROWS come from a
-  // separate fetch. Until that lands there's an id with nothing behind it, and
-  // falling through to the "+ Asset" button below would tell the user this ad
-  // has no image when one is seconds away. Show the box instead.
-  const resolving = (assetsLoading && !primary && Boolean(value)) || swapping;
+  // separate, cached fetch. Until the row lands there's an id with nothing behind
+  // it, and falling through to the "+ Asset" button below would tell the user this
+  // ad has no image when one is seconds away. Show the box, and read the library
+  // again for a picture made after it was read (useAssetRowFetch).
+  const fetchingRow = useAssetRowFetch(value, { present: Boolean(primary), libraryLoading: assetsLoading, refetch: refetchAssets });
+  const resolving = fetchingRow || swapping;
 
   return (
     <>
