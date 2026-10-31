@@ -64,7 +64,7 @@ export const ACTION_REGISTRY = {
     budgetOwnerReq: null,
     params: ["step_pct", "new_amount_cents"], executor: "setBudget", confirm: "readBudget", v1: true,
     recommendable: true, liveOnly: true, increasesSpend: true,
-    chat: { tool: "scale_budget", how: "set the budget the card decided: pass current_budget_cents from the campaign data and new_budget_cents = the card's budget, or the owner's own amount if they asked for another" },
+    chat: { tool: "change_campaign", action: "scale", how: "set the budget the card decided: pass current_budget_cents from the campaign data and new_budget_cents = the card's budget, or the owner's own amount if they asked for another" },
   },
   reduce_budget: {
     key: "reduce_budget", label: "Reduce budget", lens: LENS.BUDGET, level: "budget_owner",
@@ -72,7 +72,7 @@ export const ACTION_REGISTRY = {
     budgetOwnerReq: null,
     params: ["step_pct", "new_amount_cents"], executor: "setBudget", confirm: "readBudget", v1: true,
     recommendable: true, liveOnly: true,
-    chat: { tool: "scale_budget", how: "set the lower budget the card decided: pass current_budget_cents from the campaign data and new_budget_cents = the card's budget, or the owner's own amount if they asked for another" },
+    chat: { tool: "change_campaign", action: "scale", how: "set the lower budget the card decided: pass current_budget_cents from the campaign data and new_budget_cents = the card's budget, or the owner's own amount if they asked for another" },
   },
 
   // ── Lifecycle / status (executable today) ───────────────────────────────────
@@ -81,14 +81,14 @@ export const ACTION_REGISTRY = {
     execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false,
     budgetOwnerReq: null, params: [], executor: "pauseEntity", confirm: "readEntityStatus", v1: true,
     recommendable: true, liveOnly: true, requiresEntity: true,
-    chat: { tool: "pause_entity", how: "pause that ad (entity_type 'ad') — pausing is reversible and keeps its data" },
+    chat: { tool: "change_campaign", action: "pause", how: "pause that ad (entity_type 'ad') — pausing is reversible and keeps its data" },
   },
   kill_adset: {
     key: "kill_adset", label: "Pause ad set", lens: LENS.BUDGET, level: "adset",
     execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false,
     budgetOwnerReq: null, params: [], executor: "pauseEntity", confirm: "readEntityStatus", v1: true,
     recommendable: true, liveOnly: true, requiresEntity: true,
-    chat: { tool: "pause_entity", how: "pause that ad set (entity_type 'adset') — pausing is reversible and keeps its data" },
+    chat: { tool: "change_campaign", action: "pause", how: "pause that ad set (entity_type 'adset') — pausing is reversible and keeps its data" },
   },
   /**
    * Turn a paused winning ad back on. The key is `creative_rotation` because the lifecycle_actions
@@ -101,7 +101,7 @@ export const ACTION_REGISTRY = {
     execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false,
     budgetOwnerReq: null, params: [], executor: "resumeEntity", confirm: "readEntityStatus", v1: true,
     recommendable: true, liveOnly: true, requiresEntity: true,
-    chat: { tool: "resume_entity", how: "turn that ad back on (entity_type 'ad'). Say what it did before it was paused, from its all-time numbers, and that it shares the ad set's budget with the ads running now. Its old numbers are what it did, not a promise: the same people have seen it" },
+    chat: { tool: "change_campaign", action: "resume", how: "turn that ad back on (entity_type 'ad'). Say what it did before it was paused, from its all-time numbers, and that it shares the ad set's budget with the ads running now. Its old numbers are what it did, not a promise: the same people have seen it" },
   },
   pause_campaign: {
     key: "pause_campaign", label: "Pause campaign", lens: LENS.BUDGET, level: "campaign",
@@ -137,7 +137,7 @@ export const ACTION_REGISTRY = {
     execClass: EXEC_CLASS.CREATE_NEW, executable: false, resetsLearning: true,
     budgetOwnerReq: null, params: ["adset_id"], executor: null, confirm: "readEntityStatus", v1: false,
     recommendable: true,
-    chat: { how: "build a new ad for the ad set on this card. work out the angle WITH the owner, because testing an angle is their call: read the EVERY CREATIVE BUILT block (the full history, including ads that are paused, deleted or were never pushed) and call view_running_creative on the ads that matter first, then recommend the angle and hook YOU would run, what it deliberately contrasts with, and why the data points there (a fatiguing creative means a fresh angle off the product image; a winner means vary that winner). Never re-pitch an angle that already ran and failed. Then put angles up. " + ANGLES_IN_CHAT + " Ask too whether they have their own idea or a picture in mind (a reference ad they like works too), or should you pick. Then STOP. Do NOT generate in the same turn you propose the angle. On their reply, generate with generate_ad: angles carries the one they chose as you discussed it (on 'you pick', the one you would bet on), owner_said quotes their reply, `picture` carries a picture they described in their words, and results_say is your one-line read of what the data says to try. Show the copy exactly as it comes back, and iterate with edit_image or another generate_ad until they are happy. Then lay out the finished ad in chat (primary text, headline, button, destination URL, the card's ad set, format) and ask whether to push it. ONLY on their explicit go-ahead call propose_creative with the image id (or video_asset_id for a clip the owner already has in their library), the card's ad set, the copy, and the angle and hook they settled on; its card carries the button that actually writes to Meta. If the owner wants a different ad set, do theirs. Never duplicate the campaign" },
+    chat: { how: "build a new ad for the ad set on this card. work out the angle WITH the owner, because testing an angle is their call: read the EVERY CREATIVE BUILT block (the full history, including ads that are paused, deleted or were never pushed) and look at the ads that matter first (read_campaign with action look_at_ads), then recommend the angle and hook YOU would run, what it deliberately contrasts with, and why the data points there (a fatiguing creative means a fresh angle off the product image; a winner means vary that winner). Never re-pitch an angle that already ran and failed. Then put angles up. " + ANGLES_IN_CHAT + " Ask too whether they have their own idea or a picture in mind (a reference ad they like works too), or should you pick. Then STOP. Do NOT generate in the same turn you propose the angle. On their reply, make it with make_ads (action chat): ads carries the angle they chose as you discussed it (on 'you pick', the one you would bet on) with any picture they described in their words, owner_said quotes their reply, and results_say is your one-line read of what the data says to try. Show the copy exactly as it comes back, and iterate with edit_image or another make_ads until they are happy. Then lay out the finished ad in chat (primary text, headline, button, destination URL, the card's ad set, format) and ask whether to push it. ONLY on their explicit go-ahead call add_ad_to_campaign with the image id (or video_asset_id for a clip the owner already has in their library), the card's ad set, the copy, and the angle and hook they settled on; its card carries the button that actually writes to Meta. If the owner wants a different ad set, do theirs. Never duplicate the campaign" },
   },
   add_creative_to_existing_adset: {
     key: "add_creative_to_existing_adset", label: "Add a new creative", lens: LENS.CREATIVE, level: "adset",
@@ -161,7 +161,7 @@ export const ACTION_REGISTRY = {
     execClass: EXEC_CLASS.CREATE_NEW, executable: true, resetsLearning: false,
     budgetOwnerReq: null, params: ["source_adset_id"], executor: "addAdSetWithCreative", confirm: "readEntityStatus", v1: false,
     recommendable: true, liveOnly: true,
-    chat: { how: "build the move the card decided: a new ad set with the card's audience and budget, and its first ad. Do not pick another audience or budget unless the owner asks. For the ad itself, work out the angle WITH the owner, because testing an angle is their call: read the EVERY CREATIVE BUILT block (the full history, including ads that are paused, deleted or were never pushed) and call view_running_creative on the ads that matter first, then recommend the angle and hook YOU would run, what it deliberately contrasts with, and why the data points there (a fatiguing creative means a fresh angle off the product image; a winner means vary that winner). Never re-pitch an angle that already ran and failed. Then put angles up. " + ANGLES_IN_CHAT + " Ask too whether they have their own idea or a picture in mind (a reference ad they like works too), or should you pick. Then STOP. Do NOT generate in the same turn you propose the angle. On their reply, generate with generate_ad: angles carries the one they chose as you discussed it (on 'you pick', the one you would bet on), owner_said quotes their reply, `picture` carries a picture they described in their words, and results_say is your one-line read of what the data says to try. Show the copy exactly as it comes back, and iterate with edit_image or another generate_ad until they are happy. Then lay out the whole move: the new ad set's name, that it copies the audience and settings of the ad set on this card with the card's audience change if any, its daily budget from the card (or that it shares the campaign budget), and the ad (primary text, headline, button, destination URL, format). Ask whether to push it. ONLY on their explicit go-ahead call propose_creative with new_ad_set_name, new_ad_set_daily_budget and new_ad_set_age_min / new_ad_set_age_max from the card (the source ad set id and name are this card's), plus the image id, copy, and the angle and hook they settled on. If the owner wants a different budget or audience, do theirs. Never duplicate the campaign" },
+    chat: { how: "build the move the card decided: a new ad set with the card's audience and budget, and its first ad. Do not pick another audience or budget unless the owner asks. For the ad itself, work out the angle WITH the owner, because testing an angle is their call: read the EVERY CREATIVE BUILT block (the full history, including ads that are paused, deleted or were never pushed) and look at the ads that matter first (read_campaign with action look_at_ads), then recommend the angle and hook YOU would run, what it deliberately contrasts with, and why the data points there (a fatiguing creative means a fresh angle off the product image; a winner means vary that winner). Never re-pitch an angle that already ran and failed. Then put angles up. " + ANGLES_IN_CHAT + " Ask too whether they have their own idea or a picture in mind (a reference ad they like works too), or should you pick. Then STOP. Do NOT generate in the same turn you propose the angle. On their reply, make it with make_ads (action chat): ads carries the angle they chose as you discussed it (on 'you pick', the one you would bet on) with any picture they described in their words, owner_said quotes their reply, and results_say is your one-line read of what the data says to try. Show the copy exactly as it comes back, and iterate with edit_image or another make_ads until they are happy. Then lay out the whole move: the new ad set's name, that it copies the audience and settings of the ad set on this card with the card's audience change if any, its daily budget from the card (or that it shares the campaign budget), and the ad (primary text, headline, button, destination URL, format). Ask whether to push it. ONLY on their explicit go-ahead call add_ad_to_campaign with new_ad_set_name, new_ad_set_daily_budget and new_ad_set_age_min / new_ad_set_age_max from the card (the source ad set id and name are this card's), plus the image id, copy, and the angle and hook they settled on. If the owner wants a different budget or audience, do theirs. Never duplicate the campaign" },
   },
 
   // ── Audience / structure (rebuild a new ad set; editing in place resets learning) ──
@@ -188,7 +188,7 @@ export const ACTION_REGISTRY = {
     execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: true,
     budgetOwnerReq: null, params: ["publisher_platforms"], executor: "editAdSet", confirm: "readAdSet", v1: false,
     recommendable: true, liveOnly: true, requiresEntity: true,
-    chat: { tool: "edit_ad_set", how: "set the ad set's placements to the ones the card decided (or the owner's own choice if they asked for another) via targeting.publisher_platforms. This RESTARTS the ad set's learning phase" },
+    chat: { tool: "change_campaign", action: "edit_ad_set", how: "set the ad set's placements to the ones the card decided (or the owner's own choice if they asked for another) via targeting.publisher_platforms. This RESTARTS the ad set's learning phase" },
   },
   /**
    * Who an ad set reaches, edited in place: ages, gender and Advantage+ audience. A RARE move:
@@ -201,7 +201,7 @@ export const ACTION_REGISTRY = {
     execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: true,
     budgetOwnerReq: null, params: ["age_min", "age_max", "genders", "advantage_audience"], executor: "editAdSet", confirm: "readAdSet", v1: false,
     recommendable: true, liveOnly: true, requiresEntity: true,
-    chat: { tool: "edit_ad_set", how: "change the ad set's audience to the one the card decided (or the owner's own if they asked for another) with edit 'audience'. Pass only the fields the change touches, the rest stay as they are on Meta. Gender and a maximum age only hold with Advantage+ audience off, so turning it off is part of the change, and say so. This RESTARTS the ad set's learning phase" },
+    chat: { tool: "change_campaign", action: "edit_ad_set", how: "change the ad set's audience to the one the card decided (or the owner's own if they asked for another) with edit 'audience'. Pass only the fields the change touches, the rest stay as they are on Meta. Gender and a maximum age only hold with Advantage+ audience off, so turning it off is part of the change, and say so. This RESTARTS the ad set's learning phase" },
   },
   // Countries or US states only. A local radius needs a street address (project_local_geo_needs_street_address),
   // which is the Setup tab's job, not a card's.
@@ -210,7 +210,7 @@ export const ACTION_REGISTRY = {
     execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: true,
     budgetOwnerReq: null, params: ["countries", "us_states"], executor: "editAdSet", confirm: "readAdSet", v1: false,
     recommendable: true, liveOnly: true, requiresEntity: true,
-    chat: { tool: "edit_ad_set", how: "set the ad set's locations to the ones the card decided (or the owner's own if they asked for another) with edit 'geo': countries as two-letter codes, or US states as two-letter codes. The list REPLACES where it runs now. This RESTARTS the ad set's learning phase" },
+    chat: { tool: "change_campaign", action: "edit_ad_set", how: "set the ad set's locations to the ones the card decided (or the owner's own if they asked for another) with edit 'geo': countries as two-letter codes, or US states as two-letter codes. The list REPLACES where it runs now. This RESTARTS the ad set's learning phase" },
   },
   bid_strategy_change: {
     key: "bid_strategy_change", label: "Change the bid strategy", lens: LENS.BUDGET, level: "adset",

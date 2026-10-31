@@ -42,27 +42,26 @@ describe("every way in is gated", () => {
       "components/features/onboarding/LeadPanel/AnalysisChecklist.jsx"],
     ["the checklist rebuilt after a reload", "lib/onboarding/progressFromLead.js"],
     ["the pre-signup analyze stream", "app/api/onboarding/analyze/route.js"],
-    ["the chat tool that opens the panel", "lib/ai/agents/blot/simple/buildSimpleTools.js"],
+    ["the chat tool that opens the panel", "lib/ai/agents/blot/tools/page.js"],
   ];
 
   for (const [what, file] of gates) {
     it(what, () => expect(read(file)).toMatch(FLAG));
   }
 
-  // The tool carries its own instructions (step 2, 2026-10-31), so gating the tool gates
+  // The page tool carries its own instructions (steps 2 and 3, 2026-10-31): gating the action gates
   // them too, and the prompt never describes a panel that may not be there.
   it("removes the chat tool and its instructions in one move", () => {
-    const tools = read("lib/ai/agents/blot/simple/buildSimpleTools.js");
-    expect(tools).toMatch(/LANDING_PAGE_ENABLED \? \{ open_page_analysis:/);
+    const page = read("lib/ai/agents/blot/tools/page.js");
+    expect(page).toMatch(/open_analyzer: LANDING_PAGE_ENABLED \? \{ tool: createOpenPageAnalysisTool\(ctx\) \}/);
+    expect(page).toMatch(/\(LANDING_PAGE_ENABLED\s*\?/);
     const prompt = read("lib/ai/agents/blot/simple/buildSimplePrompt.js");
-    expect(prompt).not.toMatch(/open_page_analysis/);
+    expect(prompt).not.toMatch(/open_page_analysis|open_analyzer/);
   });
 
-  // inspect_website stays ungated: it answers in the reply with no panel or
-  // report, so "review my homepage" still works.
-  it("leaves inspect_website alone", () => {
-    const src = read("lib/ai/agents/blot/simple/buildSimpleTools.js");
-    expect(src).toMatch(/inspect_website: createInspectWebsiteTool\(ctx\),/);
+  // Reading a page stays ungated: it answers in the reply with no panel or report.
+  it("leaves reading a page alone", () => {
+    expect(read("lib/ai/agents/blot/tools/page.js")).toMatch(/read: \{ tool: createInspectWebsiteTool\(ctx\) \}/);
   });
 });
 

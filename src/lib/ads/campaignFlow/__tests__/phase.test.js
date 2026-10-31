@@ -241,14 +241,16 @@ describe("the tool a step cannot end without", () => {
 
   // Research already priced the campaign and read the pixel: a second answer mid-build costs
   // model steps and can disagree with the one the plan stands on. Back once the draft exists.
-  it("holds back what research already answered while a campaign is being built", () => {
-    const answered = ["get_industry_benchmarks", "map_pixel_events", "compute_min_daily_budget", "project_outcome_at_budget", "recommend_test_size", "get_top_products"];
+  it("holds back what research already answered while a campaign is being built", async () => {
     for (const phase of [PHASES.GAPS, PHASES.OWN_ADS, PHASES.ANGLE_PICK, PHASES.BUILD]) {
-      const names = Object.keys(buildSimpleTools({ campaignPhase: phase }));
-      for (const name of answered) expect(names, `${phase} offers ${name}`).not.toContain(name);
+      const tools = buildSimpleTools({ campaignPhase: phase });
+      expect(Object.keys(tools), `${phase} offers budget`).not.toContain("budget");
+      expect(Object.keys(tools), `${phase} offers meta_setup`).not.toContain("meta_setup");
+      const read = JSON.parse(await tools.read_business.execute({ action: "winning_angles" }));
+      expect(read.why, `${phase} reads past angles`).toMatch(/research reads the product's history/);
     }
     for (const phase of [PHASES.REVIEW, null]) {
-      expect(Object.keys(buildSimpleTools({ campaignPhase: phase }))).toEqual(expect.arrayContaining(answered));
+      expect(Object.keys(buildSimpleTools({ campaignPhase: phase }))).toEqual(expect.arrayContaining(["budget", "meta_setup"]));
     }
   });
 });

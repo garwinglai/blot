@@ -15,15 +15,15 @@ describe("refresh_creative offers what Blot can make", () => {
   });
 
   it("still reads as one instruction, not a sentence with a hole in it", () => {
-    expect(how).toMatch(/On their reply, generate with generate_ad/);
+    expect(how).toMatch(/On their reply, make it with make_ads/);
     expect(how).toMatch(/ask whether to push it\. ONLY on their explicit go-ahead/);
   });
 
   it("still names the tool that makes a still", () => {
-    expect(how).toMatch(/generate_ad/);
+    expect(how).toMatch(/make_ads/);
   });
 
-  it("says a clip the owner already has can be passed to propose_creative", () => {
+  it("says a clip the owner already has can be passed to add_ad_to_campaign", () => {
     expect(how).toMatch(/video_asset_id/);
     expect(how).toMatch(/already has in their library/);
   });
@@ -40,7 +40,7 @@ describe("refresh_creative offers what Blot can make", () => {
     expect(how).toMatch(/work out the angle WITH the owner/);
     // One angle engine (2026-10-30): the chat puts the angles up, as a senior media buyer.
     expect(how).toMatch(/You're a senior media buyer/);
-    expect(how).toMatch(/angles carries the one they chose/);
+    expect(how).toMatch(/ads carries the angle they chose/);
     expect(how).toMatch(/Do NOT generate in the same turn you propose the angle/);
   });
 

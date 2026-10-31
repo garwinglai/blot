@@ -62,9 +62,9 @@ function buildNotificationToolDirective(notifType) {
   if (!match) return "";
   const [, action, entity_type, entity_id] = match;
   const toolMap = {
-    revert: "recommend_revert_scale",
-    scale: "scale_budget",
-    pause: "pause_entity",
+    revert: "change_campaign with action revert_scale",
+    scale: "change_campaign with action scale",
+    pause: "change_campaign with action pause",
   };
   const toolName = toolMap[action];
   if (!toolName) return "";
@@ -836,7 +836,7 @@ export async function POST(request) {
             const entityRef = `${rec.entity_type}${rec.entity_id ? ` ${rec.entity_id}` : ""}`;
             // chat.tool present = one-shot (call that tool). Absent but chat.how present = an
             // orchestrated move (e.g. creative refresh) Blot runs with the tools it has.
-            const doStep = chat?.tool ? `call the ${chat.tool} tool to ${chat.how}` : chat?.how;
+            const doStep = chat?.tool ? `call ${chat.tool}${chat.action ? ` with action ${chat.action}` : ""} to ${chat.how}` : chat?.how;
             const groundingSteer =
               " Ground it in THIS ad's real numbers — pull the specific figures from your analysis that drove the call (the metric that's off, which way it's trending, how it compares to healthy) and tie each to what it means for their results in dollars or customers. Show the evidence, don't gesture at it: 'frequency hit 3.1 and your cost per lead climbed from $5.10 to $7.57 this week' earns the move, 'the creative is fatiguing' just asserts it. This is steering, not a script — pick the numbers that actually matter for THIS move and say them in your own voice, however the explanation naturally flows.";
             // "Next" means they are past deciding. Sending them the explain-and-ask directive spends
@@ -948,11 +948,11 @@ export async function POST(request) {
       // the right action tool for this turn. hasCampaignContext is set inside
       // the stream below, driven by the same selectedCampaignId.
       const ACTION_TOOL_FOR_INTENT = {
-        pause: "pause_entity",
-        resume: "resume_entity",
-        scale: "scale_budget",
-        duplicate: "duplicate_campaign",
-        archive: "archive_entity",
+        pause: "change_campaign with action pause",
+        resume: "change_campaign with action resume",
+        scale: "change_campaign with action scale",
+        duplicate: "change_campaign with action duplicate",
+        archive: "change_campaign with action archive",
       };
       // The past campaign the owner picked as this plan's comparison. Not an action on that
       // campaign: it is saved for the campaign research, which reads it on this turn.
@@ -971,7 +971,7 @@ export async function POST(request) {
         && ACTION_TOOL_FOR_INTENT[extraMetadata.selectedIntent]
       ) {
         const tool = ACTION_TOOL_FOR_INTENT[extraMetadata.selectedIntent];
-        const actionHandoffDirective = `\n\n[ACTION HANDOFF]\nThe user picked a campaign to ${extraMetadata.selectedIntent}. Call ${tool} against that campaign immediately with the entity context loaded above. Do NOT call ask_campaign_for_action — the picker already ran.`;
+        const actionHandoffDirective = `\n\n[ACTION HANDOFF]\nThe user picked a campaign to ${extraMetadata.selectedIntent}. Call ${tool} against that campaign immediately with the entity context loaded above. Do NOT put up the campaign picker again: it already ran.`;
         knowledgeBlocksForUnified += actionHandoffDirective;
       }
 

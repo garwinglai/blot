@@ -5,7 +5,7 @@
  * the first say on the picture every time, and a rule in a tool description did not hold: on the
  * Regenerate button's own sentence Blot drew straight away, following an earlier "leave it to you"
  * in the chat. So a turn whose message IS one of these sentences cannot draw or build; the tool
- * sends Blot to ask its one quick question first (ask_redraw_options). These are the app's fixed
+ * sends Blot to ask its one quick question first (redo_ad with action ask). These are the app's fixed
  * words (regenerateRequest.js, redrawPrompt.js, CreativeStagedView), not a guess at what people type.
  */
 
@@ -30,6 +30,6 @@ export const isButtonBuild = (text) => BUILD.test(clean(text));
 
 export const ASK_FIRST = (wholeAd) => JSON.stringify({
   error: "ask_first",
-  hint: "Nothing was made. This message is the button press, not their answer. Call ask_redraw_options"
-    + `${wholeAd ? " with whole_ad true" : ""}, ask its one quick question, and stop.`,
+  hint: "Nothing was made. This message is the button press, not their answer. Call redo_ad with action ask"
+    + `${wholeAd ? " and whole_ad true" : ""}, ask its one quick question, and stop.`,
 });

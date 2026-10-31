@@ -19,7 +19,7 @@
  * propose_ad_scenes refuses to draft while one is unaccounted for. The build
  * deadlocked: three turns of the same question, not one shot drafted.
  *
- * ## Why a redirect and not a deletion
+ * ## Why a held action answers and does not vanish
  *
  * Dropping the tools outright leaves the model with no way to act on a request
  * it can see is about an image, and this repo has watched what fills that gap:
@@ -28,13 +28,6 @@
  * user_direction (and reference, when they pointed at an image they shared) on
  * that ad in propose_ad_scenes. The build then renders what they asked for, once.
  */
-
-/**
- * The tools that MAKE an ad. remove_background and upscale_image are utilities on
- * an image the owner already has — they cannot produce a campaign creative, so
- * holding them would only take away something harmless.
- */
-export const STUDIO_AD_TOOLS = ["edit_image", "generate_ad", "replicate_ad", "compose_images"];
 
 /**
  * Is this turn building a NEW campaign?
@@ -49,37 +42,12 @@ export function isCampaignBuildTurn(ctx = {}) {
   return ctx.mode === "plan" || ctx.mode === "build";
 }
 
-/** What a held tool hands back instead of running. */
-function redirect(toolName) {
-  return JSON.stringify({
-    error: `${toolName} does not make campaign creatives. build_campaign does.`,
-    why:
-      "This conversation is building a campaign. An image made here is a loose "
-      + "chat image: it is bound to no ad, the build cannot see it, and the owner "
-      + "is left saving it by hand to a library it then has to be mapped back out of.",
-    fix:
-      "Carry what the owner asked for into the build instead. Their words belong in "
-      + "that ad's angle, hook and copy when you record the strategy, which is what "
-      + "each picture is art-directed from. If they pointed at an image they shared, "
-      + "set that ad's creative_source to owner_reference with its asset_id, and the "
-      + "picture gets built from their image. Once the draft exists they can change "
-      + "any ad on the campaign page.",
-    do_not:
-      "Do not tell the owner you edited or generated anything. Nothing was made. "
-      + "Say what you are going to put in the shot and draft it.",
-  });
-}
-
 /**
- * Replace the ad-making studio tools' execute with the redirect, keeping their
- * name, description and schema so the model still sees a well-formed tool.
+ * What an ad-making action hands back on a build turn instead of running (make_ads in chat,
+ * edit_image edit and compose). ⚠️ BY ACTION, NOT BY TOOL (step 3, 2026-10-31): the tools that held
+ * whole were merged, and removing a background or upscaling never made an ad.
  */
-export function holdStudioToolsDuringBuild(tools, ctx) {
-  if (!isCampaignBuildTurn(ctx)) return tools;
-  const next = { ...tools };
-  for (const name of STUDIO_AD_TOOLS) {
-    if (!next[name]) continue;
-    next[name] = { ...next[name], execute: async () => redirect(name) };
-  }
-  return next;
-}
+export const HELD_DURING_BUILD = "This conversation is building a campaign, and a picture made here would be bound to no ad. "
+  + "Carry what the owner asked for into the build instead: their words go in that ad's angle, hook and copy when you record the strategy, "
+  + "and an image they pointed at becomes that ad's owner_reference. Nothing was made, so do not say you edited or generated anything. "
+  + "Once the draft exists they can change any ad on the campaign page.";

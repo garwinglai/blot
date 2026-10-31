@@ -1098,7 +1098,7 @@ export function useChatOrchestration() {
           hidden: true,
           planId: editLedger?.plan_id || resolvedPlanId,
           text:
-            `I made these edits to the plan: ${list}. Call reevaluate_plan to re-check the strategy against ` +
+            `I made these edits to the plan: ${list}. Call edit_plan with action recheck to re-check the strategy against ` +
             "all of them, then give me your read and propose any follow-on changes.",
         },
       }),

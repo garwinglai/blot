@@ -984,7 +984,7 @@ async function runBlotImpl(args) {
   // ⚠️ A BUTTON PRESS ASKS FIRST (owner call 2026-10-03): the Regenerate drawer, the redraw button
   // and "Ask Blot to build it" open with the one quick question. Forced, because Blot otherwise
   // wrote "Generating a new Ad 6 now" before the tool turned it back (buttonRequests.js).
-  const mustCall = phaseRun.mustCall || (simpleCreative && (isButtonRedraw(userMessageContent) || isButtonBuild(userMessageContent)) ? "ask_redraw_options" : null);
+  const mustCall = phaseRun.mustCall || (simpleCreative && (isButtonRedraw(userMessageContent) || isButtonBuild(userMessageContent)) ? "redo_ad" : null);
   const pickedModel = effectiveMode === "analyze" && hasCampaignContext
     ? "claude-opus"
     : phaseRun.forcedModel || (liftedModel === "auto"
