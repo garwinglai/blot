@@ -35,13 +35,7 @@ import { randomUUID } from "crypto";
  * It was also not worth a row. It runs in about a second, against a 20-90s
  * generation, and a step nobody can act on that finishes before they read it is
  * noise. Removed rather than reworded.
- *
- * What replaced it is a row that is real: CHECK_STEP. Every ad is inspected after
- * it renders, and a broken one is drawn again — 3-15s of genuine work that used to
- * happen in total silence under a completed checklist. See renderCreativeChecked.
  */
-export const CHECK_STEP = "Checking it over";
-export const REDRAW_STEP = "Drawing it again";
 
 /**
  * Drop any checklist on the client. For a tool's catch block, which has no

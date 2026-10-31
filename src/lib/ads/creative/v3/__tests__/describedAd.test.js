@@ -1,9 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { describedBrief, describedWriterBrief, lookPrompt } from "../brief";
+import { describedBrief, describedWriterBrief } from "../brief";
 import { renderAdWriterBrief } from "@/lib/ads/campaignFlow/prompt/phaseBrief";
 import { chatAdResult } from "@/lib/ai/agents/blot/imageTools/generateAdSchema";
 
-const research = { sections: {} };
 const SAID = "create an ad for me where a child is grab an unreal from a basket for halloween";
 
 describe("an ad the owner described is designed by the one writer, exactly as described", () => {
@@ -20,10 +19,6 @@ describe("an ad the owner described is designed by the one writer, exactly as de
     expect(brief).not.toContain("as many words as its idea needs");
     expect(brief).toContain("Choose how each ad is built");
     expect(renderAdWriterBrief("described", { description: SAID, words: null, imageOnly: true })).toContain("THE OWNER ASKED FOR IMAGES");
-  });
-
-  it("holds the look to the words a prompt asks for when there are none set", () => {
-    expect(lookPrompt({ ad: { image_prompt: SAID, on_image: null }, research, refs: [] })).toContain("only the ones that prompt asks for");
   });
 
   it("tells the chat to ask whether they want a line on it", () => {

@@ -134,7 +134,7 @@ export async function drawChatAds(context, { ideas, product, aspectRatio, resear
     try {
       const out = await renderV2Creative({
         ad, brand, logoUrl, productUrls: product.productUrls, facts, quotes,
-        ctx: context, aspectRatio, meter: meter("image"), budgetMs: chatRenderBudget(context), reference, screenUrl, person: Boolean(product.person), research: profile,
+        ctx: context, aspectRatio, meter: meter("image"), budgetMs: chatRenderBudget(context), reference, screenUrl, person: Boolean(product.person),
       });
       if (!out.imageResult?.ok || !out.imageResult.url) return { entry: null, idea, ad, error: out.imageResult?.error || "The picture didn't render." };
       const entry = await emitGeneratedImage({

@@ -25,7 +25,7 @@ import { ideaToAd } from "@/lib/ai/agents/blot/imageTools/makeChatAds";
 import { renderV2Creative } from "@/lib/ads/creative/v2/render/renderV2Creative";
 import { readReference } from "@/lib/ads/creative/v2/reference/readReference";
 import { copiesReference } from "@/lib/ads/creative/v2/reference/referenceBrief";
-import { renderCreativeChecked } from "@/lib/ai/agents/blot/creativePhase/generation/renderCreativeChecked";
+import { renderCreative } from "@/lib/ads/creative/renderCreative";
 import { uploadToFal } from "@/services/fal/upload";
 import { buildBrandSection } from "@/lib/ads/campaignFlow/research/brandSection";
 import { buildFactsSection } from "@/lib/ads/campaignFlow/research/factsSection";
@@ -57,10 +57,7 @@ function researchFor(b) {
 const uploadFile = async (rel) => uploadToFal(new Blob([await sharp(`${PUBLIC}/${rel}`).png().toBuffer()], { type: "image/png" }));
 
 async function productShot(key) {
-  const result = await renderCreativeChecked({
-    advertiser: key, textless: true, expectsBrand: false, meter,
-    renderArgs: { intent: "scene", approvedPrompt: PRODUCT_SHOTS[key], imageUrls: [], ctx, aspectRatio: "1:1", needsText: false, timeoutMs: 120000, maxRetries: 1 },
-  });
+  const result = await renderCreative({ intent: "scene", approvedPrompt: PRODUCT_SHOTS[key], imageUrls: [], ctx, aspectRatio: "1:1", needsText: false, timeoutMs: 120000, maxRetries: 1 });
   if (!result?.ok) throw new Error(`product shot ${key}: ${result?.error}`);
   return result.url;
 }
