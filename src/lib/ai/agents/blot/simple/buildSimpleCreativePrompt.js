@@ -12,12 +12,8 @@
  * (generate_remaining_creatives, or build_ad_from_idea for one).
  */
 
-import {
-  BLOT_VOICE,
-  BLOT_BEHAVIOR,
-  BLOT_FORMAT,
-  buildTodayLine,
-} from "@/lib/ai/shared/voice";
+import { buildTodayLine } from "@/lib/ai/shared/voice";
+import { BLOT_PROMPT } from "@/lib/ai/agents/blot/blotPrompt";
 import {
   ANGLE_NARRATION_FORMAT,
   renderAnchorBlock,
@@ -268,9 +264,7 @@ export function buildSimpleCreativePrompt({
 } = {}) {
   const cp = creativePhase || {};
   const parts = [
-    BLOT_VOICE,
-    BLOT_BEHAVIOR,
-    BLOT_FORMAT,
+    BLOT_PROMPT,
     buildTodayLine(timeZone),
     CREATIVE_STRATEGY,
     // How to gather an ad's creative WITH the user — their idea first, then the

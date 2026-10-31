@@ -137,11 +137,11 @@ describe("every path that could choose a video", () => {
   });
 
   it("the coming-soon answer ships on every path, not just the planning one", async () => {
-    const { BLOT_BEHAVIOR } = await import("@/lib/ai/shared/voice");
-    expect(BLOT_BEHAVIOR).toMatch(/VIDEO AND UGC ADS ARE COMING SOON/);
+    const { BLOT_PROMPT } = await import("@/lib/ai/agents/blot/blotPrompt");
+    expect(BLOT_PROMPT).toMatch(/cannot make video or UGC ads yet: that is coming soon/);
   });
 
-  // Said once: BLOT_BEHAVIOR and the campaign block ship in the same prompt.
+  // Said once: BLOT_PROMPT and the campaign block ship in the same prompt.
   it("says it in exactly one place, not in both blocks of the same prompt", async () => {
     const { CAMPAIGN_BLOCK } = await import("@/lib/ads/campaignFlow/prompt/campaignBlock");
     expect(CAMPAIGN_BLOCK).not.toMatch(/COMING SOON/i);

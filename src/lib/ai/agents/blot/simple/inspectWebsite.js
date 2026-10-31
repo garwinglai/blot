@@ -82,7 +82,9 @@ export function createInspectWebsiteTool(ctx = {}) {
 
   return tool({
     description:
-      "Open and LOOK AT a web page the owner shares — their homepage, a product page, or a landing page. Use it whenever the owner pastes a URL and asks you to analyze, review, audit, or give feedback on their website or a page. Returns the page's text and a full-page screenshot so you can see the offer, layout, copy, and above-the-fold, and judge whether it will convert paid traffic. Pass the URL exactly as the owner gave it.",
+      "Open and LOOK AT a web page the owner shares — their homepage, a product page, or a landing page. Use it whenever the owner pastes a URL and asks you to analyze, review, audit, or give feedback on their website or a page. Returns the page's text and a full-page screenshot so you can see the offer, layout, copy, and above-the-fold, and judge whether it will convert paid traffic. Pass the URL exactly as the owner gave it. "
+      + "When the page sells one product, pass product_id, so the read can catch a page priced differently from their own record. "
+      + "Your reply is all the owner gets: there is no viewer or marked-up screenshot. If they ask for a full audit and you have no analyzer to open for them, read the page, say a saved report isn't available right now, and tell them what you would change first.",
     inputSchema: z.object({
       url: z.string().describe("The web page URL the owner shared (their site or a specific page)."),
       goal: z

@@ -38,10 +38,8 @@ import { streamFirst, turnProgress } from "@/lib/ai/shared/streamFirst";
 import { buildCampaignAnalystContext } from "@/lib/ai/agents/analyst/routeHandler";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { buildMultiActionDirective } from "@/lib/ai/shared/multiActionDetector";
-import { getKnowledgeBlockForTopic } from "@/lib/ads/business/knowledgeBlocks";
 import { MODES } from "@/lib/ai/classification/modeConstants";
 import { CAMPAIGN_BASELINE_INTENT } from "@/constants/campaignPicker";
-import { inferBusinessModel } from "@/playbooks/businessModelMap";
 import { relativeTime } from "@/lib/utils/dateFormat";
 import { getLever } from "@/lib/ads/actions/registry";
 import { buildLinkedStepsDirective, collectGroupSteps } from "./linkedSteps";
@@ -713,14 +711,9 @@ export async function POST(request) {
         needsHelpResponse = classification.needs_help_response || false;
         refreshBenchmarksIfStale(supabase, user.id).catch(() => {});
 
-        // Knowledge block injection from classifier topics
-        const businessModel = inferBusinessModel(brandKit);
-        for (const topic of classification.knowledge_topics || []) {
-          const block = getKnowledgeBlockForTopic(topic, { businessModel });
-          if (block) {
-            knowledgeBlocksForUnified += `\n${block}`;
-          }
-        }
+        // ⚠️ NO PLAYBOOKS BY CLASSIFIER TOPIC (step 2 of the one-agent simplification, 2026-10-31).
+        // Every topic the classifier tagged appended a 3-9k-character playbook, with no cap, on top of
+        // the prompt. Blot reads what it needs through its tools; the per-turn handoffs below stay.
 
         // Campaign selection → open the report panel; do NOT auto-run the analysis.
         // The client opens the campaign's panel to the "Blot's Analysis" tab. Blot's

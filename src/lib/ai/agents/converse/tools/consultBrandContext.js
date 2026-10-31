@@ -28,7 +28,7 @@ export function createConsultBrandContextTool(context) {
         }
 
         const kit = include_assets ? brandKit : { ...brandKit, assets: [] };
-        const brandContext = await loadBusinessContext({ supabase, kit });
+        const brandContext = await loadBusinessContext({ supabase, kit, images: true });
 
         if (!brandContext) {
           return JSON.stringify({

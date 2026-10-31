@@ -142,14 +142,20 @@ describe("buildSimplePrompt — format is not hard-gated", () => {
 });
 
 describe("buildSimplePrompt — load-bearing judgment", () => {
-  it("keeps the silence-default (choppiness fix)", () => {
-    expect(buildSimplePrompt({})).toContain("gather silently, answer once");
+  it("opens with Blot's one prompt, tools first and one reply", () => {
+    expect(buildSimplePrompt({})).toContain("Call the tools you need first, then write one reply");
   });
 
-  it("keeps state-the-call and check-before-speaking, and grounds every campaign figure", () => {
-    expect(buildSimplePrompt({})).toContain("STATE THE CALL");
-    expect(buildSimplePrompt({})).toContain("check first, then speak once");
+  it("keeps stating the call and grounding every figure, campaign or not", () => {
+    expect(buildSimplePrompt({})).toContain("say so plainly, put their number and yours side by side");
+    expect(buildSimplePrompt({})).toContain("Every figure you state comes from a tool result");
     expect(buildSimplePrompt({ campaignIntent: true })).toMatch(/Every figure comes from \[RESEARCH\], \[STRATEGY\] or a tool result/);
+  });
+
+  // The guidance two plan flows share rode twice before, once inside each (step 2, 2026-10-31).
+  it("carries the ads guidance once on a plan turn", () => {
+    const prompt = buildSimplePrompt({ plan: { objective: "OUTCOME_SALES" } });
+    expect(prompt.split("[GATHERING THE ADS' CREATIVE — how you work").length - 1).toBe(1);
   });
 });
 

@@ -40,11 +40,16 @@ describe("[BUSINESS CONTEXT] comes from Business Context", () => {
     expect(out).toMatch(/Off-limits: Prices on the ad/);
   });
 
-  it("adds what the tools need: website, the real logo, one brand color, shared images", () => {
+  it("adds what the tools need: website, the real logo, one brand color", () => {
     expect(out).toContain("Website: https://harbor.example");
     expect(out).toContain("![logo](https://cdn/logo.png)");
     expect(out).toContain("Brand color: #123456");
-    expect(out).toContain("kitchen.jpg (lifestyle)");
+  });
+
+  // Images ride only when asked for (the brand context tool), never in every chat prompt.
+  it("lists shared images only when asked", () => {
+    expect(out).not.toContain("kitchen.jpg (lifestyle)");
+    expect(formatBusinessContext(kit, facts, { images: true })).toContain("kitchen.jpg (lifestyle)");
   });
 
   it("never renders the legacy fields, and never calls a screenshot a logo", () => {

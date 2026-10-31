@@ -360,7 +360,7 @@ export const campaignPlanInputSchema = z.object({
         .string()
         .optional()
         .describe("When audience_type is warm: the custom audience id of the past-customers list to target."),
-      // Geo — YOUR per-campaign decision (see the GEO rules in buildSimplePrompt).
+      // Geo — YOUR per-campaign decision.
       // REQUIRED every build: pass geo_scope + its companion field. There is no
       // default — omitting it does NOT quietly ship national, it bounces you back
       // to decide. The address for a local radius is resolved SERVER-SIDE from
@@ -438,7 +438,7 @@ export const campaignPlanInputSchema = z.object({
       bid_posture: z
         .enum(["aggressive", "profit_protective", "neutral"])
         .nullish()
-        .describe("The cost-per-sale posture you read from the user's goal, which sets the bid strategy. 'profit_protective' ONLY when the user explicitly said margins are tight or every sale must stay profitable — it makes Blot set a cost cap at break-even (protects against loss, but learns slower). 'aggressive' when they want volume and will pay more per sale. 'neutral' (or omit) is the default and gives automatic bidding, the right call for almost every fresh test — do NOT set profit_protective just because a product exists; require an explicit profit/margin signal. See the BID POSTURE beat in buildSimplePrompt."),
+        .describe("The cost-per-sale posture you read from the user's goal, which sets the bid strategy. 'profit_protective' ONLY when the user explicitly said margins are tight or every sale must stay profitable — it makes Blot set a cost cap at break-even (protects against loss, but learns slower). 'aggressive' when they want volume and will pay more per sale. 'neutral' (or omit) is the default and gives automatic bidding, the right call for almost every fresh test — do NOT set profit_protective just because a product exists; require an explicit profit/margin signal."),
       text_placement: z
         .enum(["blot_decides", "keep_in_slots", "let_meta_place"])
         .nullish()
@@ -452,12 +452,12 @@ export const campaignPlanInputSchema = z.object({
         .int()
         .min(0)
         .nullish()
-        .describe("A HARD lifetime ceiling on total campaign spend, in cents (e.g. 500000 = $5,000 total), ONLY when the user explicitly asked for one AND confirmed the number this conversation. This is money consent — it pauses delivery once hit — so never infer it from the budget or set it as a default. Most campaigns should have NO cap (budget x duration already governs spend, and a cap can throttle learning); omit unless the user named a total ceiling and said yes to it. See the SPEND CEILING beat in buildSimplePrompt."),
+        .describe("A HARD lifetime ceiling on total campaign spend, in cents (e.g. 500000 = $5,000 total), ONLY when the user explicitly asked for one AND confirmed the number this conversation. This is money consent — it pauses delivery once hit — so never infer it from the budget or set it as a default. Most campaigns should have NO cap (budget x duration already governs spend, and a cap can throttle learning); omit unless the user named a total ceiling and said yes to it."),
       seed_interests: z
         .array(z.string())
         .max(6)
         .nullish()
-        .describe("Detailed-targeting interest NAMES (not IDs) to narrow the cold prospecting audience — ONLY when the product is genuinely niche and a cold audience needs a starting signal to find the right people. 2 to 4 plain names like ['Yoga','Pilates']; they resolve to real Meta interests at build. OMIT to keep targeting broad, which is the default and usually the better call (Meta's algorithm finds buyers from the creative + pixel, and narrowing early starves the test). See the AUDIENCE TARGETING beat in buildSimplePrompt."),
+        .describe("Detailed-targeting interest NAMES (not IDs) to narrow the cold prospecting audience — ONLY when the product is genuinely niche and a cold audience needs a starting signal to find the right people. 2 to 4 plain names like ['Yoga','Pilates']; they resolve to real Meta interests at build. OMIT to keep targeting broad, which is the default and usually the better call (Meta's algorithm finds buyers from the creative + pixel, and narrowing early starves the test)."),
       targeting_reason: z
         .string()
         .nullish()
@@ -466,7 +466,7 @@ export const campaignPlanInputSchema = z.object({
       // one that changes the economics. Pass ONLY an offer the user has confirmed
       // this conversation (propose it, they agree, THEN build) — never fabricate a
       // promotion the business didn't authorize. Omit entirely when the campaign
-      // runs at full price with no deal. See the OFFER beat in buildSimplePrompt.
+      // runs at full price with no deal.
       //
       // ⚠️⚠️ AND IT IS CAMPAIGN-WIDE, WHICH IS WHY AN ANGLE MUST NEVER BE PASSED HERE.
       // renderOfferDirective lands this in EVERY ad's copy, correctly — a real

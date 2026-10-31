@@ -1,7 +1,7 @@
 /**
  * [BUSINESS CONTEXT]: what Blot's chat knows about the business, from the same source the ad
  * writer reads (Business Context facts, the buyer, the voice, words to avoid, off-limits), plus the
- * few things its tools need (website, logo, brand color, shared images).
+ * few things its tools need (website, logo, brand color, and shared images when asked for).
  *
  * ⚠️ ONE SOURCE (owner call 2026-10-27). The chat used to get the old brand-kit summary: value
  * props, positioning, voice examples, visual style and ad guidance the owner can no longer see or
@@ -20,13 +20,18 @@ const realLogo = (assets = []) => assets.find((a) => a?.is_logo || a?.asset_cate
 
 const primaryHex = (colors) => (Array.isArray(colors) ? (colors.find((c) => c?.role === "primary") || colors[0])?.hex : colors?.primary?.[0]?.hex) || null;
 
-/** The block, from the kit and the business's fact rows. Pure. */
-export function formatBusinessContext(kit, factRows = []) {
+/**
+ * The block, from the kit and the business's fact rows. Pure.
+ * ⚠️ IMAGES ONLY ON ASK (step 2, 2026-10-31): up to 20 signed image links rode in every chat turn's
+ * prompt whether or not anyone mentioned a picture. The chat prompt leaves them out; the brand
+ * context tool passes `images: true` when Blot looks them up.
+ */
+export function formatBusinessContext(kit, factRows = [], { images: withImages = false } = {}) {
   if (!kit) return null;
   const client = renderClientBlock({ brand: buildBrandSection(kit), facts: buildFactsSection(factRows) });
   const logo = realLogo(kit.assets);
   const color = primaryHex(kit.colors);
-  const images = (kit.assets || []).filter((a) => !a?.is_logo && a?.asset_category !== "logo").slice(0, MAX_ASSETS)
+  const images = !withImages ? [] : (kit.assets || []).filter((a) => !a?.is_logo && a?.asset_category !== "logo").slice(0, MAX_ASSETS)
     .map((a) => (a.source_url ? `  - ${a.file_name} (${a.asset_category || "image"}): ![${a.file_name}](${a.source_url})` : `  - ${a.file_name} (${a.asset_category || "image"})`));
   const tools = [
     kit.website_url ? `Website: ${kit.website_url}` : null,
@@ -38,8 +43,8 @@ export function formatBusinessContext(kit, factRows = []) {
 }
 
 /** Reads the business's facts and renders the block. A failed read renders without them. */
-export async function loadBusinessContext({ supabase, kit }) {
+export async function loadBusinessContext({ supabase, kit, images = false }) {
   if (!kit) return null;
   const rows = kit.business_id ? await loadBusinessFacts(supabase, { businessId: kit.business_id, productId: null }).catch(() => []) : [];
-  return formatBusinessContext(kit, rows);
+  return formatBusinessContext(kit, rows, { images });
 }

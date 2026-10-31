@@ -1,10 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
 import { join } from "path";
-import {
-  ANALYSIS_LIVES_IN_THE_PANEL,
-  buildAdScopeBlock,
-} from "../modeBlocks";
+import { buildAdScopeBlock } from "../modeBlocks";
 import { buildSimplePrompt } from "../buildSimplePrompt";
 import { CLASSIFIER_PROMPT } from "@/lib/ai/classification/classifyMode";
 import { TUTORIAL_TASKS } from "@/lib/tutorial/tutorialScript";
@@ -111,10 +108,10 @@ describe("the wait on the first ad", () => {
  * without looking, and "running" used as the test for whether a campaign exists.
  */
 describe("being asked to analyze a campaign", () => {
+  // The rule lives on the picker itself since step 2 (2026-10-31), where it is read when it is used.
+  const picker = read("lib/ai/agents/analyst/tools/askCampaignForAction.js");
   it("never claims the account is empty without checking", () => {
-    expect(ANALYSIS_LIVES_IN_THE_PANEL)
-      .toMatch(/NEVER SAY THEY HAVE NO CAMPAIGNS WITHOUT LOOKING/);
-    expect(ANALYSIS_LIVES_IN_THE_PANEL).toMatch(/CALL THE PICKER FIRST/);
+    expect(picker).toMatch(/call it before ever telling them they have no campaigns/);
   });
 
   /**
@@ -123,8 +120,7 @@ describe("being asked to analyze a campaign", () => {
    * narrowing the question to what is live throws away the tool's own answer.
    */
   it("counts paused and finished campaigns, not only live ones", () => {
-    expect(ANALYSIS_LIVES_IN_THE_PANEL).toMatch(/"RUNNING" IS THE WRONG TEST/);
-    expect(ANALYSIS_LIVES_IN_THE_PANEL).toMatch(/Paused, completed and pushed-but-not-live/);
+    expect(picker).toMatch(/Paused, finished and not-yet-live campaigns can all be analyzed/);
   });
 
   /** And the tool it is told to call really does return them. */

@@ -47,7 +47,9 @@ export function createAskCampaignForActionTool(context) {
       "asked you to ANALYZE a campaign, or how one is doing, or whether to scale or kill it — they " +
       "tap their choice, the campaign's panel opens, and they run the analysis from its Analyze " +
       "button. This is the ONLY way to analyze a campaign; never try to produce the analysis " +
-      "yourself from metrics in chat. Do NOT call when a campaign is already open.",
+      "yourself from metrics in chat. Do NOT call when a campaign is already open. " +
+      "It reads their ad account, so call it before ever telling them they have no campaigns: only its result can say that. " +
+      "Paused, finished and not-yet-live campaigns can all be analyzed, so never narrow the question to what is running.",
     inputSchema: z.object({
       intent: z
         .enum(ACTION_INTENTS)

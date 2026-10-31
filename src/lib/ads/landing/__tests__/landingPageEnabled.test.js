@@ -43,20 +43,19 @@ describe("every way in is gated", () => {
     ["the checklist rebuilt after a reload", "lib/onboarding/progressFromLead.js"],
     ["the pre-signup analyze stream", "app/api/onboarding/analyze/route.js"],
     ["the chat tool that opens the panel", "lib/ai/agents/blot/simple/buildSimpleTools.js"],
-    ["the prompt block that teaches it", "lib/ai/agents/blot/simple/buildSimplePrompt.js"],
   ];
 
   for (const [what, file] of gates) {
     it(what, () => expect(read(file)).toMatch(FLAG));
   }
 
-  // The tool and the prompt gate together — a tool removed from under a
-  // prompt still describing it means the model calls something not there.
+  // The tool carries its own instructions (step 2, 2026-10-31), so gating the tool gates
+  // them too, and the prompt never describes a panel that may not be there.
   it("removes the chat tool and its instructions in one move", () => {
     const tools = read("lib/ai/agents/blot/simple/buildSimpleTools.js");
     expect(tools).toMatch(/LANDING_PAGE_ENABLED \? \{ open_page_analysis:/);
     const prompt = read("lib/ai/agents/blot/simple/buildSimplePrompt.js");
-    expect(prompt).toMatch(/\$\{LANDING_PAGE_ENABLED \?/);
+    expect(prompt).not.toMatch(/open_page_analysis/);
   });
 
   // inspect_website stays ungated: it answers in the reply with no panel or

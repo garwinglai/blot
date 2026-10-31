@@ -90,6 +90,10 @@ export function createResearchCompetitorAdsTool(ctx = {}) {
       "advertising' returns personal-injury lawyers and meditation apps. Only " +
       "shorten when the user gave you a full sentence with no clear product " +
       "term in it.\n\n" +
+      "The Ad Library shows no spend or results for commercial ads, so nothing " +
+      "here is ranked by performance: call them the closest matches, never the " +
+      "top or winning ads. How long an ad has run is worth mentioning as a " +
+      "signal, not as proof it works.\n\n" +
       "Brand-name searches ('show me Athletic Greens ads') currently work only " +
       "by trying the brand name as keyword — there is no reliable brand→page-id " +
       "lookup yet. Pass the brand name as search_terms and tell the user some " +

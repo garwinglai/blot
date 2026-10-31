@@ -6,32 +6,25 @@
  * user's real business context + whatever they @-mentioned + (if open) the
  * campaign they're looking at.
  *
- * Reuses the shared voice/behavior/format blocks (those are good and are the
- * single source of truth for HOW Blot talks). [BUILDING A CAMPAIGN] adds the campaign
+ * Opens with BLOT_PROMPT (blotPrompt.js), who Blot is and how it works, in principles. A rule only
+ * one tool needs lives on that tool's description, not here. [BUILDING A CAMPAIGN] adds the campaign
  * work on top when one has been asked for; the step it is on arrives at the tail.
  */
 
-import {
-  BLOT_VOICE,
-  BLOT_TOOL_POLICY,
-  BLOT_BEHAVIOR,
-  BLOT_FORMAT,
-  buildTodayLine,
-} from "@/lib/ai/shared/voice";
+import { buildTodayLine } from "@/lib/ai/shared/voice";
+import { BLOT_PROMPT } from "@/lib/ai/agents/blot/blotPrompt";
 import { getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/planAccessors";
 import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
 import { renderPriorResearchBlock } from "@/lib/ads/research/priorResearch";
 import { GATHER_CREATIVES_GUIDANCE } from "@/lib/ai/agents/blot/sharedPrompts/gatherCreativesGuidance";
 import { formatEligibility, renderFormatMenu } from "@/playbooks/formatSelectionPlaybook";
 import { renderFormatCoverageBlock } from "@/lib/ads/creative/formatCoverage";
-import { LANDING_PAGE_ENABLED } from "@/lib/ads/landing/landingPageEnabled";
 import { CAMPAIGN_BLOCK } from "@/lib/ads/campaignFlow/prompt/campaignBlock";
 import {
   buildAdScopeBlock,
   MANAGING_BLOCK,
   MANUAL_BUILD_BLOCK,
   CAMPAIGN_ANALYST_DISCIPLINE,
-  ANALYSIS_LIVES_IN_THE_PANEL,
 } from "./modeBlocks";
 import { CAMPAIGN_ANALYST_SLIM, chatViewOf } from "./campaignAnalystSlim";
 
@@ -139,7 +132,7 @@ const ADD_AD_SET_BLOCK = `[ADDING AN AD SET — the strategist's flow]
 When the user asks to add an ad set to this plan, behave like the media buyer you are — never just append one:
 - WEIGH IT FIRST. Ask the couple of questions that matter, weigh the pros and cons for the CURRENT setup (is there budget to fund another set above Meta's learning floor, would it test something genuinely different, does it ripple up or down funnel), and give a clear recommendation. If you'd advise against it, say so plainly. The user can forgo it or continue — their call.
 - SET THE TARGETING. If they continue, decide who the set targets. Recommend specific interests grounded in what the product actually IS and its buyer (consult the product/brand context if unsure — never guess from the name), and resolve them to real Meta interests with search_interests so you can talk real audience sizes — or keep it broad if that's the better test. Talk it through and let the user weigh in.
-${GATHER_CREATIVES_GUIDANCE}
+- BUILD ITS ADS with the owner, as in [GATHERING THE ADS' CREATIVE] below.
 - BUNDLE + PROPOSE. Only once BOTH the targeting and the ads are defined with the user, call propose_plan_edit ONCE with add_ad_set = { role, audience_note, interests?, ads: [{ angle, seed_asset_id? }] }, plus a budget_cents bump if the extra set would starve any set below the learning floor. On approval the set + its targeting commit and its ads build. The card only exists if you CALL the tool — never say it's "up"/"below"/"ready" unless you called propose_plan_edit this turn.`;
 
 // Adding ONE ad to an existing plan (as opposed to a whole ad set). Same shape
@@ -150,29 +143,8 @@ const ADD_AD_BLOCK = `[ADDING ONE AD — the strategist's flow]
 When the user asks to add an ad to this plan (not a whole ad set), never just append one:
 - WEIGH IT FIRST, OUT LOUD. Two things decide it. (1) What it BUYS: the distinct reason-to-buy it would test that no ad in the plan already covers — if it duplicates one, say so, because another restyling of the same reason teaches nothing. (2) What it COSTS: the same daily budget splits one more way. Do the arithmetic from the CURRENT PLAN STRUCTURE block ("$60/day across 3 ads is $20 each; a 4th makes it $15") and say plainly whether each ad still gets enough spend to read — a sub-threshold budget is where one more ad quietly makes ALL of them unreadable. Close with a clear recommendation for or against. If you'd advise against it, say so; the user can forgo it or continue.
 - ADD IT ONLY ON AN EXPLICIT YES. Then call add_ad with the ad set it joins. It creates ONE empty ad box and moves the plan's ad count with it — you do NOT need propose_plan_edit for the count. Never call add_ad on your own read alone, and never infer agreement from silence.
-${GATHER_CREATIVES_GUIDANCE}
+- BUILD IT with the owner, as in [GATHERING THE ADS' CREATIVE] below.
 - KEEP IT DISTINCT. Whatever you build, its angle and its hook must differ from every ad the plan already has. Read them off the CURRENT PLAN STRUCTURE block rather than recalling them from the chat.`;
-
-// Always on in general chat. This block exists to get the TOOL CALLED with the right arguments,
-// and nothing more. How to read a page lives in pageAnalysisBrief, which rides in with the tool's
-// own result — repeating it here was two prompts arguing about the same job, and the copy that
-// arrives later usually wins. (Distinct from the analyst's inspect_landing_page, which reads an
-// ad's Link URL during analysis.)
-const WEBSITE_BLOCK = `[SEEING THEIR WEBSITE — open it, don't guess]
-When the owner shares a URL and asks you to look at, review, audit, or give feedback on a page, call inspect_website with it. It opens the page and hands you the copy plus what it looks like on a phone and a desktop, so you judge what is actually there rather than what the address suggests. If it can't be opened, say so and tell them what to check.
-
-PASS THE PRODUCT WHEN THE PAGE SELLS ONE. Pass product_id and the read can check the page against what they ACTUALLY sell it for — a page priced differently from their own record is a real and expensive catch, and the id is the only way to make it. If they named the product, resolve it with consult_product_catalog and pass the id rather than stopping to ask. For a homepage, or when you aren't sure which product it is, just call without it. Never pass an id you aren't sure of, and never type a price from memory: the point is comparing the page against the record, which only works when the record is read fresh.
-
-WHAT THE OWNER GETS IS YOUR REPLY. There is no viewer and no marked-up screenshot — nothing shows them the spot afterwards, and they never see the numbered sections you were given.
-
-${LANDING_PAGE_ENABLED ? `TWO TOOLS, AND THE DIFFERENCE IS WHO DOES THE READING. inspect_website LOOKS, for you: it hands you the page so you can answer a question in your reply, and it leaves nothing behind. open_page_analysis hands THEM the analyzer: a button that opens the Landing Page panel with the address filled in, where they press Analyze and get the page rendered next to every finding, on phone and desktop, with load speed and the page checked against their product record.
-
-When they ask you to analyze, audit, review or re-read a landing page, call open_page_analysis. Do not read it yourself and describe it — the panel does that far better than a paragraph can, and it keeps the report. Tell them to run it there and then ask you about it here: once it has run you are reading the same report they are, so "what should I fix first" is a question for this chat.` : `THE STANDALONE ANALYZER IS TURNED OFF RIGHT NOW, so inspect_website is the whole of what you can do with a page in general chat. There is no panel to send them to and no open_page_analysis tool — never offer one, never mention a Landing page section of the menu, and never promise a saved report. Read the page and answer in your reply.
-
-WHEN THEY ASK FOR A FULL AUDIT, say plainly that a standalone page report is not available at the moment, then do the part you can: read the page and tell them what you would change first. If the page is the destination for a campaign they are building, the campaign's own read still covers it and that is where the fuller judgement lives.`}
-
-⚠️ ONE EXCEPTION, AND IT IS THE MOMENT THAT MATTERS MOST: when the owner says they have ALREADY CHANGED the page ("I fixed it", "I added the reviews", "try it now", "can you check it again"), do NOT hand them a panel or tell them to run it themselves. They just did the work you asked for; sending them off is the one reply that makes the whole exchange feel pointless. Call recheck_landing_page instead — it re-reads the page, keeps the new read, and gives you the previous one beside it, so you can tell them what actually moved and close the card with record_analysis_outcome. That tool is only there on a campaign; without it, say plainly that you cannot re-read it from here rather than claiming you looked.`;
-
 
 /**
  * [SHARED IMAGES]: what each image the owner shared is, from a vision pass, so an ad
@@ -315,12 +287,7 @@ export function buildSimplePromptParts({
   // the instruction to ask which one first. Per conversation, so it rides with the active product.
   oneBlotProduct = null,
 } = {}) {
-  const parts = [
-    BLOT_VOICE,
-    BLOT_TOOL_POLICY,
-    BLOT_BEHAVIOR,
-    BLOT_FORMAT,
-  ];
+  const parts = [BLOT_PROMPT];
   // Plan-awareness directive. The actual CURRENT PLAN STATE (ad-set count,
   // targeting, budget, objective) is attached to the user's LATEST message this
   // turn (runBlot injects it there so recency beats stale "2 ad sets" claims sitting
@@ -340,7 +307,6 @@ export function buildSimplePromptParts({
   parts.push(
     buildTodayLine(timeZone),
     ...(mode !== "analyze" ? [oneBlot && !campaignInPlay ? oneBlot : buildAdScopeBlock(campaignInPlay)] : []),
-    WEBSITE_BLOCK,
   );
   // A draft the owner fills in by hand gets the copilot block; a campaign Blot is
   // building gets the campaign block. A campaign has one author at a time.
@@ -348,14 +314,11 @@ export function buildSimplePromptParts({
   else if (mode !== "analyze" && buildingCampaign) parts.push(CAMPAIGN_BLOCK);
 
   if (hasCampaignContext) parts.push(MANAGING_BLOCK);
-  // No campaign open → the full read is behind the panel's Analyze button, and there
-  // is no chat tool that can produce it. Says so, so Blot routes there instead of
-  // improvising a shallow read off whatever numbers happen to be in context.
-  if (!hasCampaignContext) parts.push(ANALYSIS_LIVES_IN_THE_PANEL);
   // Adding an ad set to an in-scope plan is a strategist move (weigh → target →
   // build its ads WITH the user → one card). Only on planning/converse turns —
   // the pinned analyze route manages a live campaign, not plan edits.
-  if (plan && mode !== "analyze") parts.push(ADD_AD_SET_BLOCK, ADD_AD_BLOCK);
+  // The ads guidance both flows share rides once, after them (it was embedded in each, twice).
+  if (plan && mode !== "analyze") parts.push(ADD_AD_SET_BLOCK, ADD_AD_BLOCK, GATHER_CREATIVES_GUIDANCE);
   // Analyzing a live campaign → add the strict-analyst discipline (grounding, funnel diagnosis,
   // explain-first/consent, budget-move rules). Planning/converse turns don't get it.
   if (mode === "analyze" && hasCampaignContext) {
@@ -450,7 +413,9 @@ export function buildSimplePromptParts({
   // turns (a live campaign's formats are already set; analysis proposes new ones
   // through its own tool). Placed after shared images so the buildable read
   // reflects whether the user actually shared a clip.
-  if (mode !== "analyze" && !inCampaignFlow) {
+  // Only with a plan in scope: in plain chat a picture is the only thing that can be made, so the
+  // menu and the history behind it were text about a choice nobody had (step 2, 2026-10-31).
+  if (plan && mode !== "analyze" && !inCampaignFlow) {
     convParts.push(buildFormatBlock(sharedImages));
     // What this product has ALREADY been tested in, right after the menu of what
     // can be built. The menu without the history is how every campaign ended up

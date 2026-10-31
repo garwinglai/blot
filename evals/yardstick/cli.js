@@ -73,10 +73,13 @@ async function compare() {
   const [a, b] = [opt("a"), opt("b")];
   const bRuns = new Map(readRuns(b).map((r) => [r.id, r]));
   const pairs = readRuns(a).filter((r) => !r.skipped && bRuns.get(r.id)?.turns && (!only || only.includes(r.id)));
-  const results = [];
-  for (const r of pairs) results.push({ id: r.id, ...(await compareRuns(r, bRuns.get(r.id), cardOf(r.id))) });
   const file = path.join(ROOT, `compare-${b}-vs-${a}.md`);
-  fs.writeFileSync(file.replace(/\.md$/, ".json"), JSON.stringify(results, null, 2));
+  const json = file.replace(/\.md$/, ".json");
+  // A partial compare (--only) merges into what was compared before, like score.
+  const before = fs.existsSync(json) ? JSON.parse(fs.readFileSync(json, "utf8")) : [];
+  const fresh = await Promise.all(pairs.map(async (r) => ({ id: r.id, ...(await compareRuns(r, bRuns.get(r.id), cardOf(r.id))) })));
+  const results = [...before.filter((x) => !fresh.some((f) => f.id === x.id)), ...fresh].sort((x, y) => x.id.localeCompare(y.id));
+  fs.writeFileSync(json, JSON.stringify(results, null, 2));
   fs.writeFileSync(file, compareReport(a, b, results));
   console.log(`report → ${file}`);
 }

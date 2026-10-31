@@ -13,8 +13,8 @@ describe("buildSimpleCreativePrompt — creative-phase behavior", () => {
     expect(prompt).toContain("EVERY AD BUILDS IN THE EDITOR");
     expect(prompt).not.toContain("generate_creative");
     expect(prompt).toContain("generate_remaining_creatives");
-    // uses the shared Blot voice
-    expect(prompt).toContain("embedded operator");
+    // opens with Blot's one prompt
+    expect(prompt).toContain("working inside this owner's business");
   });
 
   it("reminds Blot to pass the exact hook at lock time (root-cause of the hook leak)", () => {
