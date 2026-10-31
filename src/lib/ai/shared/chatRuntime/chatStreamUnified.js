@@ -8,6 +8,9 @@
  * (streamHandler / runBlot) stays identical.
  */
 
+import { choiceCard } from "./choiceCard";
+
+const READ_TOOLS = new Set(["read_business", "budget", "read_campaign", "page", "research"]);
 import { stepCountIs } from "ai";
 
 /** Which tool a step is made to call, or null for a free step. Pure. */
@@ -441,7 +444,7 @@ export async function* chatStreamUnified({
         args: part.args,
         toolCallId: part.toolCallId,
       });
-      if (!toolsAnnounced) yield { thinking: toolStepLabel(part.toolName, calledBefore) };
+      if (!toolsAnnounced) yield { thinking: toolStepLabel(part.toolName, calledBefore, part.args || part.input) };
     } else if (part.type === "tool-result") {
       sawToolResult = true;
       /**
@@ -493,71 +496,11 @@ export async function* chatStreamUnified({
           // chunk so runBlot stamps them onto messageMetadata.generated_images;
           // ChatMessage renders GeneratedImageList from there.
           yield { generatedImages: parsed.generated_images };
-        } else if (
-          (part.toolName === "list_campaigns"
-            || part.toolName === "consult_campaign_summary"
-            || part.toolName === "ask_campaign_for_action")
-          && parsed.prompt_for_choice
-        ) {
-          promptForChoice = parsed.prompt_for_choice === "ad_account_selection"
-            ? {
-                type: parsed.prompt_for_choice,
-                accounts: parsed.accounts || [],
-                display_text: parsed.display_text || "Which ad account do you want to use?",
-                // What tapping the card says back, when the asking tool supplies it.
-                ...(parsed.reply_text && { reply_text: parsed.reply_text }),
-              }
-            : {
-                type: parsed.prompt_for_choice,
-                campaigns: parsed.campaigns || [],
-                display_text: parsed.display_text || "Which campaign do you want to review?",
-                // The picker only gets the first page of a long account. These
-                // tell it how many there really are and where to fetch the rest.
-                ...(parsed.total_count != null && { total_count: parsed.total_count }),
-                ...(parsed.has_more && { has_more: true }),
-                ...(parsed.ad_account_id && { ad_account_id: parsed.ad_account_id }),
-                ...(parsed.intent && { intent: parsed.intent }),
-                // What tapping the card says back, when the asking tool supplies it.
-                ...(parsed.reply_text && { reply_text: parsed.reply_text }),
-              };
+        } else if (parsed.prompt_for_choice) {
+          // Pickers, the address card and the pixel map: lifted by the result's own shape (choiceCard),
+          // so a tool's name never decides whether its card shows.
+          promptForChoice = choiceCard(parsed);
           yield { promptForChoice };
-                } else if (part.toolName === "ask_audience_type" && parsed.prompt_for_choice) {
-          promptForChoice = {
-            type: parsed.prompt_for_choice,
-            display_text: parsed.display_text || "Which describes you?",
-          };
-          yield { promptForChoice };
-        } else if (part.toolName === "ask_budget_confirm" && parsed.prompt_for_choice) {
-          promptForChoice = {
-            type: parsed.prompt_for_choice,
-            display_text: parsed.display_text || "Do you want to continue with this budget?",
-            budget_display: parsed.budget_display,
-            recommended_display: parsed.recommended_display,
-            budget_cents: parsed.budget_cents,
-            recommended_cents: parsed.recommended_cents,
-          };
-          yield { promptForChoice };
-        } else if (part.toolName === "request_business_address" && parsed.prompt_for_choice) {
-          // Local-targeting address capture. The card reads the user's saved
-          // address client-side (useBrandKit) and opens in confirm vs enter mode;
-          // we only carry Blot's reason line.
-          promptForChoice = {
-            type: parsed.prompt_for_choice,
-            reason: parsed.reason || "I'll use this to target your ads around your location.",
-          };
-          yield { promptForChoice };
-        } else if (part.toolName === "map_pixel_events" && parsed.prompt_for_choice) {
-          // What the pixel's events MEAN. Like the address card, this one loads
-          // its own data — event names and 28-day counts are far too heavy to
-          // echo through tool JSON, and scrolling back to an older card must
-          // show current counts. We carry only Blot's reason line, and
-          // deliberately no proposed mapping: see mapPixelEvents.js.
-          // No copy rides along: the card owns its own wording. This was a
-          // second fallback string that had already drifted from the tool's.
-          promptForChoice = { type: parsed.prompt_for_choice };
-          yield { promptForChoice };
-        } else if (part.toolName === "set_budget_clarification" && parsed.budget_clarification) {
-          budgetClarification = parsed.budget_clarification;
         } else if (part.toolName === "build_campaign" && parsed.plan_id) {
           // build_campaign returns { plan_id, plan_data } — lift it into the plan
           // card. Carry the campaign id/name so the client can deep-link +
@@ -571,28 +514,11 @@ export async function* chatStreamUnified({
             ...(parsed.build_started && { build_started: true }),
           };
           yield { planDocument };
-        } else if (part.toolName === "open_page_analysis" && parsed.page_analysis_offer) {
-          // The owner asked for a page analysis. Blot does not read the page here — it hands them
-          // the analyzer, which renders the page beside its findings and keeps the report. Lift the
-          // offer so runBlot can stamp it onto messageMetadata; ChatMessage draws the button.
-          //
-          // ⚠️ THE CAMPAIGN BUILD NEEDS NO BRANCH HERE. Its stored analysis rides inside plan_data
-          // on the plan document lifted below, which is what raises the "View Page Analysis" pill.
-          // This is the other direction: no analysis exists yet, and this is the way to start one.
+        } else if (parsed.page_analysis_offer) {
+          // The owner asked for a page analysis: Blot hands them the analyzer, which renders the page
+          // beside its findings and keeps the report. runBlot stamps it on the message; ChatMessage
+          // draws the button.
           yield { pageAnalysisOffer: parsed.page_analysis_offer };
-        } else if (
-          (part.toolName === "propose_plan_edit"
-            || part.toolName === "reevaluate_plan"
-            // The ad-redraft card: a regenerated ad waiting on the user's yes.
-            // Its payload isn't campaign_action-shaped, so it needs naming here
-            // or the card never reaches the message metadata.
-            || part.toolName === "propose_ad_regeneration"
-            // The goal card: a new goal waiting on the owner's yes (revise_goal writes nothing).
-            || part.toolName === "revise_goal") &&
-          parsed.pending_action
-        ) {
-          pendingAction = parsed.pending_action;
-          yield { pendingAction };
         } else if (parsed.pending_action?.action === "campaign_action") {
           // Any tool that returns a campaign_action pending_action surfaces an approval card —
           // detected by the payload's own shape, so new action tools work without an allowlist.
@@ -612,50 +538,20 @@ export async function* chatStreamUnified({
             };
           }
           yield { pendingAction };
-        } else if (part.toolName === "suggest_new_campaign" && parsed.suggest_new_chat) {
-          yield {
-            suggestNewChat: {
-              detected_product: parsed.detected_product,
-              reason: parsed.reason,
-            },
-          };
+        } else if (parsed.pending_action) {
+          // Every other approval card (plan edit, goal, ad redraft, asset upload), by shape. A
+          // name allowlist used to gate these, and request_asset_upload's card never rendered.
+          pendingAction = parsed.pending_action;
+          yield { pendingAction };
         } else if (parsed.recommendations_payload?.soft?.length) {
-          // Consult tools (e.g. consult_budget_assessment) signal missing
-          // inputs by attaching a pre-built soft-row payload. Lift it to a
-          // synthetic chunk so runBlot can stamp it onto messageMetadata,
-          // and StrategistRecommendationsCard renders below the reply.
+          // A budget read that is missing inputs attaches a pre-built soft-row payload; runBlot stamps
+          // it on the message and StrategistRecommendationsCard renders below the reply.
           yield { recommendations: parsed.recommendations_payload };
-        } else if (part.toolName === "propose_campaign_start" && parsed.plan_intent_detected) {
-          // The LLM judged the user expressed campaign-start intent. Lift
-          // the payload to a synthetic chunk so runBlot can stamp it onto
-          // messageMetadata; PlanIntentSuggestion renders the inline
-          // "Plan a campaign" button below the reply. Replaces the route
-          // handler's old auto plan-start bootstrap with a user-confirmed
-          // surface (human-in-the-loop, never autonomous).
-          yield { planIntentDetected: parsed.plan_intent_detected };
-        } else if (part.toolName === "research_competitor_ads" && parsed.research_results) {
-          // research_competitor_ads returned a full page of Meta Ad Library
-          // matches, in the Ad Library's own order. Lift to a
-          // synthetic chunk so runBlot
-          // can stamp it onto messageMetadata; ChatMessage renders the
-          // OpenResearchPanelCard, which opens the Research panel pre-loaded
-          // with these ads.
-          //
-          // `research_results` means A SEARCH JUST RAN — one key, one card. A
-          // repeat of a search this conversation already ran comes back under
-          // `prior_research` instead (see researchCompetitorAds), which lands
-          // in no branch here on purpose: the model gets the ads, the chat gets
-          // no second identical card.
+        } else if (parsed.research_results) {
+          // A competitor search just ran: one key, one card (OpenResearchPanelCard). A repeat of a
+          // search this conversation already ran comes back as `prior_research` and lands in no
+          // branch on purpose: the model gets the ads, the chat gets no second identical card.
           yield { researchResults: parsed.research_results };
-        } else if (part.toolName === "request_intake_card" && parsed.intake_card_request) {
-          // The LLM called request_intake_card to surface an intake card
-          // (budget, customer_list, geo, etc.) mid-conversation. Lift the
-          // payload to a synthetic chunk so runBlot can enrich it with
-          // working_draft prefill data and stamp it onto messageMetadata.
-          // Without this, the tool succeeds server-side but the card never
-          // renders — the assistant message arrives without the metadata
-          // ChatMessage.jsx switches on.
-          yield { intakeCardRequest: parsed.intake_card_request };
         } else if (parsed.display_markdown) {
           const markdown = `\n\n${parsed.display_markdown}\n\n`;
           fullContent += markdown;
@@ -737,7 +633,8 @@ export async function* chatStreamUnified({
   // ── Multi-step fallback ──────────────────────────────────────────────
   // When maxSteps silently fails to produce follow-up text after tool calls,
   // make a manual continuation call. Same pattern as chatStreamWithTools.
-  const consultTools = lastToolCalls.filter((t) => t.toolName.startsWith("consult_"));
+  // The read tools: a short reply after one of them means the model stopped before answering.
+  const consultTools = lastToolCalls.filter((t) => READ_TOOLS.has(t.toolName));
   const hasConsultResults =
     consultTools.length > 0 && consultTools.some((t) => lastToolResults[t.toolCallId]);
   const contentTooShort = fullContent.trim().length < 150;

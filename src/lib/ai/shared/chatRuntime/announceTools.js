@@ -10,9 +10,16 @@
  */
 import { TOOL_THINKING_STEPS, TOOL_REPEAT_STEPS } from "./constants";
 
-/** The status line for a tool call: its repeat line when the turn already ran it. Pure. */
-export function toolStepLabel(toolName, calledBefore) {
-  return (calledBefore && TOOL_REPEAT_STEPS[toolName]) || TOOL_THINKING_STEPS[toolName] || "Processing your request...";
+/**
+ * The status line for a tool call: its repeat line when the turn already ran it. A merged tool
+ * (step 3, 2026-10-31) says what this call does, by its action: `tool.action` first, then the tool.
+ * Pure.
+ */
+export function toolStepLabel(toolName, calledBefore, input = null) {
+  const action = input?.action || input?.target;
+  return (calledBefore && TOOL_REPEAT_STEPS[toolName])
+    || (action && TOOL_THINKING_STEPS[`${toolName}.${action}`])
+    || TOOL_THINKING_STEPS[toolName] || "Processing your request...";
 }
 
 /** The same tools, each announcing its status line before it runs. */
@@ -22,7 +29,7 @@ export function announceTools(tools, emitSSE) {
   return Object.fromEntries(Object.entries(tools).map(([name, t]) => {
     if (typeof t?.execute !== "function") return [name, t];
     const execute = (...args) => {
-      emitSSE({ type: "thinking", step: toolStepLabel(name, called.has(name)) });
+      emitSSE({ type: "thinking", step: toolStepLabel(name, called.has(name), args[0]) });
       called.add(name);
       return t.execute(...args);
     };
