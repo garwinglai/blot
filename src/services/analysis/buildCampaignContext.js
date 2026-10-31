@@ -19,12 +19,10 @@ import { buildBreakdownSections } from "@/services/meta/campaignContext";
 import { buildAccountSpendBlock } from "./campaignContextFormatters";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { buildLifecycleTimeline } from "./buildLifecycleTimeline";
-import { detectLifecycleStage, getStageRules } from "@/playbooks/campaignLifecyclePlaybook";
 import { isEcomAnalyzerObjective, objectiveAgnosticLabel } from "./objectiveGuard";
 import { formatDate } from "@/lib/utils/dateFormat";
 import { buildCreativeHistoryContext } from "./creativeHistoryContext";
 import { fetchCreativeLedger, formatCreativeLedger } from "./creativeLedger";
-import { chatViewOf } from "@/lib/ai/agents/blot/simple/campaignAnalystSlim";
 import { slimFactsForPrompt } from "./onDemand/factView/slimFacts";
 
 // ── Health-only context (existing) ──────────────────────────────
@@ -278,7 +276,7 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
       const planSummary = buildPlanSummary(pd);
       if (planSummary) ctx += fmtPlanContext(planSummary);
     }
-    if (health) ctx += (chatViewOf() === "slim" ? "\n\n" : `\n\nHEALTH: ${health.composite_health?.toUpperCase() || "UNKNOWN"}\n`) + fmtHealthBlock(health);
+    if (health) ctx += "\n\n" + fmtHealthBlock(health);
     if (diagnoses?.length) ctx += fmtDiagnoses(diagnoses);
     if (evaluations?.length) ctx += fmtEvaluations(evaluations);
     if (actions?.length) ctx += fmtActions(actions);
@@ -334,10 +332,8 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
     if (!isEcomAnalyzerObjective(pd.objective)) {
       const label = objectiveAgnosticLabel(pd.objective);
       ctx += `\n\n[ANALYSIS]\nDeep diagnostics for ${label} campaigns are coming. For now, judge this campaign on the live metrics above: spend pacing, cost per result against your target, delivery, and frequency. Funnel and ROAS diagnostics are purchase-campaign-specific and do not apply here.`;
-    } else if (freshData) {
-      // Slim: no stage do/don't rules. The model reads the stage from the numbers.
-      if (chatViewOf() !== "slim") ctx += fmtStrategicFramework(freshData, pd);
-    } else if (hasAnyData) {
+    } else if (!freshData && hasAnyData) {
+      // No stage do/don't rules when live data is in: the model reads the stage from the numbers.
       ctx += "\n\n[STRATEGIC FRAMEWORK]\nLive metrics unavailable — analysis based on stored data only. Lifecycle stage cannot be determined without fresh Meta data.";
     }
 
@@ -365,42 +361,7 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
   }
 }
 
-// ── Strategic framework formatter ──────────────────────────────
-
-function fmtStrategicFramework(freshData, planData) {
-  try {
-    const lifecycle = detectLifecycleStage(freshData, planData);
-    const rules = getStageRules(lifecycle.primaryStage);
-
-    let s = "\n\n[STRATEGIC FRAMEWORK]";
-    s += `\nStage: ${lifecycle.primaryStage.toUpperCase()} — ${lifecycle.primaryEvidence}`;
-
-    // Stage-specific do/don't rules (concise — pick top 2 each)
-    if (rules.actions?.length) {
-      s += "\nDo: " + rules.actions.slice(0, 2).join(". ") + ".";
-    }
-    if (rules.avoid?.length) {
-      s += "\nDon't: " + rules.avoid.slice(0, 2).join(". ") + ".";
-    }
-
-    // Alerts for secondary signals
-    if (lifecycle.alerts?.length) {
-      s += "\nAlert: " + lifecycle.alerts.join(" | ");
-    }
-
-    return s;
-  } catch (err) {
-    console.error("[fmtStrategicFramework] Failed:", err.message);
-    return "";
-  }
-}
-
 // ── Shared formatters ───────────────────────────────────────────
-
-function fmtSignal(signal) {
-  if (!signal) return "—";
-  return signal.status || signal.severity || JSON.stringify(signal);
-}
 
 /**
  * When the report below was written. Without it the chat repeated a 17-day-old "your account hit
@@ -417,13 +378,10 @@ export function reportAgeLine(computedAt, now = Date.now()) {
 }
 
 function fmtHealthBlock(health) {
-  const slim = chatViewOf() === "slim";
-  // Slim: no verdict labels, same as the analysis's own slim view. The report's verdict and body
-  // below still say what Blot concluded.
-  let s = slim ? "" : `Overall: ${health.composite_health?.toUpperCase() || "UNKNOWN"}\n`;
-  if (!slim) s += `Signals: break-even=${fmtSignal(health.break_even_signal)}, benchmark=${fmtSignal(health.benchmark_signal)}, trajectory=${fmtSignal(health.trajectory_signal)}, funnel=${fmtSignal(health.funnel_signal)}, segment=${fmtSignal(health.segment_signal)}, creative=${fmtSignal(health.creative_signal)}\n`;
-  // The actual analysis the owner is looking at on the report. fmtSignal above gives only
-  // statuses; this surfaces Blot's own written read so chat can speak to the exact report
+  // No verdict labels, same as the analysis's own view. The report's verdict and body below still
+  // say what Blot concluded.
+  let s = "";
+  // The actual analysis the owner is looking at on the report. This surfaces Blot's own written read so chat can speak to the exact report
   // (verdict + the markdown body + the checks it flagged) instead of re-deriving it.
   const be = health.break_even_signal || {};
   s += reportAgeLine(health.computed_at);
@@ -435,7 +393,7 @@ function fmtHealthBlock(health) {
   // from a recommendation, chat reasons from the IDENTICAL grounding the analyzer used, with no
   // drift or void. Any CURRENT METRICS block elsewhere shows what's moved since (the live state).
   if (be.fact_sheet) {
-    s += `\n[ANALYSIS FACT SHEET — the exact data Blot's read and recommendations above were built on. Reason from this so your answers stay consistent with the report. If a CURRENT METRICS block appears, that's the live state; flag any meaningful drift from these figures rather than silently re-deriving.]\n${JSON.stringify(slim ? slimFactsForPrompt(be.fact_sheet) : be.fact_sheet)}\n`;
+    s += `\n[ANALYSIS FACT SHEET — the exact data Blot's read and recommendations above were built on. Reason from this so your answers stay consistent with the report. If a CURRENT METRICS block appears, that's the live state; flag any meaningful drift from these figures rather than silently re-deriving.]\n${JSON.stringify(slimFactsForPrompt(be.fact_sheet))}\n`;
   }
   // The Blot-built plan the analysis judged actual-vs-plan against — identical object the report
   // used, so chat answers "how are we tracking to the plan?" consistently instead of re-deriving.

@@ -7,7 +7,6 @@ import { asGenerateAd } from "../makeAdsMerged";
 import { choiceCard } from "@/lib/ai/shared/chatRuntime/choiceCard";
 import { toolStepLabel } from "@/lib/ai/shared/chatRuntime/announceTools";
 import { buildSimpleTools } from "@/lib/ai/agents/blot/simple/buildSimpleTools";
-import { buildSimpleCreativeTools } from "@/lib/ai/agents/blot/simple/buildSimpleCreativeTools";
 
 const fake = (shape, run) => tool({ description: "x", inputSchema: z.object(shape), execute: vi.fn(run) });
 
@@ -93,5 +92,10 @@ describe("no turn gets more than 18 tools", () => {
   for (const [name, ctx] of Object.entries(surfaces)) {
     it(name, () => expect(Object.keys(buildSimpleTools(ctx)).length).toBeLessThanOrEqual(18));
   }
-  it("creative phase", () => expect(Object.keys(buildSimpleCreativeTools({ creativePhase: true, creativePhasePlanId: "p" })).length).toBeLessThanOrEqual(10));
+  it("an ad open on a draft", () => {
+    const tools = Object.keys(buildSimpleTools({ creativePhase: true, creativePhasePlanId: "p", situation: "draft", hasCampaignContext: true }));
+    expect(tools).toEqual(expect.arrayContaining(["redo_ad", "edit_plan", "make_ads"]));
+    expect(tools).not.toContain("change_campaign");
+    expect(tools.length).toBeLessThanOrEqual(18);
+  });
 });

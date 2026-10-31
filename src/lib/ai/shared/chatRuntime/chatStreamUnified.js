@@ -89,16 +89,10 @@ export async function* chatStreamUnified({
   toolsAnnounced = false,
   model: preferredModel = null,
   mode = "converse",
-  needsExtendedThinking = false,
   // Which reasoning tier the caller already decided this turn earns ("base" | "mid"
-  // | "deep"). Callers that know their own state resolve it themselves — runBlot
-  // reads it off the campaign beat — and it is forwarded rather than re-derived.
-  // Omitted, the two signals below still decide it, which is the old behaviour.
+  // | "deep"). runBlot decides it from what is on screen (turnShape) and forwards it.
   effortTier = undefined,
-  // Whether a campaign is actually in scope this turn. `mode` alone is
-  // classifyMode's guess about one message, so it no longer buys the deep tier on
-  // its own — see resolveEffortTier. Forwarded so a caller that omits `effortTier`
-  // still resolves the same way this one does.
+  // Whether a campaign is actually in scope this turn: analyze with one open thinks deepest.
   hasCampaignContext = false,
   /**
    * What the status line says whenever no tool is running.
@@ -165,14 +159,13 @@ export async function* chatStreamUnified({
   //
   // This replaces a gate that read `hasTools ? disabled : ...`. Tools are composed
   // on every turn, so that condition was always true: thinking was off for every
-  // chat turn including every campaign build, and `needsExtendedThinking` was
-  // computed and discarded. The gate blamed "thinking + tool use + maxSteps", but
+  // chat turn including every campaign build. The gate blamed "thinking + tool use + maxSteps", but
   // it was configuring `enabled + budgetTokens`, which does NOT enable interleaved
   // thinking — so the model had exactly one legal place to reason (before the first
   // tool call) and nowhere to put a thought after a tool_result. `adaptive` fixes
   // that, and the multi-step chain is the case it exists for.
   const providerOptionsFor = chatThinkingProviderOptions({
-    mode, needsExtendedThinking, tier: effortTier, hasCampaignContext,
+    mode, tier: effortTier, hasCampaignContext,
   });
 
   // ── PROMPT CACHING ──
@@ -547,6 +540,10 @@ export async function* chatStreamUnified({
           // A budget read that is missing inputs attaches a pre-built soft-row payload; runBlot stamps
           // it on the message and StrategistRecommendationsCard renders below the reply.
           yield { recommendations: parsed.recommendations_payload };
+        } else if (parsed.suggest_new_chat) {
+          // A new campaign asked for while one is in play: the card opens a fresh chat for it
+          // (campaign_setup start, step 5). Lifted by shape, like every other card.
+          yield { suggestNewChat: { detected_product: parsed.detected_product || null, reason: parsed.reason || null } };
         } else if (parsed.research_results) {
           // A competitor search just ran: one key, one card (OpenResearchPanelCard). A repeat of a
           // search this conversation already ran comes back as `prior_research` and lands in no

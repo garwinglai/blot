@@ -8,9 +8,9 @@
  * the strict-analyst discipline block + breakdown-rich campaign context.
  *
  * Per turn:
- *   1. computeBlotState — derive hasWorkingDraft / mode.
- *   2. buildSimplePrompt / buildSimpleCreativePrompt — voice + context blocks.
- *   3. buildSimpleTools / buildSimpleCreativeTools — curated tool set.
+ *   1. turnShape — what is on screen decides the situation, the mode and the effort.
+ *   2. buildSimplePromptParts — BLOT_PROMPT, one situation block, the data.
+ *   3. buildSimpleTools — the one tool set.
  *   4. chatStreamUnified — generator that yields SSE-shaped events.
  *   5. Translate yields to SSE, mirror streamHandler's persistence + metadata.
  */
@@ -23,7 +23,9 @@ import { logEvent } from "@/lib/utils/eventLog";
 import { debitLLM } from "@/lib/billing/credits";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { buildSimplePromptParts } from "./simple/buildSimplePrompt";
-import { oneBlotBlock, ONE_BLOT_TIER } from "./oneBlot/oneBlot";
+import { oneBlotBlock } from "./oneBlot/oneBlot";
+import { turnShape } from "./simple/turnShape";
+import { renderThisPlan } from "./simple/thisPlan";
 import { loadProductBlock } from "./oneBlot/productBlock";
 import { resolveMarket } from "@/lib/ads/business/marketProfile";
 import { renderPlanStructure } from "@/lib/ads/plan/renderPlanStructure";
@@ -36,9 +38,7 @@ import { fetchPriorKnowledgeForProduct } from "@/services/analysis/fetchPriorKno
 import { resolveGatherImageVision } from "./simple/resolveGatherImageVision";
 import { buildSimpleTools } from "./simple/buildSimpleTools";
 import { extractMentionIds, resolveTurnProductAnchor } from "./activeProductAnchor";
-import { buildSimpleCreativePrompt } from "./simple/buildSimpleCreativePrompt";
 import { isButtonRedraw, isButtonBuild } from "./creativePhase/tools/buttonRequests";
-import { buildSimpleCreativeTools } from "./simple/buildSimpleCreativeTools";
 import { chatStreamUnified } from "@/lib/ai/shared/chatRuntime/chatStreamUnified";
 import { createStrategyWriteProgress } from "@/lib/ads/campaignFlow/strategy/strategyWriteProgress";
 import {
@@ -283,7 +283,6 @@ export function computeBlotState({ conversation, hasCampaignContext, phase, inte
  * @param {string} args.conversationId
  * @param {Object} args.conversation
  * @param {string} [args.userEmail]
- * @param {string} [args.mode] — "analyze" | "converse"
  * @param {string} [args.campaignContext] — pre-assembled campaign context string
  * @param {string} [args.businessContext] — pre-assembled brand context string
  * @param {string} [args.knowledgeBlocks] — concatenated knowledge blocks + web search
@@ -298,7 +297,6 @@ export function computeBlotState({ conversation, hasCampaignContext, phase, inte
  * @param {Object} [args.pageContextSnapshot]
  * @param {string} [args.activeCampaignId] — campaign in context this turn (pin or open panel); stamped on the assistant message so the next turn can detect a swap
  * @param {Object} [args.newChatNudge] — { campaign_count, campaign_id, campaign_label }; when set, renders the fresh-chat suggestion card
- * @param {boolean} [args.needsExtendedThinking]
  * @param {string} [args.model]
  */
 /**
@@ -333,7 +331,6 @@ async function runBlotImpl(args) {
     userId,
     conversationId,
     conversation,
-    mode = "converse",
     campaignContext = "",
     businessContext = "",
     knowledgeBlocks = "",
@@ -361,7 +358,6 @@ async function runBlotImpl(args) {
     pageContextSnapshot = null,
     activeCampaignId = null,
     newChatNudge = null,
-    needsExtendedThinking = false,
     model = null,
     mentions = null,
     // Dropped-image URLs for this turn + their @product labels. Surfaced to the
@@ -438,9 +434,7 @@ async function runBlotImpl(args) {
   lap("mentions");
   const hydratedMentions = mentionScope.current;
 
-  // Two prompt surfaces: the CREATIVE phase (building the ads) and the
-  // PLANNING / converse path. The creative branch fires when the turn is in
-  // the creative phase (campaign-pinned conversation with an approved plan).
+  // One ad of a draft open in the editor (the route loads creativePhase for it): the ad in scope.
   const simpleCreative = !!creativePhase;
   // The product locked in focus for this conversation, resolved WITH its title so
   // the prompt can render an [ACTIVE PRODUCT] block. This is what carries a product
@@ -473,24 +467,22 @@ async function runBlotImpl(args) {
   // chat turn. Every entry resolves to its empty value instead of throwing — same
   // contract each of them had when it stood alone.
 
-  // GATHER-TIME IMAGE VISION. In the pre-plan gather (not the creative phase,
-  // which has its own catalog), run a vision pass over the images the user has
+  // GATHER-TIME IMAGE VISION. Run a vision pass over the images the user has
   // shared so Blot can SEE them at angle time — telling a finished "money vs
   // disposables" ad from a lifestyle shot, and aligning a drop-in ad's angle to
   // what the image actually argues instead of guessing blind. Best-effort +
   // cached per conversation; [] on any failure (Blot falls back to URL-only).
-  const gatherAssetIds = simpleCreative
-    ? []
-    : [
-        ...new Set([
-          ...(state.workingDraft?.user_inputs?.asset_ids || []),
-          // Durable per-conversation shared assets (persistSharedAssetIds) — survives
-          // across turns even when there's no working_draft (the build_campaign flow),
-          // so an asset shared on turn 1 is still seen on the "build it" turn.
-          ...(conversation?.metadata?.shared_asset_ids || []),
-          ...(productImages || []).map((p) => p?.assetId).filter(Boolean),
-        ]),
-      ];
+  // Every turn, the ad editor's included: [SHARED IMAGES] is the one place images are described.
+  const gatherAssetIds = [
+    ...new Set([
+      ...(state.workingDraft?.user_inputs?.asset_ids || []),
+      // Durable per-conversation shared assets (persistSharedAssetIds) — survives
+      // across turns even when there's no working_draft (the build_campaign flow),
+      // so an asset shared on turn 1 is still seen on the "build it" turn.
+      ...(conversation?.metadata?.shared_asset_ids || []),
+      ...(productImages || []).map((p) => p?.assetId).filter(Boolean),
+    ]),
+  ];
   const sharedImagesPromise = gatherAssetIds.length
     ? resolveGatherImageVision({
         supabase, userId, conversationId, conversation, assetIds: gatherAssetIds,
@@ -591,8 +583,13 @@ async function runBlotImpl(args) {
   const building = !simpleCreative && campaignIntent && !activePlanId && !hasCampaignContext;
   const buildReady = building && Boolean(activeProductId) && buildBlockers(conversation, activeProductId).length === 0;
   const phaseRun = campaignRun({ building, buildReady });
-  // What campaign_setup needs to save and research, when a campaign is being set up or reviewed.
-  const campaignSetup = building || (campaignIntent && activePlanId && !hasCampaignContext) ? {
+  // ⚠️ ONE RULE FOR WHAT THIS TURN IS (turnShape.js): no classifier, no route-passed mode.
+  const draftOpen = simpleCreative || Boolean(activePlan && !activePlanIsLive);
+  const shape = turnShape({ hasCampaignContext, draftOpen, adFocused: simpleCreative, building, buildTier: phaseRun.effortTier });
+  const { mode } = shape;
+  // What campaign_setup needs to save and research: any turn with a product in focus, so a campaign
+  // started this turn (campaign_setup start) can save in the same turn.
+  const campaignSetup = activeProductId ? {
     productId: activeProductId, productTitle: activeProduct?.title || null, currency: adCurrency, transcript, emitSSE,
     gatherArgs: {
       brandKit, businessProfile, sharedImages, selectedAdAccountId,
@@ -600,23 +597,24 @@ async function runBlotImpl(args) {
       pinnedCampaignId: conversation?.metadata?.campaign_baseline_id || null,
     },
   } : null;
-  const campaignTail = campaignSetup ? renderCampaignTail({
+  const campaignTail = building || (campaignIntent && activePlanId && !hasCampaignContext) ? renderCampaignTail({
     ...records, productTitle: activeProduct?.title || null, sharedImages, currency: adCurrency, creativeV2: creativeV2On(userId),
   }) : "";
   // (formatCoverage is resolved above, in the concurrent read batch.)
 
-  // Built as { stable, volatile } so chatStreamUnified can put the cache
-  // breakpoint on the half that does not change between turns. The creative-phase
-  // prompt is a plain string; chatStreamUnified accepts either.
-  // ONE BLOT (oneBlot.js): every plain chat with no campaign in play (the main path since 2026-10-30).
-  const oneBlot = !simpleCreative && !activePlan && !hasCampaignContext && !campaignIntent && !activeCampaignId;
+  // Built as { stable, convStable, volatile } so chatStreamUnified can put a cache breakpoint on each.
+  // ONE BLOT (oneBlot.js): plain chat's situation block, every chat with nothing on screen. With no
+  // campaign anywhere in play, make_ads chat makes standalone ads (the flag on ctx).
+  const oneBlot = shape.situation === "chat" && !campaignIntent && !activeCampaignId;
   // Its facts are [BUSINESS CONTEXT], which every turn now carries (businessContext.js).
-  const oneBlotPrompt = oneBlot ? oneBlotBlock() : null;
+  const oneBlotPrompt = shape.situation === "chat" ? oneBlotBlock() : null;
   // The product its ideas are for, settled before any ideas: asked when there is a choice.
   const oneBlotProduct = oneBlot ? await loadProductBlock({ supabase, userId, mentionScope, activeCampaignId }) : null;
-  const systemPrompt = simpleCreative
-    ? buildSimpleCreativePrompt({ creativePhase, businessContext, timeZone, priorResearch })
-    : buildSimplePromptParts({
+  const systemPrompt = buildSimplePromptParts({
+        situation: shape.situation,
+        adFocused: simpleCreative,
+        // The draft's ads by number, the open one marked: the data the old draft editor prompt held.
+        thisPlan: simpleCreative ? renderThisPlan(creativePhase) : null,
         oneBlot: oneBlotPrompt,
         oneBlotProduct,
         businessContext,
@@ -663,9 +661,7 @@ async function runBlotImpl(args) {
         hasPlanState: !!planStateBlock,
         // Has a campaign been asked for: decides the ad fork and whether the campaign block ships.
         campaignIntent,
-        // Mid-plan turns analyze nothing — they plan. Otherwise pass the classified mode so the
-        // analyst discipline fires on "analyze" turns over a live campaign.
-        mode: state.hasWorkingDraft ? "plan" : mode,
+        mode,
       });
 
   /**
@@ -693,6 +689,8 @@ async function runBlotImpl(args) {
   const ctx = {
     // ONE BLOT: make_ads in place of generate_ad (buildSimpleTools).
     oneBlot,
+    // What is on screen (turnShape): decides the live-campaign tools against a draft's.
+    situation: shape.situation,
     turnStartedAt,
     // The named list every image-resolving tool reads (generate_creative's
     // use_images, replicate_ad's reference_image_name).
@@ -711,7 +709,7 @@ async function runBlotImpl(args) {
     // Whether that plan has already been pushed. fill_campaign_draft is offered
     // only on a draft that is still being built — a pushed plan is a record.
     planStatus: activePlanStatus,
-    mode: state.hasWorkingDraft ? "plan" : mode,
+    mode,
     metaAccessToken,
     pixelId,
     adAccountId,
@@ -768,7 +766,7 @@ async function runBlotImpl(args) {
   };
 
   // Each tool says its status line as it starts, ahead of its own checklist (announceTools).
-  const tools = announceTools(simpleCreative ? buildSimpleCreativeTools(ctx) : buildSimpleTools(ctx), emitSSE);
+  const tools = announceTools(buildSimpleTools(ctx), emitSSE);
 
   // Image Studio: surface URLs the model otherwise can't see — #-mentioned
   // library assets (only id+filename reach the prompt) and the last image Blot
@@ -874,18 +872,10 @@ async function runBlotImpl(args) {
   // Auto chat model: when the composer sends "auto", route deterministically off
   // this turn's mode + thinking signals (Sonnet for planning/analysis/thinking,
   // Gemini Flash for light converse). Manual picks pass straight through.
-  const effectiveMode = state.hasWorkingDraft ? "plan" : mode;
-  // How hard this turn reasons: the classifier and analyze mode can force the deep
-  // tier, otherwise the campaign step decides. Resolved here because it needs
-  // effectiveMode, which is not known until now.
-  const effortTier = resolveEffortTier({
-    mode: effectiveMode,
-    needsExtendedThinking,
-    tier: simpleCreative ? EFFORT_TIERS.BASE : oneBlot ? ONE_BLOT_TIER : phaseRun.effortTier,
-    // The evidence half of "analyze". See resolveEffortTier: the label alone no
-    // longer buys the deep tier, because the label is a guess about one message.
-    hasCampaignContext,
-  });
+  const effectiveMode = mode;
+  // How hard this turn reasons, from what is on screen (turnShape): a live campaign thinks deepest,
+  // a draft at medium, a campaign being set up per campaignRun, plain chat high.
+  const effortTier = resolveEffortTier({ mode, tier: shape.tier, hasCampaignContext });
   // Campaign analysis is the crown jewel: force the analyst's brain (Opus 4.8) on analyze turns
   // REGARDLESS of the user's chat-model pick or the Auto toggle, so the report and the follow-up
   // conversation are one analyst. Auto's smart routing already maps analyze→opus, but Auto defaults
@@ -1137,13 +1127,7 @@ async function runBlotImpl(args) {
         // WHICH signal raised the tier, so the two can be judged apart.
         // Matches resolveEffortTier's own condition, so the stamp keeps naming the
         // signal that actually raised the tier rather than the one that used to.
-        deep_source: effectiveMode === "analyze" && hasCampaignContext
-          ? "analyze"
-          : needsExtendedThinking
-            ? "classifier"
-            : effortTier !== EFFORT_TIERS.BASE
-              ? "campaign"
-              : null,
+        deep_source: effectiveMode === "analyze" && hasCampaignContext ? "analyze" : building ? "campaign" : null,
         ...(servedByModel && servedByModel !== resolvedModel && { requested_model: resolvedModel }),
       },
     });
@@ -1301,7 +1285,7 @@ async function runBlotImpl(args) {
   const resolvedPageAuditId = planDocument?.plan_data?.destination_check?.audit_id || null;
 
   const messageMetadata = {
-    ...(mode && mode !== "converse" && { mode }),
+    ...(mode !== "converse" && { mode }),
     ...(pendingAction && { pending_action: { id: randomUUID(), ...pendingAction } }),
     ...(promptForChoice && { prompt_for_choice: promptForChoice }),
     ...(effectiveToolError && { tool_error: effectiveToolError }),

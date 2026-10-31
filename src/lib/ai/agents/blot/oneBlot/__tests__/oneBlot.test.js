@@ -15,7 +15,7 @@ describe("Blot owns the ideas and the decisions", () => {
     expect(block).not.toMatch(/riskier bet/);
     expect(block).toMatch(/call make_ads ONCE with every ad they chose/);
     expect(block).toMatch(/what the owner said in this chat/);
-    expect(block).toMatch(/\[THE CLIENT\] is what is true/);
+    expect(block).toMatch(/\[BUSINESS CONTEXT\] is what is true/);
     // Dogfood 2026-10-27: "make 3 ads for me" drew three blind; ideas come first unless they said what or "you pick".
     expect(block).toMatch(/is a request for your ideas first/);
   });

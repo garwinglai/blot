@@ -29,37 +29,41 @@ describe("buildSimplePrompt — [ACTIVE PRODUCT] block", () => {
   });
 });
 
-describe("buildSimplePrompt — [ADDING AN AD SET] block", () => {
-  it("includes the strategist flow + shared gather guidance when a plan is in scope", () => {
-    const out = buildSimplePrompt({ plan: { objective: "OUTCOME_SALES" } });
-    expect(out).toContain("[ADDING AN AD SET");
-    // The shared creative-gather guidance is embedded (not duplicated).
-    expect(out).toContain("[GATHERING THE ADS' CREATIVE");
-    expect(out).toContain("ALWAYS ASK ABOUT THEIR CREATIVES");
+// One situation block per turn, chosen by code from what is on screen (step 5, 2026-10-31).
+describe("buildSimplePrompt — one situation", () => {
+  const plan = { objective: "OUTCOME_SALES" };
+
+  it("gives plain chat its own block and nothing of a campaign's", () => {
+    const out = buildSimplePrompt({ situation: "chat", oneBlot: "[ADS — PLAIN]" });
+    expect(out).toContain("[ADS — PLAIN]");
+    expect(out).not.toMatch(/\[A CAMPAIGN DRAFT IS OPEN\]|\[A LIVE CAMPAIGN IS OPEN\]|\[BUILDING A CAMPAIGN\]/);
   });
 
-  // The angle and the creative are separate turns. Collapsed into one, Blot
-  // opens with "let's lock the angle and build, do you have an image?" — which
-  // skips the angle conversation and asks for images before the user knows what
-  // the ad argues. The step split is what prevents that, so assert it survives.
-  it("keeps the angle step and the creative step sequenced", () => {
-    const out = buildSimplePrompt({ plan: { objective: "OUTCOME_SALES" } });
-    expect(out).toContain("STEP 1 — SETTLE THE ANGLE");
-    expect(out).toContain("STEP 2 — GATHER THE CREATIVE");
-    expect(out).toContain("NEVER share a message");
-    expect(out.indexOf("STEP 1 — SETTLE THE ANGLE")).toBeLessThan(
-      out.indexOf("STEP 2 — GATHER THE CREATIVE"),
-    );
+  it("gives a draft the draft block, with the owner's form and the open ad when there are", () => {
+    const out = buildSimplePrompt({ situation: "draft", plan, planIsManual: true, adFocused: true, thisPlan: "[THIS PLAN]\nAd 1" });
+    expect(out).toContain("[A CAMPAIGN DRAFT IS OPEN]");
+    expect(out).toMatch(/filled in by the owner/);
+    expect(out).toMatch(/One ad is open in the editor/);
+    expect(out).toContain("[THIS PLAN]\nAd 1");
+    expect(out).not.toContain("[A LIVE CAMPAIGN IS OPEN]");
   });
 
-  it("omits the block on analyze turns (that route manages a live campaign, not plan edits)", () => {
-    const out = buildSimplePrompt({ plan: { objective: "OUTCOME_SALES" }, mode: "analyze" });
-    expect(out).not.toContain("[ADDING AN AD SET");
+  it("gives a live campaign the live block, and no draft or plain-chat block", () => {
+    const out = buildSimplePrompt({ situation: "live", oneBlot: "[ADS — PLAIN]", hasCampaignContext: true });
+    expect(out).toContain("[A LIVE CAMPAIGN IS OPEN]");
+    expect(out).toMatch(/change_campaign/);
+    expect(out).not.toMatch(/\[ADS — PLAIN\]|\[A CAMPAIGN DRAFT IS OPEN\]/);
   });
 
-  it("omits the block when there is no plan in scope", () => {
-    const out = buildSimplePrompt({ plan: null });
-    expect(out).not.toContain("[ADDING AN AD SET");
+  it("gives a campaign being set up the campaign block", () => {
+    expect(buildSimplePrompt({ situation: "building" })).toContain("[BUILDING A CAMPAIGN]");
+  });
+
+  it("never sends a block naming a tool Blot no longer has", () => {
+    for (const situation of ["chat", "draft", "live", "building"]) {
+      const out = buildSimplePrompt({ situation, plan, adFocused: true, planIsManual: true });
+      expect(out, situation).not.toMatch(/lock_creative_angles|propose_creative_plan|generate_remaining|suggest_new_campaign|propose_ad_regeneration/);
+    }
   });
 });
 
@@ -149,13 +153,7 @@ describe("buildSimplePrompt — load-bearing judgment", () => {
   it("keeps stating the call and grounding every figure, campaign or not", () => {
     expect(buildSimplePrompt({})).toContain("say so plainly, put their number and yours side by side");
     expect(buildSimplePrompt({})).toContain("Every figure you state comes from a tool result");
-    expect(buildSimplePrompt({ campaignIntent: true })).toMatch(/Every figure comes from \[RESEARCH\], \[STRATEGY\] or a tool result/);
-  });
-
-  // The guidance two plan flows share rode twice before, once inside each (step 2, 2026-10-31).
-  it("carries the ads guidance once on a plan turn", () => {
-    const prompt = buildSimplePrompt({ plan: { objective: "OUTCOME_SALES" } });
-    expect(prompt.split("[GATHERING THE ADS' CREATIVE — how you work").length - 1).toBe(1);
+    expect(buildSimplePrompt({ situation: "building" })).toMatch(/Every figure comes from \[RESEARCH\], \[STRATEGY\] or a tool result/);
   });
 });
 

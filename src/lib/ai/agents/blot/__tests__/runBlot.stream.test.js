@@ -21,12 +21,10 @@ vi.mock("@/lib/ai/shared/chatRuntime/chatStreamUnified", () => ({
 
 // Tool/prompt composition pulls in DB-dependent factories. Stub to {} / "".
 vi.mock("../simple/buildSimpleTools", () => ({ buildSimpleTools: () => ({}) }));
-vi.mock("../simple/buildSimpleCreativeTools", () => ({ buildSimpleCreativeTools: () => ({}) }));
 vi.mock("../simple/buildSimplePrompt", () => ({
   buildSimplePrompt: () => "",
   buildSimplePromptParts: () => ({ stable: "", volatile: "" }),
 }));
-vi.mock("../simple/buildSimpleCreativePrompt", () => ({ buildSimpleCreativePrompt: () => "" }));
 
 import { runBlot } from "../runBlot";
 

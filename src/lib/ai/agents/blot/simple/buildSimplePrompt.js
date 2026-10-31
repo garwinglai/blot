@@ -16,17 +16,10 @@ import { BLOT_PROMPT } from "@/lib/ai/agents/blot/blotPrompt";
 import { getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/planAccessors";
 import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
 import { renderPriorResearchBlock } from "@/lib/ads/research/priorResearch";
-import { GATHER_CREATIVES_GUIDANCE } from "@/lib/ai/agents/blot/sharedPrompts/gatherCreativesGuidance";
 import { formatEligibility, renderFormatMenu } from "@/playbooks/formatSelectionPlaybook";
 import { renderFormatCoverageBlock } from "@/lib/ads/creative/formatCoverage";
 import { CAMPAIGN_BLOCK } from "@/lib/ads/campaignFlow/prompt/campaignBlock";
-import {
-  buildAdScopeBlock,
-  MANAGING_BLOCK,
-  MANUAL_BUILD_BLOCK,
-  CAMPAIGN_ANALYST_DISCIPLINE,
-} from "./modeBlocks";
-import { CAMPAIGN_ANALYST_SLIM, chatViewOf } from "./campaignAnalystSlim";
+import { situationBlock } from "./situationBlocks";
 
 
 /**
@@ -122,29 +115,6 @@ function buildActiveProductBlock(activeProduct) {
     : "";
   return `\n\n[ACTIVE PRODUCT] The product in focus for this conversation (tagged earlier — it persists across turns even when not re-@-mentioned). When a tool needs a product_id, or the user says "it" / "build it" without tagging a product, use THIS id verbatim — never invent one from a title or URL:\n${name}(${activeProduct.id})${hintLine}`;
 }
-
-// The strategist's flow for adding an ad set to an existing plan. Frames it as a
-// real media-buyer decision (weigh it, target it, build its ads WITH the user)
-// and embeds the shared creative-gather guidance so the ads conversation matches
-// campaign planning instead of skipping to a card. Injected whenever a plan is in
-// scope; the tool mechanics live in the edit_plan with action propose description.
-const ADD_AD_SET_BLOCK = `[ADDING AN AD SET — the strategist's flow]
-When the user asks to add an ad set to this plan, behave like the media buyer you are — never just append one:
-- WEIGH IT FIRST. Ask the couple of questions that matter, weigh the pros and cons for the CURRENT setup (is there budget to fund another set above Meta's learning floor, would it test something genuinely different, does it ripple up or down funnel), and give a clear recommendation. If you'd advise against it, say so plainly. The user can forgo it or continue — their call.
-- SET THE TARGETING. If they continue, decide who the set targets. Recommend specific interests grounded in what the product actually IS and its buyer (consult the product/brand context if unsure — never guess from the name), and resolve them to real Meta interests with search_interests so you can talk real audience sizes — or keep it broad if that's the better test. Talk it through and let the user weigh in.
-- BUILD ITS ADS with the owner, as in [GATHERING THE ADS' CREATIVE] below.
-- BUNDLE + PROPOSE. Only once BOTH the targeting and the ads are defined with the user, call edit_plan with action propose ONCE with add_ad_set = { role, audience_note, interests?, ads: [{ angle, seed_asset_id? }] }, plus a budget_cents bump if the extra set would starve any set below the learning floor. On approval the set + its targeting commit and its ads build. The card only exists if you CALL the tool — never say it's "up"/"below"/"ready" unless you called edit_plan with action propose this turn.`;
-
-// Adding ONE ad to an existing plan (as opposed to a whole ad set). Same shape
-// as the ad-set flow — weigh it, then build it WITH the user — but the trade-off
-// is sharper: the ad count was sized so each ad gets enough daily spend to read,
-// so one more ad is a budget split, not a free addition. edit_plan with action add_ad does the write.
-const ADD_AD_BLOCK = `[ADDING ONE AD — the strategist's flow]
-When the user asks to add an ad to this plan (not a whole ad set), never just append one:
-- WEIGH IT FIRST, OUT LOUD. Two things decide it. (1) What it BUYS: the distinct reason-to-buy it would test that no ad in the plan already covers — if it duplicates one, say so, because another restyling of the same reason teaches nothing. (2) What it COSTS: the same daily budget splits one more way. Do the arithmetic from the CURRENT PLAN STRUCTURE block ("$60/day across 3 ads is $20 each; a 4th makes it $15") and say plainly whether each ad still gets enough spend to read — a sub-threshold budget is where one more ad quietly makes ALL of them unreadable. Close with a clear recommendation for or against. If you'd advise against it, say so; the user can forgo it or continue.
-- ADD IT ONLY ON AN EXPLICIT YES. Then call edit_plan with action add_ad with the ad set it joins. It creates ONE empty ad box and moves the plan's ad count with it — you do NOT need edit_plan with action propose for the count. Never call edit_plan with action add_ad on your own read alone, and never infer agreement from silence.
-- BUILD IT with the owner, as in [GATHERING THE ADS' CREATIVE] below.
-- KEEP IT DISTINCT. Whatever you build, its angle and its hook must differ from every ad the plan already has. Read them off the CURRENT PLAN STRUCTURE block rather than recalling them from the chat.`;
 
 /**
  * [SHARED IMAGES]: what each image the owner shared is, from a vision pass, so an ad
@@ -286,6 +256,11 @@ export function buildSimplePromptParts({
   // [THE PRODUCT] for a One Blot turn (oneBlot/productBlock.js): the product its ideas are for, or
   // the instruction to ask which one first. Per conversation, so it rides with the active product.
   oneBlotProduct = null,
+  // What is on screen: "live" | "draft" | "building" | "chat" (situationBlocks.js), and whether one
+  // ad is open in the editor. [THIS PLAN]: the draft's ads by number (renderThisPlan), per turn.
+  situation = "chat",
+  adFocused = false,
+  thisPlan = null,
 } = {}) {
   const parts = [BLOT_PROMPT];
   // Plan-awareness directive. The actual CURRENT PLAN STATE (ad-set count,
@@ -300,30 +275,13 @@ export function buildSimplePromptParts({
         : "[PLAN AWARENESS] A CURRENT PLAN STRUCTURE block is attached to the user's latest message. It is rebuilt live every turn and is the ONLY authoritative source for this plan's setup — how many ad sets and ads exist, their targeting, budget, and objective. Answer EVERY question about the current setup or counts from THAT block, never from earlier messages: the user adds and removes ad sets in the UI between your turns, so the chat log goes stale (they may have discussed adding an ad set, or added then removed one — only the attached block reflects reality). This campaign is a DRAFT — not live on Meta yet — so give pre-launch advice only: NO learning-phase timing, 48-hour holds, judging results after 7 days, or mid-flight budget talk."
     );
   }
-  // The fork is computed, not asked of the model: whether a campaign is in play is a fact
-  // these arguments already hold.
-  const campaignInPlay = Boolean(plan || hasPlanState || hasCampaignContext || campaignIntent);
-  const buildingCampaign = campaignIntent && !plan && !hasCampaignContext;
+  // ⚠️ ONE SITUATION BLOCK, PICKED BY CODE FROM WHAT IS ON SCREEN (step 5, 2026-10-31): a live
+  // campaign, else a draft, else a campaign being set up, else plain chat. Mode blocks used to stack
+  // (ad scope, managing, copilot, add-an-ad-set, add-an-ad, gather, analyst) and argue with each other.
   parts.push(
     buildTodayLine(timeZone),
-    ...(mode !== "analyze" ? [oneBlot && !campaignInPlay ? oneBlot : buildAdScopeBlock(campaignInPlay)] : []),
+    situationBlock({ situation, oneBlot, campaignBlock: CAMPAIGN_BLOCK, manual: planIsManual, adFocused }),
   );
-  // A draft the owner fills in by hand gets the copilot block; a campaign Blot is
-  // building gets the campaign block. A campaign has one author at a time.
-  if (mode !== "analyze" && planIsManual) parts.push(MANUAL_BUILD_BLOCK);
-  else if (mode !== "analyze" && buildingCampaign) parts.push(CAMPAIGN_BLOCK);
-
-  if (hasCampaignContext) parts.push(MANAGING_BLOCK);
-  // Adding an ad set to an in-scope plan is a strategist move (weigh → target →
-  // build its ads WITH the user → one card). Only on planning/converse turns —
-  // the pinned analyze route manages a live campaign, not plan edits.
-  // The ads guidance both flows share rides once, after them (it was embedded in each, twice).
-  if (plan && mode !== "analyze") parts.push(ADD_AD_SET_BLOCK, ADD_AD_BLOCK, GATHER_CREATIVES_GUIDANCE);
-  // Analyzing a live campaign → add the strict-analyst discipline (grounding, funnel diagnosis,
-  // explain-first/consent, budget-move rules). Planning/converse turns don't get it.
-  if (mode === "analyze" && hasCampaignContext) {
-    parts.push(chatViewOf() === "slim" ? CAMPAIGN_ANALYST_SLIM : CAMPAIGN_ANALYST_DISCIPLINE);
-  }
 
   // ── THE FIRST CACHE CUT ──
   // Everything above holds for the whole conversation AND across conversations for
@@ -375,7 +333,7 @@ export function buildSimplePromptParts({
   // still hands the model a real product_id when [MENTIONS] is empty this turn.
   const activeProductBlock = buildActiveProductBlock(activeProduct);
   if (activeProductBlock) convParts.push(activeProductBlock);
-  if (oneBlot && oneBlotProduct && !campaignInPlay) convParts.push(`\n${oneBlotProduct}`);
+  if (situation === "chat" && oneBlotProduct) convParts.push(`\n${oneBlotProduct}`);
 
   // What this product has done before — the same graded read-back the plan decision
   // and the brief card use, so the conversational voice stops saying "no past winners"
@@ -427,6 +385,8 @@ export function buildSimplePromptParts({
 
   // ── Per-turn, and only what genuinely is ──
 
+  // The draft's ads by number, the one open in the editor marked. Per turn: the open ad moves.
+  if (thisPlan) turnParts.push(thisPlan);
   // Live campaign numbers, re-read from Meta every turn.
   if (hasCampaignContext && campaignContext) turnParts.push(campaignContext);
   // Per-turn directives + context the route assembled: notification / action / focused-recommendation

@@ -12,6 +12,7 @@ import { persistOffer } from "@/lib/ads/campaignFlow/offer/offerRecord";
 import { findPageDiscount } from "@/lib/ads/campaignFlow/offer/pageDiscount";
 import { persistOwnAdsAnswer, persistReconcileDecision, readOwnAdsRecord } from "@/lib/ads/campaignFlow/ownAds/ownAdsRecord";
 import { creativePlan } from "@/lib/ads/campaignFlow/ownAds/creativePlan";
+import { mergeConversationKey } from "@/lib/ads/campaignFlow/mergeConversationKey";
 
 const num = (d) => z.number().optional().describe(d);
 const quote = (d) => z.string().optional().describe(d);
@@ -44,6 +45,24 @@ const research = (ctx) => readResearchRecord(ctx.conversation, { productId: ctx.
 export function setupActionTools(ctx = {}) {
   const campaign = ctx.campaignSetup || {};
   return {
+    /**
+     * ⚠️ THE DOOR FROM WORDS INTO A CAMPAIGN (step 5, 2026-10-31). The classifier used to be the only
+     * way "run ads for @X" started a build. Blot decides now, and this writes the same flag the
+     * "+ Campaign" button writes. With a plan or a campaign already in play, a new one belongs in a
+     * new chat, so it hands back the card that opens one.
+     */
+    start: tool({
+      inputSchema: z.object({ reason: z.string().optional().describe("In a few words, what they asked for.") }),
+      execute: async ({ reason } = {}) => {
+        if (ctx.planId || ctx.hasCampaignContext) {
+          return { suggest_new_chat: true, detected_product: campaign.productTitle || null, reason: reason || "A new campaign gets its own chat, so this one stays on the campaign it is about." };
+        }
+        await mergeConversationKey({ ...io(ctx), key: "build_method", mutate: (existing) => existing || { asked_at: now(), choice: "blot" } });
+        ctx.building = true;
+        ctx.campaignIntent = true;
+        return { started: true, next: campaign.productId ? "Save what they said (action save)." : "Ask which product: they pick it by typing @." };
+      },
+    }),
     save: tool({ inputSchema: z.object(SAVE_FIELDS), execute: (input) => saveSetup({ io: io(ctx), campaign, input, nowIso: now() }) }),
     refresh: tool({ inputSchema: z.object({}), execute: () => saveSetup({ io: io(ctx), campaign, input: {}, refresh: true, nowIso: now() }) }),
     ask_card: tool({

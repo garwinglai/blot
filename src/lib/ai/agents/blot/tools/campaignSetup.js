@@ -62,7 +62,8 @@ export function createCampaignSetupTool(ctx = {}) {
   const actions = setupActionTools(ctx);
   return mergeTool({
     description:
-      "Record what is settled while setting up a campaign; the build reads these records. "
+      "Set up a campaign and record what is settled; the build reads these records. "
+      + "start: when they ask for a campaign (to run ads, launch, put a budget behind a product), start it here first; with a plan or campaign already in play it offers them a new chat instead. "
       + "save: product facts and the campaign's budget, goal, close rate, lead value or margin, passed as they said them, with their own words in the quote fields; a number they never typed is not saved. "
       + "Once budget and goal are known it reads their page, ad account and past campaigns and returns the open questions only they can answer, with what each decides. "
       + "refresh: read again after they fixed something or connected Meta. ask_card: the picker for an open account, pixel or comparison question. "

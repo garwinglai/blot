@@ -107,33 +107,17 @@ const ANTHROPIC_CHAT_MODELS = new Set(["claude-sonnet-5", "claude-sonnet", "clau
  * launch is "plan", so asking someone their budget and deciding the angle set bought
  * max-effort reasoning alike. That is what made the median planning turn 36s.
  *
- * Three inputs, in precedence order:
- *   - analyze — the live-campaign read is the crown jewel and stays expensive on
- *     purpose (runBlot forces Opus there too).
- *   - needsExtendedThinking — classifyMode's per-message judgment. It is also the
- *     only thing that catches a build turn still classified "converse".
- *   - tier — what the caller's own state says this turn is (see phaseSettings).
+ * Two inputs, in precedence order:
+ *   - analyze with a campaign open: the live-campaign read is the crown jewel and stays
+ *     expensive on purpose (runBlot forces Opus there too).
+ *   - tier: what the caller's own state says this turn is (runBlot's turnShape).
  *
- * ⚠️ THE CLASSIFIER IS LOAD-BEARING HERE, so it stays observable: runBlot stamps
- * `effort_tier`, `phase` and `deep_source` onto the chat row's credit_ledger
- * metadata. If the tiers stop matching the decision moments, fix the caller's
- * mapping rather than the effort values.
- *
- * ## ⚠️ THE CALLER'S TIER IS A CEILING, NOT A FLOOR
- *
- * `needsExtendedThinking` used to sit ABOVE the caller's `tier`, so a one-line chat
- * message could force max effort onto a turn the caller had already priced at MID.
- * Live 2026-09-10 "give me more angles to consider" ran at deep: 4,819 output tokens
- * and 111.8 seconds for 379 tokens of visible reply. Duration tracks output tokens
- * at r = 0.78.
- *
- * The classifier can still RAISE a turn the caller left unpriced. It can no longer
- * overrule a caller that already said what this turn is. DEEP is reserved for the
- * live-campaign read and for a caller that asks for it by name.
+ * runBlot stamps `effort_tier` and `deep_source` onto the chat row's credit_ledger metadata, so
+ * the tiers stay measurable. The classifier that used to raise unpriced turns is gone (step 5 of
+ * the one-agent simplification, 2026-10-31): an unpriced turn is BASE.
  */
 export function resolveEffortTier({
   mode,
-  needsExtendedThinking,
   tier,
   hasCampaignContext = false,
 } = {}) {
@@ -161,8 +145,6 @@ export function resolveEffortTier({
   if (mode === "analyze" && hasCampaignContext) return EFFORT_TIERS.DEEP;
   if (tier === EFFORT_TIERS.HIGH) return EFFORT_TIERS.HIGH;
   if (tier === EFFORT_TIERS.MID) return EFFORT_TIERS.MID;
-  // Unpriced by the caller: the classifier's judgment is the only signal there is.
-  if (needsExtendedThinking) return tier ? EFFORT_TIERS.MID : EFFORT_TIERS.DEEP;
   return EFFORT_TIERS.BASE;
 }
 
@@ -174,8 +156,7 @@ export function resolveEffortTier({
  * forces Opus on analyze turns, resolveChatModel picks on auto turns, and the
  * router can fall through to a different provider entirely.
  *
- * @param {{ mode?: string, needsExtendedThinking?: boolean, tier?: string,
- *   hasCampaignContext?: boolean }} turn
+ * @param {{ mode?: string, tier?: string, hasCampaignContext?: boolean }} turn
  * @returns {(modelKey: string) => object | null}
  */
 export function chatThinkingProviderOptions(turn = {}) {

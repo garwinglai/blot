@@ -25,7 +25,6 @@ import {
 } from "@/lib/ads/business/BusinessProfile";
 import { refreshBenchmarksIfStale } from "@/lib/ads/business/benchmarkRefresh";
 import { runBlot } from "@/lib/ai/agents/blot/runBlot";
-import { runNewCampaignChoiceTrigger } from "@/lib/ai/agents/blot/syntheticTriggers/newCampaignChoice";
 import { startsBlotBuild } from "./startsBlotBuild";
 import { onScreenCampaignNote } from "./onScreenCampaignNote";
 import { chatIsBuildingNewCampaign } from "@/lib/ads/campaignFlow/buildingNewCampaign";
@@ -33,7 +32,7 @@ import { hasCampaignIntent } from "@/lib/ads/campaignFlow/phase";
 import { CAMPAIGN_RESEARCH_KEY } from "@/lib/ads/campaignFlow/research/researchRecord";
 import { captureSharedAssets } from "./captureSharedAssets";
 import { loadCreativePhaseContext } from "@/lib/ai/agents/blot/contextBlocks/loadCreativePhase";
-import { classifyMode, classificationForIntent } from "@/lib/ai/classification/classifyMode";
+import { classificationForIntent } from "@/lib/ai/classification/classifyMode";
 import { streamFirst, turnProgress } from "@/lib/ai/shared/streamFirst";
 import { buildCampaignAnalystContext } from "@/lib/ai/agents/analyst/routeHandler";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
@@ -469,115 +468,34 @@ export async function POST(request) {
       })();
       brandLoad.catch(() => {});
 
-      let earlyClassification = null;
-      let earlyClassifiedMode;
       /**
-       * ⚠️ ONLY WHERE NOTHING ELSE IS AT STAKE. With a plan already in this chat or
-       * a campaign open beside it, the classifier also answers "is this a NEW
-       * campaign?", which a button's intent cannot. Those turns still classify.
+       * ⚠️ NO CLASSIFIER (step 5 of the one-agent simplification, 2026-10-31). A model call used to
+       * guess a mode before every turn, about a second before the first word, and was the only
+       * door from typed words into a campaign build. Blot reads the message itself now: it starts a
+       * campaign with campaign_setup start, and runBlot derives the mode from what is on screen.
+       * What stays here is deterministic: a pinned campaign, a build already under way, and the
+       * intent a button sends.
        */
       const intentClassification = !hasPlanInConversation && !viewedCampaignId
         ? classificationForIntent(intent)
         : null;
-      if (campaignIdForRouting) {
-        earlyClassifiedMode = MODES.ANALYZE;
-      } else if (midPlanLock) {
-        earlyClassifiedMode = MODES.PLAN;
-      } else if (buildingBeforePlan) {
-        // A campaign build already under way, before any plan exists. The step runBlot derives
-        // from the records decides the prompt, model and effort here, so the classifier's verdict
-        // changes nothing — and it was a blocking o4-mini call, seconds before every such turn.
-        earlyClassifiedMode = MODES.PLAN;
-      } else if (intentClassification) {
-        earlyClassification = intentClassification;
-        earlyClassifiedMode = intentClassification.mode;
-      } else {
-        // Perf timing (dogfood-only): classifyMode is a blocking pre-flight LLM
-        // call that gates first-token on non-pinned turns.
-        const tClassify = Date.now();
-        earlyClassification = await classifyMode({
-          content,
-          recentMessages: (history || []).slice(-5),
-          metadata: {
-            active_plan_id: conversation.metadata?.active_plan_id,
-            has_plan_in_conversation: hasPlanInConversation,
-            // A campaign open beside the chat. Lets the classifier say whether the ask is about
-            // THAT campaign or a new one (new_campaign_intent), which the build-method card needs.
-            campaign_on_screen: !!viewedCampaignId,
-            plan_status: conversation.metadata?.plan_status,
-            campaign_id: conversation.metadata?.campaign_id,
-          },
-          meter: meterForLLM({ userId: user.id, supabase }, "classify"),
-        }).catch(() => null);
-        dogfoodLog(`[perf] classifyMode ${Date.now() - tClassify}ms (pre-flight)`);
-        // Default to CONVERSE when the classifier's verdict is missing or empty.
-        // Don't fall back to PLAN on a bare product mention — a plain @-mention
-        // answering "which one?" auto-starting a plan reads as the chat assuming
-        // intent the user never stated. Plan intent is LLM-judged via the
-        // propose_campaign_start tool, which surfaces an inline button the
-        // user clicks to enter the planning flow (human-in-the-loop).
-        earlyClassifiedMode = earlyClassification?.mode || MODES.CONVERSE;
-      }
+      const earlyClassifiedMode = campaignIdForRouting
+        ? MODES.ANALYZE
+        : midPlanLock || buildingBeforePlan
+          ? MODES.PLAN
+          : intentClassification?.mode || MODES.CONVERSE;
 
-      // ── New-campaign-while-a-plan-exists short-circuit ──
-      // A plan already lives in this conversation and the classifier judged the
-      // user wants a SEPARATE/new campaign (not an edit of the current plan).
-      // Surface a deterministic "Edit current plan / Start new campaign" card
-      // instead of running runBlot — so the decision never depends on the LLM
-      // honoring a prompt guard (which it does not when intake context competes).
-      // Skipped mid-intake (midPlanLock) and on campaign-pinned chats so we never
-      // interrupt an in-progress flow.
-      if (
-        hasPlanInConversation &&
-        !campaignIdForRouting &&
-        !midPlanLock &&
-        earlyClassification?.new_campaign_intent === true
-      ) {
-        const ncEncoder = new TextEncoder();
-        const ncStream = new ReadableStream({
-          async start(controller) {
-            try {
-              await runNewCampaignChoiceTrigger({
-                controller,
-                encoder: ncEncoder,
-                supabase,
-                userId: user.id,
-                conversationId,
-                content,
-                mentions: mentions || {},
-              });
-            } catch (err) {
-              try {
-                controller.enqueue(
-                  ncEncoder.encode(`data: ${JSON.stringify({ type: "error", error: err.message })}\n\n`)
-                );
-                controller.close();
-              } catch (_) {}
-            }
-          },
-        });
-        return new Response(ncStream, { headers: SSE_HEADERS });
-      }
-
-      // ── A campaign asked for in chat is Blot's to build. ──
-      // Asking Blot for a campaign IS the answer to "who builds it?", so the chat does
-      // not stop to ask. It used to: a two-button card ("Have Blot generate" / "You
-      // build the campaign") ran INSTEAD of runBlot and cost a round trip before the
-      // work started — and, because it returned early, the turn that carried the ask
-      // went unread. The manual builder is still one tap away from "+ Campaign", where
-      // the modal asks the fork before a chat exists.
-      // Recorded ONCE per conversation, because the intake turns that follow classify as
-      // plan intent one after another and must not reset what this chat is about.
-      // With a campaign open beside the chat, the words decide: work on THAT campaign is
-      // copilot work and is left alone, a new campaign asked for over it is Blot's.
+      // ── A campaign asked for with a button is Blot's to build. ──
+      // Recorded ONCE per conversation; a campaign asked for in typed words is started by Blot
+      // through campaign_setup start, which writes the same flag.
       if (
         startsBlotBuild({
-          classifiedMode: earlyClassification?.mode,
+          classifiedMode: intentClassification?.mode,
           campaignId: campaignIdForRouting,
           midPlanLock,
           hasPlanInConversation,
           campaignOnScreen: !!viewedCampaignId,
-          newCampaignIntent: earlyClassification?.new_campaign_intent === true,
+          newCampaignIntent: false,
           alreadyRecorded: !!conversation?.metadata?.build_method,
           pickedThisTurn: !!pickedBuildMethod,
         })
@@ -641,8 +559,6 @@ export async function POST(request) {
       // grounds on structured context blocks (brandContext / knowledgeBlocks / campaignContext).
       let brandKit = null;
       let businessProfile = null;
-      let needsExtendedThinking = false;
-      let needsHelpResponse = false;
       let classifiedMode = earlyClassifiedMode;
       let metaIntegration = null;
       let brandContextForUnified = "";
@@ -681,7 +597,7 @@ export async function POST(request) {
             (brandContextForUnified || "") +
             (convAddr || hasProfileGeo
               ? `\nBusiness address on file${place ? `: ${place}` : ""} — for a local business, pass geo_scope "local" with a radius and the plan targets it.`
-              : `\nBusiness address: NONE on file — if this is a local business, call request_business_address for the address card before building a local radius.`);
+              : `\nBusiness address: NONE on file — if this is a local business, call show_card with action business_address for the address card before building a local radius.`);
         } catch {
           /* non-fatal — Blot falls back to its general geo guidance */
         }
@@ -695,20 +611,6 @@ export async function POST(request) {
         classifiedMode = MODES.ANALYZE;
       } else {
         // ── Unified Blot agent assembly ──
-        // Reuse the earlier classifyMode result; no second LLM call needed.
-        const classification = earlyClassification || {
-          mode: earlyClassifiedMode,
-          knowledge_topics: [],
-          needs_extended_thinking: false,
-          needs_data_consult: false,
-          needs_help_response: false,
-          discovery: null,
-        };
-
-        // Classification-derived flags (brandKit + metaIntegration are
-        // already loaded above, unconditionally for both dispatch paths).
-        needsExtendedThinking = classification.needs_extended_thinking || false;
-        needsHelpResponse = classification.needs_help_response || false;
         refreshBenchmarksIfStale(supabase, user.id).catch(() => {});
 
         // ⚠️ NO PLAYBOOKS BY CLASSIFIER TOPIC (step 2 of the one-agent simplification, 2026-10-31).
@@ -742,7 +644,7 @@ export async function POST(request) {
         // Ad account selection directive (analyze mode + account picker handoff).
         // The user tapped an account in the in-chat picker; list_campaigns reads
         // the chosen account from ctx and scopes to it — just point the AI at it.
-        if (classifiedMode === MODES.ANALYZE && pickedAdAccountId) {
+        if (pickedAdAccountId) {
           knowledgeBlocksForUnified += `\n\n[AD ACCOUNT SELECTED] The user picked ad account ${pickedAdAccountId}. Call list_campaigns to show that account's campaigns. Do NOT ask which account again.`;
         }
       }
@@ -982,18 +884,8 @@ export async function POST(request) {
       knowledgeBlocksForUnified += multiActionDirective;
 
       // Run DB operations in parallel: mode metadata update + user message insert + userData fetch
-      const existingMeta = conversation?.metadata || {};
-      const metaUpdatePromise =
-        existingMeta.mode !== classifiedMode
-          ? supabase
-              .from("conversations")
-              .update({
-                metadata: { ...existingMeta, mode: classifiedMode },
-                updated_at: new Date().toISOString(),
-              })
-              .eq("id", conversationId)
-              .eq("user_id", user.id)
-          : Promise.resolve();
+      // The conversation's mode is no longer stored: nothing read it back (step 5).
+      const metaUpdatePromise = Promise.resolve();
 
       const userMessagePromise = supabase
         .from("chat_messages")
@@ -1106,7 +998,7 @@ export async function POST(request) {
                   auditId: safeAuditId,
                   accessToken: metaIntegration?.access_token || null,
                   adAccountId: metaIntegration?.ad_account_id || null,
-                  includeBreakdowns: classifiedMode === MODES.ANALYZE,
+                  includeBreakdowns: Boolean(campaignIdForRouting || viewedCampaignId),
                   timeZone,
                 });
                 if (safeCid && buildingNewCampaign) {
@@ -1188,7 +1080,7 @@ export async function POST(request) {
                   pickedCid,
                   metaIntegration?.access_token || null,
                   metaIntegration?.ad_account_id || null,
-                  { includeBreakdowns: classifiedMode === MODES.ANALYZE, timeZone },
+                  { includeBreakdowns: Boolean(campaignIdForRouting || viewedCampaignId), timeZone },
                 );
                 if (campaignCtx) {
                   hasCampaignContext = true;
@@ -1404,7 +1296,6 @@ export async function POST(request) {
                 activePlanIsLive: activePlanStatus === "pushed",
                 activePlanStatus,
                 pageContextSnapshot,
-                needsExtendedThinking,
                 model: model || null,
                 imageModel: imageModel || null,
                 creativePhase: creativePhaseContext,

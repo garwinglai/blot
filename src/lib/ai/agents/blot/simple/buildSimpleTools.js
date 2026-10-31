@@ -12,6 +12,9 @@
  * ⚠️ NO CAMPAIGN STEPS (step 4, 2026-10-31). A campaign being set up adds campaign_setup and
  * build_campaign; Blot decides what to ask and when, and the build refuses until what it needs is
  * settled. `ctx.building` is the one flag: a campaign was asked for and no plan exists yet.
+ *
+ * ⚠️ ONE TOOL SET FOR EVERY TURN (step 5, 2026-10-31). An ad open in the editor used to get its own
+ * builder (buildSimpleCreativeTools, deleted); now a draft in scope adds redo_ad, and nothing else differs.
  */
 import { createCritiqueCreativeTool } from "./critiqueCreative";
 import { createReadBusinessTool } from "../tools/readBusiness";
@@ -30,13 +33,15 @@ import { createShowCardTool } from "../tools/showCard";
 import { createResolveItemTool, resolvableItems } from "../tools/resolveItem";
 import { createCampaignSetupTool } from "../tools/campaignSetup";
 import { createBuildCampaignMergedTool } from "../tools/buildCampaignMerged";
+import { createRedoAdTool } from "../tools/redoAd";
 
 const any = (flags) => Object.values(flags).some(Boolean);
 
 export function buildSimpleTools(ctx = {}) {
   const building = Boolean(ctx.building);
-  const plan = Boolean(ctx.plan && ctx.planId);
-  const live = Boolean(ctx.hasCampaignContext);
+  const plan = Boolean((ctx.plan && ctx.planId) || ctx.creativePhasePlanId);
+  // A Blot draft open on a campaign-pinned chat is a draft, not a live campaign (turnShape.js).
+  const live = ctx.situation ? ctx.situation === "live" : Boolean(ctx.hasCampaignContext);
   return {
     read_business: createReadBusinessTool(ctx),
     // While a campaign is being set up its research has priced it, and these tools price from whatever
@@ -54,8 +59,9 @@ export function buildSimpleTools(ctx = {}) {
     ...(live && { change_campaign: createChangeCampaignTool(ctx), add_ad_to_campaign: createAddAdToCampaignTool(ctx) }),
     ...(any(metaSetupAvailability(ctx)) && { meta_setup: createMetaSetupTool(ctx) }),
     ...(any(resolvableItems(ctx)) && { resolve_item: createResolveItemTool(ctx) }),
-    // Facts the owner gives after the build still re-price it, so campaign_setup stays for the review.
-    ...((building || ctx.campaignIntent) && { campaign_setup: createCampaignSetupTool(ctx) }),
+    ...(plan && !live && { redo_ad: createRedoAdTool(ctx) }),
+    // Always: its start action is how a campaign begins, and facts given after the build re-price it.
+    campaign_setup: createCampaignSetupTool(ctx),
     ...(building && { build_campaign: createBuildCampaignMergedTool(ctx) }),
   };
 }

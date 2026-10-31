@@ -5,23 +5,22 @@ import { classificationForIntent } from "../classifyMode";
 import { MODES } from "../modeConstants";
 
 describe("classificationForIntent", () => {
-  it("answers what the classifier answers for a button's own words", () => {
+  it("names the mode a button's own intent stands for", () => {
     expect(classificationForIntent("campaign").mode).toBe(MODES.PLAN);
-    // A creative is converse, per the classifier's own prompt.
     expect(classificationForIntent("creative").mode).toBe(MODES.CONVERSE);
-    expect(classificationForIntent("campaign").new_campaign_intent).toBe(false);
   });
 
-  it("falls through to the classifier for anything else", () => {
+  it("has nothing to say about anything else", () => {
     expect(classificationForIntent(null)).toBeNull();
     expect(classificationForIntent("analyze")).toBeNull();
     expect(classificationForIntent("anything")).toBeNull();
   });
 
-  it("is only used where the classifier has nothing else to answer", () => {
+  // ⚠️ NO MODEL GUESSES A MODE BEFORE THE TURN (step 5, 2026-10-31). Blot reads the message itself.
+  it("is all that is left of the classifier", () => {
+    const src = readFileSync(join(process.cwd(), "src/lib/ai/classification/classifyMode.js"), "utf8");
+    expect(src).not.toMatch(/generateObject|generateText|CLASSIFIER_PROMPT/);
     const route = readFileSync(join(process.cwd(), "src/app/api/chat/stream/route.js"), "utf8");
-    expect(route).toMatch(/!hasPlanInConversation && !viewedCampaignId\s*\? classificationForIntent\(intent\)/);
-    // A build already under way still wins over a button's intent.
-    expect(route.indexOf("} else if (buildingBeforePlan) {")).toBeLessThan(route.indexOf("} else if (intentClassification) {"));
+    expect(route).not.toMatch(/classifyMode\(/);
   });
 });
