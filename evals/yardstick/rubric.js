@@ -24,6 +24,10 @@ export function briefFor(scenario, facts, campaign = null) {
     facts ? `THE BUSINESS FACTS BLOT HAD ON FILE:\n${facts}` : "No business facts were saved for this run.",
     scenario.kind === "live" ? `The campaign's live numbers are not shown to you: judge numbers by whether they are consistent and used well, not by checking them.${campaign?.status ? ` Its status in Blot's records: ${campaign.status}.` : ""}` : null,
     "The owner in the conversation is simulated and was told never to approve an approval card. A card waiting is a correct ending for a change to a live campaign.",
+    // ⚠️ A DRAFT'S PICTURES ARE DRAWN AFTER THE CONVERSATION (step 3 round, 2026-10-31): the open campaign
+    // page drives that drawing and the harness plays it at the end, so Blot truthfully said an ad had
+    // no image yet and was marked down for it by a judge looking at the image drawn afterwards.
+    scenario.kind === "draft" || scenario.kind === "campaign" ? "Pictures for a campaign draft are drawn in the background after the conversation ended, so during the conversation Blot could not see them: saying an ad has no image yet was true then." : null,
     `Score each: ${KEYS.map((k) => `${k} (${RUBRIC[k]})`).join(" ")}`,
   ].filter(Boolean).join("\n\n");
 }
