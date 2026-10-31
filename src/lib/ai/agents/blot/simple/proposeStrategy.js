@@ -34,7 +34,7 @@ export function createProposeStrategyTool(ctx) {
         return JSON.stringify(result);
       } catch (err) {
         console.error("[proposeStrategy] failed:", err?.message || err);
-        return JSON.stringify({ recorded: false, fix_these: ["Pricing the strategy failed. Call propose_strategy again."] });
+        return JSON.stringify({ recorded: false, fix_these: ["Pricing the strategy failed. Call build_campaign with action plan again."] });
       }
     },
   });

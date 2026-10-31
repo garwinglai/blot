@@ -19,7 +19,7 @@ export function refuseBuild(record) {
   if (currentStrategy(record)) return null;
   return {
     error: "no_strategy",
-    say_to_user: "Nothing was built. There is no strategy on record. Call propose_strategy with the whole strategy first, then build.",
+    say_to_user: "Nothing was built. There is no strategy on record. Call build_campaign with action plan and the whole strategy.",
   };
 }
 

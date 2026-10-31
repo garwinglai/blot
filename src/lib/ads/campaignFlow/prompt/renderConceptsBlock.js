@@ -47,7 +47,7 @@ function v2Lines(head, c) {
     c.draft?.headline ? `  drafted headline: "${c.draft.headline}"` : null,
     c.draft?.primary_text ? `  drafted primary text: "${c.draft.primary_text}"` : null,
     c.draft?.description ? `  drafted description: "${c.draft.description}"` : null,
-    "  finished: its copy is carried over, so write no entry for it unless propose_strategy sends a line back",
+    "  finished: its copy is carried over, so write no entry for it unless build_campaign sends a line back",
   ].filter(Boolean).join("\n");
 }
 

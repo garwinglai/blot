@@ -141,7 +141,7 @@ export async function recordStrategy({
 
   const writeIo = { supabase, userId, conversationId, conversation };
   const saved = await persistStrategyVersion({ ...writeIo, productId, strategy, math, warnings, nowIso });
-  if (!saved.persisted) return { recorded: false, fix_these: ["The strategy could not be saved. Try propose_strategy again."] };
+  if (!saved.persisted) return { recorded: false, fix_these: ["The strategy could not be saved. Call build_campaign with action plan again."] };
 
   // The plan brief reads its projection off this pin, so the built plan quotes the cost the owner agreed to.
   const range = priced.projected?.range?.mid > 0 ? priced.projected.range : reused?.projected_cpa_range_cents;
