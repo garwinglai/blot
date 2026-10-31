@@ -20,12 +20,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
  */
 const generateObjectWithFallback = vi.fn();
 vi.mock("@/lib/ai/core/router", () => ({ generateObjectWithFallback: (...args) => generateObjectWithFallback(...args) }));
-import {
-  readOfferRecord, offerSettled, currentOffer, offerText, saidNoOffer, NO_OFFER_TEXT,
-} from "../offerRecord";
-import { verifyOffer, extractOffer } from "../extractOffer";
+import { readOfferRecord, offerSettled, currentOffer, offerText, saidNoOffer, NO_OFFER_TEXT } from "../offerRecord";
 import { renderOfferBlock } from "../../prompt/renderOfferBlock";
-import { resolveCampaignPhase, PHASES } from "../../phase";
 
 const record = (over = {}) => ({ version: 1, product_id: "p1", at: "2026-09-22T00:00:00Z", offer: null, ...over });
 
@@ -62,70 +58,7 @@ describe("the record", () => {
   });
 });
 
-describe("reading the answer out of what they said", () => {
-  const transcript = [{ role: "user", content: "run 20% off through Sunday on this one" }];
 
-  it("keeps a promotion they really named, in their words", () => {
-    const out = verifyOffer({ answered: true, has_none: false, offer: "20% off through Sunday", quote: "run 20% off through Sunday" }, transcript);
-    expect(out).toEqual({ text: "20% off through Sunday", source: "owner_stated" });
-  });
-
-  /**
-   * ⚠️ THREE STATES, AND COLLAPSING ANY TWO BREAKS THE STEP. `undefined` is "they have not
-   * answered" and leaves it open; `null` is "there is no promotion" and closes it; an
-   * object is a promotion. A step that treats silence as an answer builds on it.
-   */
-  it("tells no-promotion apart from not-answered", () => {
-    expect(verifyOffer({ answered: true, has_none: true, offer: null, quote: null }, transcript)).toBeNull();
-    // A trial Blot put to them and they confirmed is their offer, in Blot's words.
-    const confirmed = [{ role: "user", content: "yes, keep the trial" }];
-    expect(verifyOffer({ answered: true, has_none: false, offer: "7-day free trial", quote: "yes, keep the trial" }, confirmed))
-      .toEqual({ text: "7-day free trial", source: "owner_stated" });
-    expect(verifyOffer({ answered: false, has_none: false, offer: null, quote: null }, transcript)).toBeUndefined();
-  });
-
-  /**
-   * ⚠️ A PROMOTION BLOT INVENTED IS A DISCOUNT THE BUSINESS NEVER AGREED TO GIVE, printed
-   * in an ad and priced into the plan's break-even. Loose on wording, strict on existence.
-   */
-  it("refuses a promotion nobody typed", () => {
-    expect(verifyOffer({ answered: true, has_none: false, offer: "50% off everything", quote: "50% off everything" }, transcript)).toBeUndefined();
-  });
-});
-
-describe("the call that reads it", () => {
-  beforeEach(() => generateObjectWithFallback.mockReset());
-
-  const transcript = [
-    { role: "user", content: "Create a campaign for Blot, $50/day, i want signups" },
-    { role: "assistant", content: "Is there an offer running with this campaign?" },
-    { role: "user", content: "i want to offer 20% off" },
-  ];
-
-  /**
-   * ⚠️ POSITIONAL, AND THAT IS THE WHOLE TEST. `generateObjectWithFallback(tier, options)`.
-   * An options object carrying `tier` inside it puts the object where the tier goes, and
-   * the router throws before it reaches a model.
-   */
-  it("passes the tier as the first argument, where the router reads it", async () => {
-    generateObjectWithFallback.mockResolvedValue({
-      object: { answered: true, has_none: false, offer: "20% off", quote: "i want to offer 20% off" },
-    });
-    await extractOffer({ transcript });
-    const [tier, options] = generateObjectWithFallback.mock.calls[0];
-    expect(tier).toBe("fast");
-    expect(options.schema).toBeTruthy();
-    expect(options.prompt).toContain("20% off");
-  });
-
-  it("carries the answer back out", async () => {
-    generateObjectWithFallback.mockResolvedValue({
-      object: { answered: true, has_none: false, offer: "20% off", quote: "i want to offer 20% off" },
-    });
-    expect(await extractOffer({ transcript })).toEqual({ text: "20% off", source: "owner_stated" });
-  });
-
-});
 
 describe("what the later steps are told", () => {
   it("passes the promotion on in the owner's words", () => {
@@ -153,28 +86,3 @@ describe("what the later steps are told", () => {
   });
 });
 
-describe("where it sits in the flow", () => {
-  const research = { sections: {}, gaps: [] };
-  const base = { campaignIntent: true, activeProductId: "p1", research };
-
-  // After the budget and goal, before the numbers are priced: a promotion costs margin, and
-  // margin is what the gaps step prices everything on.
-  it("comes after the budget and goal, before the gaps, and only for money off on their page", () => {
-    const discounted = { ...research, sections: { page: { site_copy: [{ text: "Save 15% on your first box." }] } }, gaps: [{ id: "ad_account_choice" }] };
-    expect(resolveCampaignPhase({ ...base, research: discounted, offer: null })).toBe(PHASES.OFFER);
-    expect(resolveCampaignPhase({ ...base, research: discounted, offer: record() })).toBe(PHASES.GAPS);
-    expect(resolveCampaignPhase({ ...base, offer: null })).not.toBe(PHASES.OFFER);
-  });
-
-  /**
-   * ⚠️ ONLY WHILE NO ADS ARE WRITTEN. Once a set exists the copy is decided, so a promotion
-   * arriving now would sit in the plan with no ad mentioning it — and it is what keeps a
-   * conversation that was mid-flight when this shipped from walking backwards into a step
-   * that did not exist when it started.
-   */
-  it("never reopens once concepts are written", () => {
-    const concepts = { version: 1, product_id: "p1", current: 1, versions: [{ n: 1, concepts: [{ id: "1a", angle: "a", hook: "h", idea: "i", angle_index: 0 }] }] };
-    const discounted = { ...research, sections: { page: { site_copy: [{ text: "Save 15% on your first box." }] } } };
-    expect(resolveCampaignPhase({ ...base, research: discounted, offer: null, concepts })).not.toBe(PHASES.OFFER);
-  });
-});

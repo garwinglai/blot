@@ -13,8 +13,7 @@
  */
 import { describe, it, expect, vi } from "vitest";
 import { CAMPAIGN_RECORD_KEYS, readCampaignRecords, mergeCampaignRecords, noCampaignRecordsYet } from "../campaignRecords";
-import { advanceCampaignFlow } from "../advanceCampaignFlow";
-import { resolveCampaignPhase, phaseSettings, hasCampaignIntent, PHASES } from "../phase";
+import { hasCampaignIntent } from "../phase";
 import { renderCampaignTail } from "../prompt/renderCampaignTail";
 
 const concept = { id: "1a", angle: "Money out, no read back", hook: "Your ads shouldn't need you", idea: "i", angle_index: 0 };
@@ -42,22 +41,6 @@ describe("one list, one reader, one merge", () => {
   });
 });
 
-describe("the flow step hands back every record, on every path", () => {
-  const io = { supabase: {}, userId: "u1", conversationId: "c1", conversation: { metadata: {} } };
-
-  it("with no product picked", async () => {
-    const out = await advanceCampaignFlow({ ...io, productId: null, transcript: [], extract: async () => ({}) });
-    for (const key of CAMPAIGN_RECORD_KEYS) expect(out, key).toHaveProperty(key);
-  });
-
-  it("with a product in scope", async () => {
-    const out = await advanceCampaignFlow({
-      ...io, productId: "p1", transcript: [], extract: async () => ({}),
-      gather: vi.fn(), loadProduct: async () => null,
-    });
-    for (const key of CAMPAIGN_RECORD_KEYS) expect(out, key).toHaveProperty(key);
-  });
-});
 
 /**
  * ⚠️ EVERY CONSUMER IS FED THROUGH THE SPREAD, so a rename on either side fails here.
@@ -83,27 +66,8 @@ describe("every consumer reads the records by the names the reader produces", ()
     expect(hasCampaignIntent({ productCheck: null, research: null, concepts: null, strategy: null })).toBe(false);
   });
 
-  // The whole point of this file: a record the reader produces and a consumer never
-  // destructures fails silently, because an absent record reads as "nothing saved yet".
-  it("resolveCampaignPhase sees every choice, so each unsettled one holds its step", () => {
-    expect(resolveCampaignPhase({ ...base, ...records })).toBe(PHASES.BUILD);
-    expect(resolveCampaignPhase({ ...base, ...records, images: null })).toBe(PHASES.IMAGES);
-    expect(resolveCampaignPhase({ ...base, ...records, concepts: null, images: null })).toBe(PHASES.ANGLE_PICK);
-    expect(resolveCampaignPhase({ ...base, ...records, anglePick: null, concepts: null, images: null })).toBe(PHASES.ANGLE_PICK);
-    expect(resolveCampaignPhase({ ...base, ...records, ownAds: null, anglePick: null, concepts: null, images: null })).toBe(PHASES.OWN_ADS);
-  });
 
-  it("phaseSettings sees the concepts, so the picture question is assembled only once", () => {
-    expect(phaseSettings(PHASES.IMAGES, { ...records, images: null }).assembles).toBe(true);
-    expect(phaseSettings(PHASES.IMAGES, records).assembles).toBe(false);
-  });
 
-  // ⚠️ Asserted on the block's CONTENT, not the string "[CONCEPTS]": the build brief names
-  // the block, so a tail with no block at all still mentions it.
-  it("renderCampaignTail sees the concepts, so the ads reach the build", () => {
-    expect(renderCampaignTail({ phase: PHASES.BUILD, ...records })).toContain("Your ads shouldn't need you");
-    expect(renderCampaignTail({ phase: PHASES.BUILD, ...records, concepts: null })).not.toContain("Your ads shouldn't need you");
-  });
 
   /**
    * ⚠️ IT ANSWERS "IS THIS THE FIRST THING BLOT WILL SAY ABOUT THIS CAMPAIGN", AND IT HAS

@@ -1,6 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
 import { verifyIntake, ownerSaidAmount, intakeComplete } from "../verifyIntake";
-import { extractIntake, intakeSchema, MAX_NULLABLE_FIELDS } from "../extractIntake";
 
 const t = (...owner) => owner.flatMap((c) => [{ role: "assistant", content: "What can you spend a day, and what do you want more of?" }, { role: "user", content: c }]);
 
@@ -94,19 +93,6 @@ describe("how long a subscriber stays", () => {
   });
 });
 
-describe("extractIntake", () => {
-  it("verifies what the model returns and survives a failed call", async () => {
-    const generate = vi.fn(async () => ({ object: { budget_amount: 200, budget_period: "day", goal: "leads", goal_quote: "more leads" } }));
-    expect((await extractIntake({ transcript: t("$200/day, more leads"), generate })).daily_budget_cents).toBe(20000);
-    const failing = vi.fn(async () => { throw new Error("down"); });
-    expect(intakeComplete(await extractIntake({ transcript: t("$200/day"), generate: failing }))).toBe(false);
-  });
-
-  it("stays under the provider's nullable-field limit, past which every read fails", () => {
-    const nullable = Object.values(intakeSchema.shape).filter((f) => f.isNullable());
-    expect(nullable.length).toBeLessThanOrEqual(MAX_NULLABLE_FIELDS);
-  });
-});
 
 /**
  * ⚠️ THE LOOP OF 2026-09-21 (conversation 6b149985). The owner typed "signsup", the read

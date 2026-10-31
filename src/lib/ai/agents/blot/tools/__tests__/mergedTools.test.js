@@ -8,7 +8,6 @@ import { choiceCard } from "@/lib/ai/shared/chatRuntime/choiceCard";
 import { toolStepLabel } from "@/lib/ai/shared/chatRuntime/announceTools";
 import { buildSimpleTools } from "@/lib/ai/agents/blot/simple/buildSimpleTools";
 import { buildSimpleCreativeTools } from "@/lib/ai/agents/blot/simple/buildSimpleCreativeTools";
-import { PHASES } from "@/lib/ads/campaignFlow/phase";
 
 const fake = (shape, run) => tool({ description: "x", inputSchema: z.object(shape), execute: vi.fn(run) });
 
@@ -89,7 +88,7 @@ describe("no turn gets more than 18 tools", () => {
     plain: {},
     planOpen: plan,
     liveCampaign: { ...plan, hasCampaignContext: true, focusRecommendationId: "r", conversation: { metadata: { notification_context: { notification_id: "n" } } } },
-    buildStep: { campaignPhase: PHASES.BUILD },
+    buildStep: { building: true, campaignIntent: true },
   };
   for (const [name, ctx] of Object.entries(surfaces)) {
     it(name, () => expect(Object.keys(buildSimpleTools(ctx)).length).toBeLessThanOrEqual(18));

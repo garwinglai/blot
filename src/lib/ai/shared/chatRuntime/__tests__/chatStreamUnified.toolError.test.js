@@ -113,8 +113,8 @@ describe("chatStreamUnified tool-result classification", () => {
   it("names the rewrite after a call whose input failed its schema, so the status line never goes blank", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const chunks = await collect([
-      { type: "tool-call", toolName: "propose_strategy", toolCallId: "call-1", args: {} },
-      { type: "tool-error", toolName: "propose_strategy", toolCallId: "call-1", error: new Error("Invalid input for tool propose_strategy") },
+      { type: "tool-call", toolName: "build_campaign", toolCallId: "call-1", args: {} },
+      { type: "tool-error", toolName: "build_campaign", toolCallId: "call-1", error: new Error("Invalid input for tool build_campaign") },
       narration,
     ]);
     const at = chunks.findIndex((c) => c.tool_error);

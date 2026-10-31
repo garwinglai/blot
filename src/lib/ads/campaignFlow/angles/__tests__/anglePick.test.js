@@ -1,8 +1,5 @@
 import { describe, it, expect } from "vitest";
 import { anglePickSettled, chosenAngles, currentAngleOptions, optionsByLabel } from "../anglePickRecord";
-import { renderPhaseBrief } from "../../prompt/phaseBrief";
-import { renderOwnAdsDocument } from "../../prompt/renderOwnAdsDocument";
-import { PHASES, phaseSettings } from "../../phase";
 import { budgetAdCount, budgetSupportsLine } from "../../ownAds/creativePlan";
 
 const option = (label, strategy) => ({
@@ -47,34 +44,6 @@ describe("the record", () => {
   });
 });
 
-/** Owner call 2026-10-28: the angles are talked through in chat, One Blot style, and the picker is gone. */
-describe("the angle step, in chat", () => {
-  const research = { budget: { ad_capacity: { max_ads: 3 } } };
-  const brief = renderPhaseBrief(PHASES.ANGLE_PICK, { research });
-
-  it("comes up with angles on One Blot's own rules", () => {
-    expect(brief).toMatch(/You're a senior media buyer/);
-    expect(brief).toMatch(/bullets, never numbers\. Each opens with a bold line that tells the owner plainly who it targets/);
-    expect(brief).not.toMatch(/the moment it hurts|never mentions/);
-  });
-
-  it("records the choice with one tool, and prints nothing of a menu", () => {
-    expect(brief).toMatch(/call choose_campaign_angles once with every chosen angle/);
-    expect(brief).not.toMatch(/propose_angle_options|record_angle_choice|add_angle_options|show_angle_picker|checklist/);
-  });
-
-  it("streams at high effort with nothing forced or composed", () => {
-    expect(phaseSettings(PHASES.ANGLE_PICK, {})).toMatchObject({ effortTier: "high", mustCall: null, composes: false, forcedModel: "claude-sonnet-5" });
-  });
-
-  // Owner call 2026-10-28: the count is said at the ads question, and each list asks for that many.
-  it("ends every list by asking them to pick what the budget supports", () => {
-    const priced = { intake: { daily_budget_cents: 5000, currency: "USD" } };
-    const brief = renderPhaseBrief(PHASES.ANGLE_PICK, { research: priced });
-    expect(brief).toContain(`end every list by asking them to pick ${budgetAdCount(priced)}`);
-    expect(brief).not.toContain("Open your first list");
-  });
-});
 
 /** Owner call 2026-10-28: the ads question is where the owner first hears how many ads the budget supports. */
 describe("the ads question says how many", () => {
@@ -86,10 +55,4 @@ describe("the ads question says how many", () => {
     expect(budgetSupportsLine(null)).toBe("Your budget supports 2 ads well, so I'd plan on 2. You can run more if you want.");
   });
 
-  it("puts the count under the question, in the assembled message and in the brief", () => {
-    const doc = renderOwnAdsDocument({ research: priced });
-    expect(doc.indexOf(budgetSupportsLine(priced))).toBeGreaterThan(doc.indexOf("Do you have any ad images"));
-    expect(renderPhaseBrief(PHASES.OWN_ADS, { research: priced })).toContain(budgetSupportsLine(priced));
-    expect(renderPhaseBrief(PHASES.OWN_ADS, { research: priced, ownAds: { asked_at: "t" } })).toContain(budgetSupportsLine(priced));
-  });
 });

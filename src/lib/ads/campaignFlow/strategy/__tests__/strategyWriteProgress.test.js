@@ -16,7 +16,7 @@ const STRATEGY = JSON.stringify({
 function stream(progress, text, size = 7) {
   let rows = null;
   progress.feed({ type: "reasoning-delta", text: "hmm" });
-  progress.feed({ type: "tool-input-start", id: "t1", toolName: "propose_strategy" });
+  progress.feed({ type: "tool-input-start", id: "t1", toolName: "build_campaign" });
   for (let i = 0; i < text.length; i += size) {
     rows = progress.feed({ type: "tool-input-delta", id: "t1", delta: text.slice(i, i + size) }) || rows;
   }
@@ -49,7 +49,7 @@ describe("createStrategyWriteProgress", () => {
   it("keeps the thinking row working until the first section starts, so the list never reads as finished mid-write", () => {
     const progress = createStrategyWriteProgress();
     progress.feed({ type: "reasoning-delta", text: "hmm" });
-    expect(progress.feed({ type: "tool-input-start", id: "t1", toolName: "propose_strategy" })).toBeNull();
+    expect(progress.feed({ type: "tool-input-start", id: "t1", toolName: "build_campaign" })).toBeNull();
     const rows = progress.feed({ type: "tool-input-delta", id: "t1", delta: '{"findings":' });
     expect(rows.map((r) => r.status)).toEqual(["done", "active"]);
   });
@@ -57,10 +57,10 @@ describe("createStrategyWriteProgress", () => {
   it("gives a rewrite its own run, opening on the fix and naming each section as rewritten", () => {
     const progress = createStrategyWriteProgress();
     const first = stream(progress, STRATEGY);
-    progress.feed({ type: "tool-call", toolName: "propose_strategy" });
+    progress.feed({ type: "tool-call", toolName: "build_campaign" });
     // Thinking before the rewrite is the step's own status, not a new thinking row.
     expect(progress.feed({ type: "reasoning-delta", text: "fix it" })).toBeNull();
-    const opened = progress.feed({ type: "tool-input-start", id: "t2", toolName: "propose_strategy" });
+    const opened = progress.feed({ type: "tool-input-start", id: "t2", toolName: "build_campaign" });
     expect(opened).toEqual([expect.objectContaining({ label: "Fixing what the check caught", status: "active" })]);
     expect(opened[0].runId).not.toBe(first[0].runId);
     const mid = progress.feed({ type: "tool-input-delta", id: "t2", delta: '{"findings":[],"objective":"LEADS"' });
@@ -76,6 +76,6 @@ describe("createStrategyWriteProgress", () => {
   it("does not finish a write twice when the tool call follows the input's end", () => {
     const progress = createStrategyWriteProgress();
     stream(progress, STRATEGY);
-    expect(progress.feed({ type: "tool-call", toolName: "propose_strategy" })).toBeNull();
+    expect(progress.feed({ type: "tool-call", toolName: "build_campaign" })).toBeNull();
   });
 });

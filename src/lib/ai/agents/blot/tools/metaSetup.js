@@ -7,14 +7,13 @@ import { createMapPixelEventsTool } from "@/lib/ai/agents/converse/tools/mapPixe
 import { createSearchInterestsTool } from "@/lib/ai/shared/searchInterestsTool";
 import { createCreateLeadFormTool } from "@/lib/ai/shared/createLeadForm";
 import { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
-import { inCampaignFlow } from "@/lib/ads/campaignFlow/phase";
 
 /** Which actions apply this turn. Pure. */
 export function metaSetupAvailability(ctx = {}) {
   const plan = Boolean(ctx.plan && ctx.planId);
   const leads = ctx.plan?.objective === "OUTCOME_LEADS" || ctx.plan?.objective === "LEADS";
   return {
-    pixel_events: !inCampaignFlow(ctx.campaignPhase),
+    pixel_events: !Boolean(ctx.building),
     interests: plan && Boolean(ctx.metaAccessToken),
     lead_form: plan && Boolean(ctx.metaAccessToken) && leads && getPlanLeadDestination(ctx.plan) === "INSTANT_FORM",
   };

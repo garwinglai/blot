@@ -39,6 +39,13 @@ export const TOOL_THINKING_STEPS = {
   "meta_setup.pixel_events": "Checking what your pixel records...",
   show_card: "Getting that ready...",
   resolve_item: "Noting that...",
+  // Step 4: the campaign tools.
+  campaign_setup: "Saving that...",
+  "campaign_setup.save": "Reading up on your business...",
+  "campaign_setup.refresh": "Checking what you fixed...",
+  "campaign_setup.angles": "Writing your ads...",
+  "campaign_setup.pictures": "Lining up the pictures...",
+  "build_campaign.plan": "Checking the strategy's numbers...",
 
   list_campaigns: "Loading your campaigns...",
   get_account_spend_status: "Checking your account spending limit...",
@@ -78,7 +85,7 @@ export const TOOL_THINKING_STEPS = {
 
 /** The status line when a tool runs again in the same turn, so the checklist doesn't show one row twice. */
 export const TOOL_REPEAT_STEPS = {
-  propose_strategy: "Rechecking the strategy's numbers...",
+  build_campaign: "Rechecking the strategy's numbers...",
 };
 
 /**
@@ -88,9 +95,11 @@ export const TOOL_REPEAT_STEPS = {
 export const TOOL_RESULT_STEPS = {
   propose_angle_options: (r) => (r?.recorded === false ? "Reworking what the check caught..." : "Writing up the angles..."),
   propose_concepts: (r) => (r?.recorded === false ? "Reworking what the check caught..." : "Writing up the concepts..."),
-  propose_strategy: (r) => (r?.recorded === false ? "Fixing what the numbers check caught..."
-    : r?.version > 1 ? "Writing up what changed..." : "Writing up your strategy..."),
-  build_campaign: (r) => (r?.error ? "Working out what the build needs..." : "Writing up what you're getting..."),
+  // build_campaign records the strategy and builds in one call (step 4): a refused strategy comes back
+  // recorded false, a built one with the build's own fields and the strategy beside them.
+  build_campaign: (r) => (r?.recorded === false ? "Fixing what the numbers check caught..."
+    : r?.error ? "Working out what the build needs..."
+      : r?.strategy?.version > 1 ? "Writing up what changed..." : "Writing up what you're getting..."),
 };
 
 // THINKING_INTENTS lived here: a set of modes that "benefit from extended

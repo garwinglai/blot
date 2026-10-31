@@ -16,10 +16,10 @@ describe("each tool says its status line before it runs", () => {
 
   it("says a tool's repeat line the second time it runs in a turn", async () => {
     const sent = [];
-    const tools = announceTools({ propose_strategy: { execute: async () => null } }, (e) => sent.push(e));
-    await tools.propose_strategy.execute({});
-    await tools.propose_strategy.execute({});
-    expect(sent.map((e) => e.step)).toEqual([toolStepLabel("propose_strategy", false), toolStepLabel("propose_strategy", true)]);
+    const tools = announceTools({ build_campaign: { execute: async () => null } }, (e) => sent.push(e));
+    await tools.build_campaign.execute({});
+    await tools.build_campaign.execute({});
+    expect(sent.map((e) => e.step)).toEqual([toolStepLabel("build_campaign", false), toolStepLabel("build_campaign", true)]);
     expect(sent[0].step).not.toBe(sent[1].step);
   });
 

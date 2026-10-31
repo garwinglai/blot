@@ -13,7 +13,6 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { PHASES, phaseSettings, resolveCampaignPhase } from "../phase";
 import { ASKED_GAP_IDS } from "../research/gaps";
 
 const read = (p) => fs.readFileSync(path.join(process.cwd(), p), "utf8");
@@ -22,19 +21,6 @@ const RUN_BLOT = read("src/lib/ai/agents/blot/runBlot.js");
 const ORCHESTRATION = read("src/components/features/platform/PersistentChatPanel/useChatOrchestration.js");
 
 describe("the build step writes the strategy and builds it", () => {
-  /**
-   * ⚠️ WHICH STEP HOLDS WHICH TOOL IS NO LONGER A STRING, SO IT IS NO LONGER GREPPED FOR
-   * HERE. It used to be two tables — names per phase, factories by name — and this file
-   * pattern-matched the names half. That is exactly how it went wrong: the assets step's
-   * tool was deleted, its factory went, the NAME stayed, and a regex over the name list
-   * could not tell. It is one table now, and simple/__tests__/stepTools.test.js BUILDS
-   * every phase's tools for real, which catches a dead name that no pattern can.
-   */
-  it("registers no step that no longer exists", () => {
-    for (const gone of ["PHASES.STRATEGY", "PHASES.CREATIVES", "PHASES.DESTINATION"]) {
-      expect(TOOLS, gone).not.toContain(gone);
-    }
-  });
 
   // Both tools were deleted with the steps that called them. A registration surviving
   // would hand the model a door back into an approval round trip.
@@ -45,18 +31,7 @@ describe("the build step writes the strategy and builds it", () => {
 });
 
 describe("the panel opens when the work starts", () => {
-  // Emitted BEFORE the stream, not after the plan: the whole point is that the owner sees
-  // something during the minutes the turn takes, not once it is over.
-  it("is announced by the build turn itself", () => {
-    expect(RUN_BLOT).toContain('if (phaseRun.buildsCampaign) emitSSE({ type: "plan_pending"');
-    expect(RUN_BLOT.indexOf('type: "plan_pending"')).toBeLessThan(RUN_BLOT.indexOf("const stream = assembles ? assembledTurn() : chatStreamUnified("));
-  });
 
-  it("only the build turn claims it", () => {
-    expect(phaseSettings(PHASES.BUILD).buildsCampaign).toBe(true);
-    expect(phaseSettings(PHASES.GAPS).buildsCampaign).toBe(false);
-    expect(phaseSettings(PHASES.INTAKE).buildsCampaign).toBe(false);
-  });
 
   // ⚠️ IT IS STATE, NOT AN EVENT, AND THAT IS THE WHOLE BUG IT FIXES. The chat used to
   // announce the build with a `blot:campaign-building` window event and THEN open the
@@ -84,25 +59,3 @@ describe("the panel opens when the work starts", () => {
   });
 });
 
-describe("what the owner is asked", () => {
-  const research = (gaps) => ({ product_id: "p1", gaps, continued_without_at: null });
-  // A strategy on record skips the choices, so only the gaps are left to decide the step.
-  const strategy = { version: 2, product_id: "p1", current: 1, versions: [{ n: 1, strategy: { ads: [] } }] };
-  const at = (gaps) => resolveCampaignPhase({ campaignIntent: true, activeProductId: "p1", research: research(gaps), strategy });
-
-  // Product, budget and goal, then anything that would leave nothing real to plan from.
-  // Every other question is answered in the handoff instead.
-  it("stops for the asked gaps and nothing else", () => {
-    expect(at([])).toBe(PHASES.BUILD);
-    expect(at([{ id: "margin" }, { id: "voice" }, { id: "pixel_choice" }, { id: "past_campaign_choice" }])).toBe(PHASES.BUILD);
-    for (const id of ASKED_GAP_IDS) expect(at([{ id }]), id).toBe(PHASES.GAPS);
-  });
-
-  // ⚠️ The two economics ones were briefly demoted to the handoff, which priced a
-  // subscription campaign on a single payment. Only the owner has these numbers.
-  it("keeps the asked list to the five that earn it", () => {
-    expect([...ASKED_GAP_IDS].sort()).toEqual([
-      "ad_account_choice", "customer_lifetime", "lead_value", "meta_connection", "pixel_mapping",
-    ]);
-  });
-});

@@ -1,101 +1,17 @@
 /**
- * Where a campaign conversation stands, read from what is saved on it.
+ * Whether a conversation is building a campaign, and how hard a turn of it thinks.
  *
- * The steps an owner walks: say what they want (intake), fill in the product's details
- * (product), confirm a discount found on their page (offer, only when there is one), answer
- * the few things only they know (gaps), share any ads they already have (own_ads), settle a
- * count that does not match the budget (ad_count, only then), pick the angles to test
- * (angle_pick), say where each picture comes from (images, only when they want to) and
- * confirm the matchup (confirm_pictures, only when something is theirs), and then Blot
- * builds. Owner call 2026-09-29: the common path is budget, goal, product, one tap on the
- * images question, one tap on the picker, and the campaign is built. Each step closes on a saved artifact, never on a guess
- * about the latest message, so a misread word can't skip a step or reopen one. Pure.
- *
- * ⚠️ THE BUILD IS ONE SHOT, AND THE STEPS BEFORE IT ARE THE ONLY QUESTIONS. Owner call
- * 2026-09-18: asking for a campaign should produce a draft, not a questionnaire. Three
- * steps went: where a lead campaign's leads go (derived now — a product with a website
- * link sends people there, one without uses an Instant Form), the strategy blueprint put
- * up for approval (the campaign page shows the same thing, better), and the image prompts
- * put up for approval (generation art-directs each ad itself; see generateOneCreative).
- * What replaces them is the handoff Blot writes once the draft exists: what it found,
- * what it assumed, what still needs fixing.
- *
- * ⚠️ THE CREATIVE CHOICES ARE THE OWNER'S, THE MEDIA PLAN IS BLOT'S. The angles, one
- * concept per ad, and where each picture comes from are chosen WITH the owner, because
- * that is the half only they can judge. Owner call 2026-09-28: three short picks, each
- * with a one-tap "go with Blot" answer, instead of approving finished ads, which cost a
- * full copy and art-direction pass per ad before the owner had agreed to anything.
+ * ⚠️ THE STEP MACHINE IS GONE (step 4 of the one-agent simplification, 2026-10-31). This file used to
+ * resolve one of thirteen steps every turn and hand each its own model, effort, forced tool, assembled
+ * message and brief. Blot now sets the campaign up in conversation with campaign_setup, and
+ * build_campaign refuses until what a build needs is settled (tools/buildCampaignMerged.js), so the
+ * order is judgment and the safety is code. What stays is the one fact everything else keys on.
  */
 import { EFFORT_TIERS } from "@/lib/ai/shared/chatThinking";
-import { BUILD_ESTIMATE_PHRASE } from "./buildEstimate";
-import { hasOpenGaps } from "./research/researchRecord";
-import { productCheckOpen } from "./research/productCheck";
-import { currentStrategy } from "./strategy/strategyRecord";
-import { conceptsSettled, currentConcepts, chosenConcepts } from "./concepts/conceptsRecord";
-import { currentAngleOptions } from "./angles/anglePickRecord";
-import { imagesSettled, imagesAsked, needsConfirm } from "./images/imagesRecord";
-import { offerSettled } from "./offer/offerRecord";
-import { findPageDiscount } from "./offer/pageDiscount";
-import { ownAdsAnswered, ownAdsAsked } from "./ownAds/ownAdsRecord";
-import { creativePlan } from "./ownAds/creativePlan";
-import { panelGaps } from "./prompt/renderPanelGapAsks";
-
-export const PHASES = Object.freeze({
-  CREATIVE: "creative",
-  INTAKE: "intake",
-  PRODUCT: "product",
-  GAPS: "gaps",
-  // ⚠️ NOT "creatives". One letter from PHASES.CREATIVE, which is the picture path and a
-  // completely different thing — and the scar this repo already has (campaignRecords.js)
-  // is a campaign key that read as `undefined` and looked exactly like a fresh
-  // conversation. A name that can be mistyped into another live phase is not worth the
-  // nicety.
-  /**
-   * ⚠️ A CAMPAIGN FACT, WHICH IS WHY IT SITS BESIDE THE BUDGET AND THE GOAL. "20% off
-   * through Sunday" is true of this run and nothing else. It comes before the gaps
-   * because an offer costs margin, and margin is what the gaps step prices everything on.
-   */
-  OFFER: "offer",
-  /**
-   * ⚠️ THE FIRST CREATIVE QUESTION, OWNER CALL 2026-09-29: do you already have ads to run?
-   * Attaching them is the answer; "Have Blot generate" is the other. See ownAdsRecord.
-   */
-  OWN_ADS: "own_ads",
-  /**
-   * Only when what they shared does not match what the budget reads: keep, drop one, or have
-   * Blot make the rest. A match skips it and builds. See creativePlan.
-   */
-  AD_COUNT: "ad_count",
-  /**
-   * ⚠️ THE ARGUMENT, BEFORE THE EXECUTION. Owner call 2026-09-23: the ads step was deciding
-   * what to argue and how to argue it in the same call, so the owner only ever judged
-   * finished ads — and a set rejected on its argument still cost a copy pass and an
-   * art-direction call per ad, twice over when the server sent it back. Angles are agreed
-   * here first, talked through in chat (owner call 2026-10-28), and only the chosen ones are written.
-   */
-  ANGLE_PICK: "angle_pick",
-  /**
-   * Where each kept concept's picture comes from: their own ad, a reference, their
-   * description, or Blot. Asked per ad, which is only possible once the ads exist.
-   */
-  IMAGES: "images",
-  /**
-   * After they share pictures, references or descriptions: Blot says back which goes with which
-   * ad and builds on "Confirm and build". Skipped when every picture is Blot's.
-   */
-  CONFIRM: "confirm_pictures",
-  BUILD: "build",
-  REVIEW: "review",
-  MANAGING: "managing",
-});
-
-/** The steps Blot walks while building a campaign, as opposed to reviewing or managing one. */
-const FLOW = new Set([PHASES.INTAKE, PHASES.PRODUCT, PHASES.OFFER, PHASES.GAPS, PHASES.OWN_ADS, PHASES.AD_COUNT, PHASES.ANGLE_PICK, PHASES.IMAGES, PHASES.CONFIRM, PHASES.BUILD]);
-export const inCampaignFlow = (phase) => FLOW.has(phase);
 
 /**
- * Has anyone asked for a campaign? Artifacts only: an @-mention points at a product,
- * it doesn't ask for a campaign, and the classifier's label is a guess.
+ * A campaign has been asked for in this conversation: read from what was saved (a plan, research,
+ * a strategy, angles, the owner's own ads) or the build-method choice, never from the classifier.
  */
 export function hasCampaignIntent({ conversation = null, activePlanId = null, hasCampaignContext = false, research = null, strategy = null, concepts = null, ownAds = null, scenes = [] } = {}) {
   if (activePlanId || hasCampaignContext || research || strategy || concepts || ownAds || scenes?.length) return true;
@@ -103,171 +19,15 @@ export function hasCampaignIntent({ conversation = null, activePlanId = null, ha
   return Boolean(buildMethod?.asked_at || buildMethod?.choice);
 }
 
-/** Ads in the strategy that need a picture made, by 0-based ad_index. */
-export function adsNeedingCreative(strategyRecord) {
-  const ads = currentStrategy(strategyRecord)?.strategy?.ads || [];
-  return ads.map((ad, i) => (ad.creative_source === "owner_asset" ? null : i)).filter((i) => i !== null);
-}
-
-export function resolveCampaignPhase({
-  hasCampaignContext = false, activePlanId = null, activeProductId = null, campaignIntent = false,
-  productCheck = null, research = null, offer = null, ownAds = null, anglePick = null, concepts = null, images = null, strategy = null,
-} = {}) {
-  if (hasCampaignContext) return PHASES.MANAGING;
-  if (activePlanId) return PHASES.REVIEW;
-  if (!campaignIntent) return activeProductId ? PHASES.CREATIVE : null;
-  if (!activeProductId) return PHASES.INTAKE;
-  if (!research) return productCheckOpen(productCheck) ? PHASES.PRODUCT : PHASES.INTAKE;
-  // A strategy on record is a build that was cut short: finish it, never walk back into
-  // the choices. Only a gap that stops the build still holds it.
-  if (currentStrategy(strategy)) return hasOpenGaps(research) ? PHASES.GAPS : PHASES.BUILD;
-  /**
-   * ⚠️ A CONVERSATION ALREADY PAST THE ANGLE MENU WHEN THIS SHIPPED keeps walking the way it
-   * started. The new steps come before the menu, and walking an owner back into them would
-   * ask a question about work they have already moved past.
-   */
-  const started = Boolean(currentConcepts(concepts) || currentAngleOptions(anglePick));
-  /**
-   * ⚠️ MONEY OFF ONLY, AND BEFORE THE NUMBERS ARE PRICED. Owner call 2026-09-29: what they
-   * already offer is Blot's to use without asking; a discount on their page is checked once,
-   * because it moves break-even, which moves the cost per result the plan is judged on.
-   */
-  if (!offerSettled(offer) && !started && findPageDiscount(research)) return PHASES.OFFER;
-  if (hasOpenGaps(research)) return PHASES.GAPS;
-  if (!ownAdsAnswered(ownAds) && !started) return PHASES.OWN_ADS;
-  const plan = creativePlan({ ownAds, research });
-  if (plan?.open) return PHASES.AD_COUNT;
-  // No plan is a conversation from before the own-ads step: it always had the picker.
-  if (!plan || plan.needsPicker) {
-    // The angles and their ads are settled together (choose_campaign_angles).
-    if (!conceptsSettled(concepts)) return PHASES.ANGLE_PICK;
-    if (!imagesSettled(images, chosenConcepts(concepts))) return PHASES.IMAGES;
-    if (needsConfirm(images)) return PHASES.CONFIRM;
-  }
-  return PHASES.BUILD;
-}
-
-/** What Blot is doing while it reasons in each step. Tool labels take over while a tool runs. */
-const STATUS = {
-  [PHASES.CREATIVE]: "Working out your picture...",
-  [PHASES.INTAKE]: "Working out what to ask...",
-  [PHASES.PRODUCT]: "Going over your product details...",
-  [PHASES.OFFER]: "Checking what you're running...",
-  [PHASES.OWN_ADS]: "Looking at your ads...",
-  [PHASES.AD_COUNT]: "Looking at your ads...",
-  [PHASES.CONFIRM]: "Matching your pictures to your ads...",
-  [PHASES.GAPS]: "Going over what's missing...",
-  [PHASES.ANGLE_PICK]: "Working out your angles...",
-  [PHASES.IMAGES]: "Looking at your pictures...",
-  [PHASES.REVIEW]: "Going over your plan...",
-};
-
 /**
- * The one turn that runs for minutes, after two or three that answered in seconds. The
- * wait is named in the status itself, so nobody sits watching a spinner wondering
- * whether it hung: the whole argument, the plan and the ads are written in this turn.
- *
- * Two versions, because the turn can be resumed. A turn that times out after
- * propose_strategy recorded leaves the strategy on file, and the next one only has the
- * draft left to build — promising another three minutes for that would be a lie.
+ * How a turn of a campaign being set up runs, by state, not by step. Pure.
+ * ⚠️ THE BUILD IS WRITTEN ON OPUS, AS IT WAS. When everything a build needs is settled, this turn
+ * likely writes the strategy, which the step machine always forced onto Opus; every other setup turn
+ * is a conversation and runs on the chat model at high effort.
  */
-const BUILDING = `Building your campaign ${BUILD_ESTIMATE_PHRASE}`;
-const BUILDING_RESUMED = "Building your campaign draft...";
-
-
-/**
- * How hard a turn reasons, and on which model.
- *
- * The build is the step the whole campaign is argued on, so it runs on the strongest
- * model whatever the composer is set to. It runs at the middle effort: the numbers are
- * already computed, research may have run earlier in the same request, and the request
- * has five minutes.
- */
-/**
- * ⚠️ `mustCall` IS THE STEP'S WORK, AND A STEP THAT CAN TALK INSTEAD OF WORKING WILL.
- *
- * Every other step in this flow closes on the server, before the model runs. These two
- * cannot: the ads and the strategy ARE the model's work, so they close on a tool, and a
- * tool is something a model may simply not call. Live 2026-09-21, conversation 3ba770a8:
- * at the ads step Blot wrote two ads as PROSE and never called propose_ad_angles. Nothing
- * failed. The owner read a set that looked finished, said "looks good build it" — and
- * because no record existed, that go could not be recognised (`currentAngles` was null),
- * the phase never moved to build, and the next turn wrote the record for the first time
- * and then NARRATED a campaign it had no tools to build. No strategy, no plan, no error.
- *
- * Worse than the lost turn: the ads the owner approved were never the ads on file. The
- * copy in that message ran 172 characters; the copy finally recorded ran 112, because
- * `checkLengths` had rejected the first draft and Blot fixed it for the tool and then
- * wrote the message from its own first draft. They agreed to an ad that did not exist.
- *
- * So the turn that opens a step is made to do that step's work: the tool is forced on the
- * first model step (see prepareStep in chatStreamUnified). Only on the turn the step is
- * still OPEN — once the ads are written, a revision or a question is a normal turn, and
- * forcing a tool there would answer "what's a hook?" by rewriting the ads.
- */
-export function phaseSettings(phase, { strategy = null, anglePick = null, concepts = null, images = null, ownAds = null, research = null, said = "" } = {}) {
-  const base = { writesStrategy: false, buildsCampaign: false, mustCall: null, thenCall: null, composes: false, assembles: false, appendsMatchup: false, appendsAdCount: false, appendsPanelGaps: false };
-  /**
-   * The angles are talked through in chat (owner call 2026-10-28), so the thinking behind them is
-   * this turn's own: HIGH effort, as One Blot runs (eval 2026-10-28: one call at high effort tied a
-   * separate buyer read and answered in 10s). Nothing is forced and nothing is composed: the reply
-   * streams, and choose_campaign_angles records the choice when the owner makes it.
-   */
-  if (phase === PHASES.ANGLE_PICK) {
-    return { ...base, effortTier: EFFORT_TIERS.HIGH, forcedModel: "claude-sonnet-5", restingStatus: STATUS[PHASES.ANGLE_PICK] };
-  }
-  /**
-   * ⚠️ BOTH QUESTIONS ARE ASSEMBLED, WITH NO MODEL CALL, the first time they are put: they are
-   * the same question every time, drawn from the record. A turn after that is the owner saying
-   * something else, which a small model answers.
-   */
-  if (phase === PHASES.OWN_ADS) {
-    const asked = ownAdsAsked(ownAds);
-    return { ...base, effortTier: EFFORT_TIERS.BASE, forcedModel: null, restingStatus: STATUS[PHASES.OWN_ADS], assembles: !asked, composes: !asked };
-  }
-  if (phase === PHASES.AD_COUNT) {
-    const plan = creativePlan({ ownAds, research });
-    const asked = Boolean(ownAds?.reconcile?.asked_at) && ownAds.reconcile.own_count === plan?.own;
-    return { ...base, effortTier: EFFORT_TIERS.BASE, forcedModel: null, restingStatus: STATUS[PHASES.AD_COUNT], assembles: !asked };
-  }
-  /** Blot says back the matchup in its own words; the list and the tab are appended in code. */
-  if (phase === PHASES.CONFIRM) {
-    return { ...base, effortTier: EFFORT_TIERS.BASE, forcedModel: null, restingStatus: STATUS[PHASES.CONFIRM], appendsMatchup: true };
-  }
-  /**
-   * ⚠️ THE FIRST IMAGES MESSAGE IS ASSEMBLED, WITH NO MODEL CALL. It is the same question
-   * every time (the kept concepts, then four ways to answer), so a model would only be
-   * paid to retype it. Later turns in the step are a question about the options, which a
-   * small model answers.
-   */
-  if (phase === PHASES.IMAGES) {
-    const asked = imagesAsked(images, chosenConcepts(concepts));
-    // Once asked, a turn here is the owner talking the pictures through (owner call 2026-10-28),
-    // and suggesting a picture per ad is real creative work, so it gets the angle step's model.
-    return asked
-      ? { ...base, effortTier: EFFORT_TIERS.MID, forcedModel: "claude-sonnet-5", restingStatus: STATUS[PHASES.IMAGES] }
-      : { ...base, effortTier: EFFORT_TIERS.BASE, forcedModel: null, restingStatus: STATUS[PHASES.IMAGES], assembles: true };
-  }
-  if (phase === PHASES.BUILD) {
-    const resumed = Boolean(currentStrategy(strategy));
-    return {
-      ...base,
-      effortTier: EFFORT_TIERS.MID,
-      forcedModel: "claude-opus",
-      restingStatus: resumed ? BUILDING_RESUMED : BUILDING,
-      writesStrategy: !resumed,
-      buildsCampaign: true,
-      mustCall: resumed ? "build_campaign" : "propose_strategy",
-      // The build takes no arguments and always follows a recorded strategy, so that step is
-      // made to call it rather than spending Opus thinking on deciding to (chatStreamUnified).
-      thenCall: resumed ? null : { after: "propose_strategy", call: "build_campaign" },
-    };
-  }
-  // A research question a button answers is printed in code (renderPanelGapAsks).
-  if (phase === PHASES.GAPS && panelGaps(research).length) {
-    return { ...base, effortTier: EFFORT_TIERS.MID, forcedModel: null, restingStatus: STATUS[PHASES.GAPS], appendsPanelGaps: true };
-  }
-  const effortTier = phase === PHASES.INTAKE || phase === PHASES.PRODUCT
-    || phase === PHASES.OFFER || phase === PHASES.MANAGING || !phase ? EFFORT_TIERS.BASE : EFFORT_TIERS.MID;
-  return { ...base, effortTier, forcedModel: null, restingStatus: STATUS[phase] || null };
+export function campaignRun({ building = false, buildReady = false } = {}) {
+  if (!building) return { effortTier: undefined, forcedModel: null, writesStrategy: false };
+  return buildReady
+    ? { effortTier: EFFORT_TIERS.MID, forcedModel: "claude-opus", writesStrategy: true }
+    : { effortTier: EFFORT_TIERS.HIGH, forcedModel: null, writesStrategy: false };
 }

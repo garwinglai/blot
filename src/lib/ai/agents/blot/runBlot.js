@@ -25,7 +25,6 @@ import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { buildSimplePromptParts } from "./simple/buildSimplePrompt";
 import { oneBlotBlock, ONE_BLOT_TIER } from "./oneBlot/oneBlot";
 import { loadProductBlock } from "./oneBlot/productBlock";
-import { renderPanelGapAsks } from "@/lib/ads/campaignFlow/prompt/renderPanelGapAsks";
 import { resolveMarket } from "@/lib/ads/business/marketProfile";
 import { renderPlanStructure } from "@/lib/ads/plan/renderPlanStructure";
 import { renderPlanPromise } from "@/lib/ads/plan/renderPlanPromise";
@@ -51,20 +50,12 @@ import { MODELS, QUALITY } from "@/lib/ai/core/modelRegistry";
 import { resolveEffortTier, EFFORT_TIERS } from "@/lib/ai/shared/chatThinking";
 import { withCurrentUserMessage } from "./simple/ownerQuote";
 import {
-  PHASES, hasCampaignIntent, resolveCampaignPhase, phaseSettings, inCampaignFlow,
+  hasCampaignIntent, campaignRun,
 } from "@/lib/ads/campaignFlow/phase";
-import { advanceCampaignFlow } from "@/lib/ads/campaignFlow/advanceCampaignFlow";
-import { readCampaignRecords, mergeCampaignRecords, noCampaignRecordsYet } from "@/lib/ads/campaignFlow/campaignRecords";
+import { buildBlockers } from "./tools/buildCampaignMerged";
+import { readCampaignRecords } from "@/lib/ads/campaignFlow/campaignRecords";
 import { renderCampaignTail } from "@/lib/ads/campaignFlow/prompt/renderCampaignTail";
-import { composeStepDocument, stepSnapshot } from "@/lib/ads/campaignFlow/prompt/composeStepDocument";
-import { renderMatchupBlock } from "@/lib/ads/campaignFlow/prompt/renderMatchupBlock";
-import { renderAdCountDocument } from "@/lib/ads/campaignFlow/prompt/renderAdCountDocument";
-import { creativePlan } from "@/lib/ads/campaignFlow/ownAds/creativePlan";
-import { persistReconcileAsked } from "@/lib/ads/campaignFlow/ownAds/ownAdsRecord";
-import { withStepWayOut } from "@/lib/ads/campaignFlow/prompt/stepWayOut";
 import { renderTradeoffs } from "@/lib/ads/campaignFlow/prompt/renderTradeoffs";
-import { gapPickerCard } from "@/lib/ads/campaignFlow/gapPicker";
-import { splitAskedGaps } from "@/lib/ads/campaignFlow/research/gaps";
 import { collectReferenceImageUrls } from "@/lib/ai/shared/referenceImages";
 import { stripXmlFromContent, stripGeneratedImageMarkdown } from "@/lib/utils/sanitizeContent";
 import { createStreamedImageFilter } from "@/lib/utils/streamedImageFilter";
@@ -88,11 +79,6 @@ import {
  * Returns Map<id, title>. Empty map on error or empty input — callers
  * fall through to a null title rather than failing the turn.
  */
-/** A turn whose message is assembled in code: it ends at once, having called no model. */
-async function* assembledTurn() {
-  yield { done: true, content: "" };
-}
-
 async function fetchProductTitles(supabase, userId, productIds) {
   if (!productIds || productIds.length === 0) return new Map();
   const { data: rows, error } = await supabase
@@ -589,90 +575,34 @@ async function runBlotImpl(args) {
 
   // ── WHERE THE CAMPAIGN IS ───────────────────────────────────────────────────
   //
-  // Read from what is saved on the conversation, then moved by this turn's own work:
-  // reading the owner's intake, researching, recording their go. The phase is resolved
-  // again after that work, because the model should do the step that is now open, not
-  // the one the owner's message just closed.
+  // ⚠️ NO STEP MACHINE (step 4 of the one-agent simplification, 2026-10-31). Code used to resolve one
+  // of thirteen steps here, read the owner's reply with extra model calls, research on its own and
+  // pick the model, the forced tool and the brief for that step. Blot now sets the campaign up with
+  // campaign_setup and builds with build_campaign, which refuses until a build's needs are settled.
+  // What is read here is only what exists, so the prompt can show it.
   const transcript = withCurrentUserMessage(history, userMessageContent);
   const referenceImageUrls = (productImages || []).filter((p) => p?.isReference && p?.url).map((p) => p.url);
-  // ⚠️ READ AS ONE THING AND SPREAD, NEVER NAMED RECORD BY RECORD. See campaignRecords.js:
-  // hand-threading these is how the angles record went missing from three of its six call
-  // sites with nothing failing. Every consumer below takes them by the same names.
-  let records = readCampaignRecords(conversation, { productId: activeProductId });
-  /**
-   * ⚠️ CAPTURED HERE, BEFORE THE FLOW STEP WRITES ANYTHING. The turn an owner asks for a
-   * campaign is the turn the product check and the research are saved, so read after
-   * `advanceCampaignFlow` this is false on the one turn that needs it. It is what tells the
-   * step brief that whatever it writes is the first thing the owner will read about this
-   * campaign — see openingBrief.
-   */
-  const firstFlowTurn = noCampaignRecordsYet(records);
-  // Same moment, same reason: whether research existed before this turn's work. When it did not,
-  // a gaps step this turn opens has questions the owner has never seen (see gapsBrief).
-  const researchBefore = Boolean(records.research);
+  // ⚠️ READ AS ONE THING AND SPREAD, NEVER NAMED RECORD BY RECORD (campaignRecords.js).
+  const records = readCampaignRecords(conversation, { productId: activeProductId });
   const campaignIntent = hasCampaignIntent({
     conversation, activePlanId, hasCampaignContext, ...records, scenes: adScenes,
   });
-  const phaseOf = () => (simpleCreative ? null : resolveCampaignPhase({
-    hasCampaignContext, activePlanId, activeProductId, campaignIntent, ...records,
-  }));
-
-  let flowStep = {};
-  /**
-   * ⚠️ THE REVIEW STEP IS IN HERE TOO, AND IS NOT PART OF `inCampaignFlow`. That set is what gates
-   * the campaign TOOLS and the consult tools that research has already answered; adding review to
-   * it would take `consult_budget_assessment` away from the one step that needs it most. So the
-   * step runs here by name: the draft exists, and the owner coming back with a number they have
-   * worked out or a thing they have fixed is the last piece of work a campaign turn can do.
-   */
-  const flowPhase = phaseOf();
-  if (inCampaignFlow(flowPhase) || flowPhase === PHASES.REVIEW) {
-    flowStep = await advanceCampaignFlow({
-      supabase, userId, conversationId, conversation, emitSSE, transcript, phase: flowPhase,
-      productId: activeProductId, productTitle: activeProduct?.title || null, currency: adCurrency,
-      gatherArgs: {
-        brandKit, businessProfile, sharedImages, selectedAdAccountId,
-        // The library images attached to THIS message: at the own-ads step, attaching them is
-        // the answer (advanceOwnAds). References dragged from Research carry no asset id.
-        turnAssetIds: (productImages || []).filter((p) => p?.assetId && !p?.isReference).map((p) => p.assetId),
-        referenceUrls: collectReferenceImageUrls({ history: transcript, referenceImageUrls }),
-        pinnedCampaignId: conversation?.metadata?.campaign_baseline_id || null,
-      },
-    }).catch((err) => {
-      console.error("[runBlot] campaign flow step failed:", err?.message || err);
-      return {};
-    });
-    records = mergeCampaignRecords(records, flowStep);
-    lap(`campaign flow (${flowPhase})`);
-  }
-  const phase = phaseOf();
-  const phaseRun = phaseSettings(phase, { ...records, said: userMessageContent });
-  /**
-   * ⚠️ THE OWN-ADS QUESTION IS BLOT'S TO WRITE ON THE TURN RESEARCH RAN. It is the first thing
-   * the owner reads after giving their budget and goal, and it owes them a line on what was
-   * read (openingBrief), which an assembled message cannot say. See composeStepDocument.
-   */
-  if (phase === PHASES.OWN_ADS && flowStep.gathered) phaseRun.assembles = false;
-  /**
-   * ⚠️ AND SO IS THE COUNT STEP, WHEN WHAT THEY PROVIDED EARLIER TAKES THE QUESTION'S PLACE. An
-   * owner who tagged their ads in the same message as their budget lands here on the research
-   * turn, which still owes them its opening line. Blot writes that, and the count message
-   * (what it found, how each will be used, the question) is appended from the record.
-   */
-  if (phase === PHASES.AD_COUNT && flowStep.gathered && phaseRun.assembles) {
-    phaseRun.assembles = false;
-    phaseRun.appendsAdCount = true;
-  }
-  const gapsFirstAsk = phase === PHASES.GAPS && !researchBefore;
-  const campaignTail = renderCampaignTail({
-    phase, ...records,
-    intake: flowStep.intake, closedGaps: flowStep.closedGaps, intakeUnread: flowStep.intakeUnread,
-    moved: flowStep.moved, claimedAFix: flowStep.claimedAFix,
-    productTitle: activeProduct?.title || null, productType: activeProduct?.product_type || null,
-    sharedImages, currency: adCurrency, firstFlowTurn,
-    creativeV2: creativeV2On(userId),
-    gapsFirstAsk,
-  });
+  // A campaign asked for, with no plan yet and none open: the one flag every campaign gate reads.
+  const building = !simpleCreative && campaignIntent && !activePlanId && !hasCampaignContext;
+  const buildReady = building && Boolean(activeProductId) && buildBlockers(conversation, activeProductId).length === 0;
+  const phaseRun = campaignRun({ building, buildReady });
+  // What campaign_setup needs to save and research, when a campaign is being set up or reviewed.
+  const campaignSetup = building || (campaignIntent && activePlanId && !hasCampaignContext) ? {
+    productId: activeProductId, productTitle: activeProduct?.title || null, currency: adCurrency, transcript, emitSSE,
+    gatherArgs: {
+      brandKit, businessProfile, sharedImages, selectedAdAccountId,
+      referenceUrls: collectReferenceImageUrls({ history: transcript, referenceImageUrls }),
+      pinnedCampaignId: conversation?.metadata?.campaign_baseline_id || null,
+    },
+  } : null;
+  const campaignTail = campaignSetup ? renderCampaignTail({
+    ...records, productTitle: activeProduct?.title || null, sharedImages, currency: adCurrency, creativeV2: creativeV2On(userId),
+  }) : "";
   // (formatCoverage is resolved above, in the concurrent read batch.)
 
   // Built as { stable, volatile } so chatStreamUnified can put the cache
@@ -710,8 +640,8 @@ async function runBlotImpl(args) {
         // it instead of paying to pull the same page again.
         priorResearch,
         formatCoverage,
-        // A campaign step owns its own context; the planning blocks above stay out of it.
-        inCampaignFlow: inCampaignFlow(phase),
+        // A campaign being set up owns its own context; the planning blocks above stay out of it.
+        inCampaignFlow: building,
         // Per-turn directives + web-search + product context the route assembled (notification /
         // action / focused-recommendation handoffs, picker selections, multi-action). Previously
         // dropped here — buildSimplePrompt never received it — so those handoffs were silent.
@@ -813,8 +743,10 @@ async function runBlotImpl(args) {
      * could not see the quote they were being handed.
      */
     history: transcript,
-    // Which campaign step this turn is on; decides which campaign tools are offered.
-    campaignPhase: phase,
+    // A campaign being set up (step 4): decides which campaign tools are offered, and what they save.
+    building,
+    campaignIntent,
+    campaignSetup,
     adCurrency,
     // Read by research_competitor_ads to short-circuit a repeat of a search this
     // conversation already ran (no second paid pull, no duplicate research card).
@@ -922,13 +854,8 @@ async function runBlotImpl(args) {
   // is overwritten on `done` when the router fell back to another chain entry.
   let servedByModel = null;
   let pendingAction = null;
-  // A gap fixed by a choice gets its card on the gaps message itself, not via a tool call.
-  // ⚠️ ASKED GAPS ONLY, matching what the gaps message actually asks. The record keeps
-  // every gap for the handoff to report, so passing it whole here would put up a picker
-  // for a question this turn is not asking.
-  let promptForChoice = phase === PHASES.GAPS
-    ? gapPickerCard({ ...records.research, gaps: splitAskedGaps(records.research?.gaps).asked })
-    : null;
+  // A choice card comes from a tool now (campaign_setup ask_card, read_campaign pick), lifted by shape.
+  let promptForChoice = null;
   let budgetClarification = null;
   let toolError = null;
   let planDocument = null;
@@ -978,13 +905,13 @@ async function runBlotImpl(args) {
   // The rest of a campaign build runs on Auto's pick when the composer holds a fast, cheap
   // model: Gemini Flash Lite ran a whole gaps step live on 2026-09-15, lost the question it
   // was asking, and narrated drafting ads it had no tool to draft.
-  const liftedModel = inCampaignFlow(phase) && (MODELS[model]?.capabilities?.quality ?? QUALITY.TOP) < QUALITY.HIGH ? "auto" : model;
+  const liftedModel = building && (MODELS[model]?.capabilities?.quality ?? QUALITY.TOP) < QUALITY.HIGH ? "auto" : model;
   // The one tool this step exists to call, forced on the first model step. Null on
   // every turn but the one that opens the ads or the build. See phaseSettings.
   // ⚠️ A BUTTON PRESS ASKS FIRST (owner call 2026-10-03): the Regenerate drawer, the redraw button
   // and "Ask Blot to build it" open with the one quick question. Forced, because Blot otherwise
   // wrote "Generating a new Ad 6 now" before the tool turned it back (buttonRequests.js).
-  const mustCall = phaseRun.mustCall || (simpleCreative && (isButtonRedraw(userMessageContent) || isButtonBuild(userMessageContent)) ? "redo_ad" : null);
+  const mustCall = (simpleCreative && (isButtonRedraw(userMessageContent) || isButtonBuild(userMessageContent)) ? "redo_ad" : null);
   const pickedModel = effectiveMode === "analyze" && hasCampaignContext
     ? "claude-opus"
     : phaseRun.forcedModel || (liftedModel === "auto"
@@ -1004,7 +931,7 @@ async function runBlotImpl(args) {
   // ⚠️ SONNET 5.5 400s ON ANY FORCED TOOL CALL ("tool_choice: type tool and any are not supported"),
   // thinking on or off (probe 2026-10-11), and the router does not fall back on it. A turn that
   // forces a tool runs on Sonnet 4.6 instead; every other turn keeps the faster model.
-  const forcesTool = Boolean(mustCall || phaseRun.thenCall);
+  const forcesTool = Boolean(mustCall);
   const resolvedModel = forcesTool && MODELS[pickedModel]?.capabilities?.forcedToolChoice === false ? "claude-sonnet" : pickedModel;
 
   // Partial-persist bookkeeping for the client-disconnect abort path. We
@@ -1027,15 +954,6 @@ async function runBlotImpl(args) {
   dogfoodLog(`[perf] runBlot setup → stream ${Date.now() - runBlotStart}ms (context assembly)`);
   if (promptForChoice) emitSSE({ type: "prompt_for_choice", data: promptForChoice });
   /**
-   * ⚠️ BEFORE THE STREAM, NOT AFTER THE PLAN. This turn writes the whole strategy and
-   * then builds the draft, which is minutes of work that writes nothing anyone can see
-   * until it lands. The campaign panel used to open once the plan existed, so the owner
-   * spent those minutes watching a cursor with no sign that anything was being made.
-   * Saying it up front is the whole point — a promise the client can put a loading state
-   * behind, made at the moment the work starts.
-   */
-  if (phaseRun.buildsCampaign) emitSSE({ type: "plan_pending", product: activeProduct?.title || null });
-  /**
    * The product's cost bands, started now rather than inside the plan emit. On a product's first
    * plan they are a 10-30s web-search read the emit used to wait on after the whole strategy was
    * written; they read only the product row, so they run while Opus writes, and the emit's own
@@ -1047,36 +965,9 @@ async function runBlotImpl(args) {
     refreshProductBands({ supabase, productId: activeProductId, bust: false }).catch((err) => console.warn("[runBlot] early band refresh failed:", err?.message || err));
   }
 
-  /**
-   * ⚠️ WHAT THIS TURN IS DOING, HELD FOR THE WHOLE TURN. The indicator's header used to be
-   * whatever label arrived last, so on a three-minute ads turn it read "Checking the ads
-   * hold up..." — the name of a two-second validation — while the work everyone was
-   * actually waiting on had scrolled into the list below it. The header answers "what is
-   * Blot doing", which does not change between tool calls; the rows answer "what is it
-   * doing right now", which does.
-   *
-   * The step's resting status is already exactly that sentence, so it is sent once, up
-   * front, and nothing else overwrites it. Absent on an ordinary chat turn, where the
-   * cycling phrase is still the right filler.
-   */
-  if (phaseRun.restingStatus) emitSSE({ type: "thinking_headline", step: phaseRun.restingStatus });
-
-  /**
-   * ⚠️ A CHOICE STEP'S MESSAGE IS ASSEMBLED FROM THE RECORD, NOT WRITTEN BY THE MODEL. What
-   * the owner picks from has to be what gets built. What Blot streams on these steps is
-   * held back and only goes out if nothing got recorded, so a turn that just answers a
-   * question still answers. See composeStepDocument.
-   *
-   * ⚠️ AND THE PICTURE QUESTION NEEDS NO MODEL AT ALL. When the concepts were settled by a
-   * tap or a list of ids, the next message is fixed, so the turn skips the model: no wait,
-   * no charge.
-   */
-  const assembles = Boolean(phaseRun.assembles);
-  const composes = assembles || Boolean(phaseRun.composes);
-  const stepBefore = stepSnapshot(records);
 
   try {
-    const stream = assembles ? assembledTurn() : chatStreamUnified({
+    const stream = chatStreamUnified({
       message: annotateReferenceableImages(
         annotateMessageWithImages(userMessageContent, imageUrls, productImages),
         referenceableAnnotation,
@@ -1094,13 +985,10 @@ async function runBlotImpl(args) {
       // deciding again. resolveEffortTier is idempotent on an explicit tier.
       effortTier,
       hasCampaignContext,
-      // What the status line says between tool calls: the step being worked.
-      restingStatus: phaseRun.restingStatus,
-      progress: phaseRun.writesStrategy ? createStrategyWriteProgress() : null,
+      // The strategy checklist streams while build_campaign's plan is written.
+      progress: building ? createStrategyWriteProgress() : null,
       abortSignal,
       mustCall,
-      // And the build, made the step after the strategy records. See phaseSettings.
-      thenCall: phaseRun.thenCall || null,
     });
 
     for await (const chunk of stream) {
@@ -1182,7 +1070,7 @@ async function runBlotImpl(args) {
         streamedSoFar += chunk.content;
         // What goes ON THE WIRE is filtered, so a URL the model parroted back
         // never types itself across the bubble before the card replaces it.
-        const visible = composes ? "" : punctuation.feed(imageFilter.feed(chunk.content));
+        const visible = punctuation.feed(imageFilter.feed(chunk.content));
         if (visible) {
           safeEnqueue(
             encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: visible })}\n\n`),
@@ -1191,7 +1079,7 @@ async function runBlotImpl(args) {
       }
     }
     // Release anything the filters were still holding (an "![" that never closed).
-    const tail = composes ? "" : punctuation.feed(imageFilter.flush()) + punctuation.flush();
+    const tail = punctuation.feed(imageFilter.flush()) + punctuation.flush();
     if (tail) {
       safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: tail })}\n\n`));
     }
@@ -1227,7 +1115,7 @@ async function runBlotImpl(args) {
   // walks its chain on a 529 or a rate limit without telling the caller, so an
   // Opus turn quietly answered by Sonnet was being priced at Opus rates ($5/$25
   // against $3/$15) — and the reverse undercharges us.
-  if (userId && !assembles) {
+  if (userId) {
     const billedModel = servedByModel || resolvedModel;
     await debitLLM({
       userId,
@@ -1241,10 +1129,8 @@ async function runBlotImpl(args) {
         // already been caught spending on the wrong turns, and a rule nobody can
         // measure is a rule that silently stops matching the moments it exists for.
         mode: effectiveMode,
-        phase,
+        building,
         effort_tier: effortTier,
-        // The gaps questions appeared on this turn (gapsBrief's first-ask line was in the prompt).
-        ...(gapsFirstAsk && { gaps_first_ask: true }),
         // Kept beside effort_tier so queries written against the earlier two-tier
         // version still split the same way.
         deep_think: effortTier === EFFORT_TIERS.DEEP,
@@ -1256,7 +1142,7 @@ async function runBlotImpl(args) {
           : needsExtendedThinking
             ? "classifier"
             : effortTier !== EFFORT_TIERS.BASE
-              ? "phase"
+              ? "campaign"
               : null,
         ...(servedByModel && servedByModel !== resolvedModel && { requested_model: resolvedModel }),
       },
@@ -1294,27 +1180,14 @@ async function runBlotImpl(args) {
     }
   }
 
-  // The step's message, drawn from the record. Empty when nothing was recorded, and then
-  // the held text goes out instead so the turn still says something.
-  // ⚠️ NOT ON A TURN THE OWNER LEFT. Composing records the question as asked, and a cut-off turn
-  // shows them nothing: dogfood 2026-10-28, the own-ads question was marked asked by a turn that
-  // never arrived, so the next turn treated it as already put. Unrecorded, it is put again.
-  const adsDocument = composes && !truncated
-    ? await composeStepDocument({
-      io: { supabase, userId, conversationId, conversation }, productId: activeProductId, before: stepBefore, assembles, phase,
-    }).catch((err) => { console.error("[runBlot] step document failed:", err?.message || err); return ""; })
-    : "";
-  if (composes) {
-    const shown = adsDocument || (streamThrew ? "" : imageFilter.feed(streamedSoFar) + imageFilter.flush());
-    if (shown) safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: shown })}\n\n`));
-  }
-
-  let finalContent = adsDocument || stripXmlFromContent(fullContent);
+  let finalContent = stripXmlFromContent(fullContent);
 
   // A tool's document, printed in code under Blot's own line, so the buttons the owner taps are the
   // ones on record: choose_campaign_angles' pictures question.
   const appended = ctx.stepDocument;
-  if (appended && !composes) {
+  // Not on the turn the campaign was built: the pictures question it asks is already answered then
+  // (yardstick step 4, 2026-10-31: re-recorded angles re-asked it under the handoff).
+  if (appended && !ctx.builtCampaign) {
     safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: `\n\n${appended}` })}\n\n`));
     finalContent = `${(finalContent || "").trimEnd()}\n\n${appended}`.trim();
   }
@@ -1328,55 +1201,11 @@ async function runBlotImpl(args) {
    * After the model's own words, because the handoff is the part only it can write and
    * this is the part it must not be able to edit. Nothing is added when the plan has none.
    */
-  if (phaseRun.buildsCampaign && finalContent?.trim()) {
+  if (ctx.builtCampaign && finalContent?.trim()) {
     const tradeoffs = renderTradeoffs(readCampaignRecords(conversation, { productId: activeProductId }).strategy);
     if (tradeoffs) finalContent = `${finalContent.trimEnd()}\n\n${tradeoffs}`;
   }
 
-  /**
-   * ⚠️⚠️ AND THE STEP'S WAY OUT, FOR THE SAME REASON AS THE TRADEOFFS ABOVE.
-   *
-   * The offer, gaps and assets steps each end by telling the model to print a tab, and a
-   * prose instruction gets dropped. The scenario harness graded "reply without the tab it
-   * needed" on the offer step in every run of 2026-09-25: the step asked its question with
-   * no button under it, so the common answer — most campaigns run no offer — had to be
-   * typed instead of tapped. A typed answer is read by a model where a tap is matched
-   * exactly, which is how "Continue without an offer" reached a research step that had not
-   * asked anything yet.
-   *
-   * Added only when it is genuinely absent, so a turn that printed it keeps the one it
-   * wrote. The steps that ASSEMBLE their message (angles, angle_pick) never reach this —
-   * their tab is part of the document.
-   */
-  // An assembled message carries its own tab. Adding the phase's too put two under the
-  // concepts on the turn the angles were picked (live 2026-09-28): the angle step's tab
-  // beside the concepts' own, both reading as "let Blot pick".
-  /**
-   * ⚠️ THE MATCHUP IS APPENDED, NOT REQUESTED, for the reason the tradeoffs are: what the owner
-   * confirms has to be exactly what the record holds. Blot's words say how it read what they
-   * shared; this list, with its thumbnails and the tab, is what "Confirm and build" agrees to.
-   */
-  if (phaseRun.appendsMatchup && finalContent?.trim()) {
-    const now = readCampaignRecords(conversation, { productId: activeProductId });
-    const matchup = renderMatchupBlock({ concepts: now.concepts, images: now.images, research: now.research });
-    if (matchup) finalContent = `${finalContent.trimEnd()}\n\n${matchup}`;
-  }
-  if (phaseRun.appendsAdCount && finalContent?.trim()) {
-    const now = readCampaignRecords(conversation, { productId: activeProductId });
-    const countDoc = renderAdCountDocument({ ownAds: now.ownAds, research: now.research });
-    const plan = creativePlan({ ownAds: now.ownAds, research: now.research });
-    if (countDoc) {
-      finalContent = `${finalContent.trimEnd()}\n\n${countDoc}`;
-      await persistReconcileAsked({ supabase, userId, conversationId, conversation, ownCount: plan.own, target: plan.target })
-        .catch((err) => console.error("[runBlot] count step not recorded:", err?.message || err));
-    }
-  }
-  // The research questions a button answers, printed from the record (renderPanelGapAsks).
-  if (phaseRun.appendsPanelGaps && finalContent?.trim()) {
-    const asks = renderPanelGapAsks(readCampaignRecords(conversation, { productId: activeProductId }).research);
-    if (asks) finalContent = `${finalContent.trimEnd()}\n\n${asks}`;
-  }
-  if (finalContent?.trim() && !adsDocument) finalContent = withStepWayOut(finalContent, phase, { sharedImages });
   // Image tools surface their result as a generated-image card; if the model
   // also echoed that image into its prose as markdown, drop the duplicate so
   // the card is the single render of it. No-op when the turn produced no image.
@@ -1453,7 +1282,7 @@ async function runBlotImpl(args) {
     toolError,
     producedRealArtifact,
     content: finalContent,
-    atBuild: phase === PHASES.BUILD,
+    atBuild: Boolean(ctx.builtCampaign),
   });
 
   /**

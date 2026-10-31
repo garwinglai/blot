@@ -7,7 +7,6 @@
 
 import { describe, it, expect } from "vitest";
 import { chatIsBuildingNewCampaign } from "../buildingNewCampaign";
-import { resolveCampaignPhase, PHASES } from "../phase";
 
 const asked = "2026-09-16T21:48:34.376Z";
 
@@ -22,11 +21,6 @@ describe("a chat building its own campaign", () => {
     expect(chatIsBuildingNewCampaign(handedToBlot)).toBe(true);
   });
 
-  it("walks to intake instead of managing the draft on screen", () => {
-    const hasCampaignContext = !chatIsBuildingNewCampaign(handedToBlot);
-    expect(resolveCampaignPhase({ hasCampaignContext, activeProductId: "prod_1", campaignIntent: true }))
-      .toBe(PHASES.INTAKE);
-  });
 
   it("holds when the owner typed their answer to the card instead of clicking", () => {
     expect(chatIsBuildingNewCampaign({ metadata: { build_method: { asked_at: asked, choice: null } } })).toBe(true);

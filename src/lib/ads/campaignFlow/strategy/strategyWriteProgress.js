@@ -14,7 +14,7 @@
  */
 import { createResearchProgress } from "../research/researchProgress";
 
-const TOOL = "propose_strategy";
+const TOOL = "build_campaign";
 const THINKING = "Thinking through what the research found";
 const FIXING = "Fixing what the check caught";
 

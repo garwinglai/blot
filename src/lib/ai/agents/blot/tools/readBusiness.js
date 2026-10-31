@@ -5,7 +5,6 @@ import { mergeTool } from "./mergeTool";
 import { createConsultBrandContextTool } from "@/lib/ai/agents/converse/tools/consultBrandContext";
 import { createConsultProductCatalogTool } from "@/lib/ai/agents/converse/tools/consultProductCatalog";
 import { createDrilldownTools } from "@/lib/ai/agents/strategist/tools/drilldownTools";
-import { inCampaignFlow } from "@/lib/ads/campaignFlow/phase";
 
 // While a campaign is being set up, its research reads the product's history, and a second read could
 // disagree with the one the strategy stands on (measured 2026-10-02). The catalog itself stays open:
@@ -15,7 +14,7 @@ import { inCampaignFlow } from "@/lib/ads/campaignFlow/phase";
 const RESEARCHED = "This campaign's research reads the product's history. Use [RESEARCH] once it is there.";
 
 export function createReadBusinessTool(ctx = {}) {
-  const building = inCampaignFlow(ctx.campaignPhase);
+  const building = Boolean(ctx.building);
   const drill = createDrilldownTools(ctx);
   const held = (t) => (building ? { why: RESEARCHED } : { tool: t });
   return mergeTool({

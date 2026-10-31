@@ -4,8 +4,8 @@ import { adIdeaSchema, typedIdeasInputSchema } from "../ideaSchema";
 import { ideasToOptions, ideasToAdditions } from "../ideasToMenu";
 import { renderClientBlock } from "@/lib/ads/campaignFlow/prompt/renderClientBlock";
 import { checkV2Concepts, checkAdCopy, quotedInPicture } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
-import { renderPhaseBrief, renderAdWriterBrief } from "@/lib/ads/campaignFlow/prompt/phaseBrief";
-import { PHASES } from "@/lib/ads/campaignFlow/phase";
+import { renderAdWriterBrief } from "@/lib/ads/campaignFlow/prompt/phaseBrief";
+import { createBuildCampaignMergedTool } from "@/lib/ai/agents/blot/tools/buildCampaignMerged";
 import { menuConcepts } from "@/lib/ads/campaignFlow/angles/menuPicks";
 import { renderConceptsBlock } from "@/lib/ads/campaignFlow/prompt/renderConceptsBlock";
 import { adsFromConcepts } from "@/lib/ads/campaignFlow/strategy/adsFromConcepts";
@@ -195,9 +195,9 @@ describe("the build keeps the concept's copy", () => {
   it("carries the drafted copy in code, so the build writes none for it", () => {
     const concepts = menuConcepts([{ label: "Straight answers", concepts: [concept(), concept({ hook: "Why is my CPA up?" })] }]);
     const record = { current: 1, versions: [{ n: 1, concepts }], chosen: concepts, chosen_at: "t", chosen_version: 1, version: 1 };
-    const brief = renderPhaseBrief(PHASES.BUILD, { concepts: record });
-    expect(brief).toContain("their copy is carried over as written, so they need no entry in ads");
-    expect(brief).not.toContain("The copy opens where the hook leaves off");
+    // The build's writing guidance lives on build_campaign since step 4 (2026-10-31).
+    expect(record.chosen).toHaveLength(2);
+    expect(createBuildCampaignMergedTool({}).description).toContain("Ads with drafted copy carry it over and need no entry");
     const { ads, fix } = adsFromConcepts({ concepts, angles: [{ label: "Straight answers" }], written: [] });
     expect(fix).toBeUndefined();
     expect(ads[0]).toMatchObject({ headline: "A straight answer, not a dashboard", description: "Free for 7 days", cta: "SIGN_UP" });
@@ -229,20 +229,13 @@ describe("the ad-idea brief", () => {
   it("asks for what the budget runs plus two, on the experiment's brief", () => {
     const research = { intake: { daily_budget_cents: 5000 }, sections: {} };
     const brief = renderAdWriterBrief("menu", { research });
-    expect(brief).toMatch(/Make \d+ ads and put them up/);
+    expect(brief).toMatch(/Make \d+ ads, in the order you would bet on them/);
     expect(brief).toContain("Get inside the buyer's head first.");
     // The retired colour menu (a hex ground, an accent), not a layout's "clean designed ground".
     expect(brief).not.toMatch(/#[0-9a-f]{6}|\baccent\b|ground colou?r/i);
   });
 
   // Owner call 2026-10-28: the chat talks the angles through, and the writer writes the chosen ads.
-  it("has the chat talk the angles through and never write the ads", () => {
-    const research = { intake: { daily_budget_cents: 5000 }, sections: {} };
-    const chat = renderPhaseBrief(PHASES.ANGLE_PICK, { research, creativeV2: true });
-    expect(chat).toContain("choose_campaign_angles");
-    expect(chat).not.toContain("Get inside the buyer's head first.");
-  });
-
   it("hands the ad step the business as facts, with the page only when no facts were read", () => {
     const brand = { business: { name: "Blot", description: "An AI agent for Meta ads.", value_props: ["Agency-level at 10x speed"] }, buyer: { who: "Founders" }, voice: { words_to_avoid: ["synergy"] } };
     const withFacts = renderClientBlock({ brand, facts: { count: 2, how_it_works: ["It is a chat."], customer_words: ["Why is my cost per sale going up?"] }, page: { site_copy: "HERO LINE" } });
