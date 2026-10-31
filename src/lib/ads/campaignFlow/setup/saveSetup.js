@@ -14,11 +14,12 @@ import { checkProduct } from "../productStep";
 import { defaultReaders } from "../research/researchReaders";
 import { readResearch } from "./readResearch";
 import { mergeConversationKey } from "../mergeConversationKey";
+import { SETUP_DRAFT_KEY, readSetupDraft } from "./setupDraft";
 
 // ⚠️ A PARTIAL SETUP IS KEPT (step 4, 2026-10-31). The step machine re-read the whole chat each turn,
 // so a budget said before the goal was never lost. Saves are per call now, so what is known before
-// research can run waits here (conversation metadata, JSONB, no schema change).
-export const SETUP_DRAFT_KEY = "campaign_setup_intake";
+// research can run waits on the conversation (setupDraft.js).
+export { SETUP_DRAFT_KEY };
 
 /** Each number Blot may pass, and where verifyIntake keeps it when the owner really said it. */
 const CHECKED = {
@@ -49,8 +50,7 @@ export async function saveSetup({ io, campaign, input = {}, refresh = false, loa
   const dropped = Object.entries(CHECKED).filter(([given, kept]) => input[given] && verified[kept] == null).map(([given]) => given);
   const saved = readResearchRecord(io.conversation, { productId });
   const check = saved ? null : readProductCheck(io.conversation, { productId });
-  const draft = io.conversation?.metadata?.[SETUP_DRAFT_KEY];
-  const before = saved?.intake ?? check?.intake ?? (draft?.product_id === productId ? draft.intake : null);
+  const before = saved?.intake ?? check?.intake ?? readSetupDraft(io.conversation, { productId })?.intake ?? null;
   const intake = mergeIntake(before, verified, { currency });
   // ⚠️ WHAT IS ON FILE, NOT ONLY WHAT THIS CALL ADDED (yardstick step 4, 2026-10-31). The result listed
   // only this call's fields, so a save with nothing new came back empty, and Blot told the owner

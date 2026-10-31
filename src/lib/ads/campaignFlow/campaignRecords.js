@@ -25,17 +25,19 @@ import { readConceptsRecord } from "./concepts/conceptsRecord";
 import { readImagesRecord } from "./images/imagesRecord";
 import { readOwnAdsRecord } from "./ownAds/ownAdsRecord";
 import { readStrategyRecord } from "./strategy/strategyRecord";
+import { readSetupDraft } from "./setup/setupDraft";
 
 /**
  * ⚠️ THE ONE LIST. `advanceCampaignFlow` returns these exact keys and the consumers take
  * them by these exact names, which is what lets both sides be a spread instead of a
  * hand-written argument list. `campaignRecords.test.js` holds the three in agreement.
  */
-export const CAMPAIGN_RECORD_KEYS = Object.freeze(["productCheck", "research", "offer", "ownAds", "anglePick", "concepts", "images", "strategy"]);
+export const CAMPAIGN_RECORD_KEYS = Object.freeze(["setupDraft", "productCheck", "research", "offer", "ownAds", "anglePick", "concepts", "images", "strategy"]);
 
 /** Everything saved for this product's campaign, or nulls. */
 export function readCampaignRecords(conversation, { productId } = {}) {
   return {
+    setupDraft: readSetupDraft(conversation, { productId }),
     productCheck: readProductCheck(conversation, { productId }),
     research: readResearch(conversation, { productId }),
     offer: readOfferRecord(conversation, { productId }),
