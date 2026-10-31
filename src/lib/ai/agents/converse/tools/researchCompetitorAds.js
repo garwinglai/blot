@@ -1,5 +1,5 @@
 /**
- * research_competitor_ads — read-only tool for CONVERSE mode.
+ * research with action competitor_ads — read-only tool for CONVERSE mode.
  *
  * Pulls competitor ads from the Meta Ad Library and emits a research_results
  * payload that chatStreamUnified lifts into messageMetadata. The chat surface
@@ -135,7 +135,7 @@ export function createResearchCompetitorAdsTool(ctx = {}) {
     }),
     execute: async ({ search_terms, media_type, country }) => {
       try {
-        console.info("[blot:diag] research_competitor_ads: invoked", {
+        console.info("[blot:diag] research with action competitor_ads: invoked", {
           search_terms,
           media_type,
           country,
@@ -155,7 +155,7 @@ export function createResearchCompetitorAdsTool(ctx = {}) {
           { search_term: search_terms, media_type, country },
         );
         if (prior && prior.ads.length > 0) {
-          console.info("[blot:diag] research_competitor_ads: served from this chat's earlier pull, no API call", {
+          console.info("[blot:diag] research with action competitor_ads: served from this chat's earlier pull, no API call", {
             search_terms,
             media_type,
             country,
@@ -218,7 +218,7 @@ export function createResearchCompetitorAdsTool(ctx = {}) {
         // Keep the real detail (path + HTTP status) in the server log only —
         // never surface the upstream provider, endpoint, or status code to the
         // user. Map to a clean message the LLM can relay as-is.
-        console.error("[research_competitor_ads] failed:", err?.message, {
+        console.error("[research with action competitor_ads] failed:", err?.message, {
           status: err?.status,
         });
         return JSON.stringify({

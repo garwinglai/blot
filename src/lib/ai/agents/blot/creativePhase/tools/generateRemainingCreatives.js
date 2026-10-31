@@ -1,5 +1,5 @@
 /**
- * generate_remaining_creatives — the generate-all gear.
+ * make_ads with action draft_rest — the generate-all gear.
  *
  * Once the user is happy with the direction of the first few hand-curated ads,
  * Blot calls this to fill EVERY remaining open box in one go. For each
@@ -104,7 +104,7 @@ export function createGenerateRemainingCreativesTool(ctx) {
         return JSON.stringify({ ok: true, started: true, remaining: openBoxes.length });
 
       } catch (err) {
-        console.error("[creativePhase:tool] generate_remaining_creatives failed", {
+        console.error("[creativePhase:tool] make_ads with action draft_rest failed", {
           plan_id: planId, error: err?.message,
         });
         return JSON.stringify({ error: err?.message || "generate_remaining_failed" });
@@ -164,6 +164,6 @@ export async function insertCompletionMessage({ supabase, planId, filled, reques
       metadata: { mode: "build", system_inserted: "generate_remaining_complete" },
     });
   } catch (err) {
-    console.warn("[generate_remaining_creatives] completion message threw", { plan_id: planId, error: err?.message });
+    console.warn("[make_ads with action draft_rest] completion message threw", { plan_id: planId, error: err?.message });
   }
 }

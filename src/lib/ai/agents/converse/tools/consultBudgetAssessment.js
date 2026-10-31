@@ -1,5 +1,5 @@
 /**
- * consult_budget_assessment: what a result will cost this product, the daily budget
+ * budget with action assess: what a result will cost this product, the daily budget
  * that clears Meta's learning phase, and whether the owner's number does.
  *
  * Break-even keys on the advertised unit price, netted of tax the owner confirmed. The
@@ -72,7 +72,7 @@ export function createConsultBudgetAssessmentTool(context) {
       "Also returns break-even, industry benchmarks, and a learning-phase verdict when a budget is passed. " +
       "Call with no budget for benchmark questions ('what's a good ROAS?'). Pass daily_budget_cents to check a daily number ('is $100/day enough?'). " +
       "Pass monthly_budget_cents for a recurring monthly budget ('$2,000/month') or total_budget_cents for a one-time lump sum ('$2,000 to spend'). Either returns budget_allocation: pickable options, each tagged with whether it clears learning. Present them and confirm one. Never divide a monthly or total into a daily yourself. " +
-      "Look the product up with consult_product_catalog first and pass its product_id, product_type, margin_percent, price_cents and aov_cents, so the numbers match campaign planning. Ask the owner which product only when the catalog has several and nothing says which. price_cents drives the cost projection and learning floor, aov_cents drives break-even. " +
+      "Look the product up with read_business with action products first and pass its product_id, product_type, margin_percent, price_cents and aov_cents, so the numbers match campaign planning. Ask the owner which product only when the catalog has several and nothing says which. price_cents drives the cost projection and learning floor, aov_cents drives break-even. " +
       "When history_projection is present, lead with its number and quote funnelProjection only as the category reference. " +
       "Quote daily_recommendation_cents through its _display string, never a number you worked out. Match your confidence to precision: personalized is a recommendation, industry_ballpark is a ballpark from category benchmarks, generic_fallback is a rough starting point. When missing_inputs comes back, a card lists what to fill in, so point to it rather than repeating it. " +
       "For a budget the owner proposed: budget_verdict inadequate or borderline means it falls short of the 50 results a week Meta uses to finish learning at the goal cost, so give the budget that reaches it and what theirs trades. unit_economics loss_making_at_projection means the projected cost sits above break-even, so name the gap the test has to close. delivery_outcome learning_limited_indefinite means it keeps delivering but costs swing more and settle slower. Put their number and these side by side and let them decide.",
@@ -89,19 +89,19 @@ export function createConsultBudgetAssessmentTool(context) {
       objective_origin: z.enum(["user_stated", "blot_inferred"])
         .describe("'user_stated' = they named this objective in this conversation. 'blot_inferred' = you picked it from how the business makes money."),
       margin_percent: z.number().min(0).max(100).optional()
-        .describe("Profit margin %. From consult_product_catalog when available."),
+        .describe("Profit margin %. From read_business with action products when available."),
       aov_cents: z.number().int().positive().optional()
-        .describe("Average order value in cents. The value side, used for break-even. From consult_product_catalog."),
+        .describe("Average order value in cents. The value side, used for break-even. From read_business with action products."),
       price_cents: z.number().int().positive().optional()
-        .describe("Advertised unit price in cents. The cost projection and learning floor key on this, because the customer converts against the price in the ad. From consult_product_catalog."),
+        .describe("Advertised unit price in cents. The cost projection and learning floor key on this, because the customer converts against the price in the ad. From read_business with action products."),
       actual_cpa_cents: z.number().int().positive().optional()
         .describe("The user's real cost per sale from their own past or live campaigns, if they reported one (4400 = $44). Anchors the projection and budget floor instead of estimates. Only a number the user reported."),
       product_type: z.enum(["physical_product", "digital_product", "service", "subscription"]).optional()
-        .describe("From consult_product_catalog. Enables the funnel projection."),
+        .describe("From read_business with action products. Enables the funnel projection."),
       product_name: z.string().optional()
         .describe("Product name for context in the projection."),
       product_id: z.string().optional()
-        .describe("The product's id from consult_product_catalog. Lets the tool weigh this product's own past cost per result against the category estimate."),
+        .describe("The product's id from read_business with action products. Lets the tool weigh this product's own past cost per result against the category estimate."),
       audience_role: z.enum(["cold", "retention", "lookalike"]).default("cold")
         .describe("Defaults to cold prospecting."),
       country: z.string().length(2).default("US")
@@ -185,7 +185,7 @@ export function createConsultBudgetAssessmentTool(context) {
         }
 
         const userReportedCpaCents = actual_cpa_cents && actual_cpa_cents > 0 ? actual_cpa_cents : null;
-        console.info("[blot:diag] consult_budget_assessment: inputs", {
+        console.info("[blot:diag] budget with action assess: inputs", {
           daily_budget_cents: daily_budget_cents || null,
           objective,
           metaObjective,
@@ -239,7 +239,7 @@ export function createConsultBudgetAssessmentTool(context) {
             brandRecognition,
           });
         } catch (err) {
-          console.warn("[consult_budget_assessment] funnel projection failed, using industry benchmarks:", err.message);
+          console.warn("[budget with action assess] funnel projection failed, using industry benchmarks:", err.message);
         }
 
         // This product's own past cost per result weighed against the category funnel,
@@ -269,7 +269,7 @@ export function createConsultBudgetAssessmentTool(context) {
             });
             if (hp && hp.weighted_toward !== "category_research") historyProjection = hp;
           } catch (err) {
-            console.warn("[consult_budget_assessment] history projection failed:", err.message);
+            console.warn("[budget with action assess] history projection failed:", err.message);
           }
         }
 
@@ -405,7 +405,7 @@ export function createConsultBudgetAssessmentTool(context) {
               : "loss_making_at_projection";
         }
 
-        console.info("[blot:diag] consult_budget_assessment: output", {
+        console.info("[blot:diag] budget with action assess: output", {
           precision,
           daily_recommendation_cents: dailyRecommendationCents,
           daily_recommendation_dollars: Math.round(dailyRecommendationCents / 100),

@@ -1,13 +1,13 @@
 /**
- * generate_ad tool: an ad asked for in chat, as a new test on a live campaign (generate here, then
- * propose_creative pushes it on the owner's go-ahead) or in a chat with a campaign in play.
+ * make_ads tool: an ad asked for in chat, as a new test on a live campaign (generate here, then
+ * add_ad_to_campaign pushes it on the owner's go-ahead) or in a chat with a campaign in play.
  *
  * ⚠️ BLOT DECIDES THE ANGLE, THE WRITER MAKES THE AD (one angle engine, owner call 2026-10-30). The
  * chat talks the angles through (ANGLE_THINKING in oneBlot.js), and passes
  * the ones chosen. makeChatAds writes each on the v2 road (picture or layout, words, copy) and draws
  * it. On a live campaign the writer also reads the campaign's history, so the ad is a new test.
  * There is no words gate: the writer writes the words, the owner sees the finished ad, and nothing
- * reaches Meta without propose_creative's approval. `owner_said` stays a quote, not a checkbox.
+ * reaches Meta without add_ad_to_campaign's approval. `owner_said` stays a quote, not a checkbox.
  */
 import { tool } from "ai";
 import { z } from "zod";
@@ -37,8 +37,8 @@ export function createGenerateAdTool(context) {
       + "with no angles. When you shaped their own idea with them and they said go, pass its angle and, in picture, the scene and "
       + "any agreed line in quotes, exactly as settled. On a live "
       + "campaign the writer reads what the campaign has tested, so the ad is a new test: generate here, then once they okay it, call "
-      + "propose_creative with the image id and the copy this returns. For their own background "
-      + "picture use compose_images; to copy a reference ad use replicate_ad; to change an image use edit_image."
+      + "add_ad_to_campaign with the image id and the copy this returns. For their own background "
+      + "picture use edit_image with action compose; to copy a reference ad use make_ads with action copy_reference; to change an image use edit_image."
       + QUOTES_LIVE_WITH_THE_WRITER,
     inputSchema: z.object(GENERATE_AD_INPUT),
     execute: async ({ product_image_urls, product_ids, product_name, screen_image_url, angles, owner_said, picture, results_say, count, aspect_ratio }) => {

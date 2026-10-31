@@ -37,7 +37,7 @@
  * "what share become customers" — the single most valuable number the owner can still give.
  *
  * ⚠️ AND BUDGET AND SPEND ARE DELIBERATELY ABSENT. A budget is a PLAN setting: it changes through
- * propose_plan_edit with the owner's approval, and `repriceCommitment` already re-derives what it
+ * edit_plan with action propose with the owner's approval, and `repriceCommitment` already re-derives what it
  * means for volume at read time. While "budget" was in here, "change the budget to $80/day" bought
  * a paid research re-read and left the intake's budget disagreeing with the plan's — two layers
  * holding one number. See MOVES.
@@ -78,7 +78,7 @@ export function ownerClaimsAFix(text) {
  * running.
  *
  * ⚠️ THE PLAN'S OWN SETTINGS ARE NOT HERE, AND WERE, WHICH COST A PAID READ PER MESSAGE. Budget,
- * window and objective change through `propose_plan_edit` under the owner's approval, and
+ * window and objective change through `edit_plan with action propose` under the owner's approval, and
  * `repriceCommitment` re-derives what they mean for volume on every read. Reporting them here made
  * "change the budget to $80/day" trigger the research re-read and write an intake budget the plan
  * did not agree with — two layers holding one number, which is the failure this file exists to
@@ -122,7 +122,7 @@ export function factsThatMoved(before, after) {
  * loose read cannot overwrite a margin nobody questioned, and that guard is right. But retention is
  * the one fact with no other way in: there is no save tool for it, `recordStrategy` cannot read it,
  * and the plan's own still-open list is what asked for it. A margin or a price stays with
- * `save_product_details`, which takes the owner's yes first.
+ * `save_fact with action product`, which takes the owner's yes first.
  */
 export function withLifetimeGap(gaps, verified) {
   const v = verified || {};

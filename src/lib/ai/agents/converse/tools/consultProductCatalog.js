@@ -1,5 +1,5 @@
 /**
- * consult_product_catalog — read-only tool for CONVERSE mode.
+ * read_business with action products — read-only tool for CONVERSE mode.
  * Fetches user's product catalog with prices, margins, and sales data.
  * Enforces product disambiguation: returns names only when multiple
  * products exist and no specific product or compare_all is requested.
@@ -30,7 +30,7 @@ export function createConsultProductCatalogTool(context) {
     }),
     execute: async ({ product_id, product_name, compare_all, include_sales_data }) => {
       try {
-        console.info("[blot:diag] consult_product_catalog: invoked", {
+        console.info("[blot:diag] read_business with action products: invoked", {
           product_id: product_id || null,
           product_name: product_name || null,
           compare_all: !!compare_all,
@@ -52,7 +52,7 @@ export function createConsultProductCatalogTool(context) {
               if (!product_name) product_name = product_id;
               product_id = null;
             }
-            console.info("[blot:diag] consult_product_catalog: self-healed non-uuid product_id", {
+            console.info("[blot:diag] read_business with action products: self-healed non-uuid product_id", {
               fell_back_to: product_id ? "active_product" : "product_name",
             });
           }
@@ -61,7 +61,7 @@ export function createConsultProductCatalogTool(context) {
         // aov_cents is the per-product Average Order Value (what the basket
         // typically totals when THIS product converts — captures bundle /
         // cross-sell). Without it in the select, the LLM saw only price_cents
-        // and was passing price as AOV to consult_budget_assessment — which
+        // and was passing price as AOV to budget with action assess — which
         // produced break-even math computed off price instead of basket
         // value. Include it on both code paths so any downstream tool the
         // LLM chains into has the real AOV.
@@ -126,7 +126,7 @@ export function createConsultProductCatalogTool(context) {
           if (activeRows?.length) {
             rows = activeRows;
             resolvedViaActive = true;
-            console.info("[blot:diag] consult_product_catalog: self-healed bad product_id → active product", {
+            console.info("[blot:diag] read_business with action products: self-healed bad product_id → active product", {
               passed_id: product_id,
               active_product_id: activeProductId,
             });

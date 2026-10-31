@@ -17,7 +17,7 @@ const supabase = { from: (table) => fakeDraftDb({ drafts: [{ plan_id: "plan1", u
 const run = (input) => createAskRedrawOptionsTool({ supabase, userId: "u1" }).execute(input).then(JSON.parse);
 const built = (i, label, over = {}) => ({ ad_index: i, asset_id: `a${i}`, angle: { label }, cta: "SHOP_NOW", copy: { primary_texts: [{ text: "p" }], headlines: [{ text: "h" }] }, ...over });
 
-describe("ask_redraw_options", () => {
+describe("redo_ad with action ask", () => {
   it("asks one short question about the picture, with an image or 'you pick' as answers, and nothing about the angle", async () => {
     creatives = [built(0, "Saves time"), built(1, "No retainer")];
     const out = await run({ ad_index: 0 });
@@ -36,12 +36,12 @@ describe("ask_redraw_options", () => {
     expect(out.sibling_angles).toEqual(["No retainer"]);
   });
 
-  it("treats an ad not built yet as a new ad, answered through build_ad_from_idea", async () => {
+  it("treats an ad not built yet as a new ad, answered through make_ads with action draft_ad", async () => {
     creatives = [built(0, "Saves time"), { ad_index: 1, status: "empty" }];
     const out = await run({ ad_index: 1 });
     expect(out.new_ad).toBe(true);
     expect(out.suggestion).toMatch(/What should Ad 2 be about/);
-    expect(out.suggestion).toMatch(/build_ad_from_idea/);
+    expect(out.suggestion).toMatch(/make_ads with action draft_ad/);
   });
 
   it("asks a built ad switched to a carousel about its cards, not about a new ad (live test 2026-10-05)", async () => {

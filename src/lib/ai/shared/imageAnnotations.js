@@ -4,7 +4,7 @@
  * The model can't see binary uploads — it only reads text. So when a user drops
  * image(s) into chat, we append a "[User attached ...: <url>]" line to the
  * message (and to prior user turns in history) so the LLM has a URL it can pass
- * to image tools (edit_image, remove_background, ...) and to vision.
+ * to image tools (edit_image, edit_image with action remove_background, ...) and to vision.
  *
  * Shared by both chat entry paths (streamHandler + runBlot) so the annotation
  * format stays identical. Pure functions — no IO.
@@ -180,7 +180,7 @@ export function annotateReferenceableImages(content, { assets = [], products = [
     : "";
   return (
     `${content}\n\n[Image URLs you can pass to image tools (edit_image, ` +
-    `remove_background, upscale_image, generate_ad, compose_images, ` +
-    `replicate_ad): ${lines.join(", ")}.${editTargetRule}]`
+    `edit_image with action remove_background, edit_image with action upscale, make_ads, edit_image with action compose, ` +
+    `make_ads with action copy_reference): ${lines.join(", ")}.${editTargetRule}]`
   );
 }

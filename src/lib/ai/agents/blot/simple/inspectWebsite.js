@@ -1,7 +1,7 @@
 /**
- * inspect_website — lets Blot actually OPEN and SEE any URL the owner shares in chat (their
+ * page with action read — lets Blot actually OPEN and SEE any URL the owner shares in chat (their
  * homepage, product page, or a landing page they're about to send ads to) and analyze it, not
- * just talk about the link. This is the general-chat sibling of the analyst's inspect_landing_page:
+ * just talk about the link. This is the general-chat sibling of the analyst's page with action read_ad_page:
  * same scrape + tiled-screenshot primitive (scrapeLandingPage), same multimodal toModelOutput so
  * Blot reads the copy AND sees the layout — but it isn't tied to a pinned campaign or an ad's
  * "Link URL". The owner pastes a URL and asks Blot to look; Blot passes that URL straight in.
@@ -94,7 +94,7 @@ export function createInspectWebsiteTool(ctx = {}) {
       product_id: z
         .string()
         .optional()
-        .describe("The UUID of the product this page is selling, when the page is a product page and you know which product it is (from an @-mention or consult_product_catalog). Blot reads the real price off the record so it can tell you if the page disagrees with it. Omit for a homepage, or when you don't know."),
+        .describe("The UUID of the product this page is selling, when the page is a product page and you know which product it is (from an @-mention or read_business with action products). Blot reads the real price off the record so it can tell you if the page disagrees with it. Omit for a homepage, or when you don't know."),
     }),
     execute: async ({ url, goal, product_id }) => {
       // Normalize first: a bare domain like "nomohaus.com" (no scheme) is the common way an
@@ -136,7 +136,7 @@ export function createInspectWebsiteTool(ctx = {}) {
         // when a read comes back thin, and "did it get the desktop render" is invisible from the
         // reply — a page read on the phone alone answers differently and looks identical.
         dogfoodLog(
-          `[BLOT DOGFOOD] inspect_website: read ${target} — ${scraped.markdown?.length || 0} chars,`
+          `[BLOT DOGFOOD] page with action read: read ${target} — ${scraped.markdown?.length || 0} chars,`
             + ` ${scraped.tiles?.length || 0} phone + ${scraped.viewports?.desktop?.tiles?.length || 0} desktop section(s)`
             + `${product_id ? ` — checked against product ${product_id}` : " — no product to price-check against"}`,
         );
@@ -148,7 +148,7 @@ export function createInspectWebsiteTool(ctx = {}) {
           desktop_sections: scraped.viewports?.desktop?.tiles?.length || 0,
         };
       } catch (err) {
-        console.warn("[inspect_website] scrape failed:", String(target).slice(0, 80), err.message);
+        console.warn("[page with action read] scrape failed:", String(target).slice(0, 80), err.message);
         cache.set(target, { failed: true, url: target });
         return { ok: false, url: target, reason: "I couldn't open that page just now. Double-check the link is right, or paste the page's text and I'll work from that." };
       }

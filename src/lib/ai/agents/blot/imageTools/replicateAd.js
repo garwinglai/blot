@@ -1,5 +1,5 @@
 /**
- * replicate_ad tool — recreate the STYLE of a reference ad (a competitor ad or
+ * make_ads with action copy_reference tool — recreate the STYLE of a reference ad (a competitor ad or
  * reel cover the user dragged in from Research) while featuring the user's OWN
  * elements: their product, their headshot, or both.
  *
@@ -12,9 +12,9 @@
  * images by position, so the order [reference, ...elements] is guaranteed here.
  *
  * Differs from:
- *  - generate_ad — builds a scene from TEXT around a product (no style reference).
- *  - compose_images — places a subject into a provided BACKGROUND (one subject,
- *    one scene). replicate_ad imitates a whole ad's look and can feature several
+ *  - make_ads — builds a scene from TEXT around a product (no style reference).
+ *  - edit_image with action compose — places a subject into a provided BACKGROUND (one subject,
+ *    one scene). make_ads with action copy_reference imitates a whole ad's look and can feature several
  *    locked elements (product + person) at once.
  */
 
@@ -55,8 +55,8 @@ export function createReplicateAdTool(context) {
       "make something in that style?\" — and wait for the answer. Only skip the " +
       "question when their wording already settles it (\"copy it exactly\", " +
       "\"same layout\" → exact; \"something like this\", \"inspired by\" → inspired).\n\n" +
-      "For building a scene from text around a product, use generate_ad; for " +
-      "placing a product into a background image, use compose_images.",
+      "For building a scene from text around a product, use make_ads; for " +
+      "placing a product into a background image, use edit_image with action compose.",
     inputSchema: z.object({
       fidelity: z.enum(["exact", "inspired"]).describe(
         "How closely to track the reference. NO DEFAULT ON PURPOSE — ask the user " +
@@ -170,7 +170,7 @@ export function createReplicateAdTool(context) {
                 "Do NOT call this tool again yet, and do not guess. Ask the user, in one " +
                 "short line, which of these is the ad to replicate and which is their " +
                 "product: " + resolved.candidates.map((c) => c.label).join(", ") + ". " +
-                "When they answer, call replicate_ad again WITH reference_image_name set " +
+                "When they answer, call make_ads with action copy_reference again WITH reference_image_name set " +
                 "to the name they chose, from images_available — that is the only thing " +
                 "that carries their answer back here. Calling again without it asks them " +
                 "the same question a second time.",
@@ -228,7 +228,7 @@ export function createReplicateAdTool(context) {
                 "is no product photo on file, so you would keep the layout and their logo but " +
                 "make up the main image — and ask whether to go ahead or whether they would " +
                 "rather send a screenshot or photo for that spot. If they say go, call " +
-                "replicate_ad again with no_product_photo_ok: true. If they send an image, " +
+                "make_ads with action copy_reference again with no_product_photo_ok: true. If they send an image, " +
                 "call it again plainly and the server will feature what they sent.",
             });
           }

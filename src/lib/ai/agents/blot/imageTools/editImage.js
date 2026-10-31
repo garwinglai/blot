@@ -3,8 +3,8 @@
  *
  * Use for: remove/change an object, swap or recolor the background, relight,
  * or add SHORT in-image text ("50% OFF"). NOT for cutting out the background
- * (use remove_background — cheaper/cleaner) and NOT for building an ad around a
- * product (that's generate_ad, Phase 2).
+ * (use edit_image with action remove_background — cheaper/cleaner) and NOT for building an ad around a
+ * product (that's make_ads, Phase 2).
  *
  * The LLM passes the dropped image's URL (from the attached-image annotation)
  * and writes a faithful, literal instruction. buildEditInstruction wraps it so
@@ -23,7 +23,7 @@ export function createEditImageTool(context) {
       "swap or recolor the background, relight, or add short text. Pass the " +
       "attached image's URL and a literal instruction of the single change to " +
       "make. Quote any in-image text exactly, e.g. add the text \"50% OFF\". " +
-      "Do not use this to cut out a background (use remove_background).",
+      "Do not use this to cut out a background (use edit_image with action remove_background).",
     inputSchema: z.object({
       image_url: z.string().url().describe("URL of the attached image to edit."),
       instruction: z.string().min(1).describe(
@@ -33,7 +33,7 @@ export function createEditImageTool(context) {
     }),
     execute: async ({ image_url, instruction }) => {
       /**
-       * ⚠️ DELIBERATELY NOT GATED, unlike generate_ad, replicate_ad and compose.
+       * ⚠️ DELIBERATELY NOT GATED, unlike make_ads, make_ads with action copy_reference and compose.
        * Those three MAKE an ad and were found ungated on 2026-08-16; this one
        * changes an image the owner already has.
        *

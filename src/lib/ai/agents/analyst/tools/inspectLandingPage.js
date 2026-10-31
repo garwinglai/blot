@@ -1,5 +1,5 @@
 /**
- * inspect_landing_page — lets Blot actually OPEN and SEE an ad's landing page in chat (not just
+ * page with action read_ad_page — lets Blot actually OPEN and SEE an ad's landing page in chat (not just
  * cite the URL). Reuses the analyzer's scrape primitive (scrapeLandingPage) so there's one scrape
  * path, and feeds the page's text + a full-page screenshot back to the model via toModelOutput so
  * Blot can read the copy AND see the layout/above-the-fold. The owner's pinned campaign context
@@ -85,7 +85,7 @@ export function createInspectLandingPageTool(context = {}) {
   // product row knows its own page. Last resort, and only on the path where nothing else
   // produced a URL, so it costs a query on the turn that would otherwise have failed outright.
   //
-  // Shared with recheck_landing_page, which needs the product ID off the same two queries.
+  // Shared with page with action recheck, which needs the product ID off the same two queries.
   const resolveLinkedProductUrl = async () => (await resolveCampaignProduct(context)).productUrl;
 
   return tool({
@@ -190,7 +190,7 @@ export function createInspectLandingPageTool(context = {}) {
         // Same trace as the pre-launch check and the analyzer's audit, so all four page-reading
         // surfaces say what they saw in one greppable format.
         dogfoodLog(
-          `[BLOT DOGFOOD] inspect_landing_page: read ${url} — ${scraped.markdown?.length || 0} chars,`
+          `[BLOT DOGFOOD] page with action read_ad_page: read ${url} — ${scraped.markdown?.length || 0} chars,`
             + ` ${scraped.tiles?.length || 0} phone + ${scraped.viewports?.desktop?.tiles?.length || 0} desktop section(s)`
             + `${requestedUrl ? ` — ASKED FOR ${requestedUrl}, which was dead; read the one on file instead` : ""}`
             + `${ad_promise ? "" : " — NO ad_promise passed, so this is a generic page review"}`,
@@ -207,7 +207,7 @@ export function createInspectLandingPageTool(context = {}) {
           desktop_sections: scraped.viewports?.desktop?.tiles?.length || 0,
         };
       } catch (err) {
-        console.warn("[inspect_landing_page] scrape failed:", String(url).slice(0, 80), err.message);
+        console.warn("[page with action read_ad_page] scrape failed:", String(url).slice(0, 80), err.message);
         cache.set(url, { failed: true, url });
         return { ok: false, url, reason: "I couldn't open that page (it may block automated access). Tell the owner to check it themselves." };
       }

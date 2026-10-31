@@ -435,7 +435,7 @@ function dismissedLine(dismissed) {
 
 /**
  * The full text handed to a chat model alongside a page's screenshot sections. Shared by the
- * in-chat tools (inspect_website, inspect_landing_page) so they read a page to the same
+ * in-chat tools (page with action read, page with action read_ad_page) so they read a page to the same
  * standard and only their framing differs.
  *
  * @param {Object} params.viewports  { mobile: {tiles, tiles_truncated}, desktop: {...} } — either

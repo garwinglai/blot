@@ -1,5 +1,5 @@
 /**
- * view_running_creative — let Blot actually LOOK at the ads currently running.
+ * read_campaign with action look_at_ads — let Blot actually LOOK at the ads currently running.
  *
  * Why this exists: the pinned campaign context lists each live ad's copy, its metrics,
  * and a Meta CDN image URL. The model cannot open a URL, so every judgment about the
@@ -12,7 +12,7 @@
  * asset library). This one covers what is live on Meta, resolved by ad id.
  *
  * The bytes ride to the chat model as `media` parts via toModelOutput — the same
- * mechanism critique_creative and inspect_website use — so execute() stays small and
+ * mechanism critique_creative and page with action read use — so execute() stays small and
  * the SSE stream stays lean.
  */
 
@@ -145,7 +145,7 @@ export function createViewRunningCreativeTool(context = {}) {
             ...(isVideo && { note: "you're seeing its thumbnail, not the video" }),
           });
         } catch (err) {
-          console.warn("[view_running_creative] failed:", adId, err?.message);
+          console.warn("[read_campaign with action look_at_ads] failed:", adId, err?.message);
           missed.push({ ad_id: adId, reason: "I couldn't open that ad on Meta." });
         }
       }

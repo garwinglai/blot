@@ -735,9 +735,9 @@ describe("the review step", () => {
     expect(brief).toContain("[THIS STEP: review]");
     expect(brief).toContain("close rate pct 10 → 33");
     expect(brief).toContain("what a result can cost and still pay for itself");
-    expect(brief).toMatch(/propose_plan_edit/);
+    expect(brief).toMatch(/edit_plan with action propose/);
     // Their own product economics are theirs to agree to before anything writes them.
-    expect(brief).toMatch(/save_product_details[\s\S]*separate yes/);
+    expect(brief).toMatch(/save_fact with action product[\s\S]*separate yes/);
   });
 
   it("says a value nobody had stated before is new rather than a change from nothing", () => {
@@ -757,7 +757,7 @@ describe("the review step", () => {
   it("says when the owner's evidence beats the goal's own basis, and puts the new goal to them as a card", () => {
     const brief = review({ moved: [{ field: "stated_cost_per_result_cents", from: null, to: 8000, moves: "the evidence the goal cost rests on" }] });
     expect(brief).toMatch(/BETTER evidence about what a result actually costs/);
-    expect(brief).toMatch(/call revise_goal with that figure/);
+    expect(brief).toMatch(/call edit_plan with action goal with that figure/);
     expect(brief).toMatch(/the goal moves only if they approve it/);
   });
 
@@ -769,7 +769,7 @@ describe("the review step", () => {
   it("forbids quoting the build-time break-even once an input behind it moved", () => {
     const brief = review({ moved: [{ field: "close_rate_pct", from: 10, to: 33, moves: "what a result can cost and still pay for itself" }] });
     expect(brief).toMatch(/BREAK-EVEN IN THAT BLOCK IS NOW HISTORY AND YOU MAY NOT QUOTE IT/);
-    expect(brief).toMatch(/consult_budget_assessment gives break-even per SALE/);
+    expect(brief).toMatch(/budget with action assess gives break-even per SALE/);
     // Both halves shown, so the owner can check the multiplication rather than trust it.
     expect(brief).toMatch(/show both halves/);
   });
@@ -781,8 +781,8 @@ describe("the review step", () => {
   it("carries what can be changed even on a turn that told it nothing", () => {
     const quiet = review({});
     expect(quiet).toMatch(/WHAT YOU CAN CHANGE HERE/);
-    expect(quiet).toMatch(/propose_plan_edit/);
-    expect(quiet).toMatch(/revise_goal/);
+    expect(quiet).toMatch(/edit_plan with action propose/);
+    expect(quiet).toMatch(/edit_plan with action goal/);
   });
 
   /**
@@ -793,7 +793,7 @@ describe("the review step", () => {
     const brief = review({ moved: [{ field: "close_rate_pct", from: 10, to: 33, moves: "x" }] });
     expect(brief).toMatch(/MOST NEW INFORMATION CHANGES NOTHING ABOUT THE CAMPAIGN/);
     // A close rate moves where the goal must sit to pay, put to them as a card; never the structure.
-    expect(brief).toMatch(/put the re-derived goal to them with revise_goal \(reprice\)/);
+    expect(brief).toMatch(/put the re-derived goal to them with edit_plan with action goal \(reprice\)/);
     expect(brief).toMatch(/It does not move the budget, the targeting or the ads/);
     expect(brief).toMatch(/does not make a result cheaper/);
     // The ads they approved are theirs.
@@ -805,7 +805,7 @@ describe("the review step", () => {
   });
 
   // ⚠️ The goal is not the objective and not target_cpa. Only cost evidence reaches it.
-  it("scopes revise_goal to a different goal or evidence about what a result costs, approved on a card", () => {
+  it("scopes edit_plan with action goal to a different goal or evidence about what a result costs, approved on a card", () => {
     const brief = review({});
     expect(brief).toMatch(/when they ask for a different goal or give evidence about what a result actually COSTS/);
     expect(brief).toMatch(/nothing changes until they approve it/);

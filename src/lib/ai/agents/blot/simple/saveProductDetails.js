@@ -1,7 +1,7 @@
 /**
- * save_product_details — persist product economics the user states in chat to
+ * save_fact with action product — persist product economics the user states in chat to
  * the products row, so the deterministic math tools (compute_break_even,
- * propose_plan_document, consult_budget_assessment) read real numbers instead
+ * propose_plan_document, budget with action assess) read real numbers instead
  * of the 0%/null placeholders a freshly-imported catalog ships with.
  *
  * The gap this closes: the LLM would gather a missing margin conversationally,
@@ -12,7 +12,7 @@
  *
  * Unlike the strategist's extract_product_pricing, this takes product_id
  * directly (the LLM always has it from the @-mention / get_top_products /
- * consult_product_catalog) instead of guarding on working_draft.product_id_choice,
+ * read_business with action products) instead of guarding on working_draft.product_id_choice,
  * which the simple path only seeds at plan-propose time. Write + cache-bust
  * logic mirrors extract_product_pricing so behaviour stays consistent.
  */
@@ -35,7 +35,7 @@ export function createSaveProductDetailsTool(ctx) {
       "call this in the same message you ask to save. Use when a product is " +
       "missing data the plan needs — most often margin (imports land at 0%) or " +
       "AOV — or when the user corrects an existing value. product_id MUST come from the " +
-      "@-mention / get_top_products / consult_product_catalog (a real catalog " +
+      "@-mention / read_business with action products / read_business with action products (a real catalog " +
       "id, never invented). Pass only the fields the user actually gave; omit " +
       "the rest. After this returns ok, re-run the economics and build — " +
       "do NOT tell the user to edit Shopify.",
@@ -68,7 +68,7 @@ export function createSaveProductDetailsTool(ctx) {
         // user didn't re-@-mention the product (e.g. "$99" answering an AOV
         // question) and either omits product_id or passes a placeholder. Fall
         // back to the product already in focus this conversation, mirroring the
-        // self-heal in consult_product_catalog. (product_id is a loose string
+        // self-heal in read_business with action products. (product_id is a loose string
         // in the schema so a placeholder can't fail validation before we get
         // here — we validate the shape ourselves.)
         const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

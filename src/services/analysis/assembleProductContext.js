@@ -128,7 +128,7 @@ export async function assembleProductContext(supabase, userId) {
       "1. If the user names a product, match it by title (case-insensitive, allow partial matches) and cite its exact price, margin, and past-campaign outcomes from the catalog above.",
       '2. If the user says "this product", "it", or asks something ambiguous with no specific product named and no prior product focus in this conversation, ASK which product they mean. Do not guess.',
       "3. If multiple products match a partial mention (e.g. user says \"the wallet\" and two products contain \"wallet\"), list them and ask the user to clarify.",
-      "4. Do NOT call list_campaigns or analyze_ad_performance — catalog data is already injected above.",
+      "4. Do NOT call read_campaign with action list or analyze_ad_performance — catalog data is already injected above.",
       "5. Never invent product attributes. If a field is missing, say \"not tracked yet\" rather than guess.",
     ];
 

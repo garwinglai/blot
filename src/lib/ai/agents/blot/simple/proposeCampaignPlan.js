@@ -333,7 +333,7 @@ export const campaignPlanInputSchema = z.object({
         .number()
         .int()
         .positive()
-        .describe("The daily budget in cents you and the user landed on (e.g. 10000 = $100/day). You grounded this with consult_budget_assessment, whose answer already carries the learning-phase verdict."),
+        .describe("The daily budget in cents you and the user landed on (e.g. 10000 = $100/day). You grounded this with budget with action assess, whose answer already carries the learning-phase verdict."),
       budget_origin: z
         .enum(["user_stated", "user_deferred", "blot_inferred"])
         .default("blot_inferred")
@@ -349,7 +349,7 @@ export const campaignPlanInputSchema = z.object({
         .min(1)
         .describe(
           "The campaign flight length in days — YOUR strategic decision, not a fixed default. Decide it from how the budget should be spent. " +
-          "For a MONTHLY or one-time TOTAL budget, take daily × duration from the consult_budget_assessment budget_allocation option the user confirmed (concentrate at the learning floor for fewer days vs spread over more days, each tagged whether it clears learning). " +
+          "For a MONTHLY or one-time TOTAL budget, take daily × duration from the budget with action assess budget_allocation option the user confirmed (concentrate at the learning floor for fewer days vs spread over more days, each tagged whether it clears learning). " +
           "For a DAILY budget, pick a test length that gives Meta room to exit learning (~7 days) plus optimized runtime. Decide it deliberately every time — there is no house default.",
         ),
       audience_type: z
@@ -375,7 +375,7 @@ export const campaignPlanInputSchema = z.object({
           "'regional' = specific US states (pass geo_states). " +
           "'national' = the single country they sell in (pass geo_countries with one code, or omit for US). " +
           "'international' = several countries (pass geo_countries). " +
-          "For an in-person business with no address on file, prefer 'city' when you know the city from the business profile; use request_business_address only when you need a tight radius and no city will do. Building 'local' without an address no longer blocks — it builds and asks for the location at review.",
+          "For an in-person business with no address on file, prefer 'city' when you know the city from the business profile; use show_card with action business_address only when you need a tight radius and no city will do. Building 'local' without an address no longer blocks — it builds and asks for the location at review.",
         ),
       geo_cities: z
         .array(z.object({
@@ -424,7 +424,7 @@ export const campaignPlanInputSchema = z.object({
         .number()
         .int()
         .min(1)
-        .describe("How many ads to test — YOUR decision as the media buyer, grounded in recommend_test_size. max_ads_for_signal is the CLEAN-read ceiling (each ad needs ~25 conversions over the flight to declare a statistically clean winner) — treat it as a REFERENCE, not a hard cap. Decide deliberately from THIS budget and cost per sale: a healthy budget supports many variations; a thin budget reads 1 cleanly, but you MAY still run 2+ ads in a single ad set and let Meta allocate across them for a DIRECTIONAL read (which angle it leans toward) — a legitimate call on a small budget, just know it trades the clean per-ad winner read for breadth. Whatever you pass is what the plan builds, and it must be at least the number of angles you're testing (you can't test more angles than ads). Say the count and the tradeoff to the user in your own words. (Angle count itself is finalized later in the creative phase, from this ad count + signal.)"),
+        .describe("How many ads to test — YOUR decision as the media buyer, grounded in budget with action test_size. max_ads_for_signal is the CLEAN-read ceiling (each ad needs ~25 conversions over the flight to declare a statistically clean winner) — treat it as a REFERENCE, not a hard cap. Decide deliberately from THIS budget and cost per sale: a healthy budget supports many variations; a thin budget reads 1 cleanly, but you MAY still run 2+ ads in a single ad set and let Meta allocate across them for a DIRECTIONAL read (which angle it leans toward) — a legitimate call on a small budget, just know it trades the clean per-ad winner read for breadth. Whatever you pass is what the plan builds, and it must be at least the number of angles you're testing (you can't test more angles than ads). Say the count and the tradeoff to the user in your own words. (Angle count itself is finalized later in the creative phase, from this ad count + signal.)"),
       user_creative_count: z
         .number()
         .int()
@@ -594,11 +594,11 @@ export async function runCampaignPlanEmit({ args, context, decidedChoice = null 
           error: "budget_not_confirmed",
           say_to_user: isUpperFunnel
             ? "Before I build, I need a budget from you. This is an upper-funnel objective, so there's no cost per sale to size it from — in one reply, name the daily budget you'd run for this goal and ask them to confirm it or give their own. Build only after they answer — or if they tell you to pick, call this again with budget_origin 'user_deferred'."
-            : "Before I build, I need a budget from you. Call consult_budget_assessment, then in one reply: name the single daily budget you'd run (the expected-cost end of the recommended range), show the full range so they see the ceiling, and ask them to confirm that number or give their own. Build only after they answer — or if they tell you to pick, call this again with budget_origin 'user_deferred'.",
+            : "Before I build, I need a budget from you. Call budget with action assess, then in one reply: name the single daily budget you'd run (the expected-cost end of the recommended range), show the full range so they see the ceiling, and ask them to confirm that number or give their own. Build only after they answer — or if they tell you to pick, call this again with budget_origin 'user_deferred'.",
         });
       }
 
-      // Resolve the product the same way save_product_details does: the LLM
+      // Resolve the product the same way save_fact with action product does: the LLM
       // often calls this after a bare "yes" / "build it" without re-passing
       // product_id, so fall back to the product in focus this conversation
       // (mentionScope.activeProductId). Without this, a fully-priced product
@@ -657,7 +657,7 @@ export async function runCampaignPlanEmit({ args, context, decidedChoice = null 
         };
       }
       // Creative test sizing. ad_count is the media buyer's DECISION (the number
-      // Blot told the user), grounded in recommend_test_size — the single source
+      // Blot told the user), grounded in budget with action test_size — the single source
       // of truth. It flows to buildSalesPlan (via agreed_ad_count → builderInput)
       // which HONORS it, bounded only by readability, and surfaces any clamp on
       // the brief. The angle count is still decided later in the creative phase
@@ -763,7 +763,7 @@ export async function runCampaignPlanEmit({ args, context, decidedChoice = null 
       // unset → geo_intent null → pipeline defaults to US. The label is the
       // human string for the brief ("Within 25 mi of Berkeley, CA") — the
       // normalized geo carries only lat/lng/codes (see geo_summary in
-      // llmPlanToPlanData). [Phase 4: local w/o address → request_business_address.]
+      // llmPlanToPlanData). [Phase 4: local w/o address → show_card with action business_address.]
       // Prefer the campaign-scoped address the user just confirmed on the address
       // card (persisted to the conversation by the chat-stream route) over the
       // durable Brand Kit address — this is what powers a one-off local radius
@@ -780,7 +780,7 @@ export async function runCampaignPlanEmit({ args, context, decidedChoice = null 
         return JSON.stringify({
           error: "geo_not_decided",
           say_to_user:
-            "Before I build, decide where these ads run — judge ONLINE vs LOCAL from the business (ships a product vs serves people in person). For a local business with no address on file, call request_business_address first, then build with geo_scope 'local' + a radius; otherwise pass geo_scope 'national' (or 'regional'/'international').",
+            "Before I build, decide where these ads run — judge ONLINE vs LOCAL from the business (ships a product vs serves people in person). For a local business with no address on file, call show_card with action business_address first, then build with geo_scope 'local' + a radius; otherwise pass geo_scope 'national' (or 'regional'/'international').",
         });
       }
 

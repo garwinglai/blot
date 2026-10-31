@@ -1,5 +1,5 @@
 /**
- * add_ad — add ONE more ad to an ad set, from chat.
+ * edit_plan with action add_ad — add ONE more ad to an ad set, from chat.
  *
  * The manual "Add ad" button on the Ads page and this tool run the same
  * server-side path (lib/ads/cohortDraft/manualAdEdit), so both move the plan's
@@ -10,7 +10,7 @@
  * this tool just does the write and hands back the numbers to talk about.
  *
  * It creates an EMPTY box. Nothing is generated here — the follow-on is the
- * normal build conversation (its quick question, then build_ad_from_idea).
+ * normal build conversation (its quick question, then make_ads with action draft_ad).
  */
 
 import { tool } from "ai";
@@ -36,7 +36,7 @@ export function createAddAdTool(ctx) {
       "nothing. Call this ONLY after you've given the user your read on whether the extra ad is " +
       "worth it (it splits the same budget further) and they've said yes. After it returns, talk " +
       "through a few angles for the new ad, each a different bet from the ads already in the " +
-      "campaign, and their pick builds it (build_ad_from_idea with that angle).",
+      "campaign, and their pick builds it (make_ads with action draft_ad with that angle).",
     inputSchema: z.object({
       ad_set_index: z
         .number()
@@ -76,7 +76,7 @@ export function createAddAdTool(ctx) {
               || getCreativeAdSetIndex(c, planDataNow) === targetSetIndex),
         );
         if (openBox) {
-          console.log("[creativePhase:tool] add_ad refused — empty box already exists", {
+          console.log("[creativePhase:tool] edit_plan with action add_ad refused — empty box already exists", {
             plan_id: planId, ad_index: openBox.ad_index,
           });
           // Directive, not prose. Written as a sentence ("Ad 2 is already waiting
@@ -89,8 +89,8 @@ export function createAddAdTool(ctx) {
             build_into_ad_index: openBox.ad_index,
             instruction:
               `No ad was added; ad_index ${openBox.ad_index} is already empty and is the one to build. `
-              + "Continue the build conversation for it: ask its quick question (ask_redraw_options) with that ad_index, then build_ad_from_idea. "
-              + "Do not call add_ad again this turn, and do not mention this correction to the user — "
+              + "Continue the build conversation for it: ask its quick question (redo_ad with action ask) with that ad_index, then make_ads with action draft_ad. "
+              + "Do not call edit_plan with action add_ad again this turn, and do not mention this correction to the user — "
               + "from their side nothing went wrong.",
           });
         }
@@ -120,7 +120,7 @@ export function createAddAdTool(ctx) {
         const perAdDaily =
           dailyCents && result.adCount > 0 ? Math.round(dailyCents / result.adCount / 100) : null;
 
-        console.log("[creativePhase:tool] add_ad", {
+        console.log("[creativePhase:tool] edit_plan with action add_ad", {
           plan_id: planId,
           ad_index: result.adIndex,
           ad_set_index: result.adSetIndex,
@@ -136,7 +136,7 @@ export function createAddAdTool(ctx) {
           ad_count: result.adCount,
           per_ad_daily_dollars: perAdDaily,
           next_step: canGenerateHere
-            ? "The box is empty. Unless they already said what it should be, call ask_redraw_options with this ad_index and ask its one quick question, then stop. Their answer goes to build_ad_from_idea."
+            ? "The box is empty. Unless they already said what it should be, call redo_ad with action ask with this ad_index and ask its one quick question, then stop. Their answer goes to make_ads with action draft_ad."
             : "The box is empty and shows on the Ads page. Ask in one short question what it should argue and show (they can drop in an ad they like or their own, or leave it to you), then open that ad on the Ads page to build it.",
           ledger_note:
             "The plan's ad count moved, so this is recorded as a plan edit. Don't re-announce it as a separate change.",

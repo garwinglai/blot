@@ -1,5 +1,5 @@
 /**
- * propose_ad_regeneration — regenerate parts of ONE ad and show them for
+ * redo_ad with action propose — regenerate parts of ONE ad and show them for
  * approval instead of writing them.
  *
  * The consent-gated sibling of apply_field_revision. Same production pipeline
@@ -48,7 +48,7 @@ export function createProposeAdRegenerationTool(ctx) {
       "stays a carousel; a video is their own clip and cannot be redrawn, since Blot makes no video yet). " +
       "ASK FIRST, ONE QUICK QUESTION. When the ask to redraw a picture is bare (the Regenerate-ad " +
       "button, the redraw button on a card, 'regenerate the image', 'try another'), call " +
-      "ask_redraw_options FIRST, ask its question in chat, and STOP. Do NOT call this tool in the same turn. " +
+      "redo_ad with action ask FIRST, ask its question in chat, and STOP. Do NOT call this tool in the same turn. " +
       "Their answer is what to change (quote it in owner_said; anything about the shot also goes in " +
       "image_direction in their words), an image they dropped in to build from (reference_image_name), " +
       "their own finished ad (own_ad_image_name), or 'you decide', which is a full answer: quote it " +
@@ -61,7 +61,7 @@ export function createProposeAdRegenerationTool(ctx) {
       "reference unless the result comes back with reference_used true. " +
       "PARTS KEEP THE ANGLE, THE ENTIRE AD CAN CHANGE IT. A redo of the picture or some lines is a " +
       "variation arguing the same thing: never ask about the angle. 'Regenerate the entire ad' reopens " +
-      "it: call ask_redraw_options with whole_ad true and stop, then call this with regenerate_media, " +
+      "it: call redo_ad with action ask with whole_ad true and stop, then call this with regenerate_media, " +
       "every copy field, owner_said, and new_angle true unless they kept the argument. " +
       "Do NOT call it to answer a QUESTION. 'Why did you pick that headline?', 'is this too " +
       "long?', 'what does CTR mean' — answer in prose. Every call spends the user's credits, so " +
@@ -230,7 +230,7 @@ export function createProposeAdRegenerationTool(ctx) {
           return JSON.stringify({ error: "reference_needs_a_single_image", hint: "Nothing was generated. A carousel is redrawn from its own cards, not from an ad they shared. Tell them, and ask what they want different on the cards instead." });
         }
 
-        console.log("[creativePhase:tool] propose_ad_regeneration", {
+        console.log("[creativePhase:tool] redo_ad with action propose", {
           plan_id: planId, ad_index: resolvedIndex, fields: copyFields, media: !!regenerate_media,
           reference: use_reference || null,
         });
@@ -353,7 +353,7 @@ export function createProposeAdRegenerationTool(ctx) {
         });
       } catch (err) {
         clearImageProgress(ctx);
-        console.error("[creativePhase:tool] propose_ad_regeneration failed", { plan_id: planId, err: err?.message });
+        console.error("[creativePhase:tool] redo_ad with action propose failed", { plan_id: planId, err: err?.message });
         return JSON.stringify({ error: err?.message || "propose_ad_regeneration_failed" });
       }
     },

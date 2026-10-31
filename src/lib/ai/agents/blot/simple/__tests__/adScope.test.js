@@ -18,7 +18,7 @@ describe("telling one picture apart from a campaign", () => {
   });
 
   it("sends a picture request to the studio, with no money questions", () => {
-    expect(idle()).toMatch(/generate_ad/);
+    expect(idle()).toMatch(/make_ads/);
     expect(idle()).toMatch(/No budget, break-even, audience or objective talk/);
   });
 
@@ -26,10 +26,10 @@ describe("telling one picture apart from a campaign", () => {
     expect(buildAdScopeBlock(true)).toMatch(/belongs to it/);
   });
 
-  it("talks the angles through itself, passes the pick to generate_ad, and never writes the words", () => {
+  it("talks the angles through itself, passes the pick to make_ads, and never writes the words", () => {
     expect(idle()).toMatch(/A short reply to your own question answers that question/);
     expect(idle()).toMatch(/You're a senior media buyer/);
-    expect(idle()).toMatch(/generate_ad with the chosen angles/);
+    expect(idle()).toMatch(/make_ads with the chosen angles/);
     expect(idle()).not.toMatch(/propose_ad_ideas|idea_numbers|\$\{/);
     expect(idle()).toMatch(/free creation/);
     expect(idle()).toMatch(/never write them yourself/);

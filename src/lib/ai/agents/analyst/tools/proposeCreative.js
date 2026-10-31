@@ -1,7 +1,7 @@
 /**
- * propose_creative tool — the COMMIT step of a creative refresh, or of a new angle in its own ad set.
+ * add_ad_to_campaign tool — the COMMIT step of a creative refresh, or of a new angle in its own ad set.
  *
- * Generation is separate and universal (generate_ad / edit_image, the normal save-to-library image
+ * Generation is separate and universal (make_ads / edit_image, the normal save-to-library image
  * card). This tool does NOT generate. Once the owner has okayed a generated creative, call this with
  * the chosen image's id + the copy + the ad set, and it surfaces a standard campaign-action approval
  * card (CampaignActionApprovalCard renders the add_creative case). Approve → execute route →
@@ -82,23 +82,23 @@ export function createProposeCreativeTool(context) {
   return tool({
     description:
       "Add an already-generated creative to a live ad set — the COMMIT step, called once the owner " +
-      "okays the creative. Does NOT generate (use generate_ad / edit_image for that). For a single-image " +
+      "okays the creative. Does NOT generate (use make_ads / edit_image for that). For a single-image " +
       "ad, pass the chosen image's id + headline. For a CAROUSEL, pass `cards` (2–10, each its own image " +
       "id + headline) and leave image_id/headline off — `message` is the shared primary text. Also pass " +
       "the ad set and copy. This surfaces a confirm step; on approval the ad is added. Adding a fresh ad " +
       "RESTARTS the ad set's learning phase (warned on the card).\n\n" +
       // Format is YOUR call from the creative + the message — not a rulebook.
       // For a VIDEO ad, pass video_asset_id (an existing clip in the library);
-      // generate_ad makes images, not video, so a video here uses a clip the
+      // make_ads makes images, not video, so a video here uses a clip the
       // owner already has.
       "FORMATS this tool can add: " + compactFormatMenu(["image", "video", "carousel"]) +
       ". You decide which fits — don't default to a single image out of habit. For a VIDEO ad, pass " +
-      "video_asset_id (a clip already in the owner's library — generate_ad makes images, not video). For a " +
+      "video_asset_id (a clip already in the owner's library — make_ads makes images, not video). For a " +
       "CAROUSEL, pass cards. Otherwise pass image_id for a single image.",
     inputSchema: z.object({
       ad_set_id: z.string().describe("Meta ad set ID to add the creative to (the recommended entity)"),
       ad_set_name: z.string().describe("Ad set name, for the card"),
-      image_id: z.string().optional().describe("Single-image ad: the chosen generated image's id (from generate_ad's result, NOT its URL). Omit when passing `cards` or `video_asset_id`."),
+      image_id: z.string().optional().describe("Single-image ad: the chosen generated image's id (from make_ads's result, NOT its URL). Omit when passing `cards` or `video_asset_id`."),
       video_asset_id: z.string().optional().describe("Video ad: the asset id of a clip already in the owner's library (one they uploaded or shared). Runs the clip as a video ad. Omit for image/carousel."),
       headline: z.string().optional().describe("Single-image or video ad: the headline. Omit when passing `cards` (headlines live per-card)."),
       cards: z

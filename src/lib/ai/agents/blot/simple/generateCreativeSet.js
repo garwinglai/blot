@@ -6,8 +6,8 @@
  * reused verbatim) and calls this ONCE when it and the user are aligned on the
  * directions. This does NOT generate anything — it seeds the empty ad boxes
  * (one per ad, tagged with its angle) and moves the phase to "building", where
- * build_ad_from_idea fills one and generate-all
- * (generate_remaining_creatives) fills the rest.
+ * make_ads with action draft_ad fills one and generate-all
+ * (make_ads with action draft_rest) fills the rest.
  *
  * Division of labor (CLAUDE.md "deterministic over AI"): the LLM owns the
  * creative STRATEGY (which angles). The ad COUNT is the plan's number — we
@@ -48,7 +48,7 @@ export function createLockCreativeAnglesTool(ctx) {
 
   return tool({
     description:
-      "Lock in the creative angles. Call this once you and the user are aligned on the directions to test — each grounded in a real anchor from [ANCHORS], each owning a DISTINCT buyer reason and a UNIQUE angle_strategy. You don't need to nail the per-angle ad split: the plan's ad count is authoritative and gets distributed across your angles automatically. This seeds the empty ad boxes into the Creatives editor and opens the building step — it does NOT generate anything yet. Right after, offer to build them: generate_remaining_creatives writes and draws every ad. Keep your reply for this turn brief ('Locked in. Want me to build them?').",
+      "Lock in the creative angles. Call this once you and the user are aligned on the directions to test — each grounded in a real anchor from [ANCHORS], each owning a DISTINCT buyer reason and a UNIQUE angle_strategy. You don't need to nail the per-angle ad split: the plan's ad count is authoritative and gets distributed across your angles automatically. This seeds the empty ad boxes into the Creatives editor and opens the building step — it does NOT generate anything yet. Right after, offer to build them: make_ads with action draft_rest writes and draws every ad. Keep your reply for this turn brief ('Locked in. Want me to build them?').",
     inputSchema: z.object({
       rationale: z.string().min(20)
         .describe("Why this overall angle set — what anchors, learnings, and constraints drove it."),

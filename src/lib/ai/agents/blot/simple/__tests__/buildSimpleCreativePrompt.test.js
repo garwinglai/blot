@@ -12,7 +12,7 @@ describe("buildSimpleCreativePrompt — creative-phase behavior", () => {
     expect(prompt).toContain("LOCK ONLY WITH EXPLICIT AGREEMENT");
     expect(prompt).toContain("EVERY AD BUILDS IN THE EDITOR");
     expect(prompt).not.toContain("generate_creative");
-    expect(prompt).toContain("generate_remaining_creatives");
+    expect(prompt).toContain("make_ads with action draft_rest");
     // opens with Blot's one prompt
     expect(prompt).toContain("working inside this owner's business");
   });

@@ -77,7 +77,7 @@ describe("renderPlanPromise", () => {
    */
   it("says the ids are handles for the tool and never for the owner", () => {
     const out = renderPlanPromise(built());
-    expect(out).toMatch(/HANDLES FOR settle_plan_item AND NOTHING ELSE/);
+    expect(out).toMatch(/HANDLES FOR edit_plan with action settle AND NOTHING ELSE/);
     expect(out).toMatch(/Never write one in a message to the owner/);
   });
 
@@ -89,7 +89,7 @@ describe("renderPlanPromise", () => {
    * with", on a draft that had never launched. A block describing a record as immutable reads as
    * forbidding the tool that changes it.
    */
-  it("moves the goal only on the owner's word, and never reads as forbidding revise_goal", () => {
+  it("moves the goal only on the owner's word, and never reads as forbidding edit_plan with action goal", () => {
     const out = renderPlanPromise(built());
     expect(out).not.toContain("never edited since");
     expect(out).toMatch(/moves only on the owner's approval/);
@@ -118,7 +118,7 @@ describe("renderPlanPromise", () => {
   });
 
   /**
-   * ⚠️ THE ID IS WHAT settle_plan_item TAKES, so it has to be on screen beside the item. Without it
+   * ⚠️ THE ID IS WHAT edit_plan with action settle TAKES, so it has to be on screen beside the item. Without it
    * a model would have to repeat the problem sentence back verbatim to close one.
    */
   it("prints each item with the id that closes it", () => {

@@ -188,7 +188,7 @@ describe("annotateReferenceableImages", () => {
       assets: [{ label: "LeoBed.jpg", url: "https://x/leo.jpg" }],
     });
     expect(out).toContain("#LeoBed.jpg: https://x/leo.jpg");
-    expect(out).toContain("upscale_image");
+    expect(out).toContain("edit_image with action upscale");
   });
 
   it("surfaces the latest creative as the default edit target for bare references", () => {

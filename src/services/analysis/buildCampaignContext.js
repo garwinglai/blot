@@ -108,7 +108,7 @@ export async function buildStrategyLedgerContext(supabase, userId, campaignId) {
       metaId ? fetchCampaignHealthData(supabase, userId, [metaId]) : Promise.resolve({}),
       // The product this campaign sells. Its ID has to be IN the prompt: a mid-flight
       // creative refresh needs to name the product to generate an ad of it, and
-      // consult_product_catalog reports has_image without ever returning a URL. With no
+      // read_business with action products reports has_image without ever returning a URL. With no
       // id to pass, the model scavenges whatever image URL is in reach — which is how a
       // brand logo ended up rendered as the product.
       campaign.product_id
@@ -536,7 +536,7 @@ function fmtActions(actions) {
 
 // The non-executable ledger (checks, questions, manual tasks) with their state, so the pinned
 // analyst knows what it's still waiting on — and what's already answered, so it never re-asks.
-// When the owner answers/confirms/finishes one of the OPEN items, call record_analysis_outcome.
+// When the owner answers/confirms/finishes one of the OPEN items, call resolve_item with action ledger.
 //
 // ⚠️ EACH OPEN ITEM CARRIES ITS ID. Without it, an answer given in a chat the owner did not open
 // from the card had no row to land on: the tool only knew the card that opened the chat, so the
@@ -546,7 +546,7 @@ export function fmtLedger(ledger) {
   const resolved = ledger.filter((l) => l.status === "answered" || l.status === "completed");
   let s = "";
   if (open.length) {
-    s += `\nOpen checks/questions Blot is waiting on (when the owner answers one, restate it and ask to save, then record with record_analysis_outcome only after they agree — never in the same turn; pass that item's ledgerItemId unless the owner opened the chat from its card):\n`;
+    s += `\nOpen checks/questions Blot is waiting on (when the owner answers one, restate it and ask to save, then record with resolve_item with action ledger only after they agree — never in the same turn; pass that item's ledgerItemId unless the owner opened the chat from its card):\n`;
     for (const l of open) s += `- [${l.kind}] ${l.title}${l.detail ? `: ${l.detail}` : ""}${l.id ? ` (ledgerItemId: ${l.id})` : ""}\n`;
   }
   if (resolved.length) {
@@ -571,7 +571,7 @@ function describeDecision(d) {
   switch (d.action_type) {
     case "scale":
     case "reduce": {
-      // The scale_budget tool runs BOTH directions, so `scale` rows carry real cuts
+      // The change_campaign with action scale tool runs BOTH directions, so `scale` rows carry real cuts
       // (verified live: a row with increase_pct -20, $77.76 → $62.21). Read the
       // direction off the numbers, never off the verb — calling a cut a raise would
       // put a false move in the record Blot reasons from.
@@ -659,7 +659,7 @@ function fmtDecisionOutcome(d) {
 }
 
 // The product this campaign sells, with its id. Generating an ad needs the id, not the
-// name: generate_ad resolves the real catalog photo from it. Without this line the model
+// name: make_ads resolves the real catalog photo from it. Without this line the model
 // has no id to pass and reaches for whatever image URL is nearby (the brand logo), which
 // then gets rendered AS the product.
 function fmtCampaignProduct(p) {
@@ -676,7 +676,7 @@ function fmtCampaignProduct(p) {
       + " send buyers to a different page than the one selling this product is a real defect,"
       + " not a detail.";
   }
-  s += "\nTo generate an ad for this product, pass this product_id to generate_ad and leave product_image_urls off — its real photo is pulled server-side. Never pass the brand logo or an existing ad's image as the product image; whatever you put there is rendered as the product itself.";
+  s += "\nTo generate an ad for this product, pass this product_id to make_ads and leave product_image_urls off — its real photo is pulled server-side. Never pass the brand logo or an existing ad's image as the product image; whatever you put there is rendered as the product itself.";
   return s;
 }
 

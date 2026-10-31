@@ -79,7 +79,7 @@ export function renderPlanPromise(planData, { isLive = false, currency = "USD" }
      * as what this campaign launched with", on a draft that had never launched. A block describing
      * a record as immutable will be read as forbidding the tool that changes it.
      */
-    `The goal moves only on the owner's approval: revise_goal shows them a card with the old and new goal, and nothing changes until they approve it. Never tell them the goal is locked in, and never say it has changed before they approve.`,
+    `The goal moves only on the owner's approval: edit_plan with action goal shows them a card with the old and new goal, and nothing changes until they approve it. Never tell them the goal is locked in, and never say it has changed before they approve.`,
     "",
     `GOAL: ${money(c.goal_cost_per_result_cents)} per ${noun}${c.goal_roas ? ` (${c.goal_roas}x return on ad spend)` : ""}${c.goal_cost_basis ? `, resting on ${c.goal_cost_basis.replace(/_/g, " ")}` : ""}. What you aim for and are graded against.`,
     c.goal_cost_why ? `  Why: ${c.goal_cost_why}` : null,
@@ -110,7 +110,7 @@ export function renderPlanPromise(planData, { isLive = false, currency = "USD" }
   ];
 
   /**
-   * ⚠️ THE ID IS PRINTED BECAUSE IT IS HOW AN ITEM GETS CLOSED. settle_plan_item takes it, and a
+   * ⚠️ THE ID IS PRINTED BECAUSE IT IS HOW AN ITEM GETS CLOSED. edit_plan with action settle takes it, and a
    * model matching on the problem SENTENCE instead would mean repeating 80 characters back
    * verbatim to mark one handled. See planOpenItems.
    *
@@ -122,7 +122,7 @@ export function renderPlanPromise(planData, { isLive = false, currency = "USD" }
    * handle will be spoken.
    */
   const items = readOpenItems(planData);
-  const ID_RULE = "⚠️ THE [fix:N] AND [open:N] TAGS ARE HANDLES FOR settle_plan_item AND NOTHING ELSE. Never write one in a message to the owner — say the thing itself (\"the load time\", \"how long a subscriber stays\"), which is what they would call it. An id in their reply reads as a leaked internal reference, because it is one.";
+  const ID_RULE = "⚠️ THE [fix:N] AND [open:N] TAGS ARE HANDLES FOR edit_plan with action settle AND NOTHING ELSE. Never write one in a message to the owner — say the thing itself (\"the load time\", \"how long a subscriber stays\"), which is what they would call it. An id in their reply reads as a leaked internal reference, because it is one.";
   const row = (r) => `- [${r.id}] ${r.what}${r.next ? ` → ${r.next}` : ""}`;
   const section = (kind, heading, empty) => {
     const of = items.filter((r) => r.kind === kind);
@@ -140,9 +140,9 @@ export function renderPlanPromise(planData, { isLive = false, currency = "USD" }
       lines.push(...done.map((r) => `- [${r.id}] ${r.what} — ${r.settled.how}`));
     }
   };
-  section("fix", `TO FIX BEFORE LAUNCH — what you told them was wrong, in the words they read${isLive ? " (this campaign is already live, so these launched unresolved)" : ""}. Each one that is genuinely dealt with goes through settle_plan_item:`,
+  section("fix", `TO FIX BEFORE LAUNCH — what you told them was wrong, in the words they read${isLive ? " (this campaign is already live, so these launched unresolved)" : ""}. Each one that is genuinely dealt with goes through edit_plan with action settle:`,
     "TO FIX BEFORE LAUNCH: nothing outstanding.");
-  section("open", "STILL OPEN — what nobody has answered, and what each would change. An answer from the owner closes one through settle_plan_item:",
+  section("open", "STILL OPEN — what nobody has answered, and what each would change. An answer from the owner closes one through edit_plan with action settle:",
     "STILL OPEN: nothing outstanding.");
   return lines.filter((l) => l !== null).join("\n");
 }

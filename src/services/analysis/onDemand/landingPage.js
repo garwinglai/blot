@@ -125,7 +125,7 @@ export function destinationKey(url) {
  */
 
 // Short-TTL scrape cache. Three callers can now want the SAME page inside one turn — the
-// analyzer's audit, the plan-time destination check, and inspect_landing_page / inspect_website —
+// analyzer's audit, the plan-time destination check, and page with action read_ad_page / page with action read —
 // and a Firecrawl fetch with a full-page screenshot is the expensive part of all three. We cache
 // the in-flight PROMISE (not just the result) so concurrent callers share one fetch instead of
 // racing three. A rejected scrape is evicted immediately: caching a failure for 10 minutes would
@@ -142,7 +142,7 @@ export function clearScrapeCache() {
 /**
  * Scrape a URL to the page's text + tiled full-page screenshots of BOTH viewports — the shared
  * primitive behind auditLandingPage (the panel, the campaign build and the analyzer all reach it
- * through there) and the in-chat inspect_landing_page / inspect_website tools (DRY).
+ * through there) and the in-chat page with action read_ad_page / page with action read tools (DRY).
  *
  * Both viewports, because a page fails differently on each and Blot is asked about both. Phone is
  * where nearly every ad click lands, so it leads and gets the deeper read; desktop catches the

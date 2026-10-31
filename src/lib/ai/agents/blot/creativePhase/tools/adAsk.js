@@ -45,14 +45,14 @@ export function wholeAdAsk({ currentAngle = null, adNumber = null } = {}) {
     + `Do not list or invent angles yourself. Their own ad is a separate choice from an ad they like: keep both. Like: ${like} ${NO_PLUMBING}`;
 }
 
-/** How each kind of answer reaches propose_ad_regeneration. */
-export const REGEN_ANSWERS = "Their answer goes to propose_ad_regeneration with regenerate_media true: what they described "
+/** How each kind of answer reaches redo_ad with action propose. */
+export const REGEN_ANSWERS = "Their answer goes to redo_ad with action propose with regenerate_media true: what they described "
   + "as image_direction (their words quoted); an image they dropped in to build from as reference_image_name with "
   + "use_reference ('exact' when they want it copied, else 'inspired'); their own finished ad as own_ad_image_name; "
   + "'up to you' as owner_said; on a carousel, the one card they named as card_number.";
 
-/** How each kind of answer reaches build_ad_from_idea. */
-export const BUILD_ANSWERS = "Their answer goes to build_ad_from_idea: what they said quoted in owner_said, the angle "
+/** How each kind of answer reaches make_ads with action draft_ad. */
+export const BUILD_ANSWERS = "Their answer goes to make_ads with action draft_ad: what they said quoted in owner_said, the angle "
   + "you settled with them in angle (on 'you pick', the one you would bet on), a picture you agreed in picture; an image to build from as reference_image_name with reference_mode; their own finished ad as "
   + "own_ad_image_name; another take on one of the campaign's ads ('like Ad 2 but different') as new_take_on_ad; "
   + "'you pick' with your own angle. When they want ideas to pick from, talk the angles through with them first.";

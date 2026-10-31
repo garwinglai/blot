@@ -1,5 +1,5 @@
 /**
- * compose_images tool — combine two attached images into one: place the subject
+ * edit_image with action compose tool — combine two attached images into one: place the subject
  * (a product, object, or person) from one image into the background/scene from
  * another, fitting it in structurally (scale, perspective, lighting, shadows).
  *
@@ -32,7 +32,7 @@ export function createComposeImagesTool(context) {
       "merged, e.g. 'put this product in this background', 'place the bottle on " +
       "this table'. Pass the subject image's URL and the background image's URL. " +
       "For building an ad around a product with a generated scene (no background " +
-      "image), use generate_ad instead.",
+      "image), use make_ads instead.",
     inputSchema: z.object({
       subject_image_url: z.string().url().describe(
         "URL of the image whose subject (product/object/person) is placed into the scene.",
@@ -49,7 +49,7 @@ export function createComposeImagesTool(context) {
       ),
     }),
     execute: async ({ subject_image_url, background_image_url, prompt, headline }) => {
-      // ⚠️ GATED 2026-08-16, same hole as generate_ad and replicate_ad: a
+      // ⚠️ GATED 2026-08-16, same hole as make_ads and make_ads with action copy_reference: a
       // composition carries a headline and is an ad, so it earns the same check.
       const result = await renderCreativeChecked({
         advertiser: context?.brandKit?.business_name || null,

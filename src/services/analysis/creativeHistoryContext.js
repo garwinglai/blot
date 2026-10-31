@@ -95,7 +95,7 @@ export async function buildCreativeHistoryContext(supabase, userId, liveAds = []
 
     const untracked = ads.filter((a) => !genomeByAd[String(a.id)]).length;
     if (untracked) {
-      s += `\nNote: ${untracked} of these ads predate angle tracking, so their angle isn't recorded. Read the ad copy above (and look at the creative with view_running_creative) before assuming what they tested.`;
+      s += `\nNote: ${untracked} of these ads predate angle tracking, so their angle isn't recorded. Read the ad copy above (and look at the creative with read_campaign with action look_at_ads) before assuming what they tested.`;
     }
     return s;
   } catch (err) {

@@ -1,5 +1,5 @@
 /**
- * recheck_landing_page — read the page AGAIN, keep the result, and say what moved.
+ * page with action recheck — read the page AGAIN, keep the result, and say what moved.
  *
  * ⚠️ THIS IS THE TOOL THAT LETS A PAGE FIX BE FINISHED. Live on blot.dev: the owner clicked Next on
  * "Fix the page to capture leads", made the change, came back and said "i fixed it - can you
@@ -7,16 +7,16 @@
  * who had just asked for it. The card stayed open, because nothing in chat could produce the new
  * read that would close it.
  *
- * `inspect_landing_page` was already there and is not this. It hands the model a page to LOOK at
+ * `page with action read_ad_page` was already there and is not this. It hands the model a page to LOOK at
  * and leaves nothing behind: no row, no verdict, no findings, nothing the report or the panel or
- * the card can point at, and nothing to compare against. `open_page_analysis` is the other half of
+ * the card can point at, and nothing to compare against. `page with action open_analyzer` is the other half of
  * the same gap — it hands the OWNER the panel, which is right when they are asking for a first read
  * and wrong when they have already done the work and want it checked.
  *
  * So this goes through `resolvePageAudit` with reuse OFF: the same engine as the panel, the campaign
  * build and the analyzer, storing a new `landing_page_audits` row. That row is what the report, the
  * card and the panel all move onto — and once Blot can see the new findings beside the old ones, it
- * can tell the owner what actually changed and complete the card with record_analysis_outcome.
+ * can tell the owner what actually changed and complete the card with resolve_item with action ledger.
  *
  * ⚠️ IT DOES NOT DECIDE WHETHER THE FIX WORKED — the model does, from both lists.
  * The comparison returned here is only what can be counted without reading: the verdict, the counts,
@@ -78,7 +78,7 @@ export function createRecheckLandingPageTool(context = {}) {
       + "Use it when the owner says they have CHANGED the page (\"I fixed it\", \"I added the reviews\", \"try it now\") "
       + "or asks you to re-check a page you have already read. It stores a fresh analysis and returns it beside the "
       + "previous one so you can say exactly what moved. Do NOT use it for a first read of a page nobody has looked at "
-      + "(that is open_page_analysis), and do not use it to answer a general question about a page you can already see.",
+      + "(that is page with action open_analyzer), and do not use it to answer a general question about a page you can already see.",
     inputSchema: z.object({
       url: z
         .string()
@@ -142,7 +142,7 @@ export function createRecheckLandingPageTool(context = {}) {
           reuse: false,
         });
       } catch (err) {
-        console.warn("[recheck_landing_page] read failed:", String(target).slice(0, 80), err.message);
+        console.warn("[page with action recheck] read failed:", String(target).slice(0, 80), err.message);
         return { ok: false, error: "read_failed", message: "Could not open that page just now." };
       }
 
@@ -161,7 +161,7 @@ export function createRecheckLandingPageTool(context = {}) {
 
       const previous = summarize(previousRow);
       dogfoodLog(
-        `[BLOT DOGFOOD] recheck_landing_page: ${target}`
+        `[BLOT DOGFOOD] page with action recheck: ${target}`
         + `${changed ? ` — owner says: "${String(changed).slice(0, 80)}"` : ""}`
         + ` — ${previous ? `was ${previous.verdict}/${previous.finding_count} findings, ` : "no prior read, "}`
         + `now ${current.verdict}/${current.finding_count} findings — row ${result.row?.id || "NOT STORED"}`,
@@ -192,7 +192,7 @@ export function createRecheckLandingPageTool(context = {}) {
           }
           : null,
         note: previous
-          ? "Compare the two findings lists yourself and tell the owner what actually changed. A finding missing from `current` is fixed; one still there is not, however it is worded now. If their change landed, complete the card with record_analysis_outcome."
+          ? "Compare the two findings lists yourself and tell the owner what actually changed. A finding missing from `current` is fixed; one still there is not, however it is worded now. If their change landed, complete the card with resolve_item with action ledger."
           : "There is no earlier read of this page to compare against, so report this as a first read rather than as a before/after.",
       };
     },

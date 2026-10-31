@@ -1,5 +1,5 @@
 /**
- * build_ad_from_idea: build one of a campaign draft's ads from the angle Blot and the owner settled
+ * make_ads with action draft_ad: build one of a campaign draft's ads from the angle Blot and the owner settled
  * in chat (or Blot's own, on "you pick": one angle engine, owner call 2026-10-30, the chat comes up
  * with every angle). The ad writer writes it into the ad, and the same background build the campaign
  * uses draws it on the v2 road: the ad shows its loading state, the page its generating panel, and
@@ -35,7 +35,7 @@ const NO_ANGLE = "Pass the angle: the one you and the owner settled for this ad,
 export function createBuildAdFromIdeaTool(ctx) {
   return tool({
     description:
-      "Build one ad on the campaign draft from their answer to the quick question (ask_redraw_options): what they said "
+      "Build one ad on the campaign draft from their answer to the quick question (redo_ad with action ask): what they said "
       + "(owner_said), an image to build from (reference_image_name), their own finished ad (own_ad_image_name), or "
       + "or 'you pick'. Pass the angle you and the owner settled (on 'you pick', the one you would bet on), unless the ad is their own "
       + "finished ad, a copy of a reference, or another take on one of the campaign's ads. "
@@ -60,7 +60,7 @@ export function createBuildAdFromIdeaTool(ctx) {
       // "Ask Blot to build it" is never their answer: what the ad should be is asked first.
       if (isButtonBuild(ctx?.userMessage) && !chosen && !reference_image_name && !own_ad_image_name) return ASK_FIRST(false);
       const draft = await loadDraftAdScope(ctx, { adIndex: Number.isInteger(ad_index) ? ad_index : null });
-      if (!draft) return JSON.stringify({ error: "no_draft_in_scope", hint: "There's no campaign draft here. Outside a campaign, use generate_ad." });
+      if (!draft) return JSON.stringify({ error: "no_draft_in_scope", hint: "There's no campaign draft here. Outside a campaign, use make_ads." });
       if (draft.error) return JSON.stringify({ error: draft.error });
       if (draft.adIndex == null) return NO_OPEN_AD;
 

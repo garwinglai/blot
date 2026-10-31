@@ -4,7 +4,7 @@
  * Tool results never reach the model on a later turn — toMessages() rebuilds the
  * history from role + content and drops everything else — so Blot has no record
  * of a search it ran three turns ago. Left alone it silently re-runs
- * research_competitor_ads mid-build (a fresh PAID Ad Library pull), and every
+ * research with action competitor_ads mid-build (a fresh PAID Ad Library pull), and every
  * run stamps research_results onto that turn's message, so the "View N
  * competitor ads" card renders again on a turn where the user never asked for
  * research. That is the lingering-panel bug: not a stale card, a second real
@@ -149,7 +149,7 @@ export function renderPriorResearchBlock(priorResearch) {
   return [
     "[COMPETITOR RESEARCH ALREADY RUN THIS CHAT]",
     ...lines,
-    "These are already pulled and still on screen: the user opens them any time from the Research panel in the sidebar. Do NOT call research_competitor_ads again for a search listed above — it spends another paid pull and drops a second identical card into the chat, which reads as a bug. Call it only for a genuinely new keyword, market, or format the user asks for. If you need a closer look at one of these ads, ask the user to drag it from the Research panel into the chat.",
+    "These are already pulled and still on screen: the user opens them any time from the Research panel in the sidebar. Do NOT call research with action competitor_ads again for a search listed above — it spends another paid pull and drops a second identical card into the chat, which reads as a bug. Call it only for a genuinely new keyword, market, or format the user asks for. If you need a closer look at one of these ads, ask the user to drag it from the Research panel into the chat.",
     "A search NOT listed above has not been run, or ran and came back empty. Either way, if the user asks for it, RUN IT — never tell them a search is pointless to retry.",
   ].join("\n");
 }

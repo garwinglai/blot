@@ -57,7 +57,7 @@ export const NO_PRICE = "Nothing found prices a result on this campaign: no past
 export async function recordStrategy({
   supabase, userId, conversationId, conversation, productId, strategy: proposed, industry = null, currency = "USD", transcript = [],
   readers = defaultReaders, price = priceCampaign, nowIso = new Date().toISOString(),
-  // false prices and checks the strategy and saves nothing: how revise_goal shows the goal a
+  // false prices and checks the strategy and saves nothing: how edit_plan with action goal shows the goal a
   // changed close rate, price or margin would give, before the owner has approved it.
   persist = true,
 }) {
@@ -67,7 +67,7 @@ export async function recordStrategy({
   // strategy passed the $1,800 price as a lead's worth, and every lead was judged as a sale.
   const { ads, fix } = adsFor(conversation, productId, proposed.ads, proposed.owner_ideas);
   if (fix) return { recorded: false, fix_these: fix };
-  // An owner's own goal (revise_goal) outlives Blot revising the strategy, for as long as the
+  // An owner's own goal (edit_plan with action goal) outlives Blot revising the strategy, for as long as the
   // campaign buys the same result: a goal per lead means nothing on a sales campaign.
   const prior = currentStrategy(readStrategyRecord(conversation, { productId }))?.strategy;
   const strategy = withSourcedFindings({

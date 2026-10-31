@@ -1,5 +1,5 @@
 /**
- * search_interests tool — resolve plain interest terms to real Meta interest
+ * meta_setup with action interests tool — resolve plain interest terms to real Meta interest
  * refs {id, name} with audience size, so Blot can pick targeting DURING the chat
  * and carry the chosen interests into a plan-update (add_ad_set) proposal.
  *
@@ -48,7 +48,7 @@ export function createSearchInterestsTool(context) {
         };
       }
       const unique = [...new Set((terms || []).map((t) => (t || "").trim()).filter(Boolean))].slice(0, 6);
-      console.info(`[chat:flow] search_interests terms=${JSON.stringify(unique)}`);
+      console.info(`[chat:flow] meta_setup with action interests terms=${JSON.stringify(unique)}`);
       const results = [];
       for (const term of unique) {
         try {
@@ -59,12 +59,12 @@ export function createSearchInterestsTool(context) {
           });
         } catch (err) {
           // Fail-open per term so one bad lookup never blocks the others.
-          console.warn(`[chat:flow] search_interests term="${term}" FAILED:`, err?.message);
+          console.warn(`[chat:flow] meta_setup with action interests term="${term}" FAILED:`, err?.message);
           results.push({ term, matches: [] });
         }
       }
       console.info(
-        `[chat:flow] search_interests results=`
+        `[chat:flow] meta_setup with action interests results=`
         + JSON.stringify(results.map((r) => ({ term: r.term, top: r.matches[0]?.name || "none", n: r.matches.length }))),
       );
       return { results };

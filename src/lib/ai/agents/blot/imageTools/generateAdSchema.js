@@ -1,5 +1,5 @@
 /**
- * generate_ad's inputs, its one question, and what it hands back. The chat passes what the owner
+ * make_ads's inputs, its one question, and what it hands back. The chat passes what the owner
  * said; the ad itself is written by the one writer (makeChatAds).
  */
 import { z } from "zod";
@@ -37,7 +37,7 @@ export const ASK_FIRST =
 const SAY =
   "Each picture shows on its own card. Under it, say in one line what the ad argues, then give its copy exactly as written here "
   + "(primary text, headline, description, button) as a short list. Never rewrite it. On a live campaign these are the words "
-  + "propose_creative gets once the owner says to push it.";
+  + "add_ad_to_campaign gets once the owner says to push it.";
 // ⚠️ OUTSIDE A CAMPAIGN THE ADS ARE IMAGES (owner call 2026-10-02): no copy was written, so none is shown.
 const SAY_IMAGE = "Each picture shows on its own card. Under it, say in one line what the ad argues. There is no copy: the owner asked for the image, so never write a headline, primary text or button for it.";
 

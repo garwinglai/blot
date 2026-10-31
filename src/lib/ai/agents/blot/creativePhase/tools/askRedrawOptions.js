@@ -1,5 +1,5 @@
 /**
- * ask_redraw_options: the one quick question before Blot makes or remakes a draft ad's picture.
+ * redo_ad with action ask: the one quick question before Blot makes or remakes a draft ad's picture.
  *
  * Clicking Regenerate is not a brief, and a blind re-roll spends the owner's credits to land
  * somewhere they did not choose. So Blot asks first, in chat, where they can answer in a sentence,
@@ -30,7 +30,7 @@ export function createAskRedrawOptionsTool(ctx) {
       + "CALL IT FIRST when the ask is bare: the Regenerate-ad button, the redraw button on an approval card, "
       + "'regenerate the image', 'try another', or building an ad that has nothing yet ('Let's build Ad 4'). "
       + "SKIP IT when they already said what they want, dropped in an image for it, or said 'you pick': go straight "
-      + "to propose_ad_regeneration (or build_ad_from_idea for an ad not built yet). Copy-only redos need no ask.",
+      + "to redo_ad with action propose (or make_ads with action draft_ad for an ad not built yet). Copy-only redos need no ask.",
     // ⚠️ NO `reason` FIELD: the model wrote its opener into it and both printed.
     inputSchema: z.object({
       ad_index: z.number().int().min(0).optional(),
@@ -49,7 +49,7 @@ export function createAskRedrawOptionsTool(ctx) {
         if (!box) return JSON.stringify({ error: "ad_index_not_found", ad_index: adIndex });
         const currentAngle = box?.angle?.label || null;
         const siblingAngles = (draft?.creatives || []).filter((c) => c?.ad_index !== adIndex && c?.angle?.label).map((c) => c.angle.label);
-        // An ad not built yet is a new ad: what it argues and what it shows, then build_ad_from_idea.
+        // An ad not built yet is a new ad: what it argues and what it shows, then make_ads with action draft_ad.
         // ⚠️ NOT A BUILT AD SWITCHED TO A CAROUSEL (live test 2026-10-05): its old picture is card 1 and
         // it is short of cards, so it read as unbuilt and Blot asked about a whole new ad. It needs
         // its cards, which the carousel redo writes.

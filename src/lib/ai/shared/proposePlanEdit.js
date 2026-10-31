@@ -1,5 +1,5 @@
 /**
- * propose_plan_edit tool — surface a confirm step for a plan change.
+ * edit_plan with action propose tool — surface a confirm step for a plan change.
  *
  * The AI calls this whenever the user asks to change anything about a plan that
  * already exists. The tool runs the proposed change(s) through the deterministic
@@ -34,7 +34,7 @@ const ALLOWED_FIELDS = new Set([
   "audience.type",
   "audience.description",
   // ⚠️ NO TARGET CPA OR ROAS. The goal lives on the commitment and moves only through
-  // revise_goal, on the owner's word; a "target" edited here graded nothing.
+  // edit_plan with action goal, on the owner's word; a "target" edited here graded nothing.
   "success_metrics.kpis",
   "margin_percent",
   "product_focus",
@@ -101,7 +101,7 @@ export function createProposePlanEditTool(context) {
       "AND builds the ads. " +
       "CRITICAL — THE CARD IS CREATED ONLY BY CALLING THIS TOOL. It does not exist until you call it. " +
       "NEVER tell the user a change is 'proposed below', 'ready for your approval', 'the card is up', or " +
-      "that you 'put it up' / 'got the IDs and proposed it' UNLESS you actually called propose_plan_edit " +
+      "that you 'put it up' / 'got the IDs and proposed it' UNLESS you actually called edit_plan with action propose " +
       "in this SAME response. When the setup is agreed, CALL the tool — do not narrate calling it. " +
       "Use this for changes to a plan that already exists; build_campaign creates the first one and " +
       "will error if a plan is already in scope.",
@@ -136,7 +136,7 @@ export function createProposePlanEditTool(context) {
                   "For add_ad_set: an object { role, audience_note, interests?, ads? }. role is " +
                   "\"prospecting\" or \"retargeting\". audience_note is a plain-language line on who this " +
                   "new set targets. interests (optional) is an array of { id, name } you resolved with " +
-                  "search_interests — include them so the set launches with real targeting instead of " +
+                  "meta_setup with action interests — include them so the set launches with real targeting instead of " +
                   "staying broad; omit to keep it broad + Advantage+. ads (optional) is an array of " +
                   "{ angle, seed_asset_id?, seed_use? } describing the ads to build for THIS set — angle " +
                   "is a short line on the creative angle/hook, seed_asset_id is a #-shared image id to use " +
@@ -189,12 +189,12 @@ export function createProposePlanEditTool(context) {
           })),
         }));
       console.info(
-        "[chat:flow] propose_plan_edit called fields="
+        "[chat:flow] edit_plan with action propose called fields="
         + JSON.stringify((changes || []).map((c) => c.field))
         + (addSets.length ? " add_ad_set=" + JSON.stringify(addSets) : ""),
       );
       if (!plan || !planId) {
-        console.warn("[chat:flow] propose_plan_edit — NO active plan/planId in context");
+        console.warn("[chat:flow] edit_plan with action propose — NO active plan/planId in context");
         return JSON.stringify({
           error: "No active plan in this conversation. Use build_campaign to create one first.",
         });
@@ -286,7 +286,7 @@ export function createProposePlanEditTool(context) {
             rethink = { suggestions, warnings, bet: result.bet };
           }
         } catch (e) {
-          console.warn("[restrategize] propose_plan_edit rethink failed:", e?.message);
+          console.warn("[restrategize] edit_plan with action propose rethink failed:", e?.message);
         }
       }
 

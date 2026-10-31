@@ -1,5 +1,5 @@
 /**
- * request_asset_upload — emit an upload-prompt card.
+ * show_card with action asset_upload — emit an upload-prompt card.
  *
  * Used when the user has too few assets (or wrong aspect ratios) for the
  * agreed ad count and Blot decides surfacing an upload affordance beats
@@ -34,7 +34,7 @@ export function createRequestAssetUploadTool(ctx) {
         const auth = await verifyPlan(supabase, userId, planId);
         if (!auth.ok) return JSON.stringify({ error: auth.error });
 
-        console.log("[creativePhase:tool] request_asset_upload", {
+        console.log("[creativePhase:tool] show_card with action asset_upload", {
           plan_id: planId, needed_count: input.needed_count, aspect_ratios: input.aspect_ratios,
         });
         return JSON.stringify({

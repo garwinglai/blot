@@ -68,7 +68,7 @@ describe("buildSimplePrompt — [INSTANT FORM] block", () => {
     const out = buildSimplePrompt({ plan: { objective: "OUTCOME_LEADS", lead_conversion_location: "INSTANT_FORM" } });
     expect(out).toContain("[INSTANT FORM]");
     expect(out).toContain("privacy policy URL");
-    expect(out).toContain("create_lead_form");
+    expect(out).toContain("meta_setup with action lead_form");
   });
 
   it("switches to the set-up message once the form spec has a privacy policy", () => {

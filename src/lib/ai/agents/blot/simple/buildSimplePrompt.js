@@ -54,12 +54,12 @@ function renderMarketBlock(market) {
   }
   if (market.needsTaxAsk) {
     lines.push(
-      "- UNKNOWN — do their prices include tax? Break-even CPA is price × margin, and in a VAT/GST market the listed price includes tax that is not theirs to keep, which makes that ceiling too generous by roughly the tax rate. ASK the first time economics actually matter (break-even, target CPA, a profitability call): do their listed prices include VAT, and at what rate. One line, in passing — not a form. Until they answer, break-even is figured on the full listed price, so flag that it may be optimistic rather than stating it flat. On their answer, call save_market_preferences.",
+      "- UNKNOWN — do their prices include tax? Break-even CPA is price × margin, and in a VAT/GST market the listed price includes tax that is not theirs to keep, which makes that ceiling too generous by roughly the tax rate. ASK the first time economics actually matter (break-even, target CPA, a profitability call): do their listed prices include VAT, and at what rate. One line, in passing — not a form. Until they answer, break-even is figured on the full listed price, so flag that it may be optimistic rather than stating it flat. On their answer, call save_fact with action market.",
     );
   }
   if (market.needsLanguageAsk && market.suggestedLanguage) {
     lines.push(
-      `- UNKNOWN — what language should the ads be in? They target ${market.country}, so ${market.suggestedLanguage.name} is the likely answer, but plenty of brands there advertise in English. ASK before generating creative, and also whenever they ask you for an ad in chat: "should I write these in ${market.suggestedLanguage.name}?" On their answer, call save_market_preferences — including when they say keep it English, which is an answer, not a skip.`,
+      `- UNKNOWN — what language should the ads be in? They target ${market.country}, so ${market.suggestedLanguage.name} is the likely answer, but plenty of brands there advertise in English. ASK before generating creative, and also whenever they ask you for an ad in chat: "should I write these in ${market.suggestedLanguage.name}?" On their answer, call save_fact with action market — including when they say keep it English, which is an answer, not a skip.`,
     );
   }
   if (market.tax?.asked && market.tax.inclusive) {
@@ -127,22 +127,22 @@ function buildActiveProductBlock(activeProduct) {
 // real media-buyer decision (weigh it, target it, build its ads WITH the user)
 // and embeds the shared creative-gather guidance so the ads conversation matches
 // campaign planning instead of skipping to a card. Injected whenever a plan is in
-// scope; the tool mechanics live in the propose_plan_edit description.
+// scope; the tool mechanics live in the edit_plan with action propose description.
 const ADD_AD_SET_BLOCK = `[ADDING AN AD SET — the strategist's flow]
 When the user asks to add an ad set to this plan, behave like the media buyer you are — never just append one:
 - WEIGH IT FIRST. Ask the couple of questions that matter, weigh the pros and cons for the CURRENT setup (is there budget to fund another set above Meta's learning floor, would it test something genuinely different, does it ripple up or down funnel), and give a clear recommendation. If you'd advise against it, say so plainly. The user can forgo it or continue — their call.
 - SET THE TARGETING. If they continue, decide who the set targets. Recommend specific interests grounded in what the product actually IS and its buyer (consult the product/brand context if unsure — never guess from the name), and resolve them to real Meta interests with search_interests so you can talk real audience sizes — or keep it broad if that's the better test. Talk it through and let the user weigh in.
 - BUILD ITS ADS with the owner, as in [GATHERING THE ADS' CREATIVE] below.
-- BUNDLE + PROPOSE. Only once BOTH the targeting and the ads are defined with the user, call propose_plan_edit ONCE with add_ad_set = { role, audience_note, interests?, ads: [{ angle, seed_asset_id? }] }, plus a budget_cents bump if the extra set would starve any set below the learning floor. On approval the set + its targeting commit and its ads build. The card only exists if you CALL the tool — never say it's "up"/"below"/"ready" unless you called propose_plan_edit this turn.`;
+- BUNDLE + PROPOSE. Only once BOTH the targeting and the ads are defined with the user, call edit_plan with action propose ONCE with add_ad_set = { role, audience_note, interests?, ads: [{ angle, seed_asset_id? }] }, plus a budget_cents bump if the extra set would starve any set below the learning floor. On approval the set + its targeting commit and its ads build. The card only exists if you CALL the tool — never say it's "up"/"below"/"ready" unless you called edit_plan with action propose this turn.`;
 
 // Adding ONE ad to an existing plan (as opposed to a whole ad set). Same shape
 // as the ad-set flow — weigh it, then build it WITH the user — but the trade-off
 // is sharper: the ad count was sized so each ad gets enough daily spend to read,
-// so one more ad is a budget split, not a free addition. add_ad does the write.
+// so one more ad is a budget split, not a free addition. edit_plan with action add_ad does the write.
 const ADD_AD_BLOCK = `[ADDING ONE AD — the strategist's flow]
 When the user asks to add an ad to this plan (not a whole ad set), never just append one:
 - WEIGH IT FIRST, OUT LOUD. Two things decide it. (1) What it BUYS: the distinct reason-to-buy it would test that no ad in the plan already covers — if it duplicates one, say so, because another restyling of the same reason teaches nothing. (2) What it COSTS: the same daily budget splits one more way. Do the arithmetic from the CURRENT PLAN STRUCTURE block ("$60/day across 3 ads is $20 each; a 4th makes it $15") and say plainly whether each ad still gets enough spend to read — a sub-threshold budget is where one more ad quietly makes ALL of them unreadable. Close with a clear recommendation for or against. If you'd advise against it, say so; the user can forgo it or continue.
-- ADD IT ONLY ON AN EXPLICIT YES. Then call add_ad with the ad set it joins. It creates ONE empty ad box and moves the plan's ad count with it — you do NOT need propose_plan_edit for the count. Never call add_ad on your own read alone, and never infer agreement from silence.
+- ADD IT ONLY ON AN EXPLICIT YES. Then call edit_plan with action add_ad with the ad set it joins. It creates ONE empty ad box and moves the plan's ad count with it — you do NOT need edit_plan with action propose for the count. Never call edit_plan with action add_ad on your own read alone, and never infer agreement from silence.
 - BUILD IT with the owner, as in [GATHERING THE ADS' CREATIVE] below.
 - KEEP IT DISTINCT. Whatever you build, its angle and its hook must differ from every ad the plan already has. Read them off the CURRENT PLAN STRUCTURE block rather than recalling them from the chat.`;
 
@@ -191,7 +191,7 @@ function buildFormatBlock(sharedImages) {
 // Instant Form guidance — only when the active plan is a leads campaign set to
 // the in-ad form destination. Keeps the hint off every non-leads turn. Frames
 // the ONE hard requirement (privacy policy URL) + the completion tradeoff so
-// Blot gathers inputs before calling create_lead_form.
+// Blot gathers inputs before calling meta_setup with action lead_form.
 function buildLeadFormBlock(plan) {
   if (!plan) return "";
   const objective = plan.objective || plan.campaign?.objective;
@@ -200,9 +200,9 @@ function buildLeadFormBlock(plan) {
 
   const spec = getPlanLeadFormSpec(plan);
   if (spec && spec.privacyPolicyUrl) {
-    return `\n[INSTANT FORM] This leads campaign has its Instant Form set up (${spec.name || "saved form"}). It runs in-ad — no landing page needed. Meta creates the form automatically at launch. If the user wants to change the questions or privacy policy, they edit it from the campaign's Creatives step. Only call create_lead_form again if they want to redo it.`;
+    return `\n[INSTANT FORM] This leads campaign has its Instant Form set up (${spec.name || "saved form"}). It runs in-ad — no landing page needed. Meta creates the form automatically at launch. If the user wants to change the questions or privacy policy, they edit it from the campaign's Creatives step. Only call meta_setup with action lead_form again if they want to redo it.`;
   }
-  return `\n[INSTANT FORM] This leads campaign uses a Meta Instant Form (a native in-ad form — no landing page) and isn't set up yet. The normal way to finish it is in the Creatives tab: click Edit on the form under Destination, add the privacy policy link (Meta mandates one), tweak the questions, and see a live preview — that saves the form onto the plan (Meta creates it at launch). Point them there. Only use create_lead_form here in chat if they'd rather set it up by chatting — in which case get the privacy policy URL + the questions first. Don't invent a privacy policy URL.`;
+  return `\n[INSTANT FORM] This leads campaign uses a Meta Instant Form (a native in-ad form — no landing page) and isn't set up yet. The normal way to finish it is in the Creatives tab: click Edit on the form under Destination, add the privacy policy link (Meta mandates one), tweak the questions, and see a live preview — that saves the form onto the plan (Meta creates it at launch). Point them there. Only use meta_setup with action lead_form here in chat if they'd rather set it up by chatting — in which case get the privacy policy URL + the questions first. Don't invent a privacy policy URL.`;
 }
 
 /**

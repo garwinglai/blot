@@ -1,5 +1,5 @@
 /**
- * create_lead_form tool — Blot configures the Meta Instant Form for a LEADS plan
+ * meta_setup with action lead_form tool — Blot configures the Meta Instant Form for a LEADS plan
  * running the INSTANT_FORM destination by saving its SPEC onto the plan.
  *
  * It does NOT call Meta. The plan is a spec; the real leadgen_form is created at
@@ -85,7 +85,7 @@ export function createCreateLeadFormTool(context) {
         .eq("id", planId)
         .eq("user_id", userId);
       if (dbError) {
-        console.error("[create_lead_form] persist failed:", dbError.message);
+        console.error("[meta_setup with action lead_form] persist failed:", dbError.message);
         return JSON.stringify({ error: "I couldn't save the form to the plan. Try again in a moment." });
       }
 

@@ -170,7 +170,7 @@ describe("renderPriorResearchBlock", () => {
     expect(block).toContain("statics");
     expect(block).toContain("2 ads");
     expect(block).toContain("Element DMA, Lumi AI");
-    expect(block).toContain("Do NOT call research_competitor_ads again");
+    expect(block).toContain("Do NOT call research with action competitor_ads again");
   });
 
   it("never lists an empty search, so one bad pull can't become a permanent refusal", () => {

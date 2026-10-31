@@ -56,7 +56,7 @@ export function createProposePlanDocumentTool(context) {
   return tool({
     description: isV5
       ? "Create a v5 campaign plan. Blot has already computed budget, audience, target CPA, expected funnel bands, and every other numerical field — they are NOT your concern. Provide only optional restraint_reasons (plain-language reasons for things the plan is intentionally NOT doing). Do NOT pass campaign_name, budget_cents, objective, or any other field — extras will be ignored."
-      : "Create a structured campaign plan document for the FIRST time in a conversation. Call when you have: objective, budget, and audience. The tool automatically computes ad sets, CTAs, success targets, creative capacity, learning phase projections, and checkpoint schedule. You provide core campaign fields; the tool computes all strategy and structure. DO NOT call this tool for changes to an existing plan — use propose_plan_edit instead. This tool will error if a draft plan already exists in the conversation.",
+      : "Create a structured campaign plan document for the FIRST time in a conversation. Call when you have: objective, budget, and audience. The tool automatically computes ad sets, CTAs, success targets, creative capacity, learning phase projections, and checkpoint schedule. You provide core campaign fields; the tool computes all strategy and structure. DO NOT call this tool for changes to an existing plan — use edit_plan with action propose instead. This tool will error if a draft plan already exists in the conversation.",
     inputSchema: z.object({
       // ── v5 cosmetic fields ──
       restraint_reasons: z.array(z.object({
@@ -1014,7 +1014,7 @@ export function createProposePlanDocumentTool(context) {
           // dropped through the chain as {error} with no plan_id, so no plan card
           // ever rendered — the "View plan button never appears" bug). Instead,
           // surface the EXISTING plan as-is so the plan card still renders. Any
-          // real CHANGE still goes through propose_plan_edit (HITL) — the `note`
+          // real CHANGE still goes through edit_plan with action propose (HITL) — the `note`
           // tells the model to route there when the user actually wanted an edit.
           const { data: existingPlan } = await supabase
             .from("campaign_plans")
@@ -1029,13 +1029,13 @@ export function createProposePlanDocumentTool(context) {
               campaign_entity_id: existingPlan.campaign_entity_id,
               campaign_name: existingPlan.plan_data?.campaign_name || args.campaign_name,
               already_existed: true,
-              note: "A draft plan already existed in this conversation, so it was surfaced unchanged (no new plan was created and nothing was overwritten). If the user asked for a CHANGE, call propose_plan_edit to apply it via the HITL approval card.",
+              note: "A draft plan already existed in this conversation, so it was surfaced unchanged (no new plan was created and nothing was overwritten). If the user asked for a CHANGE, call edit_plan with action propose to apply it via the HITL approval card.",
             });
           }
           // Couldn't load the existing plan — fall back to the original hard error.
           return JSON.stringify({
             error:
-              "A draft plan already exists in this conversation. Use propose_plan_edit to modify it — the user must approve any change via the HITL card.",
+              "A draft plan already exists in this conversation. Use edit_plan with action propose to modify it — the user must approve any change via the HITL card.",
             existing_plan_id: existing.id,
           });
         }

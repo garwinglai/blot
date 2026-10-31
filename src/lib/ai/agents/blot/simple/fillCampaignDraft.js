@@ -1,9 +1,9 @@
 /**
- * fill_campaign_draft — write settings straight into a draft the OWNER is
+ * edit_plan with action fill — write settings straight into a draft the OWNER is
  * building by hand.
  *
  * ⚠️ IT WRITES WITHOUT AN APPROVAL CARD, AND THAT IS DELIBERATE. Every other
- * plan mutation goes through propose_plan_edit, which puts a card up and waits
+ * plan mutation goes through edit_plan with action propose, which puts a card up and waits
  * for a click — right for a plan Blot authored, where an unrequested change is a
  * change to Blot's own work. Here the owner is filling in a form and has asked
  * Blot to fill part of it: making them approve their own request twice turns
@@ -18,7 +18,7 @@
  *      diffed from the stored plan, not from what the model meant to write. That
  *      is what "what did you change?" is answered from.
  *
- * It shares propose_plan_edit's field vocabulary and its payload builder, so the
+ * It shares edit_plan with action propose's field vocabulary and its payload builder, so the
  * two paths can never disagree about what a field name means.
  */
 
@@ -45,7 +45,7 @@ const REFUSED = new Set(["test_angles", "test_ads", "add_ad_set", "set_ad_set_co
 const REFUSAL_HINT =
   "This tool only fills in SETTINGS. Angles, hooks, ad copy and images go through the normal creative "
   + "conversation, and adding or removing ad sets is a structural change the owner makes from Add more "
-  + "(or that you propose with propose_plan_edit). Drop those fields and call again with the rest.";
+  + "(or that you propose with edit_plan with action propose). Drop those fields and call again with the rest.";
 
 export function createFillCampaignDraftTool(ctx) {
   const { supabase, userId, planId, plan } = ctx || {};
@@ -62,7 +62,7 @@ export function createFillCampaignDraftTool(ctx) {
       + "Bundle everything into ONE call — it applies together and hands you back a receipt of exactly "
       + "what changed, which is what you read back to them. "
       + "SETTINGS ONLY: it refuses angles, ad copy, and adding or removing ad sets. "
-      + "Same field names as propose_plan_edit.",
+      + "Same field names as edit_plan with action propose.",
     inputSchema: z.object({
       changes: z
         .array(
@@ -83,7 +83,7 @@ export function createFillCampaignDraftTool(ctx) {
               .describe(
                 "The value. Cents for money (budget_cents, aov_cents, spend_cap_cents). A string for "
                   + "objective (OUTCOME_LEADS), region (an ISO country code like CA), and "
-                  + "optimization_event (PURCHASE). Same shapes propose_plan_edit takes.",
+                  + "optimization_event (PURCHASE). Same shapes edit_plan with action propose takes.",
               ),
             ad_set_index: z
               .number()
@@ -124,7 +124,7 @@ export function createFillCampaignDraftTool(ctx) {
       // own fields being filled rather than finding out from the reply.
       ctx.emitSSE?.({ type: "plan_filling", planId });
 
-      // Same pure builder propose_plan_edit's approval card runs, so a field
+      // Same pure builder edit_plan with action propose's approval card runs, so a field
       // name means one thing on both paths. `regenerate` is deliberately
       // dropped: the cascade rebuilds Blot's own derived reasoning, and on a
       // hand-built draft there is none to rebuild — running it would overwrite
@@ -154,7 +154,7 @@ export function createFillCampaignDraftTool(ctx) {
         .eq("user_id", userId);
 
       if (error) {
-        console.error("[fill_campaign_draft] write failed", error.message);
+        console.error("[edit_plan with action fill] write failed", error.message);
         // Lift the dim — nothing landed, and a form greyed out forever over a
         // failed write is worse than the failure.
         ctx.emitSSE?.({ type: "plan_filled", planId, failed: true });
@@ -187,7 +187,7 @@ export function createFillCampaignDraftTool(ctx) {
       } catch {}
       const remaining = describeMissing(buildCompleteness({ planData: merged, creatives }));
 
-      console.info("[chat:flow] fill_campaign_draft applied", {
+      console.info("[chat:flow] edit_plan with action fill applied", {
         plan_id: planId,
         fields: changes.map((c) => c.field),
         receipt_rows: receipt.length,

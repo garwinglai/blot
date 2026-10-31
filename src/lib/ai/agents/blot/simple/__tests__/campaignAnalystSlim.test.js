@@ -6,9 +6,9 @@ afterEach(() => { delete process.env.CHAT_ANALYST_VIEW; });
 describe("campaign chat, slim instructions", () => {
   it("keeps what protects the owner and what the tools need", () => {
     expect(CAMPAIGN_ANALYST_SLIM).toMatch(/NOTHING CHANGES WITHOUT A YES/);
-    expect(CAMPAIGN_ANALYST_SLIM).toMatch(/recheck_landing_page/);
+    expect(CAMPAIGN_ANALYST_SLIM).toMatch(/page with action recheck/);
     expect(CAMPAIGN_ANALYST_SLIM).toMatch(/\*\*REANALYZE\*\*/);
-    expect(CAMPAIGN_ANALYST_SLIM).toMatch(/propose_creative/);
+    expect(CAMPAIGN_ANALYST_SLIM).toMatch(/add_ad_to_campaign/);
     expect(CAMPAIGN_ANALYST_SLIM).toMatch(/no reminder tool/);
   });
 

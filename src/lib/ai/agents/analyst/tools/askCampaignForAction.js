@@ -1,11 +1,11 @@
 /**
- * ask_campaign_for_action tool — Phase 4I.4.
+ * read_campaign with action pick tool — Phase 4I.4.
  *
  * When the user asks to take an action on a campaign (pause / scale / resume /
  * duplicate / archive) but NO campaign is in context — e.g., they're on the
  * home screen and say "pause my campaign" — this tool surfaces a campaign
  * picker. The user taps a campaign; the next turn carries that campaign's
- * context so the real action tool (pause_entity, scale_budget, etc.) fires.
+ * context so the real action tool (change_campaign with action pause, change_campaign with action scale, etc.) fires.
  *
  * ⚠️ IT ALSO OWNS "ANALYZE MY CAMPAIGN", WITH NO INTENT. Chat used to run the
  * whole report itself: the owner asked a casual question, waited in silence
