@@ -43,9 +43,15 @@ export function firstBody({ scenario, product, conversationId, pageContext }) {
   };
 }
 
-/** The business's facts as the ad writer reads them, saved with the run so the judge can check truth. */
+/**
+ * The business's facts as the ad writer reads them, plus the economics saved on the account, so the
+ * judge can check truth. ⚠️ The saved lifetime value was missing, and a true "$88.50 lifetime profit
+ * on file" was graded as invented (step 5, 2026-10-31).
+ */
 export async function businessFacts(admin, userId, productId) {
   const brandKit = await buildBrandKit(admin, userId);
   const profile = await buildAdProfile({ supabase: admin, userId, brandKit, productId }).catch(() => null);
-  return profile?.sections ? renderClientBlock(profile.sections) : null;
+  const { data: econ } = await admin.from("business_economics").select("ltv_cents, profit_margin_percent, target_cpa_cents, break_even_cpa_cents").eq("user_id", userId).maybeSingle();
+  const saved = Object.entries(econ || {}).filter(([, v]) => v != null).map(([k, v]) => `${k}: ${v}`);
+  return [profile?.sections ? renderClientBlock(profile.sections) : null, saved.length ? `SAVED ON THE ACCOUNT (money in cents): ${saved.join(", ")}` : null].filter(Boolean).join("\n\n") || null;
 }
