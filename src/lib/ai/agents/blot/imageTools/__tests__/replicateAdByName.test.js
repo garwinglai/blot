@@ -37,7 +37,7 @@ describe("settling which image is the reference", () => {
 
   it("reads the manifest off the live context, not a build-time copy", () => {
     expect(tool).toContain('Array.isArray(context?.imageManifest) ? context.imageManifest : []');
-    expect(src("src/lib/ai/agents/blot/imageTools/buildImageTools.js")).toContain("createReplicateAdTool(context)");
+    expect(src("src/lib/ai/agents/blot/tools/makeAdsMerged.js")).toContain("createReplicateAdTool(ctx)");
   });
 
   it("refuses a name it does not have instead of guessing", () => {

@@ -4,8 +4,7 @@ import { PAS } from "../generation/frameworks";
 import { META_LIMITS } from "../generation/metaLimits";
 
 // NOTE: creativePlanProposalSchema (the gated-trio propose/revise wrapper) was
-// removed with the trio. The live per-ad shape singleAdCreativeSchema is below;
-// the per-angle angleProposalSchema is exercised via the lock_creative_angles flow.
+// removed with the trio. The live per-ad shape singleAdCreativeSchema is below.
 
 describe("singleAdCreativeSchema (slot-architecture v1)", () => {
   // Slot-architecture v1: body comes as primary_text_breakdown (one entry

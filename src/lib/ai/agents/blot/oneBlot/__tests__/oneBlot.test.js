@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
 import { oneBlotBlock, ONE_BLOT_TIER } from "../oneBlot";
-import { withOneBlot } from "../oneBlotTools";
 import { adBrief, ownerSaidInChat } from "../makeAds";
 import { judgePrompt } from "@/lib/ads/creative/v3/judgeClaims";
 
@@ -18,14 +17,6 @@ describe("Blot owns the ideas and the decisions", () => {
     expect(block).toMatch(/\[BUSINESS CONTEXT\] is what is true/);
     // Dogfood 2026-10-27: "make 3 ads for me" drew three blind; ideas come first unless they said what or "you pick".
     expect(block).toMatch(/is a request for your ideas first/);
-  });
-
-  // The main path since 2026-10-30: no switch, every plain chat with no campaign in play (runBlot).
-  it("swaps the ad tool for make_ads in plain chat", () => {
-    const images = { generate_ad: 2, edit_image: 3 };
-    expect(withOneBlot(images, {})).toBe(images);
-    const swapped = withOneBlot(images, { oneBlot: true });
-    expect(Object.keys(swapped).sort()).toEqual(["edit_image", "make_ads"]);
   });
 });
 

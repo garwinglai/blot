@@ -2,10 +2,9 @@
  * Video is coming soon, and the code that made it is gone (owner call 2026-10-05).
  *
  * Every way a video could enter a campaign is checked here, so none quietly comes back:
- *   1. the angle's `recommended_format`      (proposeCreativePlan schema)
  *   2. the format list every picture is built from
  *   3. the analysis refresh recommendation   (actions/registry)
- *   4. the chat tools                        (buildImageTools)
+ *   4. the chat tools                        (buildSimpleTools)
  */
 
 import { describe, it, expect } from "vitest";
@@ -105,16 +104,6 @@ describe("what Blot says when asked for a video", () => {
  * These are the assertions that would have caught "we gated three of them".
  */
 describe("every path that could choose a video", () => {
-  it("1. the angle's recommended_format", async () => {
-    const { angleProposalSchema } = await import(
-      "@/lib/ai/agents/blot/creativePhase/tools/proposeCreativePlan"
-    );
-    const out = angleProposalSchema.safeParse({
-      label: "Cost", buyer_reason: "agency is expensive", recommended_format: "video",
-    });
-    expect(out.success).toBe(false);
-  });
-
   // The scene tool this used to read through is gone — nothing in chat drafts a
   // picture now — so the format list is asserted directly.
   it("2. the format list every picture is built from", async () => {
@@ -130,8 +119,8 @@ describe("every path that could choose a video", () => {
 
   it("4. no chat tool makes a video, whatever the env says", async () => {
     process.env.REEL_GENERATION_ENABLED = "true";
-    const { buildImageTools } = await import("@/lib/ai/agents/blot/imageTools/buildImageTools");
-    const names = Object.keys(buildImageTools({}));
+    const { buildSimpleTools } = await import("@/lib/ai/agents/blot/simple/buildSimpleTools");
+    const names = Object.keys(buildSimpleTools({}));
     delete process.env.REEL_GENERATION_ENABLED;
     expect(names.some((n) => /reel|video/.test(n))).toBe(false);
   });

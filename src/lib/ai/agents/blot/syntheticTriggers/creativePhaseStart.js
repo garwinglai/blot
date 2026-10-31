@@ -62,8 +62,7 @@ export async function runCreativePhaseStartTrigger({
   // The plan committed the AD count, so we pre-close the counts gate and seed
   // confirmed_counts.ad_count. The ANGLE count is NOT pre-confirmed — Blot
   // decides it during the creative conversation (from the budget + ad count +
-  // signal facts) and lock_creative_angles writes it back. The one remaining
-  // gate is angles_confirmed, which lock_creative_angles closes.
+  // signal facts), building each ad with make_ads.
   const { phase: existing } = await readPhaseStateOnly(supabase, userId, planId);
   const hasSeededGaps = Array.isArray(existing.hard_gaps) && existing.hard_gaps.length > 0;
   const patch = {
@@ -98,8 +97,8 @@ async function computeReconciliation(_supabase, _userId, plan) {
   const planData = plan.plan_data || {};
   // The plan commits ONLY the ad count. The angle count is NOT decided at plan
   // time — the creative phase decides it from the budget + ad count + signal
-  // facts (which the prompt reads from creative_capacity via summarisePlanForBlock),
-  // then lock_creative_angles writes it back. So reconciliation carries the ad
+  // facts (which the prompt reads from creative_capacity via summarisePlanForBlock).
+  // So reconciliation carries the ad
   // count (pre-confirmed) and the sub-threshold flag; angle intent is null by
   // design. angleCount here is only non-zero on a re-entry after the angles
   // were already locked.

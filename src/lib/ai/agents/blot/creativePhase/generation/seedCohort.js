@@ -68,7 +68,7 @@ export function applyAssetMapping(boxes, assetMapping = [], videoAssetIds = []) 
       // everything else the `use` is the caller's decision, and an absent one is
       // NOT drop_in: publishing a file untouched is the one outcome that must be
       // asked for. Falls back to `seed`, which generates from the image rather
-      // than shipping it. See proposeCreativePlan's assetMappingSchema.
+      // than shipping it.
       use: m.asset_id && videoIds.has(m.asset_id) ? "drop_in" : (m.use || "seed"),
       ad_index: m.ad_index,
     }));

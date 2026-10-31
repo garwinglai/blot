@@ -91,7 +91,7 @@ function normalizeScene(raw) {
       : null,
     // When this shot was DRAFTED, which is the clock the approval gate reads: a
     // scene the owner has given direction on since is out of date, however
-    // confidently Blot described the change. See directionAfterDraft.js.
+    // confidently Blot described the change.
     drafted_at: typeof raw.drafted_at === "string" ? raw.drafted_at : null,
     // ⚠️ KEPT, because the video path needs it and normalizeScene is the only gate it
     // passes through. Dropping it here is invisible: the clip still renders, it just has no

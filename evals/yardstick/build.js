@@ -3,7 +3,7 @@
  *
  * ⚠️ THE PAGE RUNS GENERATION, SO WITH NOBODY WATCHING NOTHING IS DRAWN. A build only marks the
  * draft `generating`; the page then calls run-generation until the server stops answering
- * `incomplete` (campaign-scenarios/run.mjs finishBuild, same loop). Lean runs call this only
+ * `incomplete`. Lean runs call this only
  * for scenarios that draw (owner call 2026-10-30), so the rest end at a plan with empty ads.
  */
 import path from "node:path";
