@@ -6,8 +6,8 @@ import { judgePrompt } from "@/lib/ads/creative/v3/judgeClaims";
 describe("Blot owns the ideas and the decisions", () => {
   it("keeps stable numbers, makes every ad in one call, and reads the one [BUSINESS CONTEXT]", () => {
     const block = oneBlotBlock();
-    // Dogfood 2026-10-27: numbers across several lists were misread, so angles are bullets picked by name.
-    expect(block).toMatch(/List them as bullets, never numbers/);
+    // Dogfood 2026-11-01: numbered, and counting on across lists, so "5 and 6" always means the same two.
+    expect(block).toMatch(/keep counting across the conversation/);
     expect(block).toMatch(/say in one line which ads you are making, by name/);
     // Dogfood 2026-10-27: a per-idea recipe (picture, words, why, then "first" and "riskier bet") came back
     // as the same skeleton every reply. The goal is stated, the shape is Blot's.
@@ -22,14 +22,15 @@ describe("Blot owns the ideas and the decisions", () => {
 
 // Owner call 2026-10-30: a role, not a recipe. The per-buyer checklist came back as every angle's
 // outline, so Blot is told who it is and how each angle reads, at high effort.
-describe("the angles come from a senior media buyer, not a checklist", () => {
-  it("names the role and spells each angle out, with no per-buyer checklist", () => {
+// Owner calls 2026-10-30 and 2026-11-01: a role and principles, never a checklist or a format.
+describe("the angles come from a senior media buyer, not a checklist or a template", () => {
+  it("names the role, says what an angle must do, and leaves the shape to Blot", () => {
     const block = oneBlotBlock();
-    expect(block).toMatch(/You're a senior media buyer who has run Meta ads for hundreds of businesses like this one/);
-    expect(block).toMatch(/a bold line that tells the owner plainly who it targets and what they get, in your own words/);
-    expect(block).toMatch(/never the same bet twice/);
-    expect(block).not.toMatch(/market to …/);
-    expect(block).toMatch(/When you pick, pick the angles the same way/);
+    expect(block).toMatch(/the way a senior media buyer who has run Meta ads for hundreds of businesses like this one would, in your own words and your own shape/);
+    expect(block).toMatch(/who the ad is for and why they would buy/);
+    expect(block).toMatch(/never a catchy name for it/);
+    expect(block).toMatch(/names what kind of product it is/);
+    expect(block).not.toMatch(/market to …|This is the .* angle/);
     expect(block).not.toMatch(/the moment it hurts|what they tried|afraid of|who else has a say|never mentions|read_buyers/);
     expect(ONE_BLOT_TIER).toBe("high");
   });

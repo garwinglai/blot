@@ -139,7 +139,7 @@ const AI_MENTION_COLORS = {
  * ground. Every value here is dark-only: in light mode `text-ink` is the body
  * colour, so these classes collapse to what light mode already did. */
 const PROSE_BODY = "text-ink dark:text-ink/85";
-function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
+export function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
   p: ({ children, node }) => {
     // Visual grouping: when a paragraph contains only a bold inline (i.e.
     // a "title-only" line like `**Brand kit**` from the intro-summary 3-line
@@ -191,8 +191,8 @@ function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
       {children}
     </ul>
   ),
-  ol: ({ children }) => (
-    <ol className={`list-decimal list-outside pl-5 my-3 space-y-2 ${PROSE_BODY} marker:text-ink/50 [&_li]:leading-relaxed [&_li>p]:inline [&_li>p]:mb-0`}>
+  ol: ({ children, start }) => (
+    <ol start={start} className={`list-decimal list-outside pl-5 my-3 space-y-2 ${PROSE_BODY} marker:text-ink/50 [&_li]:leading-relaxed [&_li>p]:inline [&_li>p]:mb-0`}>
       {children}
     </ol>
   ),

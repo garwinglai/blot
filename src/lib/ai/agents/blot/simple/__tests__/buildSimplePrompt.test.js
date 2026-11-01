@@ -74,7 +74,7 @@ describe("buildSimplePrompt — one situation", () => {
   it("keeps past results out of plain chat's angles, and in a campaign's", () => {
     const chat = buildSimplePrompt({ situation: "chat", oneBlot: oneBlotBlock(), priorKnowledge: { campaign_count: 2 } });
     expect(chat).not.toContain(ANGLE_THINKING);
-    expect(chat).toMatch(/say nothing about past campaigns or results/);
+    expect(chat).toMatch(/Nothing about past campaigns/);
     expect(chat).not.toContain("[WHAT THIS PRODUCT HAS DONE BEFORE]");
     expect(buildSimplePrompt({ situation: "building" })).toContain(ANGLE_THINKING);
   });

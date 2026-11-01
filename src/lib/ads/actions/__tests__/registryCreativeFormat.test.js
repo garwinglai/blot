@@ -39,7 +39,7 @@ describe("refresh_creative offers what Blot can make", () => {
   it("works the angle out with the owner: Blot recommends, the owner decides", () => {
     expect(how).toMatch(/work out the angle WITH the owner/);
     // One angle engine (2026-10-30): the chat puts the angles up, as a senior media buyer.
-    expect(how).toMatch(/You're a senior media buyer/);
+    expect(how).toMatch(/the way a senior media buyer/);
     expect(how).toMatch(/ads carries the angle they chose/);
     expect(how).toMatch(/Do NOT generate in the same turn you propose the angle/);
   });

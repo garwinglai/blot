@@ -57,8 +57,8 @@ export default function ReportBody({ body, visuals }) {
         {children}
       </ul>
     ),
-    ol: ({ children }) => (
-      <ol className="list-decimal list-outside pl-5 my-3 space-y-1.5 text-[13px] text-ink/85 marker:text-slate [&_li]:leading-relaxed [&_li>p]:inline [&_li>p]:mb-0">
+    ol: ({ children, start }) => (
+      <ol start={start} className="list-decimal list-outside pl-5 my-3 space-y-1.5 text-[13px] text-ink/85 marker:text-slate [&_li]:leading-relaxed [&_li>p]:inline [&_li>p]:mb-0">
         {children}
       </ol>
     ),
