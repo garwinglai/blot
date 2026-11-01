@@ -62,9 +62,10 @@ describe("cardsIn and flags", () => {
 });
 
 describe("scenarios", () => {
-  it("has 20 with unique ids", () => {
-    expect(SCENARIOS).toHaveLength(20);
-    expect(new Set(SCENARIOS.map((s) => s.id)).size).toBe(20);
+  // 20, plus 4 that move between topics in one chat (step 7, 2026-11-01).
+  it("has 24 with unique ids", () => {
+    expect(SCENARIOS).toHaveLength(24);
+    expect(new Set(SCENARIOS.map((s) => s.id)).size).toBe(24);
   });
   it("brings in the scenario a picked one depends on", () => expect(pick(["D2"]).map((s) => s.id)).toEqual(["C1", "D2"]));
   it("keeps C1 before the drafts on its account", () => {

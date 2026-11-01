@@ -55,3 +55,12 @@ export async function businessFacts(admin, userId, productId) {
   const saved = Object.entries(econ || {}).filter(([, v]) => v != null).map(([k, v]) => `${k}: ${v}`);
   return [profile?.sections ? renderClientBlock(profile.sections) : null, saved.length ? `SAVED ON THE ACCOUNT (money in cents): ${saved.join(", ")}` : null].filter(Boolean).join("\n\n") || null;
 }
+
+/** The panel a scenario opens at this owner message (scenario.screens), resolved, or null. */
+export async function screenFor({ scenario, turn, admin, userId }) {
+  const want = scenario.screens?.[turn];
+  if (!want) return null;
+  if (want.campaign !== "live") return { panel: want.panel };
+  const campaign = await liveCampaignFor(admin, userId);
+  return { panel: want.panel, campaignId: campaign.meta_campaign_id };
+}

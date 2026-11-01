@@ -35,6 +35,7 @@ export function ownerPrompt({ scenario, transcript, last }) {
     `BLOT JUST SAID:\n${last.text || "(nothing)"}`,
     last.buttons.length ? `BUTTONS SHOWN: ${last.buttons.map((b) => `"${b}"`).join(", ")}` : null,
     last.cards.length ? `ON SCREEN: ${last.cards.join("; ")}` : null,
+    scenario.screens ? `PANELS YOU OPEN (your goal says when): ${Object.entries(scenario.screens).map(([t, s]) => `from your message ${t}, the ${s.panel} panel${s.campaign ? " showing your past campaign" : ""}`).join("; ")}.` : null,
   ].filter(Boolean).join("\n\n");
 }
 

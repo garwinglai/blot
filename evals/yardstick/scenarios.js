@@ -1,8 +1,9 @@
 import { PLAIN, LIVE } from "./scenariosChat";
 import { CAMPAIGN, DRAFT } from "./scenariosCampaign";
+import { SWITCH } from "./scenariosSwitch";
 
 /** Every scenario, in the order an account runs them (D1-D3 need C1's draft). */
-export const SCENARIOS = [...PLAIN, ...CAMPAIGN, ...DRAFT, ...LIVE];
+export const SCENARIOS = [...PLAIN, ...CAMPAIGN, ...DRAFT, ...LIVE, ...SWITCH];
 
 /** The scenarios a run asked for, keeping the ones they depend on. Pure. */
 export function pick(ids) {

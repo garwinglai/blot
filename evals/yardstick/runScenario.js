@@ -6,7 +6,7 @@
 import path from "node:path";
 import fs from "node:fs";
 import { sendTurn } from "./session";
-import { setUp, firstBody, businessFacts } from "./setup";
+import { setUp, firstBody, businessFacts, screenFor } from "./setup";
 import { latestReply, saveChatImage, newPlan, spentSince } from "./collect";
 import { drawDraft } from "./build";
 import { nextMove } from "./owner";
@@ -21,7 +21,9 @@ export async function runScenario({ scenario, base, admin, session, built, out }
   const { userId, cookie, conversationId, pageContext } = ctx;
   const turns = [];
   const images = [];
-  let body = firstBody({ scenario, ...ctx });
+  // A panel the owner opens partway through (scenario.screens), kept open from that message on.
+  let screen = await screenFor({ scenario, turn: 1, admin, userId });
+  let body = firstBody({ scenario, ...ctx, pageContext: screen || pageContext });
   let stopped = null;
   while (!stopped) {
     const sent = await sendTurn(base, cookie, body);
@@ -36,7 +38,11 @@ export async function runScenario({ scenario, base, admin, session, built, out }
     else {
       const move = await nextMove({ scenario, transcript: renderTranscript(turns.slice(0, -1)), last: reply });
       if (move.done) stopped = move.why || "done";
-      else body = { conversationId, content: move.message, ...(pageContext && { pageContext }) };
+      else {
+        screen = (await screenFor({ scenario, turn: turns.length + 1, admin, userId })) || screen;
+        const onScreen = screen || pageContext;
+        body = { conversationId, content: move.message, ...(onScreen && { pageContext: onScreen }) };
+      }
     }
   }
   const plan = ctx.plan || await newPlan(admin, userId, since);
