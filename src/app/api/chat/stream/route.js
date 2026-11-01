@@ -640,7 +640,7 @@ export async function POST(request) {
             hasPriorAnalysis = !!priorHealth;
           }
           const btn = hasPriorAnalysis ? "Reanalyze" : "Analyze";
-          knowledgeBlocksForUnified += `\n\n[CAMPAIGN OPENED] They picked a campaign from the list, and its panel is now open on Blot's Analysis tab. Running the analysis is theirs to do, with the ${btn} button in the top right of that panel. If a campaign is being set up in this chat, this one is for reference.`;
+          knowledgeBlocksForUnified += `\n\n[CAMPAIGN OPENED] They already opened this campaign from the list: its panel is open now, on Blot's Analysis tab, and its details are below when available. Running the analysis is theirs to do, with the ${btn} button in the top right of that panel. If a campaign is being set up in this chat, this one is for reference.`;
         }
 
         // Ad account selection directive (analyze mode + account picker handoff).

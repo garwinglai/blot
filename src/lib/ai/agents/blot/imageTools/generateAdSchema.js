@@ -39,6 +39,9 @@ const SAY =
   + "(primary text, headline, description, button) as a short list. Never rewrite it. On a live campaign these are the words "
   + "add_ad_to_campaign gets once the owner says to push it.";
 // ⚠️ OUTSIDE A CAMPAIGN THE ADS ARE IMAGES (owner call 2026-10-02): no copy was written, so none is shown.
+// ⚠️ NOBODY LOOKS AT THE PICTURE (step 6 draws once, owner call 2026-10-31). Blot told an owner "your
+// line set large across the top" on an ad that drew the line twice (yardstick step 7, 2026-11-01).
+const UNSEEN = "Nobody has looked at the finished picture: say what you asked for, never what it shows, and the owner sees it on its card.";
 const SAY_IMAGE = "Each picture shows on its own card. Under it, say in one line what the ad argues. There is no copy: the owner asked for the image, so never write a headline, primary text or button for it.";
 
 /**
@@ -83,7 +86,7 @@ export function chatAdResult({ ads, checkThese = [], askAfter = null, quotes = n
     // The rule rides at the head of `say`, the line the reply follows (a separate `checked` key was
     // read past: Blot still told the owner to check "Free for 7 days", true on their own site).
     ...(quotes !== null && quotesOnFile(quotes)),
-    say: `${CHECKED} ${hasCopy ? SAY : SAY_IMAGE}`,
+    say: `${CHECKED} ${UNSEEN} ${hasCopy ? SAY : SAY_IMAGE}`,
     ...(askAfter && { then: askAfter }),
   };
 }
