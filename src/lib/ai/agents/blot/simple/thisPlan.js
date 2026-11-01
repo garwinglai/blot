@@ -1,6 +1,6 @@
 /**
  * [THIS PLAN]: a draft's ads by number, the one open in the editor marked, and what the plan holds
- * (offer, signal, pictures, learnings). Data for the draft situation (situationBlocks.js). Pure.
+ * (offer, signal, pictures, learnings). Data for a draft with an ad open, beside [THE WORK]. Pure.
  *
  * ⚠️ MOVED OUT OF THE DRAFT EDITOR'S OWN PROMPT (step 5 of the one-agent simplification, 2026-10-31).
  * That prompt is gone; its data stays, as one block beside the one prompt every turn uses.

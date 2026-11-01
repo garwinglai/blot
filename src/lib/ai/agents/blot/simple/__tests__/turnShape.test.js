@@ -39,11 +39,22 @@ describe("campaign_setup start", () => {
     expect(ctx.building).toBe(true);
   });
 
-  it("offers a new chat when a plan or a campaign is already in play", async () => {
-    for (const ctx of [{ planId: "p" }, { hasCampaignContext: true }]) {
+  // A campaign merely open in the panel is something they are looking at (step 7), not a reason to leave.
+  it("offers a new chat when this chat has a plan or is about one campaign", async () => {
+    for (const ctx of [{ planId: "p" }, { pinnedCampaign: true }]) {
       const out = await setupActionTools({ ...ctx, campaignSetup: { productTitle: "Switch" } }).start.execute({});
       expect(out).toMatchObject({ suggest_new_chat: true, detected_product: "Switch" });
       expect(ctx.building).toBeUndefined();
     }
+  });
+});
+
+// Step 7, 2026-11-01: a campaign opened mid-setup is something the owner is looking at.
+describe("a campaign opened while one is being set up", () => {
+  it("keeps the turn on the setup", () => {
+    expect(turnShape({ building: true, hasCampaignContext: true }).situation).toBe("building");
+  });
+  it("is a campaign read in a chat about that campaign", () => {
+    expect(turnShape({ pinned: true, hasCampaignContext: true, building: false }).situation).toBe("live");
   });
 });

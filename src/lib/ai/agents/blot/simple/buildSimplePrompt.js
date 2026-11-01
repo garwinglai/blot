@@ -11,15 +11,13 @@
  * work on top when one has been asked for; the step it is on arrives at the tail.
  */
 
-import { buildTodayLine } from "@/lib/ai/shared/voice";
 import { BLOT_PROMPT } from "@/lib/ai/agents/blot/blotPrompt";
 import { getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/planAccessors";
 import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
 import { renderPriorResearchBlock } from "@/lib/ads/research/priorResearch";
 import { formatEligibility, renderFormatMenu } from "@/playbooks/formatSelectionPlaybook";
 import { renderFormatCoverageBlock } from "@/lib/ads/creative/formatCoverage";
-import { CAMPAIGN_BLOCK } from "@/lib/ads/campaignFlow/prompt/campaignBlock";
-import { situationBlock } from "./situationBlocks";
+import { THE_WORK } from "./theWork";
 
 
 /**
@@ -231,61 +229,23 @@ export function buildSimplePromptParts({
   // Null when there is no active product or the read failed — the block is then
   // omitted rather than claiming nothing was tested.
   formatCoverage = null,
-  // A campaign step is open (inCampaignFlow). See the blocks it holds back below.
+  // A campaign is being set up (building): its research rides in [CAMPAIGN SETUP], so the planning
+  // blocks below stay out of it.
   inCampaignFlow = false,
   hasCampaignContext = false,
   mode = null,
-  timeZone = null,
   sharedImages = [],
   plan = null,
-  planIsLive = false,
-  // The in-scope plan is one the OWNER is filling in by hand, not one Blot
-  // authored. Flips the campaign guidance from "build it" to "help them build
-  // it" — see MANUAL_BUILD_BLOCK.
-  planIsManual = false,
-  // A live CURRENT PLAN STATE block is attached to the user's latest message this
-  // turn (injected by runBlot → chatStreamUnified for recency). When true we add
-  // the directive telling Blot to trust it over the chat history.
-  hasPlanState = false,
-  // Has anyone asked for a campaign in this conversation (hasCampaignIntent: artifacts
-  // only, never the classifier). Decides the fork below and whether the campaign block ships.
-  campaignIntent = false,
-  // ONE BLOT (oneBlot.js): in plain chat, Blot's own job and the business's facts, in place of the
-  // ideas-tool fork. Null on every other turn.
-  oneBlot = null,
-  // [THE PRODUCT] for a One Blot turn (oneBlot/productBlock.js): the product its ideas are for, or
-  // the instruction to ask which one first. Per conversation, so it rides with the active product.
+  // [THE PRODUCT] when no campaign is in play (oneBlot/productBlock.js): the product its ideas are for.
   oneBlotProduct = null,
-  // What is on screen: "live" | "draft" | "building" | "chat" (situationBlocks.js), and whether one
-  // ad is open in the editor. [THIS PLAN]: the draft's ads by number (renderThisPlan), per turn.
-  situation = "chat",
-  adFocused = false,
+  // [THIS PLAN]: the draft's ads by number, the one open in the editor marked (renderThisPlan).
   thisPlan = null,
 } = {}) {
-  const parts = [BLOT_PROMPT];
-  // Plan-awareness directive. The actual CURRENT PLAN STATE (ad-set count,
-  // targeting, budget, objective) is attached to the user's LATEST message this
-  // turn (runBlot injects it there so recency beats stale "2 ad sets" claims sitting
-  // in the chat history). Here we only tell Blot the block exists and to trust it —
-  // and, on a draft, that nothing is live so it shouldn't give learning-phase advice.
-  if (hasPlanState) {
-    parts.push(
-      planIsLive
-        ? "[PLAN AWARENESS] A CURRENT PLAN STRUCTURE block is attached to the user's latest message — this campaign's plan of record. For the current count + setup of this LIVE campaign, prefer the live Meta data above; use the attached plan for the strategy it launched on. NEVER answer a setup/count question by counting from earlier messages in this chat."
-        : "[PLAN AWARENESS] A CURRENT PLAN STRUCTURE block is attached to the user's latest message. It is rebuilt live every turn and is the ONLY authoritative source for this plan's setup — how many ad sets and ads exist, their targeting, budget, and objective. Answer EVERY question about the current setup or counts from THAT block, never from earlier messages: the user adds and removes ad sets in the UI between your turns, so the chat log goes stale (they may have discussed adding an ad set, or added then removed one — only the attached block reflects reality). This campaign is a DRAFT — not live on Meta yet — so give pre-launch advice only: NO learning-phase timing, 48-hour holds, judging results after 7 days, or mid-flight budget talk."
-    );
-  }
-  // ⚠️ ONE SITUATION BLOCK, PICKED BY CODE FROM WHAT IS ON SCREEN (step 5, 2026-10-31): a live
-  // campaign, else a draft, else a campaign being set up, else plain chat. Mode blocks used to stack
-  // (ad scope, managing, copilot, add-an-ad-set, add-an-ad, gather, analyst) and argue with each other.
-  parts.push(
-    buildTodayLine(timeZone),
-    situationBlock({ situation, oneBlot, campaignBlock: CAMPAIGN_BLOCK, manual: planIsManual, adFocused }),
-  );
-
-  // ── THE FIRST CACHE CUT ──
-  // Everything above holds for the whole conversation AND across conversations for
-  // this user — voice, policy, the mode blocks. Its own breakpoint.
+  // ⚠️ THE SAME BYTES ON EVERY TURN AND IN EVERY CONVERSATION (step 7, 2026-11-01). Blot's prompt and
+  // [THE WORK], every kind of work's principles, scoped by what is true. What is on screen and in
+  // progress rides beside the owner's message ([RIGHT NOW], stateBlock.js), so nothing here moves:
+  // the date, the plan awareness lines and the situation block that used to sit here all did.
+  const parts = [BLOT_PROMPT, THE_WORK];
   const stableParts = parts.splice(0, parts.length);
 
   /**
@@ -333,7 +293,7 @@ export function buildSimplePromptParts({
   // still hands the model a real product_id when [MENTIONS] is empty this turn.
   const activeProductBlock = buildActiveProductBlock(activeProduct);
   if (activeProductBlock) convParts.push(activeProductBlock);
-  if (situation === "chat" && oneBlotProduct) convParts.push(`\n${oneBlotProduct}`);
+  if (oneBlotProduct) convParts.push(`\n${oneBlotProduct}`);
 
   // What this product has done before — the same graded read-back the plan decision
   // and the brief card use, so the conversational voice stops saying "no past winners"
@@ -348,7 +308,7 @@ export function buildSimplePromptParts({
    * where instructing did not, as it did for the angles step.
    */
   // Not in plain chat: it is not tied to past campaigns yet (owner call 2026-10-31, ANGLES_FROM_FACTS).
-  if (priorKnowledge && situation !== "chat" && mode !== "analyze" && !inCampaignFlow) {
+  if (priorKnowledge && mode !== "converse" && mode !== "analyze" && !inCampaignFlow) {
     const priorBlock = formatPriorKnowledge(priorKnowledge, {
       mode: "planning",
       productName: activeProduct?.title || activeProduct?.name || "this product",

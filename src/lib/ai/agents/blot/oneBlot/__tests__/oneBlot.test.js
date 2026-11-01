@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { oneBlotBlock, ONE_BLOT_TIER } from "../oneBlot";
+import { ONE_BLOT_TIER } from "../oneBlot";
+import { THE_WORK } from "../../simple/theWork";
+
+const oneBlotBlock = () => THE_WORK;
 import { adBrief, ownerSaidInChat } from "../makeAds";
 import { judgePrompt } from "@/lib/ads/creative/v3/judgeClaims";
 
@@ -12,9 +15,9 @@ describe("Blot owns the ideas and the decisions", () => {
     // Dogfood 2026-10-27: a per-idea recipe (picture, words, why, then "first" and "riskier bet") came back
     // as the same skeleton every reply. The goal is stated, the shape is Blot's.
     expect(block).not.toMatch(/riskier bet/);
-    expect(block).toMatch(/call make_ads ONCE with every ad they chose/);
-    expect(block).toMatch(/what the owner said in this chat/);
-    expect(block).toMatch(/\[BUSINESS CONTEXT\] is the business in a few lines/);
+    expect(block).toMatch(/call make_ads once with every ad they chose/);
+    expect(block).toMatch(/what the owner said/);
+    expect(block).toMatch(/\[BUSINESS CONTEXT\] here is the business in a few lines/);
     // Dogfood 2026-10-27: "make 3 ads for me" drew three blind; ideas come first unless they said what or "you pick".
     expect(block).toMatch(/is a request for your ideas first/);
   });

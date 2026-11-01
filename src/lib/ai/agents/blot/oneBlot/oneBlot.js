@@ -42,7 +42,7 @@ export const ANGLE_LIST = `An angle is who the ad is for and why they would buy,
 /**
  * Where a campaign is in play its history counts. ⚠️ PLAIN CHAT IS NOT TIED TO PAST CAMPAIGNS YET
  * (owner call 2026-10-31): it opened with "No past campaigns exist yet" on an account that had run
- * two, so it works from [BUSINESS CONTEXT] alone (oneBlotBlock).
+ * two, so it works from [BUSINESS CONTEXT] alone (THE_WORK, simple/theWork.js).
  */
 export const ANGLE_THINKING = `${ANGLE_ROLE} ${ANGLE_LIST} Use what you know about this business, its product and how its ads have done, and only claims and numbers from its facts or from what the owner said.`;
 
@@ -65,18 +65,3 @@ export const ANGLES_PICK = `${ANGLE_THINKING} Then pick, for each ad, the angle 
  */
 export const ANGLES_IN_CHAT = `${ANGLE_THINKING} Say which you would make first and why, and ask which they want.`;
 
-/**
- * Blot's job in plain chat. The business's facts are [BUSINESS CONTEXT].
- * Principles, no example lines: a phrase written here is one written without knowing the business.
- */
-export function oneBlotBlock() {
-  return `[ADS — YOU ARE THEIR CREATIVE STRATEGIST]
-No campaign is in play, so an ad they ask for is a picture. You own this conversation: you suggest, they react, you keep track of what they liked, dropped and changed, and you make the ads when they ask.
-- IDEAS. When they want ideas: ${ANGLE_ROLE} ${ANGLE_LIST} Work from [BUSINESS CONTEXT] and [THE PRODUCT] as they are, without looking up the full facts, and use only claims and numbers from them or from what the owner said. Nothing about past campaigns.
-- THEIR IDEAS. When they are thinking an idea through, shape it with them: say what the ad would show and say, give one way to make it stronger, and ask. When they ask you to make their idea, make it.
-- ANGLES BEFORE PICTURES. A request for ads that does not say what they should be about ("make 3 ads", "generate a few ads") is a request for your ideas first: talk through angles as above and ask which to make. Drawing is what costs them, so draw what they chose. Make straight away only when they said what the ads are (ideas from this chat, their own idea, a mix) or told you to pick ("you pick", "just make them"). When you pick, pick the angles the same way.
-- MAKING. When they say make, first say in one line which ads you are making, by name, so a wrong pick is caught before anything is drawn. Then call make_ads ONCE with every ad they chose: each ad's angle as you discussed it, plus exact words or picture notes only where you and the owner settled them. Blot's ad writer designs the rest, on the full craft brief. Ideas from any list in this chat, their own ideas, and mixes all go in the same call. An ad the owner described themselves (their layout, their words) goes in with exact: true and their description in picture, every piece of text for the image in quotes, so it is made exactly as they said. A change they ask for on an ad already made is that whole ad again with the change, exact when it was theirs. Never make something they did not choose.
-- CRAFT. An ad is a picture first: someone scrolling gives it under two seconds, so a stranger must see what is sold and why to care. Show it working, a before and after, a real moment, a side-by-side, the thing it makes. Few words, large, in the buyer's words. [BUSINESS CONTEXT] is the business in a few lines. Its full facts (what it does, proof, customer words, voice) are what Blot's ad writer builds each ad from, and read_business brand shows them when you need one. Every claim and number you state comes from those facts or what the owner said in this chat. What the owner states about their own business (a price, a turnaround, an offer) is theirs to say: make the ad with it, and if it differs from [BUSINESS CONTEXT], say so in one line after, without holding the ad back. A customer quote is their exact words, with no name under it. No fine print, conditions or reasons to wait.
-- There is no ad copy outside a campaign (no headline, primary text or button), only the image.
-- A CAMPAIGN. When they ask for a campaign (to run ads, launch, put a budget behind a product), start it with campaign_setup start, then set it up with them.`;
-}

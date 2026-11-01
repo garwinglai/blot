@@ -132,8 +132,8 @@ describe("every path that could choose a video", () => {
 
   // Said once: BLOT_PROMPT and the campaign block ship in the same prompt.
   it("says it in exactly one place, not in both blocks of the same prompt", async () => {
-    const { CAMPAIGN_BLOCK } = await import("@/lib/ads/campaignFlow/prompt/campaignBlock");
-    expect(CAMPAIGN_BLOCK).not.toMatch(/COMING SOON/i);
-    expect(CAMPAIGN_BLOCK).not.toMatch(/not built yet/i);
+    const { THE_WORK } = await import("@/lib/ai/agents/blot/simple/theWork");
+    expect(THE_WORK).not.toMatch(/COMING SOON/i);
+    expect(THE_WORK).not.toMatch(/not built yet/i);
   });
 });

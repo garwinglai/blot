@@ -5,7 +5,7 @@
  * used to go only where its step used it, and the step's brief came last. Blot now decides what to
  * ask, so it sees everything settled: the research once it ran, the offer once recorded, the
  * angles and pictures once chosen, the strategy once written. The rules for using them live in
- * CAMPAIGN_BLOCK.
+ * THE_WORK (simple/theWork.js).
  */
 import { renderResearchBlock, RESEARCH_SCOPES } from "./renderResearchBlock";
 import { renderStrategyBlock } from "./renderStrategyBlock";

@@ -640,14 +640,14 @@ export async function POST(request) {
             hasPriorAnalysis = !!priorHealth;
           }
           const btn = hasPriorAnalysis ? "Reanalyze" : "Analyze";
-          knowledgeBlocksForUnified += `\n\n[CAMPAIGN OPENED — DO NOT ANALYZE] The user picked a campaign to look at; its panel is now open to the "Blot's Analysis" tab. Do NOT call analyze_ad_performance, list_campaigns, or any analysis/data tool this turn — running the analysis is the user's call, made with the button in the panel. Reply in ONE short, plain sentence telling them to click **${btn}** in the top right to ${hasPriorAnalysis ? "refresh your read of this campaign" : "get your read of this campaign"}. No preamble, no metrics, no analysis.`;
+          knowledgeBlocksForUnified += `\n\n[CAMPAIGN OPENED] They picked a campaign from the list, and its panel is now open on Blot's Analysis tab. Running the analysis is theirs to do, with the ${btn} button in the top right of that panel. If a campaign is being set up in this chat, this one is for reference.`;
         }
 
         // Ad account selection directive (analyze mode + account picker handoff).
         // The user tapped an account in the in-chat picker; list_campaigns reads
         // the chosen account from ctx and scopes to it — just point the AI at it.
         if (pickedAdAccountId) {
-          knowledgeBlocksForUnified += `\n\n[AD ACCOUNT SELECTED] The user picked ad account ${pickedAdAccountId}. Call list_campaigns to show that account's campaigns. Do NOT ask which account again.`;
+          knowledgeBlocksForUnified += `\n\n[AD ACCOUNT SELECTED] They picked ad account ${pickedAdAccountId}; read_campaign reads that account from now on.`;
         }
       }
 

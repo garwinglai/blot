@@ -4,7 +4,7 @@
  * ⚠️ THE PER-STEP BRIEFS ARE GONE (step 4 of the one-agent simplification, 2026-10-31). This file
  * held a brief for each of the campaign machine's steps (intake, product, gaps, offer, own ads, ad
  * count, angles, pictures, confirm, build, review), ~720 lines read last on every campaign turn.
- * What they taught that still matters lives in CAMPAIGN_BLOCK as principles, and the strategy and
+ * What they taught that still matters lives in THE_WORK (simple/theWork.js) as principles, and the strategy and
  * handoff guidance on build_campaign's description. What stays is the writer's half.
  */
 import { CONCEPT_CRAFT_V2 } from "@/lib/ads/creative/v2/conceptCraft";

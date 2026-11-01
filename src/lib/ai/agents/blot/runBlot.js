@@ -23,7 +23,8 @@ import { logEvent } from "@/lib/utils/eventLog";
 import { debitLLM } from "@/lib/billing/credits";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { buildSimplePromptParts } from "./simple/buildSimplePrompt";
-import { oneBlotBlock } from "./oneBlot/oneBlot";
+import { renderStateBlock } from "./simple/stateBlock";
+import { buildTodayLine } from "@/lib/ai/shared/voice";
 import { turnShape } from "./simple/turnShape";
 import { renderThisPlan } from "./simple/thisPlan";
 import { loadProductBlock } from "./oneBlot/productBlock";
@@ -581,13 +582,16 @@ async function runBlotImpl(args) {
   const campaignIntent = hasCampaignIntent({
     conversation, activePlanId, hasCampaignContext, ...records, scenes: adScenes,
   });
-  // A campaign asked for, with no plan yet and none open: the one flag every campaign gate reads.
-  const building = !simpleCreative && campaignIntent && !activePlanId && !hasCampaignContext;
+  // A chat about one campaign (the analyst thread) is never a setup.
+  const pinned = Boolean(conversation?.metadata?.campaign_id);
+  // A campaign asked for and no plan yet: the one flag every campaign gate reads. ⚠️ NOT ENDED BY A
+  // PANEL (step 7, 2026-11-01): a campaign the owner opens mid-setup is something they are looking at.
+  const building = !simpleCreative && campaignIntent && !activePlanId && !pinned;
   const buildReady = building && Boolean(activeProductId) && buildBlockers(conversation, activeProductId).length === 0;
   const phaseRun = campaignRun({ building, buildReady });
   // ⚠️ ONE RULE FOR WHAT THIS TURN IS (turnShape.js): no classifier, no route-passed mode.
   const draftOpen = simpleCreative || Boolean(activePlan && !activePlanIsLive);
-  const shape = turnShape({ hasCampaignContext, draftOpen, adFocused: simpleCreative, building, buildTier: phaseRun.effortTier });
+  const shape = turnShape({ hasCampaignContext, draftOpen, adFocused: simpleCreative, building, pinned, buildTier: phaseRun.effortTier });
   const { mode } = shape;
   // What campaign_setup needs to save and research: any turn with a product in focus, so a campaign
   // started this turn (campaign_setup start) can save in the same turn.
@@ -599,27 +603,22 @@ async function runBlotImpl(args) {
       pinnedCampaignId: conversation?.metadata?.campaign_baseline_id || null,
     },
   } : null;
-  const campaignTail = building || (campaignIntent && activePlanId && !hasCampaignContext) ? renderCampaignTail({
+  const campaignTail = building || (campaignIntent && activePlanId && shape.situation !== "live") ? renderCampaignTail({
     ...records, productTitle: activeProduct?.title || null, sharedImages, currency: adCurrency, creativeV2: creativeV2On(userId),
   }) : "";
   // (formatCoverage is resolved above, in the concurrent read batch.)
 
   // Built as { stable, convStable, volatile } so chatStreamUnified can put a cache breakpoint on each.
-  // ONE BLOT (oneBlot.js): plain chat's situation block, every chat with nothing on screen. With no
-  // campaign anywhere in play, make_ads chat makes standalone ads (the flag on ctx).
-  const oneBlot = shape.situation === "chat" && !campaignIntent && !activeCampaignId;
-  // Its facts are [BUSINESS CONTEXT], which every turn now carries (businessContext.js).
-  const oneBlotPrompt = shape.situation === "chat" ? oneBlotBlock() : null;
+  // No campaign anywhere in play: make_ads chat makes standalone ads (the flag on ctx), and Blot thinks
+  // with the business summary rather than every fact (renderClientSummary).
+  const oneBlot = !campaignIntent && !activeCampaignId && !draftOpen && !hasCampaignContext;
   // The product its ideas are for, settled before any ideas: asked when there is a choice.
   const oneBlotProduct = oneBlot ? await loadProductBlock({ supabase, userId, mentionScope, activeCampaignId }) : null;
   const systemPrompt = buildSimplePromptParts({
-        situation: shape.situation,
-        adFocused: simpleCreative,
         // The draft's ads by number, the open one marked: the data the old draft editor prompt held.
         thisPlan: simpleCreative ? renderThisPlan(creativePhase) : null,
-        oneBlot: oneBlotPrompt,
         oneBlotProduct,
-        businessContext: shape.situation === "chat" && businessSummary ? businessSummary : businessContext,
+        businessContext: oneBlot && businessSummary ? businessSummary : businessContext,
         // Where this business advertises and in what currency, plus the two
         // market answers Blot has to ask for rather than assume. Renders
         // nothing for a plain US/USD advertiser.
@@ -652,17 +651,6 @@ async function runBlotImpl(args) {
         // Active plan_data — lets the prompt add the Instant Form guidance only
         // for a leads campaign set to the in-ad form destination.
         plan: activePlan,
-        // Whether that plan is launched (live) or still a draft — drives the plan
-        // awareness directive (no learning-phase advice on a draft).
-        planIsLive: activePlanIsLive,
-        // A draft the OWNER is filling in by hand. Swaps the build guidance for
-        // the copilot block — see buildSimplePrompt.
-        planIsManual: activePlan?.source === "manual" && !activePlanIsLive,
-        // Whether a live plan-state block is attached to this turn — buildSimplePrompt
-        // renders the "trust the attached state, not the chat history" directive.
-        hasPlanState: !!planStateBlock,
-        // Has a campaign been asked for: decides the ad fork and whether the campaign block ships.
-        campaignIntent,
         mode,
       });
 
@@ -692,7 +680,6 @@ async function runBlotImpl(args) {
     // ONE BLOT: make_ads in place of generate_ad (buildSimpleTools).
     oneBlot,
     // What is on screen (turnShape): decides the live-campaign tools against a draft's.
-    situation: shape.situation,
     turnStartedAt,
     // The named list every image-resolving tool reads (generate_creative's
     // use_images, replicate_ad's reference_image_name).
@@ -717,6 +704,9 @@ async function runBlotImpl(args) {
     adAccountId,
     selectedAdAccountId,
     hasCampaignContext,
+    // A launched campaign's data is in view and no setup is in progress: what change_campaign acts on.
+    liveCampaign: shape.situation === "live",
+    pinnedCampaign: pinned,
     // The campaign in scope this turn. inspect_landing_page resolves a destination from it when
     // no ad supplies one: a campaign imported from Meta has no Blot plan to carry a landing URL,
     // so its hand-linked product row is the only place one exists.
@@ -968,7 +958,15 @@ async function runBlotImpl(args) {
       systemPrompt,
       // Live plan state and the campaign's step at the tail, the most recent context the
       // model reads, so they outrank anything older in the chat.
-      groundingBlock: [planStateBlock, planPromiseBlock, campaignTail, imageManifestBlock].filter(Boolean).join("\n\n"),
+      // ⚠️ [RIGHT NOW] LAST, NEAREST THE MESSAGE (step 7): the data above, then what is true on screen.
+      groundingBlock: [planStateBlock, planPromiseBlock, campaignTail, imageManifestBlock, renderStateBlock({
+        today: buildTodayLine(timeZone), panel: panel || null, pinned, building,
+        campaignInView: shape.situation === "live" ? "launched" : building && (hasCampaignContext || activeCampaignId) ? "reference" : null,
+        draft: draftOpen && activePlan ? { manual: activePlan?.source === "manual" } : draftOpen ? { manual: false } : null,
+        launchedPlan: Boolean(activePlan && activePlanIsLive),
+        adOpen: typeof creativePhase?.activeAdIndex === "number" ? creativePhase.activeAdIndex : null,
+        product: activeProduct?.title || null,
+      })].filter(Boolean).join("\n\n"),
       tools,
       toolsAnnounced: true,
       model: resolvedModel,

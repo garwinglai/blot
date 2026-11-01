@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { buildSimplePrompt, buildSimplePromptParts } from "../buildSimplePrompt";
-import { oneBlotBlock, ANGLE_LIST, ANGLE_ROLE, ANGLE_THINKING } from "../../oneBlot/oneBlot";
+import { ANGLE_LIST, ANGLE_ROLE } from "../../oneBlot/oneBlot";
+import { THE_WORK } from "../theWork";
 
 // The prompt's static instructions already reference "[ACTIVE PRODUCT]", so we
 // assert on the RENDERED block's unique content (the id line + its header phrase),
@@ -31,59 +32,53 @@ describe("buildSimplePrompt — [ACTIVE PRODUCT] block", () => {
 });
 
 // One situation block per turn, chosen by code from what is on screen (step 5, 2026-10-31).
-describe("buildSimplePrompt — one situation", () => {
+// ⚠️ ONE CONVERSATION (step 7, 2026-11-01): every turn gets the same instructions, scoped by what is
+// true; what is on screen rides beside the owner's message ([RIGHT NOW]). A build lost its rules the
+// moment a campaign panel opened when code picked one situation's block.
+describe("buildSimplePrompt — one stable prompt", () => {
   const plan = { objective: "OUTCOME_SALES" };
+  const states = {
+    chat: {},
+    draft: { plan, thisPlan: "[THIS PLAN]\nAd 1" },
+    live: { hasCampaignContext: true, campaignContext: "[CAMPAIGN] numbers", mode: "analyze" },
+    building: { inCampaignFlow: true, mode: "plan" },
+    product: { oneBlotProduct: "[THE PRODUCT] Blot, $59.", activeProduct: { id: "p1", title: "Blot" } },
+  };
 
-  it("gives plain chat its own block and nothing of a campaign's", () => {
-    const out = buildSimplePrompt({ situation: "chat", oneBlot: "[ADS — PLAIN]" });
-    expect(out).toContain("[ADS — PLAIN]");
-    expect(out).not.toMatch(/\[A CAMPAIGN DRAFT IS OPEN\]|\[A LIVE CAMPAIGN IS OPEN\]|\[BUILDING A CAMPAIGN\]/);
+  it("sends the same stable instructions in every state", () => {
+    const stable = Object.values(states).map((args) => buildSimplePromptParts(args).stable);
+    expect(new Set(stable).size).toBe(1);
+    expect(stable[0]).toContain(THE_WORK);
   });
 
-  it("gives a draft the draft block, with the owner's form and the open ad when there are", () => {
-    const out = buildSimplePrompt({ situation: "draft", plan, planIsManual: true, adFocused: true, thisPlan: "[THIS PLAN]\nAd 1" });
-    expect(out).toContain("[A CAMPAIGN DRAFT IS OPEN]");
-    expect(out).toMatch(/filled in by the owner/);
-    expect(out).toMatch(/One ad is open in the editor/);
-    expect(out).toContain("[THIS PLAN]\nAd 1");
-    expect(out).not.toContain("[A LIVE CAMPAIGN IS OPEN]");
+  it("carries every kind of work, each scoped by what is true", () => {
+    const { stable } = buildSimplePromptParts({});
+    expect(stable).toMatch(/Ads in chat, when no campaign is in play/);
+    expect(stable).toMatch(/Setting up a campaign, when one is in progress/);
+    expect(stable).toMatch(/A campaign draft, when one is in this chat and not launched/);
+    expect(stable).toMatch(/A launched campaign, when one is on screen or this chat is about one/);
+    expect(stable).toMatch(/A panel they open is something they are looking at, not a new task/);
   });
 
-  it("gives a live campaign the live block, and no draft or plain-chat block", () => {
-    const out = buildSimplePrompt({ situation: "live", oneBlot: "[ADS — PLAIN]", hasCampaignContext: true });
-    expect(out).toContain("[A LIVE CAMPAIGN IS OPEN]");
-    expect(out).toMatch(/change_campaign/);
-    expect(out).not.toMatch(/\[ADS — PLAIN\]|\[A CAMPAIGN DRAFT IS OPEN\]/);
+  it("keeps the date out of the cached instructions", () => {
+    expect(buildSimplePromptParts({}).stable).not.toMatch(/TODAY|Today:/);
   });
 
-  it("gives a campaign being set up the campaign block", () => {
-    expect(buildSimplePrompt({ situation: "building" })).toContain("[BUILDING A CAMPAIGN]");
+  // Dogfood 2026-10-31: angles must read the same everywhere; plain chat works from the summary only.
+  it("puts angles up one way, with plain chat untied to past campaigns", () => {
+    const { stable } = buildSimplePromptParts({});
+    expect(stable).toContain(ANGLE_ROLE);
+    expect(stable).toContain(ANGLE_LIST);
+    expect(stable).toMatch(/say nothing about past campaigns/);
+    expect(buildSimplePrompt({ mode: "converse", priorKnowledge: { campaign_count: 2 } })).not.toContain("[WHAT THIS PRODUCT HAS DONE BEFORE]");
   });
 
-  // Dogfood 2026-10-31: the campaign and draft blocks lost the angle rule in step 4, and angles came
-  // back as numbered slogans ("Get your evenings back") instead of who to target and why.
-  it("puts angles up the same way in every situation", () => {
-    for (const situation of ["chat", "draft", "live", "building"]) {
-      const out = buildSimplePrompt({ situation, oneBlot: oneBlotBlock(), plan: { objective: "OUTCOME_SALES" } });
-      expect(out, situation).toContain(ANGLE_ROLE);
-      expect(out, situation).toContain(ANGLE_LIST);
-    }
+  it("asks one thing at a time before a setup's research has run", () => {
+    expect(buildSimplePromptParts({}).stable).toMatch(/until research has run, settle one thing at a time/);
   });
 
-  // Owner call 2026-10-31: plain chat is not tied to past campaigns yet, so angles there never open on them.
-  it("keeps past results out of plain chat's angles, and in a campaign's", () => {
-    const chat = buildSimplePrompt({ situation: "chat", oneBlot: oneBlotBlock(), priorKnowledge: { campaign_count: 2 } });
-    expect(chat).not.toContain(ANGLE_THINKING);
-    expect(chat).toMatch(/Nothing about past campaigns/);
-    expect(chat).not.toContain("[WHAT THIS PRODUCT HAS DONE BEFORE]");
-    expect(buildSimplePrompt({ situation: "building" })).toContain(ANGLE_THINKING);
-  });
-
-  it("never sends a block naming a tool Blot no longer has", () => {
-    for (const situation of ["chat", "draft", "live", "building"]) {
-      const out = buildSimplePrompt({ situation, plan, adFocused: true, planIsManual: true });
-      expect(out, situation).not.toMatch(/lock_creative_angles|propose_creative_plan|generate_remaining|suggest_new_campaign|propose_ad_regeneration/);
-    }
+  it("never names a tool Blot no longer has", () => {
+    expect(buildSimplePrompt({ plan })).not.toMatch(/lock_creative_angles|propose_creative_plan|generate_remaining|suggest_new_campaign|propose_ad_regeneration/);
   });
 });
 
@@ -173,7 +168,7 @@ describe("buildSimplePrompt — load-bearing judgment", () => {
   it("keeps stating the call and grounding every figure, campaign or not", () => {
     expect(buildSimplePrompt({})).toContain("say so plainly, put their number and yours side by side");
     expect(buildSimplePrompt({})).toContain("Every figure you state comes from a tool result");
-    expect(buildSimplePrompt({ situation: "building" })).toMatch(/Every figure comes from \[RESEARCH\], \[STRATEGY\] or a tool result/);
+    expect(buildSimplePrompt({})).toMatch(/Every figure comes from \[RESEARCH\], \[STRATEGY\] or a tool result/);
   });
 });
 
