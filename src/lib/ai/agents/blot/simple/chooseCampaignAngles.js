@@ -84,7 +84,12 @@ export function createChooseCampaignAnglesTool(ctx) {
         // Printed in code under Blot's line (runBlot), so the two ways on are always the same buttons.
         ctx.stepDocument = renderImagesDocument({ concepts: readConceptsRecord(ctx.conversation, { productId }), sharedCount: unplacedShared(research, readOwnAdsRecord(ctx.conversation, { productId })).length });
         progress.finish();
-        return JSON.stringify(withNotes({ recorded: true, ads: labels, do_this_next: "Write one short line, your own take on the set. Do not list the ads or ask anything: the ads and the question about their pictures print under your line." }, input.leftover || []));
+        // ⚠️ THE ANGLES AS DESCRIBED, NOT ONLY THEIR NAMES (dogfood 2026-10-31). Handed the short names
+        // alone, a set Blot picked itself came back as "Get Your Evenings Back", not who it targets.
+        const next = blotPicked
+          ? "Say what you picked, one bullet per angle, each opening with a bold line of who it targets and what they get (its angle, never its name), then why. Ask nothing: the ads and the question about their pictures print under your reply."
+          : "Write one short line, your own take on the set. Do not list the ads or ask anything: the ads and the question about their pictures print under your line.";
+        return JSON.stringify(withNotes({ recorded: true, ads: options.map((o) => ({ name: o.label, angle: o.argument })), do_this_next: next }, input.leftover || []));
       } catch (err) {
         progress.clear();
         return fail(err?.message || "Couldn't write the ads. Try again in a moment.");

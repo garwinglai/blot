@@ -90,7 +90,8 @@ describe("choose_campaign_angles", () => {
     const out = JSON.parse(await createChooseCampaignAnglesTool(ctx).execute({
       angles: [{ name: "Agency bill", angle: "Founders paying a retainer", words: "No retainer." }, { name: "Too small", angle: "Turned away by agencies" }], blot_picked: false,
     }));
-    expect(out).toMatchObject({ recorded: true, ads: ["Agency bill", "Too small"] });
+    // The angles as described, so a set Blot picked is said as who it targets (dogfood 2026-10-31).
+    expect(out).toMatchObject({ recorded: true, ads: [{ name: "Agency bill", angle: "Founders paying a retainer" }, { name: "Too small", angle: "Turned away by agencies" }] });
     const m = db.row.metadata;
     expect(m.campaign_angle_pick.chosen.map((o) => o.label)).toEqual(["Agency bill", "Too small"]);
     expect(m.campaign_angle_pick.chosen[0].words).toBe("No retainer.");

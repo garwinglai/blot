@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { buildSimplePrompt, buildSimplePromptParts } from "../buildSimplePrompt";
+import { oneBlotBlock, ANGLE_LIST, ANGLE_THINKING } from "../../oneBlot/oneBlot";
 
 // The prompt's static instructions already reference "[ACTIVE PRODUCT]", so we
 // assert on the RENDERED block's unique content (the id line + its header phrase),
@@ -57,6 +58,16 @@ describe("buildSimplePrompt — one situation", () => {
 
   it("gives a campaign being set up the campaign block", () => {
     expect(buildSimplePrompt({ situation: "building" })).toContain("[BUILDING A CAMPAIGN]");
+  });
+
+  // Dogfood 2026-10-31: the campaign and draft blocks lost the angle rule in step 4, and angles came
+  // back as numbered slogans ("Get your evenings back") instead of who to target and why.
+  it("puts angles up the same way in every situation", () => {
+    for (const situation of ["chat", "draft", "live", "building"]) {
+      const out = buildSimplePrompt({ situation, oneBlot: oneBlotBlock(), plan: { objective: "OUTCOME_SALES" } });
+      expect(out, situation).toContain(ANGLE_THINKING);
+      expect(out, situation).toContain(ANGLE_LIST);
+    }
   });
 
   it("never sends a block naming a tool Blot no longer has", () => {

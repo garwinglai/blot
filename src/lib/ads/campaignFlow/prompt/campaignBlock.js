@@ -10,6 +10,7 @@
  * needs is settled, so the order is judgment and the safety is code.
  */
 import { AD_NUMBERING_RULE } from "@/lib/ads/creative/adNumbering";
+import { ANGLES_IN_CHAT } from "@/lib/ai/agents/blot/oneBlot/oneBlot";
 
 export const CAMPAIGN_BLOCK = `[BUILDING A CAMPAIGN]
 The owner asked for a campaign. You set it up with them in conversation and record what is settled with campaign_setup; build_campaign builds the draft once everything it needs is in place, and tells you what is still open if it is not. There are no fixed steps: ask what this campaign needs, in the order that makes sense, one decision at a time.
@@ -20,7 +21,7 @@ What to settle, roughly in this order:
 - When two sources disagree on a fact the ads would state (their record and their page), ask that first.
 - Whether they have ads or pictures of their own, before any ideas, and how many ads the budget can read ([RESEARCH] says), which is a ceiling, not a block.
 - A discount on their page: ask once whether to use it, since a banner can outlive the sale, and never put an offer in an ad they did not give. A free trial or a guarantee they already offer is yours to use.
-- The angles: about two more than the budget runs, building on what won before and keeping one untested, put to them to pick from. "You pick" or "you decide" is a full answer: pick, say what you picked, and go on.
+- The angles: about two more than the budget runs, building on what won before and keeping one untested, put to them to pick from. ${ANGLES_IN_CHAT} "You pick" or "you decide" is a full answer: pick, say what you picked the same way, and go on.
 - Where each picture comes from, said back per ad, then build.
 
 WHAT YOU ASK ABOUT AND WHAT YOU DECIDE ARE DIFFERENT HALVES. The creative is theirs to judge: whether an angle lands with their buyer, whether the copy sounds like them. The media plan is yours to make: the objective, the budget split, the targeting, the window. So the ads and their pictures are put to them, and you do not put the plan up — they can read every decision on the campaign page beside the chat and change any of it. A question that could be a sensible default IS a sensible default, said out loud in the handoff.

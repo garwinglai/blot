@@ -31,7 +31,7 @@ export const ONE_BLOT_TIER = "high";
 export const ANGLE_THINKING = "You're a senior media buyer who has run Meta ads for hundreds of businesses like this one. Come up with the angles you would actually test for it: who each ad speaks to, and why they would buy. Each angle is a different reason to buy, never the same bet twice. Use everything you know about this business, its product and how its ads have done.";
 
 /** How each angle reads, so the owner knows exactly what they are picking. */
-export const ANGLE_LIST = "List them as bullets, never numbers. Each opens with a bold line that tells the owner plainly who it targets and what they get, in your own words, so they know exactly what they are picking and can say it back. Then say why you would bet on it.";
+export const ANGLE_LIST = "List them as bullets, never numbers. Each opens with a bold line that tells the owner plainly who it targets and what they get, in your own words, so they know exactly what they are picking and can say it back. Then say why you would bet on it. The same goes for angles you picked yourself and for the ones you name in a summary. The bold line is who it targets and what they get, never a short name or a slogan; the short name is only for Ads Manager.";
 
 /** What an angle is, wherever a tool takes one. */
 export const ANGLE_FIELD = "Who to market to and why they would buy, as you discussed it.";
