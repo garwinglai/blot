@@ -27,10 +27,12 @@ describe("the product, before any ideas", () => {
     expect(await productForChat({ supabase: db([]), userId: "u" })).toEqual({ productId: null });
   });
 
-  it("hands the ideas the product's facts, and renders nothing with no catalog", async () => {
+  // Name and price only (owner call 2026-10-31): the description's feature lines became the angles.
+  it("names the product and its price, never its description, and renders nothing with no catalog", async () => {
     grounding.mockResolvedValue({ title: "Merino Wool Runner", price: "$98", description: "A wool  sneaker.\nMachine washable." });
     const block = await loadProductBlock({ supabase: db(["a"]), userId: "u" });
-    expect(block).toMatch(/^\[THE PRODUCT\] The ads in this chat are for Merino Wool Runner, \$98\. A wool sneaker\. Machine washable\./);
+    expect(block).toMatch(/^\[THE PRODUCT\] The ads in this chat are for Merino Wool Runner, \$98\./);
+    expect(block).not.toMatch(/wool sneaker|Machine washable/);
     expect(block).toMatch(/Every angle is for this product/);
     expect(await loadProductBlock({ supabase: db([]), userId: "u" })).toBeNull();
   });
