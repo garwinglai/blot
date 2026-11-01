@@ -25,6 +25,12 @@ function priceNote(text, priceCents, currency) {
   return `This names ${formatMoney(Math.round(other * 100), currency)}, but the product's price on record is ${formatMoney(priceCents, currency)}. The two disagree.`;
 }
 
+/** "Oct 8, 2026" from a timestamp, or null. Pure. */
+function checkedOn(at) {
+  const t = Date.parse(at || "");
+  return Number.isFinite(t) ? new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : null;
+}
+
 function speedLabel(speed) {
   const lcp = (r) => r?.field?.largest_contentful_paint_ms ?? r?.lab?.largest_contentful_paint_ms ?? null;
   const ms = lcp(speed?.paid) ?? lcp(speed?.direct);
@@ -73,6 +79,9 @@ export function buildPageSection({ url = null, audit = null, reused = false, scr
     })).filter((f) => f.issue),
     promotion: audit.promotion || null,
     speed: speedLabel(audit.speed),
+    // ⚠️ WHEN THIS WAS READ (dogfood 2026-11-01): a reused check's 4.4s went out as a fix-before-launch
+    // when the page loaded in 1.7s that day. Its findings and speed are as of this date.
+    checked_on: checkedOn(audit.created_at || audit.updated_at || null),
     site_copy: copy,
   };
 }

@@ -32,7 +32,7 @@ describe("the angles come from a senior media buyer, not a checklist or a templa
     expect(block).toMatch(/the way a senior media buyer who has run Meta ads for hundreds of businesses like this one would, in your own words and your own shape/);
     expect(block).toMatch(/who the ad is for and why they would buy/);
     expect(block).toMatch(/never a catchy name for it/);
-    expect(block).toMatch(/names what kind of product it is/);
+    expect(block).toMatch(/says in plain words what kind of product it is, not only its name/);
     expect(block).not.toMatch(/market to …|This is the .* angle/);
     expect(block).not.toMatch(/the moment it hurts|what they tried|afraid of|who else has a say|never mentions|read_buyers/);
     expect(ONE_BLOT_TIER).toBe("high");

@@ -1053,6 +1053,25 @@ export async function POST(request) {
               }
             }
 
+            // ⚠️ THIS CHAT'S OWN DRAFT, PANEL OR NOT (step 7, 2026-11-01). The plan was loaded only from
+            // the screen (a planId, a campaign in view), so with the panel closed Blot lost the draft
+            // it had just built: asked to switch its objective, it could not see it and went in circles
+            // ("only the Sales draft exists"). What this chat built is its own state, not the screen's.
+            const ownPlanId = conversation?.metadata?.active_plan_id;
+            if (!activePlan && ownPlanId && /^[\w-]+$/.test(ownPlanId)) {
+              const { data: ownPlan } = await supabase
+                .from("campaign_plans")
+                .select("plan_data, status")
+                .eq("user_id", user.id)
+                .eq("id", ownPlanId)
+                .maybeSingle();
+              if (ownPlan?.plan_data) {
+                activePlan = ownPlan.plan_data;
+                activePlanId = ownPlanId;
+                activePlanStatus = ownPlan.status || null;
+              }
+            }
+
             // Picker-driven campaign context: when the user tapped a campaign
             // in the action picker, the client echoes selectedCampaignId back.
             // Treat that as an ephemeral "campaign is now in context" signal so
