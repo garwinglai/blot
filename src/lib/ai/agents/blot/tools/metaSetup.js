@@ -28,9 +28,9 @@ export function createMetaSetupTool(ctx = {}) {
       + "interests: real Meta interests and audience sizes for terms grounded in what the product is and who buys it, while settling a new ad set's targeting. "
       + "lead_form: save the instant form to a leads plan once you have a privacy policy URL, the contact fields and any questions.",
     actions: {
-      pixel_events: on.pixel_events ? { tool: createMapPixelEventsTool(ctx) } : { why: "This campaign's research already read the pixel." },
-      interests: on.interests ? { tool: createSearchInterestsTool(ctx) } : { why: "Needs a plan open and Meta connected." },
-      lead_form: on.lead_form ? { tool: createCreateLeadFormTool(ctx) } : { why: "Only for a leads plan using the instant form." },
+      pixel_events: { tool: createMapPixelEventsTool(ctx), ...(!(on.pixel_events) && { why: "This campaign's research already read the pixel." }) },
+      interests: { tool: createSearchInterestsTool(ctx), ...(!(on.interests) && { why: "Needs a plan open and Meta connected." }) },
+      lead_form: { tool: createCreateLeadFormTool(ctx), ...(!(on.lead_form) && { why: "Only for a leads plan using the instant form." }) },
     },
   });
 }

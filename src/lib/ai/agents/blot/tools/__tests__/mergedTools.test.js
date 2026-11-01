@@ -6,7 +6,7 @@ import { onButtonPress } from "../redoAd";
 import { asGenerateAd } from "../makeAdsMerged";
 import { choiceCard } from "@/lib/ai/shared/chatRuntime/choiceCard";
 import { toolStepLabel } from "@/lib/ai/shared/chatRuntime/announceTools";
-import { buildSimpleTools } from "@/lib/ai/agents/blot/simple/buildSimpleTools";
+import { buildSimpleTools, TOOL_ORDER } from "@/lib/ai/agents/blot/simple/buildSimpleTools";
 
 const fake = (shape, run) => tool({ description: "x", inputSchema: z.object(shape), execute: vi.fn(run) });
 
@@ -89,13 +89,23 @@ describe("no turn gets more than 18 tools", () => {
     liveCampaign: { ...plan, hasCampaignContext: true, focusRecommendationId: "r", conversation: { metadata: { notification_context: { notification_id: "n" } } } },
     buildStep: { building: true, campaignIntent: true },
   };
-  for (const [name, ctx] of Object.entries(surfaces)) {
-    it(name, () => expect(Object.keys(buildSimpleTools(ctx)).length).toBeLessThanOrEqual(18));
-  }
-  it("an ad open on a draft", () => {
-    const tools = Object.keys(buildSimpleTools({ creativePhase: true, creativePhasePlanId: "p", situation: "draft", hasCampaignContext: true }));
-    expect(tools).toEqual(expect.arrayContaining(["redo_ad", "edit_plan", "make_ads"]));
-    expect(tools).not.toContain("change_campaign");
-    expect(tools.length).toBeLessThanOrEqual(18);
+  // ⚠️ THE SAME LIST IN THE SAME ORDER EVERYWHERE (step 7): a changing list re-wrote the prompt cache
+  // and took the build tools away when a panel opened. A tool that cannot act says why.
+  it("lists the same 18 tools, in the same order, on every surface", () => {
+    for (const [name, ctx] of Object.entries({ ...surfaces, adOnDraft: { creativePhase: true, creativePhasePlanId: "p", hasCampaignContext: true } })) {
+      expect(Object.keys(buildSimpleTools(ctx)), name).toEqual(TOOL_ORDER);
+    }
+    expect(TOOL_ORDER.length).toBeLessThanOrEqual(18);
+  });
+
+  it("keeps every tool's description and schema the same on every surface", () => {
+    const shape = (ctx) => Object.values(buildSimpleTools(ctx)).map((t) => `${t.description}|${JSON.stringify(Object.keys(t.inputSchema?.shape || {}))}`);
+    const base = shape({});
+    for (const ctx of Object.values(surfaces)) expect(shape(ctx)).toEqual(base);
+  });
+
+  it("has a draft ad's redo refuse on a launched campaign", async () => {
+    const out = JSON.parse(await buildSimpleTools({ creativePhasePlanId: "p", liveCampaign: true }).redo_ad.execute({}));
+    expect(out.error).toBe("not_available_now");
   });
 });

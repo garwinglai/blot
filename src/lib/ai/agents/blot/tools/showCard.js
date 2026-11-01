@@ -13,7 +13,7 @@ export function createShowCardTool(ctx = {}) {
       + "asset_upload: when the ads need more images than they have shared, or other shapes, with the reason in reason.",
     actions: {
       business_address: { tool: createRequestBusinessAddressTool() },
-      asset_upload: ctx.creativePhase || ctx.creativePhasePlanId || ctx.plan ? { tool: createRequestAssetUploadTool(ctx) } : { why: "Only while building a campaign's ads." },
+      asset_upload: { tool: createRequestAssetUploadTool(ctx), ...(!(ctx.creativePhase || ctx.creativePhasePlanId || ctx.plan) && { why: "Only while building a campaign's ads." }) },
     },
   });
 }

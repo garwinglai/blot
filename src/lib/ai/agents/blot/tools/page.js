@@ -25,9 +25,9 @@ export function createPageTool(ctx = {}) {
       + "Your reply is all the owner sees of a read.",
     actions: {
       read: { tool: createInspectWebsiteTool(ctx) },
-      read_ad_page: open ? { tool: createInspectLandingPageTool(ctx) } : { why: NO_CAMPAIGN },
-      recheck: open ? { tool: createRecheckLandingPageTool(ctx) } : { why: NO_CAMPAIGN },
-      open_analyzer: LANDING_PAGE_ENABLED ? { tool: createOpenPageAnalysisTool(ctx) } : { why: "The page analyzer is off right now. Use read." },
+      read_ad_page: { tool: createInspectLandingPageTool(ctx), ...(!(open) && { why: NO_CAMPAIGN }) },
+      recheck: { tool: createRecheckLandingPageTool(ctx), ...(!(open) && { why: NO_CAMPAIGN }) },
+      open_analyzer: { tool: createOpenPageAnalysisTool(ctx), ...(!(LANDING_PAGE_ENABLED) && { why: "The page analyzer is off right now. Use read." }) },
     },
   });
 }

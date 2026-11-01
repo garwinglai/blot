@@ -25,9 +25,9 @@ export function createResolveItemTool(ctx = {}) {
       + "recommendation: bring back the move in focus that they dismissed, once they say they want it. "
       + "notification: clear the alert this chat was opened from, once they confirm it is handled.",
     actions: {
-      ledger: on.ledger ? { tool: createRecordAnalysisOutcomeTool(ctx) } : { why: "No campaign report is open." },
-      recommendation: on.recommendation ? { tool: createRestoreRecommendationTool(ctx) } : { why: "No recommendation is in focus." },
-      notification: on.notification ? { tool: createMarkNotificationDoneTool(ctx) } : { why: "This chat wasn't opened from a notification." },
+      ledger: { tool: createRecordAnalysisOutcomeTool(ctx), ...(!(on.ledger) && { why: "No campaign report is open." }) },
+      recommendation: { tool: createRestoreRecommendationTool(ctx), ...(!(on.recommendation) && { why: "No recommendation is in focus." }) },
+      notification: { tool: createMarkNotificationDoneTool(ctx), ...(!(on.notification) && { why: "This chat wasn't opened from a notification." }) },
     },
   });
 }

@@ -22,8 +22,8 @@ export function createEditImageMergedTool(ctx = {}) {
       + "remove_background: a clean cutout. upscale: higher resolution for a final image. "
       + "To make a new ad, use make_ads.",
     actions: {
-      edit: held ? { why: HELD_DURING_BUILD } : { tool: createEditImageTool(ctx) },
-      compose: held ? { why: HELD_DURING_BUILD } : { tool: createComposeImagesTool(ctx) },
+      edit: { tool: createEditImageTool(ctx), ...((held) && { why: HELD_DURING_BUILD }) },
+      compose: { tool: createComposeImagesTool(ctx), ...((held) && { why: HELD_DURING_BUILD }) },
       remove_background: { tool: createRemoveBackgroundTool(ctx) },
       upscale: { tool: createUpscaleImageTool(ctx) },
     },

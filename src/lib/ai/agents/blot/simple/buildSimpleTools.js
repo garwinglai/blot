@@ -28,25 +28,39 @@ import { createEditImageMergedTool } from "../tools/editImage";
 import { createEditPlanTool } from "../tools/editPlan";
 import { createChangeCampaignTool } from "../tools/changeCampaign";
 import { createAddAdToCampaignTool } from "../tools/addAdToCampaign";
-import { createMetaSetupTool, metaSetupAvailability } from "../tools/metaSetup";
+import { createMetaSetupTool } from "../tools/metaSetup";
 import { createShowCardTool } from "../tools/showCard";
-import { createResolveItemTool, resolvableItems } from "../tools/resolveItem";
+import { createResolveItemTool } from "../tools/resolveItem";
 import { createCampaignSetupTool } from "../tools/campaignSetup";
 import { createBuildCampaignMergedTool } from "../tools/buildCampaignMerged";
 import { createRedoAdTool } from "../tools/redoAd";
 
-const any = (flags) => Object.values(flags).some(Boolean);
+/**
+ * A tool that is always listed and says why when it cannot act right now. Checked when it runs, not
+ * when the list is built, so a campaign started this turn (campaign_setup start) unlocks the build
+ * in the same turn.
+ */
+function whenAble(t, why) {
+  return { ...t, execute: async (input, options) => { const w = why(); return w ? JSON.stringify({ error: "not_available_now", why: w }) : t.execute(input, options); } };
+}
+
+/**
+ * ⚠️ THE SAME 18 TOOLS IN THE SAME ORDER ON EVERY TURN (step 7, 2026-11-01). Tools that came and went
+ * with the situation changed the schemas Blot saw turn to turn, which re-wrote the whole prompt cache,
+ * and took the build tools away the moment a campaign panel opened mid-setup. Each one is listed
+ * always and answers "not now, because" (Anthropic and OpenAI both advise a stable list).
+ */
+export const TOOL_ORDER = ["read_business", "budget", "read_campaign", "page", "research", "save_fact", "critique_creative", "make_ads", "edit_image", "show_card", "edit_plan", "change_campaign", "add_ad_to_campaign", "meta_setup", "resolve_item", "redo_ad", "campaign_setup", "build_campaign"];
 
 export function buildSimpleTools(ctx = {}) {
-  const building = Boolean(ctx.building);
-  const plan = Boolean((ctx.plan && ctx.planId) || ctx.creativePhasePlanId);
-  // A Blot draft open on a campaign-pinned chat is a draft, not a live campaign (turnShape.js).
-  const live = ctx.situation ? ctx.situation === "live" : Boolean(ctx.hasCampaignContext);
-  return {
+  const plan = () => Boolean((ctx.plan && ctx.planId) || ctx.creativePhasePlanId);
+  // A launched or imported campaign's data is in view (not a Blot draft on a pinned chat).
+  const live = () => Boolean(ctx.liveCampaign);
+  const tools = {
     read_business: createReadBusinessTool(ctx),
-    // While a campaign is being set up its research has priced it, and these tools price from whatever
-    // cost the model hands them (measured 2026-10-02: a $30 guess on a product priced at $49).
-    ...(!building && { budget: createBudgetTool(ctx) }),
+    // While a campaign is being set up its research has priced it, and this tool prices from whatever
+    // cost the model hands it (measured 2026-10-02: a $30 guess on a product priced at $49).
+    budget: whenAble(createBudgetTool(ctx), () => (ctx.building ? "A campaign is being set up, and its research prices it: use the figures in [RESEARCH]." : null)),
     read_campaign: createReadCampaignTool(ctx),
     page: createPageTool(ctx),
     research: createResearchTool(ctx),
@@ -55,13 +69,15 @@ export function buildSimpleTools(ctx = {}) {
     make_ads: createMakeAdsMergedTool(ctx),
     edit_image: createEditImageMergedTool(ctx),
     show_card: createShowCardTool(ctx),
-    ...(plan && { edit_plan: createEditPlanTool(ctx) }),
-    ...(live && { change_campaign: createChangeCampaignTool(ctx), add_ad_to_campaign: createAddAdToCampaignTool(ctx) }),
-    ...(any(metaSetupAvailability(ctx)) && { meta_setup: createMetaSetupTool(ctx) }),
-    ...(any(resolvableItems(ctx)) && { resolve_item: createResolveItemTool(ctx) }),
-    ...(plan && !live && { redo_ad: createRedoAdTool(ctx) }),
-    // Always: its start action is how a campaign begins, and facts given after the build re-price it.
+    edit_plan: whenAble(createEditPlanTool(ctx), () => (plan() ? null : "There is no campaign draft in this chat. A new campaign starts with campaign_setup start.")),
+    change_campaign: whenAble(createChangeCampaignTool(ctx), () => (live() ? null : "No launched campaign is open. Ask which one they mean, or put up the list with read_campaign pick.")),
+    add_ad_to_campaign: whenAble(createAddAdToCampaignTool(ctx), () => (live() ? null : "No launched campaign is open to add an ad to. Ask which one they mean, or put up the list with read_campaign pick.")),
+    meta_setup: createMetaSetupTool(ctx),
+    resolve_item: createResolveItemTool(ctx),
+    redo_ad: whenAble(createRedoAdTool(ctx), () => (plan() && !live() ? null : "No draft ad is open here. For an ad made in chat, make it again with make_ads.")),
+    // Its start action is how a campaign begins, and facts given after the build re-price it.
     campaign_setup: createCampaignSetupTool(ctx),
-    ...(building && { build_campaign: createBuildCampaignMergedTool(ctx) }),
+    build_campaign: whenAble(createBuildCampaignMergedTool(ctx), () => (ctx.building ? null : "No campaign is being set up in this chat. Start one with campaign_setup start.")),
   };
+  return Object.fromEntries(TOOL_ORDER.map((n) => [n, tools[n]]));
 }

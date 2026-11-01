@@ -70,7 +70,17 @@ describe("the campaign tools", () => {
     expect(tools.length).toBeLessThanOrEqual(18);
   });
 
-  it("are gone in plain chat", () => {
-    expect(Object.keys(buildSimpleTools({}))).not.toContain("build_campaign");
+  // Listed on every turn (step 7): with no setup in progress the build says how to start one.
+  it("refuse the build in plain chat, saying how to start one", async () => {
+    const out = JSON.parse(await buildSimpleTools({}).build_campaign.execute({ action: "plan" }));
+    expect(out).toMatchObject({ error: "not_available_now" });
+    expect(out.why).toMatch(/campaign_setup start/);
+  });
+
+  it("unlock the build in the same turn a campaign is started", async () => {
+    const ctx = {};
+    const tools = buildSimpleTools(ctx);
+    ctx.building = true;
+    expect(String(await tools.build_campaign.execute({ action: "plan" }).catch((e) => e.message))).not.toMatch(/not_available_now/);
   });
 });

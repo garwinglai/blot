@@ -54,7 +54,9 @@ export function setupActionTools(ctx = {}) {
     start: tool({
       inputSchema: z.object({ reason: z.string().optional().describe("In a few words, what they asked for.") }),
       execute: async ({ reason } = {}) => {
-        if (ctx.planId || ctx.hasCampaignContext) {
+        // A plan already in this chat, or a chat about one campaign: a new one gets its own chat. A
+        // campaign merely open in the panel is something they are looking at (step 7).
+        if (ctx.planId || ctx.pinnedCampaign) {
           return { suggest_new_chat: true, detected_product: campaign.productTitle || null, reason: reason || "A new campaign gets its own chat, so this one stays on the campaign it is about." };
         }
         await mergeConversationKey({ ...io(ctx), key: "build_method", mutate: (existing) => existing || { asked_at: now(), choice: "blot" } });

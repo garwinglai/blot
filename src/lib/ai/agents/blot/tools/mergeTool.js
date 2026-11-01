@@ -12,6 +12,9 @@
  *
  * ⚠️ AN ACTION THAT DOES NOT APPLY STAYS IN THE ENUM AND SAYS WHY. Hiding it changes the schema turn to
  * turn; a plain "not here, because" answer costs one short step and teaches the model the boundary.
+ * ⚠️ AND IT KEEPS ITS TOOL (step 7, 2026-11-01): a gated action passed without one dropped its fields
+ * from the schema, so the schema still moved with the state and re-wrote the prompt cache. Pass
+ * `{ tool, why }`; `why` alone still works, it just costs the action its fields.
  */
 import { tool } from "ai";
 import { z } from "zod";

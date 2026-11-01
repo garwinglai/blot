@@ -24,11 +24,11 @@ export function createReadCampaignTool(ctx = {}) {
       + "spend_status: the account's spending limit, what it has spent and whether it can deliver, read live. "
       + "look_at_ads: see the images of ads running on the open campaign (pass ad_ids from its context), before proposing a refresh or new angle.",
     actions: {
-      pick: open ? { why: OPEN } : { tool: createAskCampaignForActionTool(ctx) },
-      list: open ? { why: OPEN } : { tool: createListCampaignsTool(ctx) },
-      summary: meta ? { tool: createConsultCampaignSummaryTool(ctx) } : { why: NO_META },
-      spend_status: meta && ctx.adAccountId ? { tool: createGetAccountSpendStatusTool(ctx) } : { why: NO_META },
-      look_at_ads: open ? { tool: createViewRunningCreativeTool(ctx) } : { why: "No campaign is open. Use pick first." },
+      pick: { tool: createAskCampaignForActionTool(ctx), ...((open) && { why: OPEN }) },
+      list: { tool: createListCampaignsTool(ctx), ...((open) && { why: OPEN }) },
+      summary: { tool: createConsultCampaignSummaryTool(ctx), ...(!(meta) && { why: NO_META }) },
+      spend_status: { tool: createGetAccountSpendStatusTool(ctx), ...(!(meta && ctx.adAccountId) && { why: NO_META }) },
+      look_at_ads: { tool: createViewRunningCreativeTool(ctx), ...(!(open) && { why: "No campaign is open. Use pick first." }) },
     },
   });
 }

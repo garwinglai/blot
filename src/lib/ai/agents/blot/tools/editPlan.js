@@ -26,7 +26,7 @@ export function createEditPlanTool(ctx = {}) {
       propose: { tool: createProposePlanEditTool(ctx) },
       recheck: { tool: createReevaluatePlanTool(ctx) },
       goal: { tool: createReviseGoalTool(ctx) },
-      fill: manual ? { tool: createFillCampaignDraftTool(ctx) } : { why: "Only for a draft the owner is filling in by hand. Use propose." },
+      fill: { tool: createFillCampaignDraftTool(ctx), ...(!(manual) && { why: "Only for a draft the owner is filling in by hand. Use propose." }) },
       settle: { tool: createSettlePlanItemTool(ctx) },
       add_ad: { tool: createAddAdTool(ctx) },
     },

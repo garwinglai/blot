@@ -53,7 +53,7 @@ describe("every way in is gated", () => {
   // them too, and the prompt never describes a panel that may not be there.
   it("removes the chat tool and its instructions in one move", () => {
     const page = read("lib/ai/agents/blot/tools/page.js");
-    expect(page).toMatch(/open_analyzer: LANDING_PAGE_ENABLED \? \{ tool: createOpenPageAnalysisTool\(ctx\) \}/);
+    expect(page).toMatch(/open_analyzer: \{ tool: createOpenPageAnalysisTool\(ctx\), ...\(!\(LANDING_PAGE_ENABLED\) && \{ why:/);
     expect(page).toMatch(/\(LANDING_PAGE_ENABLED\s*\?/);
     const prompt = read("lib/ai/agents/blot/simple/buildSimplePrompt.js");
     expect(prompt).not.toMatch(/open_page_analysis|open_analyzer/);

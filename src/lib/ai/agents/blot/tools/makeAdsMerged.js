@@ -67,12 +67,17 @@ export function createMakeAdsMergedTool(ctx = {}) {
       + "draft_ad: build one ad on the campaign draft from the angle you settled (or their own ad, or a new take); it fills in on the draft by itself, so describe nothing before it lands. "
       + "draft_rest: build every open ad on the draft; each open ad with no angle needs one in ads (with ad_index), settled with the owner unless they told you to pick.",
     actions: {
-      chat: held ? { why: HELD_DURING_BUILD } : ctx.oneBlot
-        ? { tool: createMakeAdsTool(ctx), fields: SHARED, args: (i) => ({ ...product(i), ads: i.ads }) }
-        : { tool: createGenerateAdTool(ctx), fields: SHARED, args: (i) => asGenerateAd(i, ctx.userMessage) },
-      copy_reference: held ? { why: HELD_DURING_BUILD }
-        : { tool: replicate, args: (i) => ({ ...i, prompt: i.prompt || withWords(i.ads?.[0] || {}) }) },
-      draft_ad: !draft ? { why: "There's no campaign draft here. Use chat." } : {
+      // ⚠️ A GATED ACTION KEEPS ITS TOOL (step 7): its fields stay in the schema, so the schema is the
+      // same on every turn, and it answers why it cannot act.
+      chat: {
+        ...(ctx.oneBlot
+          ? { tool: createMakeAdsTool(ctx), fields: SHARED, args: (i) => ({ ...product(i), ads: i.ads }) }
+          : { tool: createGenerateAdTool(ctx), fields: SHARED, args: (i) => asGenerateAd(i, ctx.userMessage) }),
+        ...(held && { why: HELD_DURING_BUILD }),
+      },
+      copy_reference: { tool: replicate, args: (i) => ({ ...i, prompt: i.prompt || withWords(i.ads?.[0] || {}) }), ...(held && { why: HELD_DURING_BUILD }) },
+      draft_ad: {
+        ...(!draft && { why: "There's no campaign draft here. Use chat." }),
         tool: createBuildAdFromIdeaTool(ctx), fields: DRAFT,
         args: (i) => ({
           angle: i.ads?.[0]?.angle, name: i.ads?.[0]?.name, picture: withWords(i.ads?.[0] || {}),

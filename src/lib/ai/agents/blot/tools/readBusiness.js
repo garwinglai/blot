@@ -16,7 +16,7 @@ const RESEARCHED = "This campaign's research reads the product's history. Use [R
 export function createReadBusinessTool(ctx = {}) {
   const building = Boolean(ctx.building);
   const drill = createDrilldownTools(ctx);
-  const held = (t) => (building ? { why: RESEARCHED } : { tool: t });
+  const held = (t) => ({ tool: t, ...(building && { why: RESEARCHED }) });
   return mergeTool({
     description:
       "Read what is on file about the business. "
