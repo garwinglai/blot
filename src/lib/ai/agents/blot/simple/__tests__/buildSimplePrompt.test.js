@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { buildSimplePrompt, buildSimplePromptParts } from "../buildSimplePrompt";
-import { oneBlotBlock, ANGLE_LIST, ANGLE_THINKING } from "../../oneBlot/oneBlot";
+import { oneBlotBlock, ANGLE_LIST, ANGLE_ROLE, ANGLE_THINKING } from "../../oneBlot/oneBlot";
 
 // The prompt's static instructions already reference "[ACTIVE PRODUCT]", so we
 // assert on the RENDERED block's unique content (the id line + its header phrase),
@@ -65,9 +65,18 @@ describe("buildSimplePrompt — one situation", () => {
   it("puts angles up the same way in every situation", () => {
     for (const situation of ["chat", "draft", "live", "building"]) {
       const out = buildSimplePrompt({ situation, oneBlot: oneBlotBlock(), plan: { objective: "OUTCOME_SALES" } });
-      expect(out, situation).toContain(ANGLE_THINKING);
+      expect(out, situation).toContain(ANGLE_ROLE);
       expect(out, situation).toContain(ANGLE_LIST);
     }
+  });
+
+  // Owner call 2026-10-31: plain chat is not tied to past campaigns yet, so angles there never open on them.
+  it("keeps past results out of plain chat's angles, and in a campaign's", () => {
+    const chat = buildSimplePrompt({ situation: "chat", oneBlot: oneBlotBlock(), priorKnowledge: { campaign_count: 2 } });
+    expect(chat).not.toContain(ANGLE_THINKING);
+    expect(chat).toMatch(/say nothing about past campaigns or results/);
+    expect(chat).not.toContain("[WHAT THIS PRODUCT HAS DONE BEFORE]");
+    expect(buildSimplePrompt({ situation: "building" })).toContain(ANGLE_THINKING);
   });
 
   it("never sends a block naming a tool Blot no longer has", () => {

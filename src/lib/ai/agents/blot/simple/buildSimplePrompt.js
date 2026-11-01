@@ -347,7 +347,8 @@ export function buildSimplePromptParts({
    * line) instead of its one question, past two brief lines telling it not to. Withholding holds
    * where instructing did not, as it did for the angles step.
    */
-  if (priorKnowledge && mode !== "analyze" && !inCampaignFlow) {
+  // Not in plain chat: it is not tied to past campaigns yet (owner call 2026-10-31, ANGLES_FROM_FACTS).
+  if (priorKnowledge && situation !== "chat" && mode !== "analyze" && !inCampaignFlow) {
     const priorBlock = formatPriorKnowledge(priorKnowledge, {
       mode: "planning",
       productName: activeProduct?.title || activeProduct?.name || "this product",
