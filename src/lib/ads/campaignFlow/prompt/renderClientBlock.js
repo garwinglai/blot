@@ -47,3 +47,24 @@ export function renderClientBlock(sections) {
     siteCopy ? `WHAT THEIR PAGE SAYS:\n${siteCopy}` : null,
   ].filter(Boolean).join("\n");
 }
+
+/**
+ * The business in a few lines: who it is, what it does, who buys, and the rules. Pure.
+ *
+ * ⚠️ WHAT BLOT'S PLAIN CHAT THINKS WITH (owner call 2026-10-31). With every Business Context fact in
+ * view, the chat's angles were those facts said back ("20 creatives from one photo"), the 93% measured
+ * 2026-10-26; an instruction beside the list never beat the list. The full facts still make each ad
+ * true: the ad writer and the claims judge read renderClientBlock, and read_business brand returns it.
+ */
+export function renderClientSummary(sections) {
+  const { brand = {} } = sections || {};
+  const b = brand.business || {};
+  const v = brand.voice || {};
+  return [
+    `[THE CLIENT] ${b.name || "This business"}${b.industry ? ` (${b.industry})` : ""}`,
+    b.description ? `  ${b.description}` : null,
+    brand.buyer?.who ? `THE BUYER, in the owner's words: ${brand.buyer.who}` : null,
+    v.words_to_avoid?.length ? `Never use: ${v.words_to_avoid.join(", ")}.` : null,
+    v.off_limits?.length ? `Off-limits: ${v.off_limits.join("; ")}.` : null,
+  ].filter(Boolean).join("\n");
+}

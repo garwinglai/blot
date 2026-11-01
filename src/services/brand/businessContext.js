@@ -10,7 +10,7 @@
  */
 import { buildBrandSection } from "@/lib/ads/campaignFlow/research/brandSection";
 import { buildFactsSection } from "@/lib/ads/campaignFlow/research/factsSection";
-import { renderClientBlock } from "@/lib/ads/campaignFlow/prompt/renderClientBlock";
+import { renderClientBlock, renderClientSummary } from "@/lib/ads/campaignFlow/prompt/renderClientBlock";
 import { loadBusinessFacts } from "./businessFacts";
 
 const MAX_ASSETS = 20;
@@ -26,9 +26,11 @@ const primaryHex = (colors) => (Array.isArray(colors) ? (colors.find((c) => c?.r
  * prompt whether or not anyone mentioned a picture. The chat prompt leaves them out; the brand
  * context tool passes `images: true` when Blot looks them up.
  */
-export function formatBusinessContext(kit, factRows = [], { images: withImages = false } = {}) {
+// summary: the few lines plain chat thinks with (renderClientSummary), the facts left to the tools.
+export function formatBusinessContext(kit, factRows = [], { images: withImages = false, summary = false } = {}) {
   if (!kit) return null;
-  const client = renderClientBlock({ brand: buildBrandSection(kit), facts: buildFactsSection(factRows) });
+  const sections = { brand: buildBrandSection(kit), facts: buildFactsSection(factRows) };
+  const client = summary ? renderClientSummary(sections) : renderClientBlock(sections);
   const logo = realLogo(kit.assets);
   const color = primaryHex(kit.colors);
   const images = !withImages ? [] : (kit.assets || []).filter((a) => !a?.is_logo && a?.asset_category !== "logo").slice(0, MAX_ASSETS)
@@ -47,4 +49,11 @@ export async function loadBusinessContext({ supabase, kit, images = false }) {
   if (!kit) return null;
   const rows = kit.business_id ? await loadBusinessFacts(supabase, { businessId: kit.business_id, productId: null }).catch(() => []) : [];
   return formatBusinessContext(kit, rows, { images });
+}
+
+/** Both renderings from one read: the full block, and plain chat's summary. */
+export async function loadBusinessContexts({ supabase, kit }) {
+  if (!kit) return { full: null, summary: null };
+  const rows = kit.business_id ? await loadBusinessFacts(supabase, { businessId: kit.business_id, productId: null }).catch(() => []) : [];
+  return { full: formatBusinessContext(kit, rows), summary: formatBusinessContext(kit, rows, { summary: true }) };
 }

@@ -333,6 +333,8 @@ async function runBlotImpl(args) {
     conversation,
     campaignContext = "",
     businessContext = "",
+    // Plain chat's few lines about the business (renderClientSummary): the full facts choose its angles otherwise.
+    businessSummary = "",
     knowledgeBlocks = "",
     panel = null,
     panelExtras = "",
@@ -617,7 +619,7 @@ async function runBlotImpl(args) {
         thisPlan: simpleCreative ? renderThisPlan(creativePhase) : null,
         oneBlot: oneBlotPrompt,
         oneBlotProduct,
-        businessContext,
+        businessContext: shape.situation === "chat" && businessSummary ? businessSummary : businessContext,
         // Where this business advertises and in what currency, plus the two
         // market answers Blot has to ask for rather than assume. Renders
         // nothing for a plain US/USD advertiser.

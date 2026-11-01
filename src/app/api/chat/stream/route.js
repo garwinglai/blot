@@ -12,7 +12,7 @@ import { settleCreditCycle } from "@/lib/billing/creditCycle";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { TOPUP_PER_CREDIT_USD } from "@/lib/billing/creditConfig";
 import { generateTitle } from "@/lib/ai";
-import { loadBusinessContext } from "@/services/brand/businessContext";
+import { loadBusinessContexts } from "@/services/brand/businessContext";
 import { assembleCampaignContext } from "@/services/analysis/buildCampaignContext";
 import { assemblePanelContext } from "@/services/analysis/assemblePanelContext";
 import { assembleLandingContext } from "@/services/analysis/assembleLandingContext";
@@ -562,6 +562,8 @@ export async function POST(request) {
       let classifiedMode = earlyClassifiedMode;
       let metaIntegration = null;
       let brandContextForUnified = "";
+      // Plain chat thinks with the summary; the full facts make the ads true (renderClientSummary).
+      let brandSummaryForUnified = "";
       let knowledgeBlocksForUnified = "";
 
       // Load brandKit + meta integration unconditionally — both dispatch paths
@@ -574,7 +576,7 @@ export async function POST(request) {
         brandKit = kit;
         metaIntegration = metaRes?.integration || null;
         // One source: Business Context, the facts the ad writer reads too (businessContext.js).
-        brandContextForUnified = await loadBusinessContext({ supabase, kit });
+        ({ full: brandContextForUnified, summary: brandSummaryForUnified } = await loadBusinessContexts({ supabase, kit }));
         // Surface whether a geocoded business address is on file, so Blot can DECIDE
         // geo (local radius vs national) and know whether it must ask for one via
         // the address card. Blot passes the geo decision to the plan; the plan
@@ -593,11 +595,11 @@ export async function POST(request) {
             : hasProfileGeo
               ? [bpAddr.city, bpAddr.region].filter(Boolean).join(", ")
               : null;
-          brandContextForUnified =
-            (brandContextForUnified || "") +
-            (convAddr || hasProfileGeo
+          const addressLine = (convAddr || hasProfileGeo
               ? `\nBusiness address on file${place ? `: ${place}` : ""} — for a local business, pass geo_scope "local" with a radius and the plan targets it.`
               : `\nBusiness address: NONE on file — if this is a local business, call show_card with action business_address for the address card before building a local radius.`);
+          brandContextForUnified = (brandContextForUnified || "") + addressLine;
+          brandSummaryForUnified = (brandSummaryForUnified || "") + addressLine;
         } catch {
           /* non-fatal — Blot falls back to its general geo guidance */
         }
@@ -1269,6 +1271,7 @@ export async function POST(request) {
                 mentions: mentions || null,
                 campaignContext: blotCampaignContext,
                 businessContext: brandContextForUnified,
+                businessSummary: brandSummaryForUnified,
                 knowledgeBlocks: unifiedKnowledge,
                 panel: safeContext?.panel || null,
                 panelExtras: "",

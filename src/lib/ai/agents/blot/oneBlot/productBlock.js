@@ -11,8 +11,6 @@
 import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
 import { productForChat } from "../imageTools/resolveAdProduct";
 
-const MAX_DESCRIPTION = 600;
-
 const ASK_FIRST = "[THE PRODUCT] Not chosen yet, and they sell more than one. Before any ideas or ads, ask in one short line which product they are for (typing @ picks one), and stop. When their message already names one, use it. Every list of ideas is for one product.";
 
 /** The block, from the settled product or the need to ask. Pure. */
@@ -20,9 +18,9 @@ export function renderProductBlock(state) {
   if (state?.needsProduct) return ASK_FIRST;
   const p = state?.product;
   if (!p?.title) return null;
-  const description = String(p.description || "").replace(/\s+/g, " ").trim().slice(0, MAX_DESCRIPTION);
+  // ⚠️ NAME AND PRICE ONLY (owner call 2026-10-31): the description's feature lines became the angles.
   return [
-    `[THE PRODUCT] The ads in this chat are for ${p.title}${p.price ? `, ${p.price}` : ""}.${description ? ` ${description}` : ""}`,
+    `[THE PRODUCT] The ads in this chat are for ${p.title}${p.price ? `, ${p.price}` : ""}.`,
     "Every angle is for this product: who buys it and why. When they name a different product, the ads are for that one.",
   ].join("\n");
 }
