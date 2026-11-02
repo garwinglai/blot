@@ -170,6 +170,32 @@ export const RESEARCH_SCOPES = Object.freeze({ FULL: "full", CREATIVE: "creative
  * that, which is the whole of what this step is for. Every other scope keeps the full kit:
  * the pricing and the handoff read those fields as facts, not as prompts to invent from.
  */
+/**
+ * ⚠️ THE CHAT'S RESEARCH CARRIES THE BUSINESS, NOT ITS LINES (dogfood 2026-11-01). With the brand kit's
+ * value props and voice lines and the landing page's own text in view, campaign angles came back as
+ * those lines said back ("why is my cost per sale going up?", the 2.5x ROAS review), after plain
+ * chat had moved to the short summary. Blot keeps who the business is, who buys, the rules, and what
+ * the page offers and what it costs; the ad writer and the claims judge still read every word. Pure.
+ */
+export function chatBrand(brand) {
+  if (!brand || typeof brand !== "object") return brand;
+  const { business = {}, buyer, voice = {}, special_ad_categories: special, found, missing } = brand;
+  return {
+    found, missing,
+    business: { name: business.name, website: business.website, industry: business.industry, description: business.description },
+    buyer,
+    voice: { words_to_avoid: voice.words_to_avoid, off_limits: voice.off_limits },
+    special_ad_categories: special,
+  };
+}
+
+/** The page for the chat: its offer, price notes, dated findings and speed, never its raw copy. Pure. */
+export function chatPage(page) {
+  if (!page) return page;
+  const { site_copy: _copy, ...rest } = datedPage(page);
+  return rest;
+}
+
 function rawBrand(brand, { keepWhatItDoes = false } = {}) {
   if (!brand || typeof brand !== "object") return brand;
   const { business, ...rest } = brand;
@@ -261,9 +287,9 @@ export function renderResearchBlock(research, { productTitle = null, sharedImage
          */
         ? "BRAND KIT (their own record of the business). ⚠️ WHO THE BUYER IS is the owner's own answer and stands: write to THEM, and sharpen what moves them rather than deciding they are somebody else. What hurts them and what this is worth are NOT here — those are yours to work out from what the business says it does, what its page says, and how it speaks"
         : "BRAND KIT (their own record). ⚠️ WHO THE BUYER IS is the owner's own answer and stands; everything else is evidence to weigh against the product and the page",
-      creativeOnly ? rawBrand(s.brand, { keepWhatItDoes: creativeV2 }) : s.brand,
+      creativeOnly ? rawBrand(s.brand, { keepWhatItDoes: creativeV2 }) : chatBrand(s.brand),
     ),
-    section("LANDING PAGE", creativeOnly ? creativePage(s.page) : datedPage(s.page)),
+    section("LANDING PAGE", creativeOnly ? creativePage(s.page) : chatPage(s.page)),
     creativeOnly ? null : section("META ACCOUNT", s.account),
     creativeOnly ? null : section("PRICING, one option per campaign type this product could run", { options: s.economics?.options }),
     creativeOnly
