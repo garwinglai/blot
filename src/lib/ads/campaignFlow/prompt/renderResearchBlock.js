@@ -189,10 +189,20 @@ export function chatBrand(brand) {
   };
 }
 
-/** The page for the chat: its offer, price notes, dated findings and speed, never its raw copy. Pure. */
+/** The product for the chat: its name, price and economics, never its description (as plain chat). Pure. */
+export function chatProduct(product) {
+  if (!product || typeof product !== "object") return product;
+  const { description: _description, ...rest } = product;
+  return rest;
+}
+
+/**
+ * The page for the chat: its offer, price notes, dated findings and speed. Never its raw copy, nor the
+ * check's praise ("working") or prose summary, which quote the page's reviews and lines. Pure.
+ */
 export function chatPage(page) {
   if (!page) return page;
-  const { site_copy: _copy, ...rest } = datedPage(page);
+  const { site_copy: _copy, working: _working, summary: _summary, ...rest } = datedPage(page);
   return rest;
 }
 
@@ -264,7 +274,7 @@ export function renderResearchBlock(research, { productTitle = null, sharedImage
     `[RESEARCH] Read for ${productTitle || s.product?.title || "this product"} at ${research.gathered_at}.${
       creativeOnly ? " This is the half the ads are written from: what the product is, who buys it, what the page says, what they shared, and which angles it has already been tested on. The costs, the account and the page's own problems are not here and are not this step's to raise." : ""}`,
     `What the owner told you: ${(creativeOnly ? creativeIntakeLine(research.intake) : intakeLine(research.intake)) || "nothing yet"}.`,
-    section("PRODUCT", s.product),
+    section("PRODUCT", creativeOnly ? s.product : chatProduct(s.product)),
     section(
       creativeOnly
         // ⚠️ NAMED AS EVIDENCE BECAUSE IT RENDERS AS A MENU. `pain points:` followed by

@@ -23,9 +23,21 @@ describe("what the chat's research shows Blot", () => {
     expect(brand).toMatchObject({ business: { name: "Blot", description: "An AI media buyer." }, buyer: { who: "founders" }, voice: { words_to_avoid: ["synergy"] } });
   });
   it("keeps the page's offer and dated findings, never its raw copy", () => {
-    const page = chatPage({ promotion: "7-day free trial", checked_on: "Oct 29, 2026", speed: "slow: 4.4s", site_copy: [{ text: "We got rejected by every agency" }] });
+    const page = chatPage({ promotion: "7-day free trial", checked_on: "Oct 29, 2026", speed: "slow: 4.4s", site_copy: [{ text: "We got rejected by every agency" }], working: ["Three reviews with 2.5x ROAS"], summary: "Reviews say 2.5x" });
     expect(page.site_copy).toBeUndefined();
+    expect(JSON.stringify(page)).not.toMatch(/2\.5x/);
     expect(page.promotion).toBe("7-day free trial");
     expect(page.speed).toMatch(/Oct 29, 2026/);
+  });
+});
+
+import { chatProduct } from "../renderResearchBlock";
+
+// Owner call 2026-11-01: the campaign research shows the product as plain chat does, name and price.
+describe("the product in the chat's research", () => {
+  it("keeps its name, price and economics, never its description", () => {
+    const p = chatProduct({ title: "Blot", price_display: "$59.00", break_even_cpa: "$44.25", description: "One product photo becomes 20 ads in 10 minutes." });
+    expect(p).toMatchObject({ title: "Blot", price_display: "$59.00", break_even_cpa: "$44.25" });
+    expect(p.description).toBeUndefined();
   });
 });
