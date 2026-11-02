@@ -618,7 +618,9 @@ async function runBlotImpl(args) {
         // The draft's ads by number, the open one marked: the data the old draft editor prompt held.
         thisPlan: simpleCreative ? renderThisPlan(creativePhase) : null,
         oneBlotProduct,
-        businessContext: oneBlot && businessSummary ? businessSummary : businessContext,
+        // ⚠️ THE SUMMARY ON EVERY TURN (dogfood 2026-11-01): campaign angles came back as the full
+        // facts said back, as plain chat's had. The ad writer and the claims judge read every fact.
+        businessContext: businessSummary || businessContext,
         // Where this business advertises and in what currency, plus the two
         // market answers Blot has to ask for rather than assume. Renders
         // nothing for a plain US/USD advertiser.

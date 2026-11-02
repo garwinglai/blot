@@ -73,6 +73,21 @@ function section(title, value) {
  * fix first are the load time…"), so the ads were written beside a page critique. The owner's
  * own words are in site_copy; the price the ads may quote is in PRODUCT.
  */
+/**
+ * ⚠️ AN EARLIER READ SAYS ITS DATE IN ITS OWN WORDS (dogfood 2026-11-01). The date sat in a field of
+ * its own and Blot still wrote "your page loads in 4.4s" as today's fact. Now the speed and the
+ * findings carry it, so they cannot be quoted without it. Pure.
+ */
+export function datedPage(page) {
+  if (!page?.checked_on) return page;
+  const asOf = ` (from a check on ${page.checked_on}; read the page again before calling it current)`;
+  return {
+    ...page,
+    speed: page.speed && !page.speed.includes(page.checked_on) ? `${page.speed}${asOf}` : page.speed,
+    findings: page.findings?.length ? { checked_on: page.checked_on, items: page.findings } : page.findings,
+  };
+}
+
 function creativePage(page) {
   if (!page) return null;
   const { read, url, page_type: pageType, promotion, site_copy: siteCopy, reason } = page;
@@ -248,7 +263,7 @@ export function renderResearchBlock(research, { productTitle = null, sharedImage
         : "BRAND KIT (their own record). ⚠️ WHO THE BUYER IS is the owner's own answer and stands; everything else is evidence to weigh against the product and the page",
       creativeOnly ? rawBrand(s.brand, { keepWhatItDoes: creativeV2 }) : s.brand,
     ),
-    section("LANDING PAGE", creativeOnly ? creativePage(s.page) : s.page),
+    section("LANDING PAGE", creativeOnly ? creativePage(s.page) : datedPage(s.page)),
     creativeOnly ? null : section("META ACCOUNT", s.account),
     creativeOnly ? null : section("PRICING, one option per campaign type this product could run", { options: s.economics?.options }),
     creativeOnly
