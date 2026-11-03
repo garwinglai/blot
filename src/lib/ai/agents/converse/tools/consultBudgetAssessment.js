@@ -143,7 +143,7 @@ export function createConsultBudgetAssessmentTool(context) {
         if (needsEconomics) {
           const { data: prodRow } = await supabase
             .from("products")
-            .select("price_cents, margin_percent, aov_cents, product_type")
+            .select("price_cents, margin_percent, aov_cents, customer_value_cents, product_type")
             .eq("id", product_id)
             .eq("user_id", userId)
             .maybeSingle();

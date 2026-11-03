@@ -19,18 +19,23 @@ const positive = (n) => (Number.isFinite(Number(n)) && Number(n) > 0 ? Number(n)
  * per order, break-even $88.50 per sale" on a $59 plan, with no source: it read as invented. The
  * display fields say per paying customer, how many payments that is, and when it was saved. Pure.
  */
-export function lifetimeLabels({ revenueCents, breakEvenCents, priceCents, savedAt = null, money }) {
-  const months = priceCents > 0 ? Math.round((revenueCents / priceCents) * 10) / 10 : null;
+export function lifetimeLabels({ revenueCents, breakEvenCents, priceCents, savedAt = null, money, source = "stated_ltv", type = "subscription" }) {
+  const months = type === "subscription" && priceCents > 0 ? Math.round((revenueCents / priceCents) * 10) / 10 : null;
   const when = Date.parse(savedAt || "");
   const saved = Number.isFinite(when) ? ` on ${new Date(when).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })}` : "";
+  // ⚠️ SAVED ON THE PRODUCT NOW (2026-11-03): the product panel shows and edits it; the account value
+  // is the fallback for a subscription with none of its own.
+  const what = type === "service" ? "value per customer" : "lifetime value";
+  const where = source === "customer_value" ? "saved on this product (they can change it in the product panel)" : `saved on their account${saved}`;
   return {
-    lifetime_value_per_customer_display: money(revenueCents),
-    lifetime_value_source: `The lifetime value saved on their account${saved}${months ? `, about ${months} payments of ${money(priceCents)}` : ""}. Say where it comes from when you use it, and ask whether it still holds.`,
+    [`${type === "service" ? "value" : "lifetime_value"}_per_customer_display`]: money(revenueCents),
+    lifetime_value_source: `The ${what} ${where}${months ? `, about ${months} payments of ${money(priceCents)}` : ""}. Say where it comes from when you use it, and ask whether it still holds.`,
     break_even_per_customer_display: money(breakEvenCents),
   };
 }
 
 export function buildProductSection(row, { currency = "USD", statedLtvCents = null, statedLtvAt = null } = {}) {
+  const valueSet = (row?.customer_value_cents > 0) || (statedLtvCents > 0);
   if (!row) return { found: false, missing: ["product"] };
 
   const price = positive(row.price_cents);
@@ -45,7 +50,7 @@ export function buildProductSection(row, { currency = "USD", statedLtvCents = nu
   if (!margin) missing.push("margin");
   if (!row.product_url) missing.push("product_url");
   if (!row.product_type) missing.push("product_type");
-  if (row.product_type === "subscription" && !positive(statedLtvCents)) missing.push("customer_lifetime");
+  if (row.product_type === "subscription" && !valueSet) missing.push("customer_lifetime");
 
   return {
     found: true,
@@ -59,8 +64,8 @@ export function buildProductSection(row, { currency = "USD", statedLtvCents = nu
     margin_pct: margin,
     revenue_basis: revenue?.source || null,
     break_even_per_sale_cents: breakEven,
-    ...(revenue?.source === "stated_ltv"
-      ? lifetimeLabels({ revenueCents: revenue.cents, breakEvenCents: breakEven, priceCents: price, savedAt: statedLtvAt, money })
+    ...(revenue?.source === "stated_ltv" || revenue?.source === "customer_value"
+      ? lifetimeLabels({ revenueCents: revenue.cents, breakEvenCents: breakEven, priceCents: price, savedAt: statedLtvAt, money, source: revenue.source, type: row.product_type })
       : { break_even_per_sale_display: money(breakEven) }),
     units_sold_30d: Number.isFinite(row.units_sold_30d) ? row.units_sold_30d : null,
     missing,

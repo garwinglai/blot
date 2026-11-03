@@ -24,6 +24,7 @@
  * The dimensions check covers this.
  */
 
+import { customerValueFor } from "@/lib/ads/business/resolveRevenuePerOrder";
 import { resolveExpectedBands } from "@/lib/ads/business/resolveExpectedBands";
 import {
   FUNNEL_TAXONOMY_ID,
@@ -94,7 +95,7 @@ async function refreshProductBandsNow({ supabase, productId, force = false, bust
   // 1. Fetch product
   const { data: product, error: productErr } = await supabase
     .from("products")
-    .select("id, user_id, product_type, price_cents, aov_cents, margin_percent, expected_bands, bands_computed_at, bands_dimensions")
+    .select("id, user_id, product_type, price_cents, aov_cents, customer_value_cents, margin_percent, expected_bands, bands_computed_at, bands_dimensions")
     .eq("id", productId)
     .maybeSingle();
 
@@ -147,16 +148,15 @@ async function refreshProductBandsNow({ supabase, productId, force = false, bust
     marginPercent: product.margin_percent ?? null,
   };
 
-  // Lifetime value lives on business_economics, not products — it's a
-  // business-level input the owner states, not a per-SKU number. Only the
-  // signup funnel reads it, so skip the query entirely for ecom products.
+  // What a customer is worth: the product's own value first, then the account lifetime value
+  // (customerValueFor, 2026-11-03). Only the signup funnel reads it, so ecom products skip it.
   if (funnelTaxonomyId === SAAS_FUNNEL_TAXONOMY_ID) {
-    const { data: econRow } = await supabase
+    const { data: econRow } = product.customer_value_cents > 0 ? { data: null } : await supabase
       .from("business_economics")
       .select("ltv_cents")
       .eq("user_id", product.user_id)
       .maybeSingle();
-    economics.ltvCents = econRow?.ltv_cents ?? null;
+    economics.ltvCents = customerValueFor(product, econRow?.ltv_cents ?? null);
   }
   console.info(`[Path C] refreshProductBands product=${productId} → running cascade (force=${force}, dims=${JSON.stringify(dimensions)})`);
   const startMs = Date.now();

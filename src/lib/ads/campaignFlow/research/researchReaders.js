@@ -25,7 +25,7 @@ import { toMetaObjective } from "@/lib/ads/business/objectiveMapping";
 import { loadAudiences } from "@/lib/ai/agents/strategist/loaders/audiencesLoader";
 import { loadBusinessFacts } from "@/services/brand/businessFacts";
 
-const PRODUCT_COLUMNS = "id, title, description, product_type, price_cents, aov_cents, margin_percent, product_url, units_sold_30d";
+const PRODUCT_COLUMNS = "id, title, description, product_type, price_cents, aov_cents, customer_value_cents, margin_percent, product_url, units_sold_30d";
 
 export const defaultReaders = {
   /** What Blot knows about the business (business_facts), the ad step's material. */

@@ -47,6 +47,8 @@ export function createSaveProductDetailsTool(ctx) {
           .describe("Gross margin percent, 0-100. 'margin is 40%' or '$4 cost on a $35 item ≈ 89%' → 89. Pass null if not stated."),
         aov_cents: z.number().int().positive().nullable().optional()
           .describe("Average order value in CENTS — preserve the exact cents, do NOT round to a whole dollar. '$99.50' → 9950, '$120' → 12000. Captures real basket totals (bundles/cross-sell)."),
+        customer_value_cents: z.number().int().positive().nullable().optional()
+          .describe("What one customer is worth, in CENTS, for a subscription (lifetime value: what one customer pays over the whole subscription, e.g. $59 a month for 6 months → 35400) or a service (one job, or monthly fee × months for a retainer). Only a figure the user stated or confirmed; it replaces the one on the product."),
         price_cents: z.number().int().positive().nullable().optional()
           .describe("Unit selling price in CENTS. 'it sells for $34.95' → 3495."),
         cost_cents: z.number().int().min(0).nullable().optional()
@@ -58,11 +60,11 @@ export function createSaveProductDetailsTool(ctx) {
       })
       .refine(
         (v) =>
-          v.margin_pct != null || v.aov_cents != null || v.price_cents != null ||
+          v.margin_pct != null || v.aov_cents != null || v.customer_value_cents != null || v.price_cents != null ||
           v.cost_cents != null || v.product_type != null || v.product_url != null,
         { message: "Pass at least one field the user stated — no-op saves are rejected." },
       ),
-    execute: async ({ product_id, margin_pct, aov_cents, price_cents, cost_cents, product_type, product_url }) => {
+    execute: async ({ product_id, margin_pct, aov_cents, customer_value_cents, price_cents, cost_cents, product_type, product_url }) => {
       try {
         // Resolve the target id. The LLM often calls this on a turn where the
         // user didn't re-@-mention the product (e.g. "$99" answering an AOV
@@ -104,6 +106,7 @@ export function createSaveProductDetailsTool(ctx) {
           update.aov_source = "user_manual";
           update.aov_last_computed_at = new Date().toISOString();
         }
+        if (customer_value_cents != null) update.customer_value_cents = Math.round(customer_value_cents);
         if (price_cents != null) update.price_cents = Math.round(price_cents);
         if (cost_cents != null) update.cost_cents = Math.round(cost_cents);
         if (product_type != null) update.product_type = product_type;

@@ -51,7 +51,7 @@
  */
 
 /**
- * @typedef {"past_campaign_aov" | "stated_ltv" | "product_basket_aov" | "product_price"} RevenueSource
+ * @typedef {"past_campaign_aov" | "customer_value" | "stated_ltv" | "product_basket_aov" | "product_price"} RevenueSource
  *
  * @typedef {Object} ResolvedRevenue
  * @property {number} cents — per-order revenue in cents
@@ -70,6 +70,20 @@
  *   Only consulted for subscription products, and only when the owner set it.
  * @returns {ResolvedRevenue | null}
  */
+/** The product types whose value is what a customer is worth, not one order. */
+export const VALUE_TYPES = new Set(["subscription", "service"]);
+
+/**
+ * What one customer is worth, the product's own value first, then the account lifetime value for a
+ * subscription. Null when neither is set. One rule for every caller (research, the strategist's plan
+ * build, the bands) so they never disagree. Pure.
+ */
+export function customerValueFor(product, statedLtvCents = null) {
+  if (VALUE_TYPES.has(product?.product_type) && product?.customer_value_cents > 0) return product.customer_value_cents;
+  if (product?.product_type === "subscription" && statedLtvCents > 0) return statedLtvCents;
+  return null;
+}
+
 export function resolveRevenuePerOrder({ override = null, product = null, statedLtvCents = null } = {}) {
   // 1. Measured/override AOV (ad-attributed past campaign, or explicit per-plan).
   if (override && Number.isFinite(override.cents) && override.cents > 0) {
@@ -80,7 +94,22 @@ export function resolveRevenuePerOrder({ override = null, product = null, stated
     };
   }
 
-  // 2. Stated lifetime value, subscriptions only. Gated on product_type rather
+  // 2. What one customer is worth, saved on the product (owner call 2026-11-03): the lifetime
+  //    value of a subscription, the value per customer of a service. Gated on the type, so a
+  //    stray value on a one-off product never inflates its break-even.
+  if (
+    VALUE_TYPES.has(product?.product_type)
+    && Number.isFinite(product?.customer_value_cents)
+    && product.customer_value_cents > 0
+  ) {
+    return {
+      cents: product.customer_value_cents,
+      source: "customer_value",
+    };
+  }
+
+  // 2b. The account-wide lifetime value, the fallback for a subscription with none of its own.
+  //    Stated lifetime value, subscriptions only. Gated on product_type rather
   //    than on the value being present, so a stray ltv_cents on a one-off
   //    product can never silently inflate its break-even.
   if (
@@ -131,6 +160,8 @@ export function describeRevenueSource(source, provenance) {
       return provenance?.campaign_name
         ? `past Meta campaign "${provenance.campaign_name}"`
         : "past Meta campaign";
+    case "customer_value":
+      return "the value per customer saved on the product";
     case "stated_ltv":
       return "the lifetime value you set";
     case "product_basket_aov":

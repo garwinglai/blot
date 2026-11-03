@@ -5,7 +5,7 @@
  * so this can't overwrite a margin nobody questioned. Saved before the next read, which
  * means the turn they answer is the turn the gap closes.
  */
-import { upsertBusinessEconomics } from "@/lib/db/businessEconomics";
+import { VALUE_TYPES } from "@/lib/ads/business/resolveRevenuePerOrder";
 
 const openGaps = (gaps) => new Set((gaps || []).map((g) => g.id));
 
@@ -25,18 +25,20 @@ export function productPatch({ gaps, verified, priceCents }) {
 }
 
 /**
- * A subscriber's lifetime value: what they said one is worth, or the months they stay times
- * the price, which a subscription's product row holds as one month. Also taken the turn they
- * first say it's a subscription, so the answer they gave alongside isn't asked for again.
- * Less than one payment is a misread, not a lifetime.
+ * What one customer is worth, saved on the product (owner call 2026-11-03): what they said one is
+ * worth, or for a subscription the months they stay times the price (the row holds one month).
+ *
+ * ⚠️ WHENEVER THEY SAY IT, NOT ONLY WHILE IT WAS MISSING. It was written to the account only while
+ * the lifetime gap was open, so once a value existed a correction ("they stay 6 months") was dropped.
+ * Less than one payment is a misread, not a lifetime. Only for a subscription or a service.
  */
-export function economicsPatch({ gaps, verified, priceCents }) {
-  const open = openGaps(gaps);
+export function valuePatch({ verified, priceCents, productType }) {
   const v = verified || {};
-  if (!open.has("customer_lifetime") && !(open.has("product_type") && v.product_type === "subscription")) return {};
-  const fromMonths = v.subscriber_months && priceCents > 0 ? Math.round(priceCents * v.subscriber_months) : null;
-  const ltv = [v.lifetime_value_cents, fromMonths].find((c) => c > 0 && !(priceCents > c));
-  return ltv ? { ltv_cents: ltv } : {};
+  const type = v.product_type || productType;
+  if (!VALUE_TYPES.has(type)) return {};
+  const fromMonths = type === "subscription" && v.subscriber_months && priceCents > 0 ? Math.round(priceCents * v.subscriber_months) : null;
+  const value = [v.lifetime_value_cents, fromMonths].find((c) => c > 0 && !(priceCents > c));
+  return value ? { customer_value_cents: value } : {};
 }
 
 async function writeProduct({ supabase, userId, productId, patch }) {
@@ -47,26 +49,10 @@ async function writeProduct({ supabase, userId, productId, patch }) {
   return [];
 }
 
-async function writeEconomics({ supabase, userId, patch }) {
-  if (!Object.keys(patch).length) return [];
-  try {
-    const { data: profile } = await supabase.from("business_profiles").select("id").eq("user_id", userId)
-      .order("last_scraped_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
-    await upsertBusinessEconomics(supabase, userId, profile?.id, patch);
-    return Object.keys(patch);
-  } catch (err) {
-    console.warn("[saveProductFacts] economics write failed (non-fatal):", err?.message || err);
-    return [];
-  }
-}
-
 export async function saveProductFacts({ supabase, userId, productId, gaps, verified }) {
   if (!supabase || !userId || !productId) return { saved: [] };
-  const { data: row } = await supabase.from("products").select("price_cents").eq("id", productId).eq("user_id", userId).maybeSingle();
-  const facts = { gaps, verified, priceCents: row?.price_cents };
-  const saved = await Promise.all([
-    writeProduct({ supabase, userId, productId, patch: productPatch(facts) }),
-    writeEconomics({ supabase, userId, patch: economicsPatch(facts) }),
-  ]);
-  return { saved: saved.flat() };
+  const { data: row } = await supabase.from("products").select("price_cents, product_type").eq("id", productId).eq("user_id", userId).maybeSingle();
+  const facts = { gaps, verified, priceCents: row?.price_cents, productType: row?.product_type };
+  const saved = await writeProduct({ supabase, userId, productId, patch: { ...productPatch(facts), ...valuePatch(facts) } });
+  return { saved };
 }
