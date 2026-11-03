@@ -106,7 +106,7 @@ export function computeStrategyMath({ strategy, priced, product, delivery = null
     learning_floor_daily_cents: atGoal.learning_floor_daily_cents,
     budget_verdict_at_goal: atGoal.budget_verdict,
     // Per paying customer when it rests on the saved lifetime value, not per order (dogfood 2026-11-03).
-    [priced?.revenue_basis === "stated_ltv" || priced?.revenue_basis === "customer_value" ? "break_even_per_customer_lifetime_cents" : "break_even_per_sale_cents"]: perSaleAfter,
+    [priced?.revenue_basis === "customer_value" ? "break_even_per_customer_lifetime_cents" : "break_even_per_sale_cents"]: perSaleAfter,
     break_even_per_result_cents: perResultAfter,
     offer_moves_break_even_cents: offer?.applied && perSaleBefore ? perSaleAfter - perSaleBefore : null,
   };

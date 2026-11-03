@@ -58,9 +58,9 @@ describe("loadStrategistContext", () => {
     expect(out.context_snapshot.business.aov_cents).toBeUndefined();
     expect(out.context_snapshot.business.margin_pct).toBeUndefined();
     expect(out.context_snapshot.business.economics.aov_cents).toBeUndefined();
-    // Customer-behavior signals from business_economics still surface —
-    // they don't conflict with product math.
-    expect("ltv_cents" in out.context_snapshot.business.economics).toBe(true);
+    // What a customer is worth lives on the product, never account-wide (2026-11-03).
+    expect("ltv_cents" in out.context_snapshot.business.economics).toBe(false);
+    expect("repeat_rate_pct" in out.context_snapshot.business.economics).toBe(true);
     expect(out.context_snapshot.meta).toBe(null);
     expect(out.context_snapshot.setup_state).toBeTruthy();
   });

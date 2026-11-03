@@ -37,7 +37,6 @@ const ECONOMICS_COLUMNS = [
   "shipping_cost_cents",
   "payment_processing_fee_pct",
   "return_rate_pct",
-  "ltv_cents",
   "repeat_purchase_rate_pct",
   "created_at",
   "updated_at",

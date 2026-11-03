@@ -407,10 +407,10 @@ export async function loadStrategistContext({
 
     // Catalog-wide signals that don't conflict with single-product break-even
     // math. AOV/margin/break-even fields are excluded — those live on the
-    // chosen product. Repeat rate / LTV / monthly revenue stay because they
-    // describe customer behavior, not product economics.
+    // chosen product, and so does what a customer is worth (customer_value_cents,
+    // 2026-11-03). Repeat rate / monthly revenue stay because they describe
+    // customer behavior, not product economics.
     economics: {
-      ltv_cents: economics.ltv_cents ?? null,
       repeat_rate_pct: economics.repeat_rate_pct ?? null,
       return_rate_pct: economics.return_rate_pct ?? null,
       monthly_revenue_cents: economics.monthly_revenue_cents ?? null,
@@ -478,7 +478,6 @@ export async function loadStrategistContext({
       // see business.products[*] for per-product economics. Surfacing
       // account-level AOV/margin in this trace was misleading + matched
       // exactly what we removed from the strategist's context for Path C.
-      ltv: business.economics.ltv_cents,
       repeat_rate: business.economics.repeat_rate_pct,
       products: business.products.length,
       has_cohort: business.has_cohort,

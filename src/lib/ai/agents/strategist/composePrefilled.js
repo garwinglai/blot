@@ -75,10 +75,6 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
   const resolvedAov = resolveRevenuePerOrder({
     override: ui.aov_override_cents ? { cents: ui.aov_override_cents } : null,
     product,
-    // Subscriptions only (the resolver gates on product_type). Catalog-wide
-    // LTV is the right grain here in a way catalog-wide AOV never was: it
-    // describes customer retention, not a blended basket across products.
-    statedLtvCents: cs.business?.economics?.ltv_cents ?? null,
   });
   const baseAovCents = resolvedAov?.cents ?? null;
   const aovSource = resolvedAov?.source ?? null;

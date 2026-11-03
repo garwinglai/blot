@@ -105,7 +105,7 @@ export async function loadBusinessLocation({ supabase, userId }) {
 }
 
 /**
- * Economics headline — AOV, margin, LTV, repeat rate, derived break-even CPA.
+ * Economics headline — AOV, margin, repeat rate, derived break-even CPA.
  * Reads business_economics (authoritative when present) with brand kit
  * fallback. When break_even_cpa_cents is already cached on the row we use
  * it directly; otherwise compute from AOV × margin.
@@ -113,7 +113,7 @@ export async function loadBusinessLocation({ supabase, userId }) {
  * Column names match the actual business_economics schema:
  *   aov_cents, aov_cents_override, profit_margin_percent,
  *   contribution_margin_percent, break_even_cpa_cents, break_even_roas,
- *   target_cpa_cents, target_roas, ltv_cents, repeat_purchase_rate_pct,
+ *   target_cpa_cents, target_roas, repeat_purchase_rate_pct,
  *   return_rate_pct.
  */
 export async function loadEconomics({ supabase, userId, brandKit }) {
@@ -121,7 +121,7 @@ export async function loadEconomics({ supabase, userId, brandKit }) {
   try {
     const { data, error } = await supabase
       .from("business_economics")
-      .select("aov_cents, aov_cents_override, aov_source, aov_sample_size, aov_window_days, aov_last_synced_at, profit_margin_percent, contribution_margin_percent, margin_source, break_even_cpa_cents, break_even_roas, target_cpa_cents, target_roas, ltv_cents, repeat_purchase_rate_pct, return_rate_pct, shipping_cost_cents, payment_processing_fee_pct, monthly_revenue_cents, monthly_order_count, revenue_currency, revenue_fetched_at, updated_at")
+      .select("aov_cents, aov_cents_override, aov_source, aov_sample_size, aov_window_days, aov_last_synced_at, profit_margin_percent, contribution_margin_percent, margin_source, break_even_cpa_cents, break_even_roas, target_cpa_cents, target_roas, repeat_purchase_rate_pct, return_rate_pct, shipping_cost_cents, payment_processing_fee_pct, monthly_revenue_cents, monthly_order_count, revenue_currency, revenue_fetched_at, updated_at")
       .eq("user_id", userId)
       .maybeSingle();
     if (error) console.warn("[strategist/loadEconomics] supabase error:", error.message);
@@ -141,7 +141,6 @@ export async function loadEconomics({ supabase, userId, brandKit }) {
   const contribMarginPct = row?.contribution_margin_percent != null
     ? Number(row.contribution_margin_percent)
     : null;
-  const ltvCents = row?.ltv_cents ?? null;
   const repeatRatePct = row?.repeat_purchase_rate_pct != null
     ? Number(row.repeat_purchase_rate_pct)
     : null;
@@ -170,7 +169,6 @@ export async function loadEconomics({ supabase, userId, brandKit }) {
     margin_pct: marginPct,
     margin_source: row?.margin_source || null,
     contribution_margin_pct: contribMarginPct,
-    ltv_cents: ltvCents,
     repeat_rate_pct: repeatRatePct,
     return_rate_pct: returnRatePct,
     shipping_cost_cents: row?.shipping_cost_cents ?? null,

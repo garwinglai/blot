@@ -15,7 +15,7 @@
  *                 product_url, review_summary } | null,
  *     plan:     { id, objective, hypothesis, target_cpa_cents,
  *                 break_even_cpa_cents, awareness_level } | null,
- *     economics: { ltv_cents, repeat_rate_pct, return_rate_pct } | null,
+ *     economics: { repeat_rate_pct, return_rate_pct } | null,
  *     voice_anchors: [           // ordered, highest authority first
  *       { type: "brand_voice_examples", examples: [...] },
  *       { type: "reviews", reviews: [...] },
@@ -165,7 +165,6 @@ export async function buildCreativePhaseContext({
       awareness_level: plan.plan_data?.hypothesis?.awareness_level || null,
     } : null,
     economics: brandKit ? {
-      ltv_cents: brandKit?.ltv_cents ?? null,
       repeat_rate_pct: brandKit?.repeat_rate_pct ?? null,
       return_rate_pct: brandKit?.return_rate_pct ?? null,
     } : null,

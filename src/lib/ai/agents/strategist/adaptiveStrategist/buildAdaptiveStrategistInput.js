@@ -61,10 +61,6 @@ export function buildAdaptiveStrategistInput({ workingDraft, contextSnapshot }) 
   const aovCents = resolveRevenuePerOrder({
     override: ui.aov_override_cents != null ? { cents: ui.aov_override_cents } : null,
     product,
-    // Subscriptions only — see resolveRevenuePerOrder. Must match the value
-    // composePrefilled resolves, or the strategist reasons about a different
-    // break-even than the plan it produces.
-    statedLtvCents: cs.business?.economics?.ltv_cents ?? null,
   })?.cents ?? null;
 
   let marginPct = null;

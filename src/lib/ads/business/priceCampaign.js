@@ -60,12 +60,12 @@ async function projectCost({ objective, product, statedCpaCents, pin, priorKnowl
 
 export async function priceCampaign({
   objective, product = null, dailyBudgetCents = null, industry = null, brandRecognition = "unknown",
-  tax = null, statedLtvCents = null, closeRatePct = null, leadValueCents = null, statedCpaCents = null,
+  tax = null, closeRatePct = null, leadValueCents = null, statedCpaCents = null,
   pin = null, priorKnowledge = null, country = "US", benchmarkProgress = null,
   engines = { funnel: buildFunnelProjection, history: projectExpectedResultCost },
 }) {
   const basis = resultBasisFor(objective);
-  const revenue = resolveRevenuePerOrder({ product, statedLtvCents });
+  const revenue = resolveRevenuePerOrder({ product });
   const revenueNet = revenue ? netOfTax(revenue.cents, tax) : null;
   const margin = Number(product?.margin_percent) > 0 ? Number(product.margin_percent) : null;
   const breakEvenPerSale = revenueNet && margin ? calculateBreakEvenCPA(revenueNet, margin) : null;

@@ -148,16 +148,9 @@ async function refreshProductBandsNow({ supabase, productId, force = false, bust
     marginPercent: product.margin_percent ?? null,
   };
 
-  // What a customer is worth: the product's own value first, then the account lifetime value
-  // (customerValueFor, 2026-11-03). Only the signup funnel reads it, so ecom products skip it.
-  if (funnelTaxonomyId === SAAS_FUNNEL_TAXONOMY_ID) {
-    const { data: econRow } = product.customer_value_cents > 0 ? { data: null } : await supabase
-      .from("business_economics")
-      .select("ltv_cents")
-      .eq("user_id", product.user_id)
-      .maybeSingle();
-    economics.ltvCents = customerValueFor(product, econRow?.ltv_cents ?? null);
-  }
+  // What a customer is worth, saved on the product (customerValueFor, 2026-11-03). Only the signup
+  // funnel reads it, so ecom products skip it.
+  if (funnelTaxonomyId === SAAS_FUNNEL_TAXONOMY_ID) economics.ltvCents = customerValueFor(product);
   console.info(`[Path C] refreshProductBands product=${productId} → running cascade (force=${force}, dims=${JSON.stringify(dimensions)})`);
   const startMs = Date.now();
   // The cascade's top tier is researchBenchmarkBands — a premium-model call with

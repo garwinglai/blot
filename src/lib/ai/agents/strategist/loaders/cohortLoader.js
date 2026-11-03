@@ -5,7 +5,8 @@
  *
  *   size              — proxy from largest Shopify customer_lists row
  *   repeat_rate       — from business_economics.repeat_purchase_rate_pct
- *   avg_ltv_cents     — from business_economics.ltv_cents
+ *   avg_ltv_cents     — always null: an account-wide lifetime value is not read
+ *                       (2026-11-03); what a customer is worth lives on the product
  *
  * Product-scoped cohort math (cohort_product_repeat_rate, etc.) lives in
  * `computeProductCohortMetrics` and surfaces via a tool call when the agent
@@ -36,7 +37,7 @@ export async function loadCohortMetrics({ supabase, userId }) {
     const [{ data: econ }, { data: lists }] = await Promise.all([
       supabase
         .from("business_economics")
-        .select("ltv_cents, repeat_purchase_rate_pct, updated_at")
+        .select("repeat_purchase_rate_pct, updated_at")
         .eq("user_id", userId)
         .maybeSingle(),
       supabase
@@ -49,7 +50,6 @@ export async function loadCohortMetrics({ supabase, userId }) {
     const repeatRate = econ?.repeat_purchase_rate_pct != null
       ? Number(econ.repeat_purchase_rate_pct) / 100
       : null;
-    const avgLtv = econ?.ltv_cents ?? null;
 
     // Cohort size proxy: largest Shopify customer_lists row_count. Reflects
     // the customer pool the user has on file (uploaded to Meta).
@@ -57,19 +57,19 @@ export async function loadCohortMetrics({ supabase, userId }) {
       return row?.row_count != null && row.row_count > max ? row.row_count : max;
     }, 0) || null;
 
-    if (size == null && repeatRate == null && avgLtv == null) return null;
+    if (size == null && repeatRate == null) return null;
 
-    // Confidence is high when both business_economics signals are present and
-    // size has at least 100 customers — below that, retention math is noise.
+    // Confidence is high when the repeat rate is present and size has at least
+    // 100 customers — below that, retention math is noise.
     let confidence = "none";
-    if (repeatRate != null && avgLtv != null && size != null && size >= 100) confidence = "high";
-    else if (repeatRate != null || avgLtv != null) confidence = "med";
+    if (repeatRate != null && size != null && size >= 100) confidence = "high";
+    else if (repeatRate != null) confidence = "med";
     else if (size != null) confidence = "low";
 
     return {
       size,
       repeat_rate: repeatRate,
-      avg_ltv_cents: avgLtv,
+      avg_ltv_cents: null,
       product_repeat_rate: null,
       product_aov_cents: null,
       confidence,

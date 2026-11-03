@@ -9,8 +9,8 @@
  *
  * Break-even is unit price × margin by default, never the Shopify basket average — a
  * cold first purchase is smaller and the basket is confounded by other items driving
- * it. resolveRevenuePerOrder owns that precedence (measured override → stated LTV for
- * subscriptions → unit price) and this calls it rather than reaching for a price field
+ * it. resolveRevenuePerOrder owns that precedence (measured override → the value per
+ * customer saved on a subscription or service → unit price) and this calls it rather than reaching for a price field
  * directly. The parameter it feeds is named `aovCents` and holds revenue per order;
  * that naming lag is documented and deliberate upstream, not a bug to fix here.
  */
@@ -31,7 +31,6 @@ function breakEven(revenueCents, marginPct) {
  * @param {Object|null} args.product   the products row (price_cents, margin_percent, product_type)
  * @param {Object|null} args.offer     the structured offer, or null for full price
  * @param {Object|null} [args.override] a measured/per-plan revenue override
- * @param {number|null} [args.statedLtvCents] subscriptions only
  * @returns {{
  *   applied: boolean,
  *   revenue_source: string|null,
@@ -42,9 +41,9 @@ function breakEven(revenueCents, marginPct) {
  * }}
  */
 export function computeOfferImpact({
-  product = null, offer = null, override = null, statedLtvCents = null,
+  product = null, offer = null, override = null,
 } = {}) {
-  const revenue = resolveRevenuePerOrder({ override, product, statedLtvCents });
+  const revenue = resolveRevenuePerOrder({ override, product });
   const baseRevenue = Number.isFinite(revenue?.cents) ? revenue.cents : null;
   const baseMargin = Number.isFinite(product?.margin_percent) ? product.margin_percent : null;
 

@@ -7,8 +7,8 @@ import { buildAccountSection } from "../accountSection";
 import { buildPageSection } from "../pageSection";
 import { buildEconomicsSection } from "../economicsSection";
 
-const sectionsFor = ({ product, brandKit = {}, account = null, page = {}, statedLtvCents = null }) => ({
-  product: buildProductSection(product, { statedLtvCents }),
+const sectionsFor = ({ product, brandKit = {}, account = null, page = {} }) => ({
+  product: buildProductSection(product),
   brand: buildBrandSection(brandKit),
   account: buildAccountSection({ account }),
   page: buildPageSection(page),
@@ -187,10 +187,9 @@ describe("deriveGaps", () => {
 
   it("returns no gaps when everything is on record", () => {
     const { gaps } = deriveGaps(sectionsFor({
-      product: { id: "p", title: "Blot", price_cents: 5900, margin_percent: 75, product_url: "https://blot.dev", product_type: "subscription" },
+      product: { id: "p", title: "Blot", price_cents: 5900, margin_percent: 75, product_url: "https://blot.dev", product_type: "subscription", customer_value_cents: 47200 },
       brandKit: { business_description: "AI ads", target_audience: "owners", brand_voice_examples: ["plain"] },
       account: { integration: { id: "i" } },
-      statedLtvCents: 47200,
     }));
     expect(gaps).toEqual([]);
   });

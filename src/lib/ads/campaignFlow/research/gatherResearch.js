@@ -64,7 +64,7 @@ export async function gatherResearch({
   const priceOne = async (candidate, priorKnowledge) => buildEconomicsOption(await priceCampaign({
     benchmarkProgress: benchmarkProgress(candidate),
     objective: candidate, product: productRow, dailyBudgetCents, industry,
-    brandRecognition: market?.brandRecognition, tax: market?.tax, statedLtvCents: market?.statedLtvCents, pin, priorKnowledge,
+    brandRecognition: market?.brandRecognition, tax: market?.tax, pin, priorKnowledge,
     closeRatePct: intake.close_rate_pct, leadValueCents: intake.lead_value_cents,
     // A real cost belongs to one kind of result, so it can't price a sale and a lead at once.
     statedCpaCents: objectives.length === 1 ? intake.stated_cost_per_result_cents : null,
@@ -119,7 +119,7 @@ export async function gatherResearch({
   }
 
   const sections = {
-    product: buildProductSection(productRow, { currency, statedLtvCents: market?.statedLtvCents, statedLtvAt: market?.statedLtvAt }),
+    product: buildProductSection(productRow, { currency }),
     brand,
     facts: buildFactsSection(factRows),
     page: buildPageSection({ url, audit: pageRes?.audit || null, reused: Boolean(pageRes?.reused), scrapedPages: brandKit?.scraped_pages, priceCents: productRow?.price_cents, currency }),

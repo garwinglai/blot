@@ -71,12 +71,12 @@ export const defaultReaders = {
     });
   },
 
-  /** Confirmed tax, brand recognition and stated lifetime value, the inputs pricing needs. */
+  /** Confirmed tax and brand recognition, the inputs pricing needs. A lifetime value lives on the product. */
   async loadMarket({ supabase, userId }) {
     const [{ data: profile }, { data: econ }] = await Promise.all([
       supabase.from("business_profiles").select("campaign_defaults").eq("user_id", userId).maybeSingle(),
       supabase.from("business_economics")
-        .select("monthly_revenue_cents, monthly_order_count, repeat_purchase_rate_pct, ltv_cents, updated_at")
+        .select("monthly_revenue_cents, monthly_order_count, repeat_purchase_rate_pct")
         .eq("user_id", userId).maybeSingle(),
     ]);
     return {
@@ -86,9 +86,6 @@ export const defaultReaders = {
         monthlyOrderCount: econ?.monthly_order_count ?? null,
         repeatRatePct: econ?.repeat_purchase_rate_pct != null ? Number(econ.repeat_purchase_rate_pct) : null,
       }),
-      statedLtvCents: econ?.ltv_cents ?? null,
-      // When it was last saved, so Blot can say where a lifetime value came from (productSection).
-      statedLtvAt: econ?.ltv_cents ? econ?.updated_at || null : null,
       repeatRatePct: econ?.repeat_purchase_rate_pct != null ? Number(econ.repeat_purchase_rate_pct) : null,
     };
   },

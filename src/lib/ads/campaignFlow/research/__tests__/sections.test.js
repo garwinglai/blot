@@ -19,9 +19,9 @@ describe("buildProductSection", () => {
   });
 
   it("asks a subscription how long a subscriber stays until a lifetime value is on record", () => {
-    const s = buildProductSection(BLOT, { statedLtvCents: 47200 });
+    const s = buildProductSection({ ...BLOT, customer_value_cents: 47200 });
     expect(s.missing).toEqual([]);
-    expect(s.revenue_basis).toBe("stated_ltv");
+    expect(s.revenue_basis).toBe("customer_value");
     expect(s.break_even_per_sale_cents).toBe(35400);
     expect(buildProductSection({ ...BLOT, product_type: "service" }).missing).toEqual([]);
   });

@@ -38,6 +38,7 @@ import { legalOptionsFor, isLegalChoice } from "@/lib/ads/guardrails/legalOption
 import { routeObjective } from "@/lib/ads/plan/routeObjective";
 import { guidanceVersion } from "@/playbooks/metaGuidance";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
+import { customerValueFor } from "@/lib/ads/business/resolveRevenuePerOrder";
 
 /**
  * Assemble the funnel-shape facts the strategist reasons over when picking the
@@ -51,11 +52,10 @@ import { dogfoodLog } from "@/lib/utils/dogfoodLog";
  * from talking the strategist out of a conversion objective it could sustain.
  */
 function buildFunnelFacts({ builderInput, contextSnapshot, numbers }) {
-  const productType = builderInput?.product_focus?.product_type
-    || (contextSnapshot?.business?.products || []).find(
-      (p) => p.id === builderInput?.product_focus?.product_id,
-    )?.product_type
-    || null;
+  const focused = (contextSnapshot?.business?.products || []).find(
+    (p) => p.id === builderInput?.product_focus?.product_id,
+  );
+  const productType = builderInput?.product_focus?.product_type || focused?.product_type || null;
 
   const budget = builderInput?.budget || {};
   const durationDays = builderInput?.schedule?.duration_days || null;
@@ -75,7 +75,7 @@ function buildFunnelFacts({ builderInput, contextSnapshot, numbers }) {
     productType,
     dailyBudgetCents,
     weeklyEventsAtBreakEven,
-    hasStatedLtv: (contextSnapshot?.business?.economics?.ltv_cents ?? null) != null,
+    hasStatedLtv: customerValueFor({ ...focused, product_type: productType }) != null,
   };
 }
 

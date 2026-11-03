@@ -95,7 +95,7 @@ export async function recordStrategy({
   const priorKnowledge = reused ? null : await readers.loadPriorKnowledge({ ...io, productId, objective: strategy.objective }).catch(() => null);
   const priced = await price({
     objective: strategy.objective, product, dailyBudgetCents: strategy.daily_budget_cents, industry,
-    brandRecognition: market?.brandRecognition, tax: market?.tax, statedLtvCents: market?.statedLtvCents,
+    brandRecognition: market?.brandRecognition, tax: market?.tax,
     closeRatePct: strategy.close_rate_pct, leadValueCents: strategy.lead_value_cents,
     // ⚠️ A MISMATCH DROPS IT, "WE NEVER ASKED" DOES NOT. The guard is right that "my leads cost
     // $40" must not price a SALES campaign — but a null intake objective means the owner named a

@@ -9,18 +9,22 @@
  *   1. Measured/override AOV — ad-attributed revenue per order from a comparable
  *      past Meta campaign or an explicit per-plan override. Truest, and the only
  *      lever that raises break-even above unit price.
- *   2. Stated lifetime value — subscription products only. See below.
+ *   2. What one customer is worth, saved on the product — subscription and service
+ *      products only. See below.
  *   3. product.price_cents — the advertised unit price. The default.
  *   4. product.aov_cents (any source) when there's no price — last resort so a
  *      priceless product still has economics.
  *   5. null — caller surfaces the gap (product_pricing intake card).
  *
- * Why subscriptions get an LTV step: a subscriber acquired at $59/mo who stays
+ * Why subscriptions get a value step: a subscriber acquired at $59/mo who stays
  * eight months is worth $472, so pricing acquisition off one billing period sets
  * break-even far too low and the plan reads as unprofitable at CPAs that are fine.
- * LTV is only used when the OWNER STATED IT (business_economics.ltv_cents), never
- * inferred from an assumed retention curve. With no stated LTV, a subscription
- * falls through to unit price, a conservative floor.
+ * The value is only used when the OWNER SAVED IT on the product
+ * (products.customer_value_cents), never inferred from an assumed retention curve.
+ * With none, it falls through to unit price, a conservative floor.
+ *
+ * ⚠️ NO ACCOUNT-WIDE FALLBACK (owner call 2026-11-03): business_economics.ltv_cents is
+ * not read. "If there's no value, that means there's no value."
  *
  * Why unit price and not the product AOV (even user_manual): break-even is the max
  * CPA for ONE cold conversion, a first-time order worth the advertised price. The
@@ -47,11 +51,12 @@
  * @typedef {Object} ProductLike
  * @property {number} [aov_cents] — basket AOV from order history (preferred)
  * @property {number} [price_cents] — product unit price (fallback)
- * @property {string} [product_type] — enum; "subscription" unlocks the LTV step
+ * @property {string} [product_type] — enum; "subscription" / "service" unlock the value step
+ * @property {number} [customer_value_cents] — what one customer is worth, saved on the product
  */
 
 /**
- * @typedef {"past_campaign_aov" | "customer_value" | "stated_ltv" | "product_basket_aov" | "product_price"} RevenueSource
+ * @typedef {"past_campaign_aov" | "customer_value" | "product_basket_aov" | "product_price"} RevenueSource
  *
  * @typedef {Object} ResolvedRevenue
  * @property {number} cents — per-order revenue in cents
@@ -66,25 +71,20 @@
  *   Pass null when none. Caller is responsible for fetching this from
  *   past Meta campaign action_values.
  * @param {ProductLike|null} [params.product] — the product row.
- * @param {number|null} [params.statedLtvCents] — business_economics.ltv_cents.
- *   Only consulted for subscription products, and only when the owner set it.
  * @returns {ResolvedRevenue | null}
  */
 /** The product types whose value is what a customer is worth, not one order. */
 export const VALUE_TYPES = new Set(["subscription", "service"]);
 
 /**
- * What one customer is worth, the product's own value first, then the account lifetime value for a
- * subscription. Null when neither is set. One rule for every caller (research, the strategist's plan
- * build, the bands) so they never disagree. Pure.
+ * What one customer is worth, saved on the product. Null when not set. One rule for every caller
+ * (research, the strategist's plan build, the bands) so they never disagree. Pure.
  */
-export function customerValueFor(product, statedLtvCents = null) {
-  if (VALUE_TYPES.has(product?.product_type) && product?.customer_value_cents > 0) return product.customer_value_cents;
-  if (product?.product_type === "subscription" && statedLtvCents > 0) return statedLtvCents;
-  return null;
+export function customerValueFor(product) {
+  return VALUE_TYPES.has(product?.product_type) && product?.customer_value_cents > 0 ? product.customer_value_cents : null;
 }
 
-export function resolveRevenuePerOrder({ override = null, product = null, statedLtvCents = null } = {}) {
+export function resolveRevenuePerOrder({ override = null, product = null } = {}) {
   // 1. Measured/override AOV (ad-attributed past campaign, or explicit per-plan).
   if (override && Number.isFinite(override.cents) && override.cents > 0) {
     return {
@@ -105,21 +105,6 @@ export function resolveRevenuePerOrder({ override = null, product = null, stated
     return {
       cents: product.customer_value_cents,
       source: "customer_value",
-    };
-  }
-
-  // 2b. The account-wide lifetime value, the fallback for a subscription with none of its own.
-  //    Stated lifetime value, subscriptions only. Gated on product_type rather
-  //    than on the value being present, so a stray ltv_cents on a one-off
-  //    product can never silently inflate its break-even.
-  if (
-    product?.product_type === "subscription"
-    && Number.isFinite(statedLtvCents)
-    && statedLtvCents > 0
-  ) {
-    return {
-      cents: statedLtvCents,
-      source: "stated_ltv",
     };
   }
 
@@ -162,8 +147,6 @@ export function describeRevenueSource(source, provenance) {
         : "past Meta campaign";
     case "customer_value":
       return "the value per customer saved on the product";
-    case "stated_ltv":
-      return "the lifetime value you set";
     case "product_basket_aov":
       return "basket AOV from your order history";
     case "product_price":

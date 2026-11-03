@@ -157,11 +157,10 @@ export async function fusedEmitPlanDocument({
       ui.aov_override_cents != null && ui.aov_override_cents > 0
         ? { cents: ui.aov_override_cents }
         : null,
+    // The product carries its own value per customer (customer_value_cents). Kept in lockstep
+    // with composePrefilled and buildAdaptiveStrategistInput: one cascade, or the brief and the
+    // budget card disagree about break-even again.
     product,
-    // Subscriptions only. Kept in lockstep with composePrefilled and
-    // buildAdaptiveStrategistInput — three call sites, one cascade, or the
-    // brief and the budget card disagree about break-even again.
-    statedLtvCents: cs?.business?.economics?.ltv_cents ?? null,
   });
   let revenuePerOrderCents = revenue?.cents ?? null;
   const revenueSource = revenue?.source ?? null;

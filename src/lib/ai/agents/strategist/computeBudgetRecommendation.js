@@ -89,6 +89,7 @@ import { legalOptimizationEvent } from "@/lib/ads/plan/resolveOptimization";
 import { deriveBrandRecognition } from "@/lib/ads/business/deriveBrandRecognition";
 import { relevanceMatcher } from "./relevanceMatcher";
 import { funnelEstimator } from "./funnelEstimator";
+import { customerValueFor } from "@/lib/ads/business/resolveRevenuePerOrder";
 import { funnelEstimatorGrounded } from "./funnelEstimatorGrounded";
 import { canUseRetention } from "@/lib/audiences/state";
 
@@ -550,7 +551,7 @@ function strongestConversionVolume(volumes) {
   return counts.length ? Math.max(...counts) : null;
 }
 
-function buildFunnelEstimatorContext({ contextSnapshot }) {
+function buildFunnelEstimatorContext({ contextSnapshot, product = null }) {
   const business = contextSnapshot?.business || null;
   const economics = business?.economics || null;
   const meta = contextSnapshot?.meta || null;
@@ -574,7 +575,8 @@ function buildFunnelEstimatorContext({ contextSnapshot }) {
       has_social_presence: "unknown",
     },
     customer: {
-      ltv_cents: economics?.ltv_cents ?? null,
+      // What a customer is worth, saved on the product (2026-11-03). No account-wide value.
+      ltv_cents: customerValueFor(product),
       repeat_rate: economics?.repeat_purchase_rate_pct ?? null,
       monthly_revenue_cents: economics?.monthly_revenue_cents ?? null,
     },
@@ -805,7 +807,7 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
             // No full-funnel matches — try Partial path (cpm_ctr_only matches).
             // Uses user's actual CPM + CTR with industry CVR. Strictly better
             // than industry-only when partial matches exist.
-            const estimatorContext = buildFunnelEstimatorContext({ contextSnapshot });
+            const estimatorContext = buildFunnelEstimatorContext({ contextSnapshot, product });
             const partial = await projectFromPartialMatches(
               relevanceMatch, pastAdSets, forceUse, projectionTier,
               {
@@ -851,7 +853,7 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
   // Same gate as Layer 2 — skip until all intent dimensions are user-confirmed.
   if (projectedCpaCents == null && intentDimensionsComplete) {
     try {
-      const estimatorContext = buildFunnelEstimatorContext({ contextSnapshot });
+      const estimatorContext = buildFunnelEstimatorContext({ contextSnapshot, product });
       funnelEstimate = await funnelEstimator({
         product: newCampaignIntent.product,
         intent: newCampaignIntent,
@@ -884,7 +886,7 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
   // now traces to real data (calibrated history / past ad sets / web sources).
   if (projectedCpaCents == null && intentDimensionsComplete) {
     try {
-      const estimatorContext = buildFunnelEstimatorContext({ contextSnapshot });
+      const estimatorContext = buildFunnelEstimatorContext({ contextSnapshot, product });
       const grounded = await funnelEstimatorGrounded({
         product: newCampaignIntent.product,
         intent: newCampaignIntent,
