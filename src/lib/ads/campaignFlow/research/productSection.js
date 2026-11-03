@@ -65,6 +65,12 @@ export function buildProductSection(row, { currency = "USD" } = {}) {
     ...(revenue?.source === "customer_value"
       ? lifetimeLabels({ revenueCents: revenue.cents, breakEvenCents: breakEven, priceCents: price, money, type: row.product_type })
       : { break_even_per_sale_display: money(breakEven) }),
+    // The share of leads or signups that pay, saved on the product (2026-11-03), with where it came
+    // from so Blot says so instead of asking again.
+    ...(Number(row.close_rate_pct) > 0 && {
+      close_rate_pct: Number(row.close_rate_pct),
+      close_rate_source: "Saved on this product (they can change it in the product panel). Say where it comes from when you use it, and ask whether it still holds.",
+    }),
     units_sold_30d: Number.isFinite(row.units_sold_30d) ? row.units_sold_30d : null,
     missing,
   };

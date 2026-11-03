@@ -24,6 +24,7 @@ import { buildAudienceAdSets } from "@/lib/ads/plan/v5/buildAudienceAdSets";
 import { computeAdSetCount } from "@/lib/ads/business/computeAdSetCount";
 import { AUDIENCE_ROLE_MULTIPLIERS } from "@/playbooks/funnelBenchmarkPlaybook";
 import { resolveRevenuePerOrder } from "@/lib/ads/business/resolveRevenuePerOrder";
+import { closeRateFor } from "@/lib/ads/business/valuePerResult";
 import { applyOfferToEconomics } from "@/lib/ads/business/applyOfferEconomics";
 import { seedLivingState } from "@/lib/ads/plan/livingState";
 import { defaultOptimizationEvent } from "@/lib/ads/plan/resolveOptimization";
@@ -122,7 +123,7 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
     aovCents, marginPercent: marginPct, dailyBudgetCents, durationDays,
     objective: seedObjective,
     leadValueCents: ui.lead_value_cents ?? null,
-    closeRatePct: ui.close_rate_pct ?? null,
+    closeRatePct: closeRateFor({ intake: ui, product }),
   });
   const cachedBands = product?.expected_bands || [];
   console.info(`[Path C] composePrefilled product=${product?.id || "none"} hasCachedBands=${cachedBands.length > 0} cachedBandsCount=${cachedBands.length} strategistOverlay=${!!unified}`);
@@ -141,7 +142,7 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
     // What the owner has told us a lead is worth. Absent on most plans, and
     // absent is a real answer — the projection then says so instead of guessing.
     leadValueCents: ui.lead_value_cents ?? null,
-    closeRatePct: ui.close_rate_pct ?? null,
+    closeRatePct: closeRateFor({ intake: ui, product }),
   });
   const audience = buildV5Audience({
     unified, dailyBudgetCents, durationDays,

@@ -10,6 +10,7 @@
  */
 import { normalizeWebUrl, isWebUrl } from "@/lib/utils/webUrl";
 import { priceCampaign } from "@/lib/ads/business/priceCampaign";
+import { closeRateFor } from "@/lib/ads/business/valuePerResult";
 import { pixelMappingGate } from "@/lib/ads/pixel/pixelEventMap";
 import { formatMoney } from "@/lib/utils/money";
 import { defaultReaders } from "./researchReaders";
@@ -65,7 +66,7 @@ export async function gatherResearch({
     benchmarkProgress: benchmarkProgress(candidate),
     objective: candidate, product: productRow, dailyBudgetCents, industry,
     brandRecognition: market?.brandRecognition, tax: market?.tax, pin, priorKnowledge,
-    closeRatePct: intake.close_rate_pct, leadValueCents: intake.lead_value_cents,
+    closeRatePct: closeRateFor({ intake, product: productRow }), leadValueCents: intake.lead_value_cents,
     // A real cost belongs to one kind of result, so it can't price a sale and a lead at once.
     statedCpaCents: objectives.length === 1 ? intake.stated_cost_per_result_cents : null,
   }), { currency });

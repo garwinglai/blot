@@ -23,6 +23,7 @@ import { adsFromConcepts } from "./adsFromConcepts";
 import { buildConcepts } from "./buildConcepts";
 import { readAnglePickRecord, chosenAngles } from "../angles/anglePickRecord";
 import { readImagesRecord } from "../images/imagesRecord";
+import { closeRateFor } from "@/lib/ads/business/valuePerResult";
 
 /** The ads as they will run: the copy Blot wrote, on the concepts, angles and pictures the owner settled. */
 function adsFor(conversation, productId, written, ownerIdeas) {
@@ -63,7 +64,7 @@ export async function recordStrategy({
 }) {
   const research = readResearch(conversation, { productId });
   if (!research) return { recorded: false, fix_these: ["Research has not run for this product yet, so there is nothing to argue a strategy from."] };
-  // A close rate and a lead's worth are only ever what the owner said. Live 2026-09-14 the
+  // A close rate and a lead's worth are only ever what the owner said (here or saved on the product). Live 2026-09-14 the
   // strategy passed the $1,800 price as a lead's worth, and every lead was judged as a sale.
   const { ads, fix } = adsFor(conversation, productId, proposed.ads, proposed.owner_ideas);
   if (fix) return { recorded: false, fix_these: fix };
@@ -91,6 +92,9 @@ export async function recordStrategy({
     readers.loadProduct({ ...io, productId }),
     readers.loadMarket(io).catch(() => null),
   ]);
+  // What the owner said in this chat, else the rate saved on the product (2026-11-03): an answer
+  // given once is not asked again.
+  strategy.close_rate_pct = closeRateFor({ intake: research.intake, product });
   const reused = projectionFrom(research, strategy.objective);
   const priorKnowledge = reused ? null : await readers.loadPriorKnowledge({ ...io, productId, objective: strategy.objective }).catch(() => null);
   const priced = await price({

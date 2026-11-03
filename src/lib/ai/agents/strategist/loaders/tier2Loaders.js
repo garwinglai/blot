@@ -58,7 +58,7 @@ import { rowsForUser } from "@/lib/ads/pixel/pixelIntegrationRows";
  */
 export async function loadProducts({ supabase, userId, limit = 30, chosenProductIdHint = null }) {
   try {
-    const fields = "id, shopify_product_id, title, price_cents, aov_cents, customer_value_cents, aov_source, aov_last_computed_at, margin_percent, product_type, product_url, units_sold_30d, status, created_at, expected_bands, bands_computed_at, bands_dimensions";
+    const fields = "id, shopify_product_id, title, price_cents, aov_cents, customer_value_cents, close_rate_pct, aov_source, aov_last_computed_at, margin_percent, product_type, product_url, units_sold_30d, status, created_at, expected_bands, bands_computed_at, bands_dimensions";
     let data = null;
     if (chosenProductIdHint) {
       // Chosen-product mode: fetch ONLY the chosen product. A campaign is
@@ -125,6 +125,7 @@ export async function loadProducts({ supabase, userId, limit = 30, chosenProduct
       aov_cents: p.aov_cents ?? null,  // bundle-aware AOV; null falls back to price in resolvers
       // What one customer is worth (subscription lifetime value, service value per customer), 2026-11-03.
       customer_value_cents: p.customer_value_cents ?? null,
+      close_rate_pct: p.close_rate_pct != null ? Number(p.close_rate_pct) : null,
       aov_source: p.aov_source ?? null,  // 'shopify_basket' | 'user_manual' | null
       aov_last_computed_at: p.aov_last_computed_at ?? null,
       margin_pct: p.margin_percent,

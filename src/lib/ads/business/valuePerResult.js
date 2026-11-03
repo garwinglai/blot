@@ -48,6 +48,18 @@ export function resultBasisFor(objective) {
   return RESULT_BASIS.NONE;
 }
 
+/**
+ * The close rate a campaign is priced on: what the owner said in this chat first (newest), then the
+ * rate saved on the product (products.close_rate_pct, 2026-11-03). Null when neither. Percent, 0-100.
+ * Pure. One rule for setup, the plan build and the analysis, so they never disagree.
+ */
+export function closeRateFor({ intake = null, product = null } = {}) {
+  const said = Number(intake?.close_rate_pct);
+  if (said > 0 && said <= 100) return said;
+  const saved = Number(product?.close_rate_pct);
+  return saved > 0 && saved <= 100 ? saved : null;
+}
+
 const positive = (n) => (typeof n === "number" && Number.isFinite(n) && n > 0 ? n : null);
 /** A rate given as a percent (0-100), which is how every caller stores one. */
 const ratePct = (n) => {

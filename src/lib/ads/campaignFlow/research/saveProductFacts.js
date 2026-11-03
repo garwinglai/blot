@@ -41,6 +41,18 @@ export function valuePatch({ verified, priceCents, productType }) {
   return value ? { customer_value_cents: value } : {};
 }
 
+/**
+ * The share of leads or signups that pay, saved on the product (owner call 2026-11-03) so setup, the
+ * analysis and the daily check read one number and nobody asks twice. Whenever they say it (verified
+ * against their words by verifyIntake, newest answer first), for a subscription or a service.
+ */
+export function closeRatePatch({ verified, productType }) {
+  const v = verified || {};
+  const type = v.product_type || productType;
+  const rate = v.close_rate_pct;
+  return VALUE_TYPES.has(type) && rate > 0 && rate <= 100 ? { close_rate_pct: rate } : {};
+}
+
 async function writeProduct({ supabase, userId, productId, patch }) {
   if (!Object.keys(patch).length) return [];
   const { error } = await supabase.from("products").update(patch).eq("id", productId).eq("user_id", userId);
@@ -53,6 +65,6 @@ export async function saveProductFacts({ supabase, userId, productId, gaps, veri
   if (!supabase || !userId || !productId) return { saved: [] };
   const { data: row } = await supabase.from("products").select("price_cents, product_type").eq("id", productId).eq("user_id", userId).maybeSingle();
   const facts = { gaps, verified, priceCents: row?.price_cents, productType: row?.product_type };
-  const saved = await writeProduct({ supabase, userId, productId, patch: { ...productPatch(facts), ...valuePatch(facts) } });
+  const saved = await writeProduct({ supabase, userId, productId, patch: { ...productPatch(facts), ...valuePatch(facts), ...closeRatePatch(facts) } });
   return { saved };
 }
