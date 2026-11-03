@@ -1,10 +1,14 @@
 "use client";
 
 import { PRODUCT_TYPE_OPTIONS } from "@/constants/productTypes";
+import { valueFieldFor } from "@/constants/productValueField";
 import { Field, TextField, MoneyInput, PercentInput, SelectField, TextAreaField } from "./fields";
 
 /** The right-hand column of the product modal: everything that isn't the photo. */
 export default function ProductDetailFields({ fields, set, autoFocus }) {
+  // The value input follows the type: lifetime value, value per customer, or AOV (productValueField).
+  const value = valueFieldFor(fields.productType);
+  const isCustomerValue = value.key === "customer_value_cents";
   return (
     <div className="space-y-3">
       <Field label="Product name" required>
@@ -20,8 +24,12 @@ export default function ProductDetailFields({ fields, set, autoFocus }) {
         <Field label="Price" required>
           <MoneyInput value={fields.price} onChange={set.setPrice} placeholder="0.00" />
         </Field>
-        <Field label="AOV" hint="Avg basket — leave blank to use price">
-          <MoneyInput value={fields.aov} onChange={set.setAov} placeholder="0.00" />
+        <Field label={value.label} hint={value.hint}>
+          <MoneyInput
+            value={isCustomerValue ? fields.customerValue : fields.aov}
+            onChange={isCustomerValue ? set.setCustomerValue : set.setAov}
+            placeholder="0.00"
+          />
         </Field>
       </div>
 

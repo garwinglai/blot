@@ -1,5 +1,6 @@
 "use client";
 
+import { valueFieldFor } from "@/constants/productValueField";
 import { useState, useMemo, useCallback, useEffect, useRef, lazy, Suspense } from "react";
 import { PlusIcon, MagnifyingGlassIcon, ShoppingBagIcon, CheckIcon, TrashIcon, ArrowDownTrayIcon, ExclamationTriangleIcon } from "@heroicons/react/24/outline";
 import useSWR, { mutate } from "swr";
@@ -19,7 +20,8 @@ const ProductModal = lazy(() => import("./ProductModal/ProductModal"));
 const SORT_COLUMNS = [
   { key: "name", label: "Product", align: "left" },
   { key: "price", label: "Price", align: "right" },
-  { key: "aov", label: "AOV", align: "right" },
+  // AOV, or what a customer is worth for a subscription or a service (productValueField).
+  { key: "aov", label: "Value", align: "right" },
   { key: "margin", label: "Margin", align: "right" },
   { key: "type", label: "Type", align: "center" },
 ];
@@ -110,7 +112,10 @@ export default function ProductManagementPanel() {
       if (sortBy === "price") return dir * ((a.price_cents || 0) - (b.price_cents || 0));
       // AOV is bundle-aware; falls back to price when null so empty rows
       // sort alongside the price they'd cascade to.
-      if (sortBy === "aov") return dir * ((a.aov_cents ?? a.price_cents ?? 0) - (b.aov_cents ?? b.price_cents ?? 0));
+      if (sortBy === "aov") {
+        const shown = (p) => (valueFieldFor(p.product_type).key === "customer_value_cents" ? p.customer_value_cents : p.aov_cents) ?? p.price_cents ?? 0;
+        return dir * (shown(a) - shown(b));
+      }
       if (sortBy === "margin") return dir * ((a.margin_percent || 0) - (b.margin_percent || 0));
       // Type sort: empty values sort to the bottom regardless of direction so
       // unset products don't intermix with the categorized list.

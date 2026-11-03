@@ -5,6 +5,7 @@ import { PhotoIcon, XMarkIcon, ArrowTopRightOnSquareIcon, ChevronRightIcon } fro
 import { mutate } from "swr";
 import { Button, IconButton } from "@/components/ui";
 import { PRODUCT_TYPE_OPTIONS, normalizeProductType } from "@/constants/productTypes";
+import { valueFieldFor } from "@/constants/productValueField";
 import ProductNumberField from "./ProductNumberField";
 import { CELL, CELL_WRAPPER, FIELD_LABEL, LINK_FIELD } from "./productRowStyles";
 
@@ -42,6 +43,8 @@ export default function ProductRow({ product, images = [], onChangeImage, select
   // AOV is the bundle-aware basket total when this product converts. Blank
   // means "use price as conservative fallback" — Blot reads it that way.
   const [aov, setAov] = useState(product.aov_cents != null && product.aov_cents > 0 ? fmt(product.aov_cents) : "");
+  // What one customer is worth, for a subscription or a service (productValueField, 2026-11-03).
+  const [customerValue, setCustomerValue] = useState(product.customer_value_cents > 0 ? fmt(product.customer_value_cents) : "");
   const [margin, setMargin] = useState(String(product.margin_percent ?? 0));
   // Shopify-imported products may carry free-text productType (e.g. "Snowboards")
   // in this column. Anything outside our enum is treated as empty.
@@ -65,17 +68,22 @@ export default function ProductRow({ product, images = [], onChangeImage, select
     setUrl(product.product_url || "");
     setPrice(fmt(product.price_cents));
     setAov(product.aov_cents != null && product.aov_cents > 0 ? fmt(product.aov_cents) : "");
+    setCustomerValue(product.customer_value_cents > 0 ? fmt(product.customer_value_cents) : "");
     setMargin(String(product.margin_percent ?? 0));
     setProductType(normalizeProductType(product.product_type) || "");
     setDescription(product.description || "");
     // A prop-driven reset is not a user edit — clear the flag so the autosave
     // effect below skips the state changes this reset is about to trigger.
     userEditedRef.current = false;
-  }, [product.price_cents, product.aov_cents, product.margin_percent, product.product_url, product.title, product.product_name, product.product_type, product.description]);
+  }, [product.price_cents, product.aov_cents, product.customer_value_cents, product.margin_percent, product.product_url, product.title, product.product_name, product.product_type, product.description]);
 
   const priceCents = Math.round(parseFloat(price || 0) * 100);
   // Blank AOV → null in DB so resolvers can detect "not set" and cascade.
   const aovCents = aov.trim() === "" ? null : Math.round(parseFloat(aov || 0) * 100);
+  const customerValueCents = customerValue.trim() === "" ? null : Math.round(parseFloat(customerValue || 0) * 100) || null;
+  // The value cell follows the type: lifetime value, value per customer, or AOV.
+  const valueField = valueFieldFor(productType);
+  const isCustomerValue = valueField.key === "customer_value_cents";
   const marginPct = Math.round(parseFloat(margin || 0));
   const productId = product.shopify_product_id || product.id;
   // ⚠️ One image. Blot builds ads from the first asset by sort_order, so the row
@@ -92,6 +100,7 @@ export default function ProductRow({ product, images = [], onChangeImage, select
           productId,
           price_cents: priceCents,
           aov_cents: aovCents,
+          customer_value_cents: customerValueCents,
           margin_percent: marginPct,
           title: name,
           product_url: url || null,
@@ -103,7 +112,7 @@ export default function ProductRow({ product, images = [], onChangeImage, select
     };
     if (trackSave) await trackSave(run);
     else await run();
-  }, [productId, priceCents, aovCents, marginPct, name, url, productType, description, trackSave]);
+  }, [productId, priceCents, aovCents, customerValueCents, marginPct, name, url, productType, description, trackSave]);
 
   useEffect(() => {
     if (!mountedRef.current) { mountedRef.current = true; return; }
@@ -114,7 +123,7 @@ export default function ProductRow({ product, images = [], onChangeImage, select
     clearTimeout(timerRef.current);
     timerRef.current = setTimeout(save, AUTOSAVE_DELAY);
     return () => clearTimeout(timerRef.current);
-  }, [name, url, priceCents, aovCents, marginPct, productType, description]);
+  }, [name, url, priceCents, aovCents, customerValueCents, marginPct, productType, description]);
 
   useEffect(() => {
     if (!showImagePopover) return;
@@ -319,16 +328,18 @@ export default function ProductRow({ product, images = [], onChangeImage, select
         onCommit={() => setPrice(parseFloat(price || 0).toFixed(2))}
       />
 
-      {/* AOV */}
+      {/* Value: AOV, or what a customer is worth for a subscription or a service */}
       <ProductNumberField
         cell="aov"
-        label="AOV"
-        title="Average order value when this product converts. Leave blank to use Price."
+        label={valueField.label}
+        title={valueField.hint}
         prefix="$"
-        value={aov}
+        value={isCustomerValue ? customerValue : aov}
         format={formatMoney}
-        onChange={(v) => { markEdited(); setAov(v); }}
-        onCommit={() => setAov(aov.trim() === "" ? "" : parseFloat(aov || 0).toFixed(2))}
+        onChange={(v) => { markEdited(); (isCustomerValue ? setCustomerValue : setAov)(v); }}
+        onCommit={() => (isCustomerValue
+          ? setCustomerValue(customerValue.trim() === "" ? "" : parseFloat(customerValue || 0).toFixed(2))
+          : setAov(aov.trim() === "" ? "" : parseFloat(aov || 0).toFixed(2)))}
       />
 
       {/* Margin */}

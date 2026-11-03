@@ -20,6 +20,9 @@ export function useProductForm(product) {
   const [price, setPrice] = useState(dollars(product?.price_cents));
   const [url, setUrl] = useState(product?.product_url || "");
   const [aov, setAov] = useState(dollars(product?.aov_cents));
+  // What one customer is worth, for a subscription or a service (productValueField). Kept beside the
+  // AOV so switching the type never loses either.
+  const [customerValue, setCustomerValue] = useState(dollars(product?.customer_value_cents));
   const [margin, setMargin] = useState(product?.margin_percent ? String(product.margin_percent) : "");
   const [productType, setProductType] = useState(product?.product_type || "");
   const [description, setDescription] = useState(product?.description || "");
@@ -38,11 +41,13 @@ export function useProductForm(product) {
     setError(null);
 
     const aovNum = parseFloat(aov);
+    const valueNum = parseFloat(customerValue);
     const marginNum = parseFloat(margin);
     const body = {
       title: title.trim(),
       price_cents: Math.round(priceNum * 100),
       aov_cents: aov.trim() !== "" && Number.isFinite(aovNum) && aovNum > 0 ? Math.round(aovNum * 100) : null,
+      customer_value_cents: customerValue.trim() !== "" && Number.isFinite(valueNum) && valueNum > 0 ? Math.round(valueNum * 100) : null,
       margin_percent: margin.trim() !== "" && Number.isFinite(marginNum) ? Math.round(marginNum) : 0,
       product_url: url.trim() || null,
       product_type: productType || null,
@@ -82,8 +87,8 @@ export function useProductForm(product) {
 
   return {
     editing,
-    fields: { title, price, url, aov, margin, productType, description },
-    set: { setTitle, setPrice, setUrl, setAov, setMargin, setProductType, setDescription },
+    fields: { title, price, url, aov, customerValue, margin, productType, description },
+    set: { setTitle, setPrice, setUrl, setAov, setCustomerValue, setMargin, setProductType, setDescription },
     image, setImage,
     saving, error, canSave, save,
   };
