@@ -14,3 +14,16 @@ const AOV = { key: "aov_cents", label: "AOV", hint: "Avg basket — leave blank 
 
 /** The value field for a product type. Pure. */
 export const valueFieldFor = (productType) => FIELDS[productType] || AOV;
+
+/**
+ * The close rate field (products.close_rate_pct, 2026-11-03): the share of signups or leads that
+ * become paying customers. Only a subscription or a service is sold through a lead, so only they
+ * show it. Setup, the analysis and the daily check all read this one number.
+ */
+const CLOSE_RATE = {
+  subscription: { label: "Signups who pay", hint: "Out of every 100 signups, how many become paying customers" },
+  service: { label: "Leads who buy", hint: "Out of every 100 leads, how many become customers" },
+};
+
+/** The close rate field for a product type, or null when it has none. Pure. */
+export const closeRateFieldFor = (productType) => CLOSE_RATE[productType] || null;

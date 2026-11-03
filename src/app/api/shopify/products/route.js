@@ -15,6 +15,8 @@ import { VALID_PRODUCT_TYPES } from "@/constants/productTypes";
 
 /** Positive cents. Pure. */
 const positiveCents = (v) => Number.isFinite(v) && v > 0;
+// The share of leads or signups that pay, a percent above 0 and at most 100 (products.close_rate_pct).
+const validRate = (v) => Number.isFinite(v) && v > 0 && v <= 100;
 
 function parseCents(value) {
   if (value == null) return null;
@@ -115,7 +117,7 @@ export async function GET(request) {
 
   let query = supabase
     .from("products")
-    .select("id, shopify_product_id, title, description, product_url, price_cents, aov_cents, customer_value_cents, margin_percent, product_type, review_summary")
+    .select("id, shopify_product_id, title, description, product_url, price_cents, aov_cents, customer_value_cents, close_rate_pct, margin_percent, product_type, review_summary")
     .eq("user_id", user.id)
     .order("created_at", { ascending: false })
     .limit(50);
@@ -171,6 +173,7 @@ export async function GET(request) {
     price_cents: p.price_cents,
     aov_cents: p.aov_cents,
     customer_value_cents: p.customer_value_cents ?? null,
+    close_rate_pct: p.close_rate_pct != null ? Number(p.close_rate_pct) : null,
     margin_percent: p.margin_percent,
     product_type: p.product_type || null,
     images: assetsByProduct[p.id] || [],
@@ -186,7 +189,7 @@ export async function POST(request) {
   const { user, error, supabase } = await getAuthUser();
   if (error) return Response.json({ error }, { status: 401 });
 
-  const { title, price_cents, margin_percent, aov_cents, customer_value_cents, product_url, product_type, description, link_asset_ids } = await request.json();
+  const { title, price_cents, margin_percent, aov_cents, customer_value_cents, close_rate_pct, product_url, product_type, description, link_asset_ids } = await request.json();
 
   const row = {
     user_id: user.id,
@@ -198,6 +201,7 @@ export async function POST(request) {
   };
   if (aov_cents != null && Number.isFinite(aov_cents) && aov_cents > 0) row.aov_cents = aov_cents;
   if (positiveCents(customer_value_cents)) row.customer_value_cents = Math.round(customer_value_cents);
+  if (validRate(close_rate_pct)) row.close_rate_pct = close_rate_pct;
   if (product_url) row.product_url = product_url;
   if (product_type && VALID_PRODUCT_TYPES.has(product_type)) row.product_type = product_type;
   if (typeof description === "string" && description.trim()) row.description = description.trim();
@@ -205,7 +209,7 @@ export async function POST(request) {
   const { data, error: insertError } = await supabase
     .from("products")
     .insert(row)
-    .select("id, shopify_product_id, title, price_cents, margin_percent, aov_cents, customer_value_cents, product_url, product_type, description")
+    .select("id, shopify_product_id, title, price_cents, margin_percent, aov_cents, customer_value_cents, close_rate_pct, product_url, product_type, description")
     .single();
 
   if (insertError) {
@@ -235,6 +239,7 @@ export async function POST(request) {
       margin_percent: data.margin_percent,
       aov_cents: data.aov_cents,
       customer_value_cents: data.customer_value_cents ?? null,
+      close_rate_pct: data.close_rate_pct != null ? Number(data.close_rate_pct) : null,
       product_url: data.product_url,
       product_type: data.product_type,
       description: data.description,
@@ -249,7 +254,7 @@ export async function PATCH(request) {
   const { user, error, supabase } = await getAuthUser();
   if (error) return Response.json({ error }, { status: 401 });
 
-  const { productId, title, price_cents, aov_cents, customer_value_cents, margin_percent, product_url, product_type, description, link_asset_ids, unlink_asset_ids } = await request.json();
+  const { productId, title, price_cents, aov_cents, customer_value_cents, close_rate_pct, margin_percent, product_url, product_type, description, link_asset_ids, unlink_asset_ids } = await request.json();
   // ⚠️ A TYPE MUST BE ONE WE KNOW (2026-11-03): PATCH wrote any string, and the type now decides which
   // value the money math reads (resolveRevenuePerOrder). A value must be positive cents, or cleared.
   if (product_type !== undefined && product_type !== null && !VALID_PRODUCT_TYPES.has(product_type)) {
@@ -257,6 +262,9 @@ export async function PATCH(request) {
   }
   if (customer_value_cents !== undefined && customer_value_cents !== null && !positiveCents(customer_value_cents)) {
     return Response.json({ error: "Value per customer must be a positive amount" }, { status: 400 });
+  }
+  if (close_rate_pct !== undefined && close_rate_pct !== null && !validRate(close_rate_pct)) {
+    return Response.json({ error: "Close rate must be a percent above 0 and up to 100" }, { status: 400 });
   }
   if (!productId) return Response.json({ error: "productId required" }, { status: 400 });
 
@@ -274,6 +282,7 @@ export async function PATCH(request) {
   if (price_cents !== undefined) updates.price_cents = price_cents;
   if (aov_cents !== undefined) updates.aov_cents = aov_cents;
   if (customer_value_cents !== undefined) updates.customer_value_cents = customer_value_cents === null ? null : Math.round(customer_value_cents);
+  if (close_rate_pct !== undefined) updates.close_rate_pct = close_rate_pct;
   if (margin_percent !== undefined) updates.margin_percent = margin_percent;
   if (product_url !== undefined) updates.product_url = product_url;
   if (product_type !== undefined) updates.product_type = product_type;
@@ -293,7 +302,7 @@ export async function PATCH(request) {
     // Bust strategist context cache for any conversation owned by this user
     // when product economics changed. Without this, the strategist's 1h TTL
     // can keep serving pre-edit values. Fire-and-forget.
-    if (["price_cents", "aov_cents", "customer_value_cents", "margin_percent", "product_type"].some((k) => k in updates)) {
+    if (["price_cents", "aov_cents", "customer_value_cents", "close_rate_pct", "margin_percent", "product_type"].some((k) => k in updates)) {
       bustStrategistProductCache(supabase, user.id).catch((e) =>
         console.warn("[Products] cache bust failed:", e.message)
       );

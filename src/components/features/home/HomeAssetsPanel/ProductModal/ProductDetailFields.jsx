@@ -1,7 +1,7 @@
 "use client";
 
 import { PRODUCT_TYPE_OPTIONS } from "@/constants/productTypes";
-import { valueFieldFor } from "@/constants/productValueField";
+import { valueFieldFor, closeRateFieldFor } from "@/constants/productValueField";
 import { Field, TextField, MoneyInput, PercentInput, SelectField, TextAreaField } from "./fields";
 
 /** The right-hand column of the product modal: everything that isn't the photo. */
@@ -9,6 +9,7 @@ export default function ProductDetailFields({ fields, set, autoFocus }) {
   // The value input follows the type: lifetime value, value per customer, or AOV (productValueField).
   const value = valueFieldFor(fields.productType);
   const isCustomerValue = value.key === "customer_value_cents";
+  const closeRate = closeRateFieldFor(fields.productType);
   return (
     <div className="space-y-3">
       <Field label="Product name" required>
@@ -41,6 +42,14 @@ export default function ProductDetailFields({ fields, set, autoFocus }) {
           <SelectField value={fields.productType} onChange={set.setProductType} options={PRODUCT_TYPE_OPTIONS} />
         </Field>
       </div>
+
+      {closeRate && (
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={closeRate.label} hint={closeRate.hint}>
+            <PercentInput value={fields.closeRate} onChange={set.setCloseRate} placeholder="0" />
+          </Field>
+        </div>
+      )}
 
       <Field label="Product URL" hint="Where Meta sends traffic">
         <TextField
