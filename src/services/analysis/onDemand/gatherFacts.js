@@ -594,15 +594,19 @@ export function computeEconomics(window, businessContext = {}, profile = SALES) 
      * is an ASSUMPTION on a recurring product and the read must be able to say so out loud.
      * The owner's answer arrives as the `retained_periods` durable fact — see confirmedFacts.js.
      */
+    // ⚠️ WHAT A CUSTOMER IS WORTH, SAVED ON THE PRODUCT, WINS (2026-11-03). It already is the whole
+    // stay, so it counts once: the same number setup priced the plan on.
+    const savedValueCents = netOfTax(businessContext.customer_value_cents ?? null, confirmedTax);
     const rawPeriods = Number(businessContext.retained_periods);
-    const statedPeriods = Number.isFinite(rawPeriods) && rawPeriods > 0 ? rawPeriods : null;
+    const statedPeriods = savedValueCents ? null : Number.isFinite(rawPeriods) && rawPeriods > 0 ? rawPeriods : null;
     const periods = statedPeriods ?? 1;
-    if (closeRate > 0 && marginKnown && perSaleRevenueCents != null) {
-      const grossProfitPerSaleCents = perSaleRevenueCents * marginPct;
+    const perCustomerCents = savedValueCents || perSaleRevenueCents;
+    if (closeRate > 0 && marginKnown && perCustomerCents != null) {
+      const grossProfitPerSaleCents = perCustomerCents * marginPct;
       breakevenCpaCents = Math.round(grossProfitPerSaleCents * closeRate * periods); // break-even cost per result
       closeRateUsed = closeRate;
       periodsUsed = periods;
-      periodsSource = statedPeriods ? "owner_provided" : "assumed_one_period";
+      periodsSource = savedValueCents ? "saved_on_product" : statedPeriods ? "owner_provided" : "assumed_one_period";
       if (resultCostCents != null) profitable = resultCostCents <= breakevenCpaCents;
     }
   }

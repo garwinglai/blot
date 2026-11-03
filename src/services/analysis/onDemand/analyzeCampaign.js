@@ -39,7 +39,7 @@ import { loadOpenWorklist, applyWorklistDecisions, reviseOpenMoves, emptyWorklis
 import { cohortFromFresh, summarizeAdWinners } from "@/services/analysis/evaluateAdWinners";
 import { fetchCreativeLedger, formatCreativeLedger } from "@/services/analysis/creativeLedger";
 import { upsertLedgerItems } from "@/services/analysis/ledgerUpsert";
-import { loadConfirmedFacts, buildLedgerContinuity } from "./confirmedFacts";
+import { productFacts, loadConfirmedFacts, buildLedgerContinuity } from "./confirmedFacts";
 import { buildPlanSummary } from "./planSummary";
 import { createImportedPlan } from "@/services/analysis/importedPlan";
 import { findCampaignPlan } from "@/lib/ads/findCampaignPlan";
@@ -1216,12 +1216,15 @@ async function resolveBusinessContext(adminClient, userId, entity) {
   //  2. CONTEXT — name/type/price/margin fed to the LLM so Blot can SEE what the
   //     campaign is selling and factor it into its read + recommendations.
   let product = null;
+  // The close rate and what a customer is worth, saved on the product (2026-11-03): the one place
+  // setup, this read and the daily check all read, edited in the product panel.
+  let productSaved = {};
   let prodMarginPct = null;
   let prodAovCents = null;
   if (entity.product_id) {
     const { data: p } = await adminClient
       .from("products")
-      .select("title, product_type, description, price_cents, aov_cents, margin_percent")
+      .select("title, product_type, description, price_cents, aov_cents, customer_value_cents, close_rate_pct, margin_percent")
       .eq("user_id", userId)
       .eq("id", entity.product_id)
       .maybeSingle();
@@ -1236,6 +1239,7 @@ async function resolveBusinessContext(adminClient, userId, entity) {
       prodMarginPct = p.margin_percent > 0 ? p.margin_percent / 100 : null;
       prodAovCents = p.aov_cents ?? null;
       context.price_cents = context.price_cents ?? p.price_cents ?? null;
+      productSaved = productFacts(p);
     }
   }
 
@@ -1256,15 +1260,18 @@ async function resolveBusinessContext(adminClient, userId, entity) {
   // used to be computed from plan_data alone, which meant an owner could answer the two questions
   // that price a lead and every later read would still say nobody had. An empty object is the
   // "nothing answered" case and reads identically to today.
-  let ownerFacts = {};
+  let ownerFacts = { ...productSaved };
   try {
     const { byKey, list } = await loadConfirmedFacts(adminClient, userId, entity?.meta_campaign_id || null);
     factsList = list;
-    ownerFacts = byKey;
-    if (byKey.lead_close_rate?.value > 0) {
-      context.lead_close_rate = byKey.lead_close_rate.value; // 0..1
-      context.close_rate_source = "owner_provided";
+    // ⚠️ THE PRODUCT WINS. An answer given in an analysis is written onto the product too
+    // (recordAnalysisOutcome), so the ledger's copy only decides a campaign with no product.
+    ownerFacts = { ...byKey, ...productSaved };
+    if (ownerFacts.lead_close_rate?.value > 0) {
+      context.lead_close_rate = ownerFacts.lead_close_rate.value; // 0..1
+      context.close_rate_source = ownerFacts.lead_close_rate.scope === "product" ? "saved_on_product" : "owner_provided";
     }
+    if (ownerFacts.customer_value_cents?.value > 0) context.customer_value_cents = ownerFacts.customer_value_cents.value;
     /**
      * ⚠️ HOW MANY BILLING PERIODS A CUSTOMER STAYS — the other half of what a lead is worth, and
      * without it the break-even is a customer's FIRST period only. computeEconomics defaults to 1
@@ -1272,7 +1279,7 @@ async function resolveBusinessContext(adminClient, userId, entity) {
      * product is where it matters: at a quarter of trials converting, $59/mo at 75% margin breaks
      * even at $11.06 a lead over one month and $66.38 over six.
      */
-    if (byKey.retained_periods?.value > 0) context.retained_periods = byKey.retained_periods.value;
+    if (ownerFacts.retained_periods?.value > 0) context.retained_periods = ownerFacts.retained_periods.value;
     // An owner-stated average sale value is the most accurate per-sale revenue — prefer it.
     if (byKey.avg_sale_value_cents?.value > 0) context.aov_cents = byKey.avg_sale_value_cents.value;
     // The goal the owner set on a campaign built outside Blot (the goal card). A Blot-built plan's

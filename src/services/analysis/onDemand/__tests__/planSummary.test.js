@@ -175,13 +175,20 @@ describe("value_levers reads what the owner answered", () => {
     expect(v.required_periods).toBe(5.58);
   });
 
-  it("lets a fresh answer override what was said at planning", () => {
-    // The fact is newer AND was given against real results; the plan's figure predates launch.
-    const withPlanRate = { ...plan, close_rate_pct: 10 };
-    expect(buildPlanSummary(withPlanRate).value_levers.close_rate_source).toBe("owner_at_planning");
-    const v = buildPlanSummary(withPlanRate, { lead_close_rate: { value: 0.25 } }).value_levers;
+  it("reads the close rate and value saved on the product, and never the plan's dead fields", () => {
+    // Owner call 2026-11-03: one number per product, edited in the product panel.
+    expect(buildPlanSummary({ ...plan, close_rate_pct: 10, retained_periods: 6 }).value_levers.close_rate_source).toBeNull();
+    const facts = {
+      lead_close_rate: { value: 0.25, scope: "product" },
+      customer_value_cents: { value: 11800, scope: "product" },
+      retained_periods: { value: 6 }, // the product's value already covers the whole stay
+    };
+    const v = buildPlanSummary(plan, facts).value_levers;
     expect(v.close_rate_pct).toBe(25);
-    expect(v.close_rate_source).toBe("owner_answered_in_analysis");
+    expect(v.periods).toBe(1);
+    expect(v.break_even_per_result_cents).toBe(2213); // $118 x 75% x 25%
+    expect(v.close_rate_source).toBe("saved_on_product");
+    expect(v.periods_source).toBe("saved_on_product");
   });
 
   it("ignores a fact that is not a usable number", () => {

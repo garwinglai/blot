@@ -52,20 +52,24 @@ function readValueLevers(pd, ownerFacts = null) {
    * `retained_periods` is written by nothing at all, so the fact is the ONLY route there has ever
    * been to a priced lead.
    *
-   * The fact WINS over the plan's value: it is newer and it was given against real results, where
-   * the plan's figure was given before launch.
-   *
    * ⚠️ UNIT TRAP: `lead_close_rate` is stored as a RATIO (normalizeFactValue turns 25 into 0.25),
    * and `resultValueLevers` takes a PERCENT. Passing 0.25 straight through is accepted by its 0-100
    * guard and silently prices a lead a hundredfold low.
    */
+  // ⚠️ THE PRODUCT FIRST (2026-11-03). analyzeCampaign folds the close rate and what a customer is
+  // worth, saved on the product, into ownerFacts with scope "product"; the ledger's answers only
+  // decide a campaign with no product. plan_data.close_rate_pct / retained_periods were never
+  // written by anything and are no longer read.
   const factRate = num(ownerFacts?.lead_close_rate?.value);
-  const factPeriods = num(ownerFacts?.retained_periods?.value);
-  const closeRatePct = factRate > 0 ? factRate * 100 : (pd?.close_rate_pct ?? null);
-  const periods = factPeriods > 0 ? factPeriods : (pd?.retained_periods ?? null);
+  const savedValue = num(ownerFacts?.customer_value_cents?.value);
+  const factPeriods = savedValue > 0 ? null : num(ownerFacts?.retained_periods?.value);
+  const closeRatePct = factRate > 0 ? factRate * 100 : null;
+  // A saved value already is the whole stay, so it is one "period" worth all of it.
+  const periods = savedValue > 0 ? 1 : factPeriods > 0 ? factPeriods : null;
+  const sourceOf = (f) => (f?.scope === "product" ? "saved_on_product" : "owner_answered_in_analysis");
   const levers = resultValueLevers({
     goalCostPerResultCents: c?.goal_cost_per_result_cents ?? null,
-    pricePerSaleCents: pf.price_cents ?? pf.aov_cents ?? null,
+    pricePerSaleCents: savedValue > 0 ? savedValue : pf.price_cents ?? pf.aov_cents ?? null,
     marginPct: pf.margin_percent ?? pf.margin_pct ?? null,
     // Owner-stated only, both of them — from the plan or from what they answered. Never borrowed.
     closeRatePct,
@@ -77,8 +81,8 @@ function readValueLevers(pd, ownerFacts = null) {
   // than quoting their own number back at them as if Blot worked it out.
   return {
     ...levers,
-    close_rate_source: factRate > 0 ? "owner_answered_in_analysis" : pd?.close_rate_pct > 0 ? "owner_at_planning" : null,
-    periods_source: factPeriods > 0 ? "owner_answered_in_analysis" : pd?.retained_periods > 0 ? "owner_at_planning" : null,
+    close_rate_source: factRate > 0 ? sourceOf(ownerFacts.lead_close_rate) : null,
+    periods_source: savedValue > 0 ? "saved_on_product" : factPeriods > 0 ? "owner_answered_in_analysis" : null,
   };
 }
 

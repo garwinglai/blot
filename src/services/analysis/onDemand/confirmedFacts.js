@@ -14,6 +14,21 @@
  */
 
 import { daysSince } from "@/lib/utils/dateFormat";
+import { customerValueFor } from "@/lib/ads/business/resolveRevenuePerOrder";
+
+/**
+ * The close rate and what a customer is worth, saved on the product (2026-11-03), in the same shape
+ * as a confirmed fact so the economics read them like an owner's answer. Scope "product" says where
+ * they came from. The rate is a ratio here, as `lead_close_rate` facts are. Pure.
+ */
+export function productFacts(product) {
+  const out = {};
+  const rate = Number(product?.close_rate_pct);
+  if (rate > 0 && rate <= 100) out.lead_close_rate = { title: "close rate saved on the product", value: rate / 100, unit: "ratio", scope: "product", at: null };
+  const value = customerValueFor(product);
+  if (value) out.customer_value_cents = { title: "value per customer saved on the product", value, unit: "dollars", scope: "product", at: null };
+  return out;
+}
 
 /**
  * Latest durable fact per key for this campaign. Campaign-scoped facts win over

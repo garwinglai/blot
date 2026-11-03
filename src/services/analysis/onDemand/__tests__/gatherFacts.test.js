@@ -416,6 +416,16 @@ describe("computeEconomics", () => {
     expect(stayed.profitable).toBe(true);
   });
 
+  it("prices a lead on the value per customer saved on the product, counted once", () => {
+    // Owner call 2026-11-03: the product's saved value already is the whole stay.
+    const blot = { margin_pct: 0.75, price_cents: 5900, customer_value_cents: 11800, retained_periods: 6, lead_close_rate: 0.25, close_rate_source: "saved_on_product" };
+    const econ = computeEconomics({ spend: 30000, impressions: 50000, clicks: 750, funnel: { leads: 30 } }, blot, OBJECTIVE_PROFILES.leads);
+    expect(econ.break_even_result_cost_cents).toBe(2213); // $118 x 75% x 25%, not x 6
+    expect(econ.retained_periods).toBe(1);
+    expect(econ.retained_periods_source).toBe("saved_on_product");
+    expect(econ.close_rate_source).toBe("saved_on_product");
+  });
+
   it("leaves a one-off purchase exactly where it was", () => {
     // ⚠️ THE NO-REGRESSION CASE. A single purchase is one period and always will be, so defaulting
     // to 1 had to leave every existing number untouched: $200 at 50% margin, 30% closing = $30.

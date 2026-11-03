@@ -17,6 +17,7 @@
 
 import { tool } from "ai";
 import { z } from "zod";
+import { saveFactOnProduct } from "./factOnProduct";
 
 // Coerce a stated value to the stored numeric for a durable fact. The model passes the number
 // exactly as the owner said it — a rate as a fraction or percent, MONEY AS DOLLARS (250 for $250,
@@ -99,7 +100,7 @@ export function createRecordAnalysisOutcomeTool(context) {
       try {
         const { data: existing } = await supabase
           .from("analysis_ledger")
-          .select("signal_data, kind")
+          .select("signal_data, kind, campaign_id")
           .eq("id", targetId)
           .eq("user_id", userId)
           .maybeSingle();
@@ -142,6 +143,12 @@ export function createRecordAnalysisOutcomeTool(context) {
           return JSON.stringify({ error: "Couldn't save that. Try again in a moment." });
         }
 
+        // The close rate and how long a customer stays also land on the campaign's product, the one
+        // place setup, the analysis and the daily check read and the product panel shows (2026-11-03).
+        const onProduct = update.fact_key
+          ? await saveFactOnProduct({ supabase, userId, metaCampaignId: existing.campaign_id, key: update.fact_key, value: update.fact_value })
+          : [];
+
         // Clear the persisted focus so a later, unrelated answer in this same chat can't be
         // mis-recorded onto this now-resolved row. Best-effort — opening another card overwrites it.
         try {
@@ -166,6 +173,8 @@ export function createRecordAnalysisOutcomeTool(context) {
           status: kind,
           kind: existing.kind,
           captured_fact: update.fact_key ? { key: update.fact_key, value: update.fact_value, unit: update.fact_unit } : null,
+          // Non-empty when it was also saved on the product: the owner can see and change it in the product panel.
+          saved_on_product: onProduct,
           // True → tell the owner to hit Reanalyze on the report (Blot never re-runs it itself).
           suggests_reanalysis: suggestsReanalysis,
         });
