@@ -78,8 +78,10 @@ export function buildEconomicsOption(priced, { currency = "USD" } = {}) {
   return {
     ...priced,
     result_noun: noun,
-    revenue_per_order_display: money(priced.revenue_per_order_cents),
-    break_even_per_sale_display: money(priced.break_even_per_sale_cents),
+    // A subscription priced on its saved lifetime value says so (productSection's lifetimeLabels).
+    ...(priced.revenue_basis === "stated_ltv"
+      ? { lifetime_value_per_customer_display: money(priced.revenue_per_order_cents), break_even_per_customer_display: money(priced.break_even_per_sale_cents) }
+      : { revenue_per_order_display: money(priced.revenue_per_order_cents), break_even_per_sale_display: money(priced.break_even_per_sale_cents) }),
     break_even_per_result_display: money(priced.break_even_per_result_cents),
     projected_cost_display: money(cost),
     projected_range_display: range?.low > 0 && range?.high > 0 ? `${money(range.low)} to ${money(range.high)}` : null,

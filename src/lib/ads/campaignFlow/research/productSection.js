@@ -13,7 +13,24 @@ import { resolveRevenuePerOrder } from "@/lib/ads/business/resolveRevenuePerOrde
 
 const positive = (n) => (Number.isFinite(Number(n)) && Number(n) > 0 ? Number(n) : null);
 
-export function buildProductSection(row, { currency = "USD", statedLtvCents = null } = {}) {
+/**
+ * ⚠️ A LIFETIME VALUE IS NAMED AS ONE, WITH WHERE IT CAME FROM (dogfood 2026-11-03). For a subscription
+ * the money math runs on the lifetime value saved on the account, and Blot told the owner "$118 revenue
+ * per order, break-even $88.50 per sale" on a $59 plan, with no source: it read as invented. The
+ * display fields say per paying customer, how many payments that is, and when it was saved. Pure.
+ */
+export function lifetimeLabels({ revenueCents, breakEvenCents, priceCents, savedAt = null, money }) {
+  const months = priceCents > 0 ? Math.round((revenueCents / priceCents) * 10) / 10 : null;
+  const when = Date.parse(savedAt || "");
+  const saved = Number.isFinite(when) ? ` on ${new Date(when).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })}` : "";
+  return {
+    lifetime_value_per_customer_display: money(revenueCents),
+    lifetime_value_source: `The lifetime value saved on their account${saved}${months ? `, about ${months} payments of ${money(priceCents)}` : ""}. Say where it comes from when you use it, and ask whether it still holds.`,
+    break_even_per_customer_display: money(breakEvenCents),
+  };
+}
+
+export function buildProductSection(row, { currency = "USD", statedLtvCents = null, statedLtvAt = null } = {}) {
   if (!row) return { found: false, missing: ["product"] };
 
   const price = positive(row.price_cents);
@@ -42,7 +59,9 @@ export function buildProductSection(row, { currency = "USD", statedLtvCents = nu
     margin_pct: margin,
     revenue_basis: revenue?.source || null,
     break_even_per_sale_cents: breakEven,
-    break_even_per_sale_display: money(breakEven),
+    ...(revenue?.source === "stated_ltv"
+      ? lifetimeLabels({ revenueCents: revenue.cents, breakEvenCents: breakEven, priceCents: price, savedAt: statedLtvAt, money })
+      : { break_even_per_sale_display: money(breakEven) }),
     units_sold_30d: Number.isFinite(row.units_sold_30d) ? row.units_sold_30d : null,
     missing,
   };

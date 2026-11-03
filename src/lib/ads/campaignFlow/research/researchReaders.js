@@ -76,7 +76,7 @@ export const defaultReaders = {
     const [{ data: profile }, { data: econ }] = await Promise.all([
       supabase.from("business_profiles").select("campaign_defaults").eq("user_id", userId).maybeSingle(),
       supabase.from("business_economics")
-        .select("monthly_revenue_cents, monthly_order_count, repeat_purchase_rate_pct, ltv_cents")
+        .select("monthly_revenue_cents, monthly_order_count, repeat_purchase_rate_pct, ltv_cents, updated_at")
         .eq("user_id", userId).maybeSingle(),
     ]);
     return {
@@ -87,6 +87,8 @@ export const defaultReaders = {
         repeatRatePct: econ?.repeat_purchase_rate_pct != null ? Number(econ.repeat_purchase_rate_pct) : null,
       }),
       statedLtvCents: econ?.ltv_cents ?? null,
+      // When it was last saved, so Blot can say where a lifetime value came from (productSection).
+      statedLtvAt: econ?.ltv_cents ? econ?.updated_at || null : null,
       repeatRatePct: econ?.repeat_purchase_rate_pct != null ? Number(econ.repeat_purchase_rate_pct) : null,
     };
   },
