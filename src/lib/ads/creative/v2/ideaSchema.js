@@ -26,12 +26,12 @@ export const adIdeaSchema = z.object({
   // ⚠️ PICTURE OR LAYOUT, CHOSEN PER AD, AND AS MANY WORDS AS IT NEEDS (owner call 2026-10-11). The
   // old 8-word cap and "photo or designed" made every ad a busy layout; the chat's middle ground
   // (v3/craft.js) graded best on all five businesses and is now every path's.
-  on_image_words: z.string().describe('The exact words on the image, or "" when the picture says it alone.'),
+  on_image_words: z.string().describe('Every word on the image, exactly, in reading order, each piece (a headline, a supporting line, a label, a caption) on its own line; "" when the picture says it alone.'),
   // ⚠️ AFTER THE WORDS, NEVER BEFORE (dogfood 2026-10-26). Chosen first, the build was committed to
   // "picture" before the words were written: a 16-word customer quote went to the image model, which
   // dropped "showed up" from it. Key order decides what is thought first (project_analysis_one_verdict).
-  build: z.string().describe("picture or layout, chosen from the words you just wrote (point 5)."),
-  image_prompt: z.string().nullable().describe("A picture build's whole ad, for the image model (point 6). Null for a layout."),
+  build: z.string().describe("picture or layout, chosen from the words you just wrote (how each ad is built, above)."),
+  image_prompt: z.string().nullable().describe("A picture build's whole ad, for the image model (how to write image_prompt, above). Null for a layout."),
   picture: z.string().describe("A layout's brief for the designer, in one or two sentences they could build from, with the real words in any screen or conversation. For a picture build, one sentence on what it shows."),
   photo: z.string().nullable().describe(
     "A layout's photograph, whenever it shows anything real (the product, a person, a room, the photos inside a chat or a wall of product shots), "
@@ -39,7 +39,7 @@ export const adIdeaSchema = z.object({
     // ⚠️ HOW IT WAS SHOT, CHOSEN PER AD (owner call 2026-10-01). Faces came back too polished to
     // pass as real on the software ads. One look for every photo would be a template, so the idea
     // names the way this ad would really be shot, and an editorial or studio shoot stays open.
-    + "Say how it is shot, the way this ad would really be shot: a phone snapshot for a moment from someone's day, a professional or editorial shoot for a product or a finished room. "
+    + "Say how it was really taken, as that moment (how the picture feels, above): a phone photo, a customer's own shot, a candid moment, or a clean studio shot when the product is the hero. "
     // ⚠️ A SCREEN'S CONTENT IS NEVER PHOTOGRAPHED (live test 2026-10-02): the image model paints
     // it as clip art. The photograph gets the device switched off, the layout draws the screen.
     + "A phone, laptop or screen in the photograph is switched off: what a screen says is built by the layout, where its words come out real. "

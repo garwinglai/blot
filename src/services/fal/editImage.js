@@ -25,10 +25,10 @@
  */
 
 import { runFalOp, extractImageUrl, extractImageMeta } from "./run";
-import { resolveImageModel } from "./models";
+import { resolveImageModel, withResolution } from "./models";
 import { prepareImageUrlsForModel } from "./rasterizeForModel";
 
-export async function editImage({ imageUrls, instruction, model, timeoutMs, maxRetries, meter, aspectRatio, needsText = false }) {
+export async function editImage({ imageUrls, instruction, model, timeoutMs, maxRetries, meter, aspectRatio, needsText = false, resolution = null }) {
   const rawUrls = (Array.isArray(imageUrls) ? imageUrls : [imageUrls]).filter(Boolean);
   if (rawUrls.length === 0) {
     return { ok: false, error: "No source image to edit.", suggestion: "Drop an image into the chat first." };
@@ -69,6 +69,7 @@ export async function editImage({ imageUrls, instruction, model, timeoutMs, maxR
     image_urls: urls,
     ...(entry.defaultParams || {}),
     ...(aspectRatio ? { aspect_ratio: aspectRatio } : {}),
+    ...withResolution(entry.slug, resolution),
   };
   const result = await runFalOp({
     op: "edit",

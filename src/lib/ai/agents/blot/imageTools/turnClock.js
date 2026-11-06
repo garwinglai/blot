@@ -10,7 +10,7 @@ export const CHAT_RENDER_BUDGET_MS = 150000;
 const TURN_MS = 300000;
 const REPLY_RESERVE_MS = 60000;
 const MOST_RENDER_MS = 190000;
-// What one ad's drawing needs at the least: a picture drawn, or a first layout.
+// What one ad's drawing needs at the least: a picture drawn and looked at, or a first layout.
 const DRAW_RESERVE_MS = 100000;
 
 /**

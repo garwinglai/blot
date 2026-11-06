@@ -74,7 +74,7 @@ describe("what the later steps are told", () => {
   it("says plainly when they turned the discount down, so none gets invented", () => {
     const out = renderOfferBlock(record({ offer: null }));
     expect(out).toMatch(/chose not to run a discount/i);
-    expect(out).toMatch(/never invent a discount/i);
+    expect(out).toMatch(/a discount, a bundle or a deadline goes in an ad only when the page shows it/i);
   });
 
   // ⚠️ Owner call 2026-09-29: what they already offer is Blot's to use without asking.

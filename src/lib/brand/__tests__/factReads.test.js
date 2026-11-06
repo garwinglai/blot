@@ -46,3 +46,29 @@ describe("buildFactsSection", () => {
     expect(buildFactsSection([old, { kind: "detail", text: "Free for 7 days", source: "site" }]).detail).toEqual(["Free for 7 days"]);
   });
 });
+
+describe("a product's own facts stand apart (owner call 2026-11-04)", async () => {
+  const { buildFactsSection } = await import("@/lib/ads/campaignFlow/research/factsSection");
+  const { renderClientBlock } = await import("@/lib/ads/campaignFlow/prompt/renderClientBlock");
+  const rows = [
+    { kind: "detail", text: "Crew socks are 44% TENCEL.", source: "site", product_id: null },
+    { kind: "how_it_works", text: "Merino wool keeps feet cool in summer and warm in winter.", source: "site", product_id: "p1" },
+    { kind: "customer_words", text: "Like walking on clouds.", source: "site", product_id: "p1" },
+  ];
+  it("files a product's facts under the product, and its quotes with the quotes", () => {
+    const f = buildFactsSection(rows);
+    expect(f.about_product).toEqual(["Merino wool keeps feet cool in summer and warm in winter."]);
+    expect(f.detail).toEqual(["Crew socks are 44% TENCEL."]);
+    expect(f.customer_words).toHaveLength(1);
+    expect(f.count).toBe(3);
+  });
+  it("shows the product's facts first and labels the business's", () => {
+    const out = renderClientBlock({ facts: buildFactsSection(rows), product: { found: true, title: "Wool Runner" } });
+    expect(out.indexOf("About this product:")).toBeLessThan(out.indexOf("WHAT IS TRUE ABOUT THE BUSINESS"));
+    expect(out).not.toMatch(/Nothing on file describes this product/);
+  });
+  it("says so when nothing describes the product", () => {
+    const out = renderClientBlock({ facts: buildFactsSection(rows.slice(0, 1)), product: { found: true, title: "Wool Runner" } });
+    expect(out).toMatch(/Nothing on file describes this product itself/);
+  });
+});

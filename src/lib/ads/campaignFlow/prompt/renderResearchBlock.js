@@ -261,8 +261,10 @@ export function renderResearchBlock(research, { productTitle = null, sharedImage
    * voice. The brand kit record and the raw page text are what the ads kept repeating.
    */
   if (creativeOnly && creativeV2) {
+    const told = creativeIntakeLine(research.intake);
     return [
-      `What the owner told you: ${creativeIntakeLine(research.intake) || "nothing yet"}.`,
+      // Only when there is something: "nothing yet" above the angle they chose read as a contradiction.
+      told ? `What the owner told you: ${told}.` : null,
       renderClientBlock(s),
       section("HOW THIS PRODUCT'S PAST ADS PERFORMED", creativeHistory(s.history)),
       section("CREATIVES THEY SHARED", creatives),

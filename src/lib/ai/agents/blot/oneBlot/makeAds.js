@@ -39,11 +39,11 @@ const adSchema = z.object({
   exact: z.boolean().optional().describe("True for an ad the OWNER described themselves (what it says and shows): it is made exactly as they described, nothing added. Put their description in picture and leave words off."),
 });
 
-/** What the writer reads as the owner's ask for one ad. Pure. */
+/** What was settled for one ad: its angle and anything agreed about it, in one line. Pure. */
 export function adBrief(ad) {
   const words = String(ad.words || "").trim();
   return [
-    `The ad argues this angle: ${String(ad.angle || "").trim()}`,
+    String(ad.angle || "").trim(),
     String(ad.picture || "").trim() ? `Agreed about the picture: ${String(ad.picture).trim()}` : null,
     words ? `The words on the image are exactly: "${words}".` : null,
   ].filter(Boolean).join(" ");
@@ -68,7 +68,9 @@ async function writeExactAd(ad, { research, ownerSaid, meter, deadline }) {
 async function writeOneAd(ad, { research, ownerSaid, meter, deadline }) {
   if (ad.exact) return writeExactAd(ad, { research, ownerSaid, meter, deadline });
   const brief = adBrief(ad);
-  const prompt = adWriterPrompt({ kind: "chat", research, productTitle: research?.sections?.product?.title || null, ownerAsked: brief, count: 1, imageOnly: true });
+  // ⚠️ THE ANGLE IS BLOT'S AND THE OWNER'S, NOT THE OWNER'S WORDS (owner call 2026-11-04). It went in
+  // as [THE OWNER ASKED] "in their words", so the writer could set Blot's summary on the image.
+  const prompt = adWriterPrompt({ kind: "chat", research, productTitle: research?.sections?.product?.title || null, angles: [brief], count: 1, imageOnly: true });
   const check = (o) => checkV2Concepts(menuConcepts(ideasToOptions(o.ads)), research, { offer: null, typed: brief });
   const { object, faults } = await writeAdIdeas({ prompt, schema: chatIdeasSchema(1, { copy: false }), check, research, ownerSaid, meter, repairs: 1, deadline });
   const words = String(ad.words || "").trim();

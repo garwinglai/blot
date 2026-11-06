@@ -8,12 +8,14 @@
  *              layout that shows something real gets its photograph made first.
  *
  * ⚠️ THE IMAGE MODEL NEVER DRAWS LETTERS ON THIS ROAD. Words set in HTML cannot come back
- * misspelled, and the owner's approved words are the ones that run. A layout is rewritten only for
- * its measured faults (htmlToPng).
+ * misspelled, and the owner's approved words are the ones that run. A layout is rewritten once,
+ * with its measured faults (htmlToPng) or, when it measures clean, a look at the finished ad (reviewAd).
  *
- * ⚠️ NO MODEL LOOKS AT THE FINISHED AD (owner call 2026-10-31, step 6 of the one-agent
- * simplification). An Opus review of the layout, a defect check on its photograph and a look at
- * every picture build each redrew once; all three are gone, to see the raw quality first.
+ * ⚠️ THE LOOK IS BACK, ONE PER FINISHED AD (owner call 2026-11-04). Step 6 drew every ad once to see
+ * the raw quality; the ads grade fell 4.5 → 3.67, and a one-agent test (2026-11-03) shipped a
+ * misspelled headline, garbled labels and floating props, which is what a look catches. The
+ * layout review (reviewAd) and the picture build's look (drawAd) came back; the defect check on a
+ * layout's raw photograph did not, since the review sees that photograph in the finished ad.
  */
 import { logoPlacedTwice } from "./inventedOnCanvas";
 import { measureImageRatio } from "@/lib/ads/creative/measureImageRatio";
@@ -25,11 +27,13 @@ export function shapeOf(ratio) {
   return w / h > 1.15 ? "landscape" : w / h < 0.87 ? "portrait" : "square";
 }
 import { renderCreative } from "@/lib/ads/creative/renderCreative";
+import { AD_IMAGE_RESOLUTION } from "@/lib/ads/creative/aspectRatio";
 import { uploadToFal } from "@/services/fal/upload";
 import { writeAdHtml } from "./writeAdHtml";
 import { htmlToPng } from "./htmlToPng";
 import { warmBrowser } from "./browser";
 import { logoTone } from "./inspectRender";
+import { reviewAd } from "./reviewAd";
 import { onceMoreOnReset } from "./onceMoreOnReset";
 import { DEVICE } from "../reference/referenceBrief";
 import { drawAd } from "@/lib/ads/creative/v3/drawAd";
@@ -38,6 +42,7 @@ const SIZES = { "1:1": [1080, 1080], "4:5": [1080, 1350], "9:16": [1080, 1920] }
 const PHOTO_TIMEOUT_MS = 120000;
 // Under the build's 4-minute lease and Vercel's 300s, with room for the upload and the save.
 const RENDER_BUDGET_MS = 190000;
+const REVIEW_MS = 45000;
 
 const bare = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9']+/g, " ").trim();
 /** Whether text uses any five words in a row from a customer quote. Pure. */
@@ -68,7 +73,7 @@ export function photoPrompt(ad, withProduct, person = false) {
 export async function photoFor({ ad, brand, productUrls, ctx, aspectRatio, meter, person = false }) {
   const prompt = photoPrompt(ad, productUrls.length > 0, person);
   // The words and the mark are set over this photograph afterwards, in code.
-  const result = await renderCreative({ intent: "scene", approvedPrompt: prompt, imageUrls: productUrls, ctx, model: ctx?.imageModel, aspectRatio, needsText: false, timeoutMs: PHOTO_TIMEOUT_MS, maxRetries: 1 });
+  const result = await renderCreative({ intent: "scene", approvedPrompt: prompt, imageUrls: productUrls, ctx, model: ctx?.imageModel, aspectRatio, needsText: false, timeoutMs: PHOTO_TIMEOUT_MS, maxRetries: 1, resolution: AD_IMAGE_RESOLUTION });
   return { result, prompt };
 }
 
@@ -79,12 +84,13 @@ export async function photoFor({ ad, brand, productUrls, ctx, aspectRatio, meter
 // screenshot, placed inside a drawn phone or screen as the real image (migration item 4).
 // photoIn: a photograph already made for this ad (a carousel makes every card's at once); card and
 // setLook: which card of a carousel this is, and card 1's drawing for the cards after it.
-export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls = [], facts = [], quotes = null, ctx = null, aspectRatio = "4:5", meter = null, budgetMs = RENDER_BUDGET_MS, reference = null, screenUrl = null, person = false, photoIn = null, card = null, setLook = null }) {
+// research: the business's facts, which the look at a picture build checks the finished ad against.
+export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls = [], facts = [], quotes = null, ctx = null, aspectRatio = "4:5", meter = null, budgetMs = RENDER_BUDGET_MS, reference = null, screenUrl = null, person = false, photoIn = null, card = null, setLook = null, research = null }) {
   const { width, height } = sizeFor(aspectRatio);
   // ⚠️ A PICTURE BUILD IS DRAWN WHOLE BY THE IMAGE MODEL, THE SAME WAY IN EVERY PATH (owner call
   // 2026-10-11). An ad the owner gave to copy, or a carousel card, is still laid out here.
   if (ad.design.build === "picture" && ad.design.image_prompt && !reference && !card) {
-    return drawPictureBuild({ ad, brand, logoUrl, productUrls, screenUrl, ctx, aspectRatio, budgetMs });
+    return drawPictureBuild({ ad, brand, logoUrl, productUrls, screenUrl, research, ctx, aspectRatio, meter, budgetMs });
   }
   // Any ad that shows something real gets a photograph, whether it fills the frame or sits in a
   // layout (a comparison, a before and after). Drawing real things in HTML shipped blank boxes.
@@ -132,12 +138,14 @@ export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls 
   };
 
   /**
-   * Draw, measure, redraw. A measured fault (text off the frame, a broken image, an invented number)
-   * is a defect rather than a matter of taste, so it earns a redraw, carrying every fault seen so far
-   * so the writer does not trade one break for another (smoke render 2026-09-30: "One shoe." off the
-   * bottom, then "Weekend" off the right). At most four layouts; the draw with the fewest measured
-   * faults ships. Four, not three: test set round 7 (2026-10-01) shipped 3 of 24 ads with a measured
-   * break still on them (a price off the frame, a drawn button) after two.
+   * Draw, look, redraw. The measured faults come first; a layout that measures clean is then
+   * looked at as a finished ad (reviewAd), once. Either kind of fault goes back to the writer.
+   * A measured fault (text off the frame, a broken image, an invented number) is a defect rather
+   * than a matter of taste, so it earns one more redraw, carrying every fault seen so far so the
+   * writer does not trade one break for another (smoke render 2026-09-30: "One shoe." off the
+   * bottom, then "Weekend" off the right). At most four layouts and one look; the draw with the
+   * fewest measured faults ships. Four, not three: test set round 7 (2026-10-01) shipped 3 of 24
+   * ads with a measured break still on them (a price off the frame, a drawn button) after two.
    */
   // ⚠️ ONE AD HAS A WALL-CLOCK BUDGET (dogfood 2026-10-02). A build heartbeats only between ads and
   // is taken over after LEASE_TTL_MS (4 min) of quiet, and a Vercel run ends at 300s. Four layouts
@@ -149,20 +157,39 @@ export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls 
   // What one more layout costs: the first one's write plus its render, never the photograph's time.
   let lastDrawMs = firstWriteMs + (Date.now() - renderStart);
   const seen = [...drawn.overflow];
-  // Why each redraw happened, for the render log: every measured fault so far.
+  const faults = drawn.overflow.length ? drawn.overflow : left() > REVIEW_MS ? await reviewAd({ png: drawn.png, ad, brand, quotes, meter }) : [];
+  // Why each redraw happened, for the render log: the first is for what was measured or what the
+  // review saw, the rest for every measured fault so far.
   const redrawsFor = [];
-  for (let redraws = 0; best.overflow.length && redraws < 3; redraws += 1) {
+  // What the review still sees on the draw that ships, said to the owner like a measured fault.
+  let reviewLeft = [];
+  for (let redraws = 0; faults.length && redraws < 3; redraws += 1) {
+    // A clean draw is already in hand (only the review's redraw broke): it ships as it is.
+    if (redraws === 1 && !best.overflow.length) break;
     // Another layout has to fit in what is left, or the best one so far ships.
     if (left() < lastDrawMs) break;
+    const byReview = redraws === 0 && !best.overflow.length;
     const t = Date.now();
-    redrawsFor.push({ by: "measured", faults: [...new Set(seen)] });
-    drawn = await draw([...new Set(seen)]);
+    redrawsFor.push({ by: byReview ? "review" : "measured", faults: redraws === 0 ? faults : [...new Set(seen)] });
+    drawn = await draw(redraws === 0 ? faults : [...new Set(seen)]);
     lastDrawMs = Date.now() - t;
     seen.push(...drawn.overflow);
+    // ⚠️ THE REVIEW'S REDRAW IS LOOKED AT TOO, AND THE BETTER ONE SHIPS (dogfood 2026-10-26). It was
+    // only measured, and a tie went to it unseen: Harbor's review caught one overlapping line, and the
+    // redraw it asked for shipped with a clipped headline and a line over a card. Same rule as a
+    // picture build's fix (drawAd): unseen, or no better, the first ships.
+    if (byReview) {
+      const after = !drawn.overflow.length && left() > REVIEW_MS ? await reviewAd({ png: drawn.png, ad, brand, quotes, meter }) : null;
+      if (after && after.length < faults.length) { best = drawn; reviewLeft = after; } else reviewLeft = faults;
+      break;
+    }
     if (drawn.overflow.length <= best.overflow.length) best = drawn;
+    if (!drawn.overflow.length) break;
   }
+  // A review with no time left to redraw for: the first ships, and what it saw is said.
+  if (!redrawsFor.length && !best.overflow.length) reviewLeft = faults;
   const { html, png } = best;
-  const overflow = best.overflow;
+  const overflow = [...best.overflow, ...reviewLeft];
 
   const url = await onceMoreOnReset(() => uploadToFal(new Blob([png], { type: "image/png" })));
   // What made this picture, so the owner can read why it looks the way it does.
@@ -173,17 +200,17 @@ export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls 
 
 const asDrawn = (ad) => ({ image_prompt: ad.design.image_prompt, on_image: ad.hook || null });
 
-/** A picture build through v3's drawAd: drawn once. Same shape as a layout's return. */
-async function drawPictureBuild({ ad, brand, logoUrl, productUrls, screenUrl, ctx, aspectRatio, budgetMs }) {
+/** A picture build through v3's drawAd: drawn, looked at, fixed once. Same shape as a layout's return. */
+async function drawPictureBuild({ ad, brand, logoUrl, productUrls, screenUrl, research, ctx, aspectRatio, meter, budgetMs }) {
   const refs = [
     ...productUrls.map((url) => ({ url, what: "the product" })),
     ...(screenUrl ? [{ url: screenUrl, what: "a screen the owner gave, to show exactly as it is" }] : []),
     ...(logoUrl ? [{ url: logoUrl, what: `the ${brand?.name || "brand"} logo` }] : []),
   ];
   try {
-    const out = await drawAd({ ad: asDrawn(ad), refs, ctx, aspectRatio, budgetMs });
+    const out = await drawAd({ ad: asDrawn(ad), research: research || { sections: {} }, refs, ctx, aspectRatio, meter, budgetMs });
     const instruction = `[creative v3 · picture · ${ad.design.format}] ${ad.design.image_prompt}`;
-    return { imageResult: { ok: true, url: out.url, width: out.width, height: out.height }, instruction, overflow: [], log: { total_s: out.seconds.draw, picture: out.seconds } };
+    return { imageResult: { ok: true, url: out.url, width: out.width, height: out.height }, instruction, overflow: out.still || [], log: { total_s: Object.values(out.seconds).reduce((a, b) => a + b, 0), picture: out.seconds, fixed_for: out.fix || null, kept: out.kept, shipped_with: out.still?.length ? out.still : null } };
   } catch (err) {
     return { imageResult: { ok: false, error: err?.message || "The picture didn't render." }, instruction: ad.design.image_prompt, overflow: [] };
   }

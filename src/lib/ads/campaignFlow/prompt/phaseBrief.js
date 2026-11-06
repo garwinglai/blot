@@ -7,7 +7,7 @@
  * What they taught that still matters lives in THE_WORK (simple/theWork.js) as principles, and the strategy and
  * handoff guidance on build_campaign's description. What stays is the writer's half.
  */
-import { CONCEPT_CRAFT_V2 } from "@/lib/ads/creative/v2/conceptCraft";
+import { CONCEPT_CRAFT_V2, conceptCraft } from "@/lib/ads/creative/v2/conceptCraft";
 import { reviseBrief } from "@/lib/ads/creative/v2/reviseBrief";
 import { describedWriterBrief } from "@/lib/ads/creative/v3/brief";
 import { deriveAdCapacity } from "../angles/adCapacity";
@@ -54,7 +54,8 @@ function chatAdBrief({ count = 1, alreadyMade = [], resultsSay = null, imageOnly
     `Make ${ads}${made ? `${count === 1 ? ", a" : ", each a"} different bet from everything this campaign has tested, never one of its lines again` : ""}.`
     + " When the owner said what it should argue or show, it argues and shows that, the way they meant it. The rest is yours to make as strong as your best ad.",
     imageOnly ? IMAGE_ONLY : null,
-    CONCEPT_CRAFT_V2,
+    // Only the points this job has: no copy rules on an image, no set rules on one ad (conceptCraft).
+    conceptCraft({ copy: !imageOnly, many: count > 1, history: Boolean(made || resultsSay) }),
   ].filter(Boolean).join("\n\n");
 }
 

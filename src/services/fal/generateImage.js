@@ -30,10 +30,10 @@
  */
 
 import { runFalOp, extractImageUrl, extractImageMeta } from "./run";
-import { resolveImageModel, t2iSlugFor } from "./models";
+import { resolveImageModel, t2iSlugFor, withResolution } from "./models";
 
 export async function generateImage({
-  instruction, model, aspectRatio, draft = false, meter, timeoutMs, maxRetries, needsText = false,
+  instruction, model, aspectRatio, draft = false, meter, timeoutMs, maxRetries, needsText = false, resolution = null,
 }) {
   if (!instruction || !instruction.trim()) {
     return {
@@ -56,6 +56,7 @@ export async function generateImage({
       prompt: instruction,
       ...(entry.defaultParams || {}),
       ...(aspectRatio ? { aspect_ratio: aspectRatio } : {}),
+      ...withResolution(slug, resolution),
     },
     timeoutMs,
     ...(maxRetries != null ? { maxRetries } : {}),

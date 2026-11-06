@@ -91,6 +91,7 @@ export function assertApprovedPrompt(approvedPrompt, intent = "unknown") {
  * @param {Object} [args.errorCopy] — { error, suggestion } shown when the call fails
  * @param {number} [args.timeoutMs]
  * @param {number} [args.maxRetries]
+ * @param {string} [args.resolution] — "1K" | "2K" | "4K", sent only to the models that take it.
  * @returns {Promise<{ok: true, url, width, height, model?, note?, entry?}
  *                  |{ok: false, error, suggestion}>}
  */
@@ -107,6 +108,7 @@ export async function renderCreative({
   errorCopy = null,
   timeoutMs,
   maxRetries,
+  resolution = null,
 }) {
   // The gate fires BEFORE progress starts and before any credit is reserved: a
   // caller that forgot the prompt should get a loud error, not a spinner.
@@ -126,6 +128,7 @@ export async function renderCreative({
           model,
           ...(needsText !== undefined ? { needsText } : {}),
           ...(aspectRatio ? { aspectRatio } : {}),
+          ...(resolution ? { resolution } : {}),
           ...(timeoutMs != null ? { timeoutMs } : {}),
           ...(maxRetries != null ? { maxRetries } : {}),
           meter: meterFor(ctx, "image"),
@@ -135,6 +138,7 @@ export async function renderCreative({
           model,
           ...(needsText !== undefined ? { needsText } : {}),
           ...(aspectRatio ? { aspectRatio } : {}),
+          ...(resolution ? { resolution } : {}),
           ...(timeoutMs != null ? { timeoutMs } : {}),
           ...(maxRetries != null ? { maxRetries } : {}),
           meter: meterFor(ctx, "image"),

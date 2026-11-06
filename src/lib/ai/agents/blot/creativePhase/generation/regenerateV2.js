@@ -99,7 +99,7 @@ export async function regenerateV2({ supabase, userId, plan, box, creatives = []
   const out = await renderV2Creative({
     ad: { ...ad, hook }, brand: { name: brandKit?.business_name || null, color: primaryHex(brandKit?.colors), fonts: fontFamilies(brandKit?.typography) },
     logoUrl, productUrls, facts: [price].filter(Boolean), quotes, ctx: { ...(ctx || {}), userId, supabase }, aspectRatio: "4:5",
-    meter: meter("image"), budgetMs: chatRenderBudget(ctx), reference: reference && { url: reference.url, mode: reference.mode },
+    meter: meter("image"), budgetMs: chatRenderBudget(ctx), reference: reference && { url: reference.url, mode: reference.mode }, research,
   });
   if (!out.imageResult?.ok || !out.imageResult.url) {
     return { copyResult: fields.length ? { values } : null, mediaResult: { error: out.imageResult?.error || "image_generation_failed", message: "The image didn't come back this time, so nothing changed. Try again." }, faults };

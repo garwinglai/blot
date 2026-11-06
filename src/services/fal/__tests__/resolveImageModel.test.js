@@ -35,3 +35,13 @@ describe("resolveImageModel", () => {
     expect(resolveImageModel({ model: "nope", refCount: 1 }).entry.id).toBe("nanobanana");
   });
 });
+
+describe("withResolution", async () => {
+  const { withResolution } = await import("../models");
+  it("sends a size only to Nano Banana, which takes one", () => {
+    expect(withResolution("fal-ai/nano-banana-pro/edit", "2K")).toEqual({ resolution: "2K" });
+    expect(withResolution("google/nano-banana-2.1/edit", "2K")).toEqual({ resolution: "2K" });
+    expect(withResolution("fal-ai/bytedance/seedream/v4/edit", "2K")).toEqual({});
+    expect(withResolution("fal-ai/nano-banana-pro/edit", null)).toEqual({});
+  });
+});

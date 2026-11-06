@@ -106,3 +106,10 @@ export function aspectToCss(label) {
       return "1 / 1";
   }
 }
+
+/**
+ * The size the image model draws every ad at (owner call 2026-11-04). Unset, Nano Banana Pro drew at
+ * its 1K default, 928x1152 for 4:5, under Meta's 1080x1350; on fal its 2K costs the same as 1K.
+ * Sent only to the models that take a size (services/fal/models withResolution).
+ */
+export const AD_IMAGE_RESOLUTION = "2K";

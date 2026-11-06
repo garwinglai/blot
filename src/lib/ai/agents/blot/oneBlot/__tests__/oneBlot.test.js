@@ -41,7 +41,7 @@ describe("the angles come from a senior media buyer, not a checklist or a templa
 
 describe("make_ads", () => {
   it("hands the writer the angle, and words or picture notes only when they were settled", () => {
-    expect(adBrief({ angle: "Founders turned away by agencies" })).toBe("The ad argues this angle: Founders turned away by agencies");
+    expect(adBrief({ angle: "Founders turned away by agencies" })).toBe("Founders turned away by agencies");
     const settled = adBrief({ angle: "Halloween rush", words: "Halloween ads in 1 day.", picture: "a lightbox with a pumpkin" });
     expect(settled).toMatch(/Agreed about the picture: a lightbox with a pumpkin/);
     expect(settled).toMatch(/The words on the image are exactly: "Halloween ads in 1 day\."/);

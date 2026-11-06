@@ -193,6 +193,15 @@ export function resolveImageModel({ refCount = 1, needsText = false, model } = {
 }
 
 /**
+ * The output size, for the models that take one (Nano Banana: "1K" default, "2K", "4K"). Others
+ * get nothing, since an unknown field can fail the call. On fal, Pro's 1K and 2K cost the same.
+ * Pure.
+ */
+export function withResolution(slug, resolution) {
+  return resolution && /nano-banana/.test(String(slug || "")) ? { resolution } : {};
+}
+
+/**
  * The slug to call for one text-to-image generation.
  *
  * `draft` picks the economy tier for images the user is about to choose BETWEEN

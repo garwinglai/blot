@@ -18,10 +18,12 @@ export function renderOfferBlock(record, { settled = null } = {}) {
    * only asked about money off (pageDiscount). A free trial, a guarantee or free shipping on
    * their page goes into the ads that it fits, by Blot's own call, and is tagged per ad.
    */
-  const alreadyOffers = "What the business already gives a new customer on its page (a free trial, a guarantee, free shipping, a bonus) is yours to use: put it in the ads where it fits that ad, not on every one by default, and tag each concept with the offer it leads with.";
+  const alreadyOffers = "What the business already gives a new customer on its page (a free trial, a guarantee, free shipping, a bonus) is yours to use: put it in the ads where it fits that ad, not on every one by default.";
   if (offer) {
     return `[OFFER] The owner confirmed this offer for the campaign: "${offer}". Use it in the ads where it earns its place and never restate it as something else. Where it costs them margin (money off), the strategy prices the campaign around it. ${alreadyOffers}`;
   }
   const declined = closed ? " The owner chose not to run a discount, so no ad mentions money off." : "";
-  return `[OFFER] ${alreadyOffers}${declined} ⚠️ Never invent a discount, a bundle or a deadline the page does not show: an offer in an ad is one the business then has to honour.`;
+  // ⚠️ CALM, WITH ITS REASON (owner call 2026-11-04): Anthropic's guidance is that current models
+  // overreact to alarm wording, and a reason generalises better than a warning.
+  return `[OFFER] ${alreadyOffers}${declined} A discount, a bundle or a deadline goes in an ad only when the page shows it, since the business has to honour any offer an ad makes.`;
 }

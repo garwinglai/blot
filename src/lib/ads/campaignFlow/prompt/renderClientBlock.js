@@ -21,6 +21,15 @@ function productLines(p) {
   ].filter(Boolean).join("\n");
 }
 
+/**
+ * When nothing on file says what this product is like, said rather than left for the writer to
+ * fill from the business's other lines (owner call 2026-11-04). Pure.
+ */
+function productGap(product, facts) {
+  if (!product?.found || product.description || facts.about_product?.length) return null;
+  return "  Nothing on file describes this product itself beyond its name and price, so the ad shows it as it looks and claims nothing about it that a line below does not say.";
+}
+
 export function renderClientBlock(sections) {
   const { brand = {}, facts = {}, product, page } = sections || {};
   const b = brand.business || {};
@@ -31,7 +40,9 @@ export function renderClientBlock(sections) {
     `[THE CLIENT] ${b.name || "This business"}${b.industry ? ` (${b.industry})` : ""}`,
     b.description ? `  ${b.description}` : null,
     productLines(product),
-    hasFacts ? "WHAT IS TRUE ABOUT IT. Material to build from, never lines to quote." : null,
+    block("About this product:", facts.about_product),
+    productGap(product, facts),
+    hasFacts ? (product?.found ? "WHAT IS TRUE ABOUT THE BUSINESS, and so about this product only where a line names it. Material to build from, never lines to quote." : "WHAT IS TRUE ABOUT IT. Material to build from, never lines to quote.") : null,
     // Any business, not only software: what it is, what it is made of or how it works, what the buyer gets.
     block("What it is and what the buyer gets:", facts.how_it_works),
     block("Proof it can back up:", facts.proof),

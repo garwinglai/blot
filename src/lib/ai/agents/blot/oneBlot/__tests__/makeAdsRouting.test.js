@@ -30,3 +30,13 @@ describe("make_ads sends each ad to the right writer (dogfood 2026-10-28)", () =
     expect(writeAdIdeas.mock.calls[0][0].prompt).toMatch(/Founders turned away by agencies/);
   });
 });
+
+describe("the writer reads the angle as settled, not as the owner's words (owner call 2026-11-04)", () => {
+  it("puts it under THE ANGLES, with no copy or set rules for one image", async () => {
+    await createMakeAdsTool({ history: [], userMessage: "make it" }).execute({ ads: [{ angle: "Founders turned away by agencies" }] });
+    const { prompt } = writeAdIdeas.mock.calls[0][0];
+    expect(prompt).toMatch(/THE ANGLES, settled with the owner in this chat:\n1\. Founders turned away by agencies/);
+    expect(prompt).not.toMatch(/\[THE OWNER ASKED\]/);
+    expect(prompt).not.toMatch(/The primary text, 125 characters|Each ad is a different bet|Six ads with one skeleton/);
+  });
+});
