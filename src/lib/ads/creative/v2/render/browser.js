@@ -8,7 +8,14 @@ import puppeteer from "puppeteer-core";
 
 const MAC_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
-let launching = null;
+/**
+ * ⚠️ ONE BROWSER PER PROCESS, NOT PER COPY OF THIS FILE (2026-11-05). In `next dev` each route bundle
+ * and each hot reload loads this file again, and a module-level variable started a new Chrome every
+ * time without closing the last: one dev server had 5 open after 37 minutes, and 41 more from past
+ * servers were still running days later (~3 GB, the Mac swapping until ads took 5+ minutes). The
+ * browser is kept on globalThis, which every copy shares.
+ */
+const shared = (globalThis.__blotAdBrowser ??= { launching: null });
 
 async function launch() {
   if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
@@ -19,17 +26,19 @@ async function launch() {
       headless: true,
     });
   }
-  return puppeteer.launch({ executablePath: process.env.CHROME_PATH || MAC_CHROME, headless: true });
+  // ⚠️ OVER A PIPE, SO IT DIES WITH THE SERVER: Chrome talking over a pipe exits when the pipe
+  // closes, which happens however the server stops (Ctrl-C, a crash, a kill), so none is left behind.
+  return puppeteer.launch({ executablePath: process.env.CHROME_PATH || MAC_CHROME, headless: true, pipe: true });
 }
 
 /** The shared browser, relaunched if the last one died. */
 export async function getBrowser() {
-  if (launching) {
-    const browser = await launching.catch(() => null);
+  if (shared.launching) {
+    const browser = await shared.launching.catch(() => null);
     if (browser?.connected) return browser;
   }
-  launching = launch();
-  return launching;
+  shared.launching = launch();
+  return shared.launching;
 }
 
 /**
