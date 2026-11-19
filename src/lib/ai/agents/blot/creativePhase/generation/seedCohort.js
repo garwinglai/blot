@@ -226,9 +226,8 @@ export function toBoxAngle(angle) {
     // The whole ad as its concept drew it (creative/v2): picture, render route, photo prompt.
     // Only an ad with this is drawn (generateOneCreative); one without is written first.
     design: angle.design || null,
-    // Blot's format pick for this angle (image | carousel; Blot makes no video yet). A carousel
-    // the writer made builds as one behind CAROUSEL_ADS_ENABLED. A user's drop-in clip still
-    // becomes a real video via its asset mime, unaffected by this.
+    // Blot's format pick for this angle. Blot draws single images (resolveBuildableFormat); a
+    // user's drop-in clip still becomes a real video via its asset mime, unaffected by this.
     recommended_format: angle.recommended_format || null,
   };
 }

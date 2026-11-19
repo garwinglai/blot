@@ -28,7 +28,6 @@ import { readBoxReference } from "../generation/boxReference";
 import { resolveImageByName } from "@/lib/ai/shared/imageManifest";
 import { meterFor } from "@/lib/billing/credits";
 import { isButtonBuild, ASK_FIRST } from "./buttonRequests";
-import { CAROUSEL_ADS_ENABLED } from "@/lib/ads/creative/videoAdsEnabled";
 
 const NO_ANGLE = "Pass the angle: the one you and the owner settled for this ad, as you discussed it. On 'you pick', pass the one you would bet on, a different bet from the campaign's other ads.";
 
@@ -40,8 +39,8 @@ export function createBuildAdFromIdeaTool(ctx) {
       + "or 'you pick'. Pass the angle you and the owner settled (on 'you pick', the one you would bet on), unless the ad is their own "
       + "finished ad, a copy of a reference, or another take on one of the campaign's ads. "
       + "It writes the ad and builds it in the editor, where it fills in on its own. It does not ask again. "
-      // Live carousel 2026-10-05: Blot told the owner five card jobs before the call; the writer wrote four.
-      + "Say nothing about what the ad, its picture or its cards will be before you call it: the ad writer decides that, and you report what it wrote.",
+      // Live 2026-10-05: Blot told the owner what the ad would show before the call, and the writer wrote another.
+      + "Say nothing about what the ad, or its picture will be before you call it: the ad writer decides that, and you report what it wrote.",
     inputSchema: z.object({
       angle: z.string().max(600).optional().describe(`${ANGLE_FIELD} A different bet from the campaign's other ads.`),
       name: z.string().max(60).optional().describe(`With angle: ${ANGLE_NAME}`),
@@ -53,9 +52,8 @@ export function createBuildAdFromIdeaTool(ctx) {
       own_ad_image_name: z.string().optional().describe("Their own finished ad, by its name in the list of images they shared, to run as this ad's picture as it is."),
       new_take_on_ad: z.number().int().min(1).optional().describe("When they want another take on one of the campaign's ads ('like Ad 2 but different', a second hook for an angle it has): that ad's number. The new ad keeps its argument with new words and a new picture."),
       // Campaign drafts only, while the switch is on (owner call 2026-10-03).
-      ...(CAROUSEL_ADS_ENABLED && { carousel: z.boolean().optional().describe("True when they want this ad as a carousel of square cards, or it argues in steps a swipe shows best. It is written and drawn card by card.") }),
     }),
-    execute: async ({ angle, name, picture, ad_index, owner_said, reference_image_name, reference_mode, own_ad_image_name, new_take_on_ad, carousel = false }) => {
+    execute: async ({ angle, name, picture, ad_index, owner_said, reference_image_name, reference_mode, own_ad_image_name, new_take_on_ad }) => {
       const chosen = String(angle || "").trim();
       // "Ask Blot to build it" is never their answer: what the ad should be is asked first.
       if (isButtonBuild(ctx?.userMessage) && !chosen && !reference_image_name && !own_ad_image_name) return ASK_FIRST(false);
@@ -81,9 +79,6 @@ export function createBuildAdFromIdeaTool(ctx) {
       // The angle is Blot's to decide with the owner; the writer never picks one here.
       if (!chosen && !takeOn && !referenceUrl && !ownAdUrl) return JSON.stringify({ error: "needs_angle", hint: NO_ANGLE });
       const said = [owner_said, take, ownAdUrl && "The picture is their own finished ad, used as it is."].filter(Boolean).join(" ");
-      // An ad the owner set to Carousel in the editor's Format is one, whatever the model passed.
-      const setAsCarousel = draft.creatives.find((c) => c?.ad_index === draft.adIndex)?.media_type === "carousel";
-      const asCarousel = CAROUSEL_ADS_ENABLED && (carousel || setAsCarousel) && !ownAdUrl;
       const progress = startImageProgress(ctx, ["Writing the ad"]);
       try {
         const reference = referenceUrl ? await readBoxReference({ url: referenceUrl, mode: exact ? "exact" : "like" }, { meter: meterFor(ctx, "creative") }) : null;
@@ -91,7 +86,7 @@ export function createBuildAdFromIdeaTool(ctx) {
           product: planProduct(draft.plan), kind: "chat", count: 1, angles: chosen ? [chosen] : null, ownerSaid: writerAsk(said, picture) || null,
           // The ad it is a new take on is left out of the "already made" list, so its argument is not
           // sent back as a repeat; its own words and picture are held apart instead (sameTake).
-          alreadyMade: otherAdLines(draft.creatives.filter((c) => !sameAngle.includes(c)), draft.adIndex), reference, carousel: asCarousel,
+          alreadyMade: otherAdLines(draft.creatives.filter((c) => !sameAngle.includes(c)), draft.adIndex), reference,
           newTakeOf: sameAngle.length ? sameAngle.map((c) => ({ words: c.angle.hook || "", picture: c.angle.design?.picture || "" })) : null,
         });
         // The ad is named by its short name, not the writer's sentence (ANGLE_NAME).
@@ -104,9 +99,8 @@ export function createBuildAdFromIdeaTool(ctx) {
         progress.finish();
         return JSON.stringify({
           ok: true, building: `Ad ${draft.adIndex + 1}`, argues: idea.argument, on_the_image: idea.on_image_words || null,
-          ...(idea.cards?.length && { carousel_cards: idea.cards.map((c, i) => `${i + 1}. ${c.job}`) }),
           ...(checkThese.length && { check_these: checkThese, check_note: "These were still flagged after a rewrite. Tell the owner plainly which line to look at before it runs." }),
-          do_this_next: `Say in one short line that you're building Ad ${draft.adIndex + 1} and what it argues${idea.cards?.length ? `, as a carousel of ${idea.cards.length} cards (carousel_cards is what each does; describe no other)` : ""}. It fills in on the left by itself, and editing pauses until it lands. Do not describe the picture as done.`,
+          do_this_next: `Say in one short line that you're building Ad ${draft.adIndex + 1} and what it argues. It fills in on the left by itself, and editing pauses until it lands. Do not describe the picture as done.`,
         });
       } catch (err) {
         progress.clear();

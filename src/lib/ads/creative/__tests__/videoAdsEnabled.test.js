@@ -9,9 +9,7 @@
 
 import { describe, it, expect } from "vitest";
 import {
-  CAROUSEL_ADS_ENABLED,
   AVAILABLE_AD_FORMATS,
-  FORMAT_IS_A_CHOICE,
   VIDEO_COMING_SOON_REPLY,
   resolveBuildableFormat,
 } from "../videoAdsEnabled";
@@ -25,19 +23,8 @@ describe("the format menu", () => {
     expect(AVAILABLE_AD_FORMATS).not.toContain("video");
   });
 
-  /**
-   * ⚠️ Carousel needs its own switch, separate from video: propose_ad_scenes has
-   * no carousel path at all, so offering it as a format risks a multi-card brief
-   * the art director's structured output rejects, and nothing gets built.
-   */
-  it("only lists carousel when its own switch is on", () => {
-    expect(AVAILABLE_AD_FORMATS.includes("carousel")).toBe(CAROUSEL_ADS_ENABLED);
-  });
-
-  it("knows whether there is a format decision to put to the user at all", () => {
-    // One format means the "which format?" question has a single legal answer, and
-    // asking it is how an owner agreed to a carousel he never registered choosing.
-    expect(FORMAT_IS_A_CHOICE).toBe(AVAILABLE_AD_FORMATS.length > 1);
+  it("never lists carousel: Blot draws single images", () => {
+    expect(AVAILABLE_AD_FORMATS.includes("carousel")).toBe(false);
   });
 });
 
@@ -58,9 +45,9 @@ describe("resolveBuildableFormat", () => {
   // Same protection as video, same reason: plans drafted before the carousel switch
   // still carry "carousel", and honouring one is how a format nothing can draft
   // reaches the build.
-  it("degrades a stored carousel format to image while its switch is off", () => {
-    expect(resolveBuildableFormat("carousel")).toBe(CAROUSEL_ADS_ENABLED ? "carousel" : "image");
-    expect(resolveBuildableFormat(" Carousel ")).toBe(CAROUSEL_ADS_ENABLED ? "carousel" : "image");
+  it("degrades a stored carousel format to image", () => {
+    expect(resolveBuildableFormat("carousel")).toBe("image");
+    expect(resolveBuildableFormat(" Carousel ")).toBe("image");
   });
 
   it("defaults an absent format to image rather than to nothing", () => {

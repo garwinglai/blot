@@ -3,24 +3,18 @@
  *
  * ⚠️ VIDEO IS COMING SOON, AND THE CODE THAT MADE IT IS GONE (owner call 2026-10-05). The reel
  * tool, the product-motion build, the text plates and the video model picker were deleted: a
- * video comes back built fresh on the v2 road, the way carousels did. Running a clip the owner
+ * video comes back built fresh on the image model. Running a clip the owner
  * already has is unchanged: it binds by its file type, goes to Meta as a video and is analysed.
  */
 
 /**
- * The carousel kill switch. A format needs ONE switch,
- * because a prompt line in three of the four entry points is a format that still
- * ships from the fourth.
- *
- * ⚠️ Off because it costs whole ads, not because carousels are bad. propose_ad_scenes
- * has no carousel drafting path, so offering the format in the strategy leaves
- * Blot with nothing to draft it with once the user picks it — a stalled build is
- * worse than not offering the format at all.
- *
- * Flip CAROUSEL_ADS_ENABLED=true to get it back. Nothing is deleted: the generator
- * (generateCarouselCards.js), the card roles and the per-card scene keys all stay.
+ * ⚠️ BLOT DRAWS NO CAROUSEL (owner call 2026-11-19). Its cards were laid out as HTML, and that route
+ * went when every ad moved to the image model. An owner can still build a carousel from their own
+ * images in the editor, and it runs; Blot draws single-image ads.
  */
-export const CAROUSEL_ADS_ENABLED = process.env.CAROUSEL_ADS_ENABLED === "true";
+export const CAROUSEL_CARDS_REPLY = "Blot does not draw carousel cards: it makes single-image ads. "
+  + "Say so plainly in one short sentence. They can add their own images as the cards on the Ads page, "
+  + "or switch the ad's Format to a single image and have Blot draw that.";
 
 /**
  * The formats an angle may be built in right now.
@@ -28,18 +22,8 @@ export const CAROUSEL_ADS_ENABLED = process.env.CAROUSEL_ADS_ENABLED === "true";
  * ⚠️ The enum is the gate, not the prompt line beside it. A prompt asking Blot not
  * to pick a format is a suggestion; an enum without it is not.
  */
-export const AVAILABLE_AD_FORMATS = [
-  "image",
-  ...(CAROUSEL_ADS_ENABLED ? ["carousel"] : []),
-];
+export const AVAILABLE_AD_FORMATS = ["image"];
 
-/**
- * Is there any format DECISION to make right now? With carousel off
- * every ad is a single image, so asking the user to pick is asking a question with
- * one answer — the exact "wall of text with a fake choice in it" this product is
- * trying to stop doing.
- */
-export const FORMAT_IS_A_CHOICE = AVAILABLE_AD_FORMATS.length > 1;
 
 /**
  * What Blot tells someone who asks for a video or UGC.
@@ -82,8 +66,7 @@ export function resolveBuildableFormat(format) {
   if (!f) return "image";
   // Blot makes no video, and a plan can still carry "video" from before.
   if (f === "video") return "image";
-  // A plan drafted before the switch still carries the old format, and honouring it
-  // is how a format nothing can draft reaches the build.
-  if (f === "carousel" && !CAROUSEL_ADS_ENABLED) return "image";
+  // Nor a carousel: a plan drafted when Blot wrote them can still carry the format.
+  if (f === "carousel") return "image";
   return f;
 }

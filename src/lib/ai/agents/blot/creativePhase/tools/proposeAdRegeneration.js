@@ -29,7 +29,7 @@ import { COPY_FIELDS, buildCopyChange, buildMediaChange } from "../generation/bu
 import { collectReferenceImageUrls } from "@/lib/ai/shared/referenceImages";
 import { resolveImageByName } from "@/lib/ai/shared/imageManifest";
 import { isButtonRedraw, isButtonWholeAd, ASK_FIRST } from "./buttonRequests";
-import { VIDEO_COMING_SOON_REPLY } from "@/lib/ads/creative/videoAdsEnabled";
+import { VIDEO_COMING_SOON_REPLY, CAROUSEL_CARDS_REPLY } from "@/lib/ads/creative/videoAdsEnabled";
 
 export function createProposeAdRegenerationTool(ctx) {
   const { supabase, userId, activeAdIndex } = ctx;
@@ -44,8 +44,8 @@ export function createProposeAdRegenerationTool(ctx) {
       "rewrite / make it shorter / try another' ask, including the Regenerate-ad button in the " +
       "editor. Call it again whenever the user reacts to a card ('shorter headline', 'different " +
       "scene'); the newer card replaces the older one for that ad. " +
-      "Set regenerate_media to redraw the ad's picture; its format is preserved (a carousel " +
-      "stays a carousel; a video is their own clip and cannot be redrawn, since Blot makes no video yet). " +
+      "Set regenerate_media to redraw the ad's picture. Only a single-image ad is redrawn: Blot draws no " +
+      "carousel cards, and a video is their own clip (Blot makes no video yet). " +
       "ASK FIRST, ONE QUICK QUESTION. When the ask to redraw a picture is bare (the Regenerate-ad " +
       "button, the redraw button on a card, 'regenerate the image', 'try another'), call " +
       "redo_ad with action ask FIRST, ask its question in chat, and STOP. Do NOT call this tool in the same turn. " +
@@ -76,7 +76,7 @@ export function createProposeAdRegenerationTool(ctx) {
       regenerate_media: z
         .boolean()
         .default(false)
-        .describe("Redraw the ad's image (or carousel images) in its existing format. A video ad cannot be redrawn: Blot makes no video yet."),
+        .describe("Redraw the ad's image. A carousel or a video ad cannot be redrawn: Blot draws single images."),
       overlay_mode: z
         .enum(["keep", "new", "none"])
         .default("keep")
@@ -130,15 +130,12 @@ export function createProposeAdRegenerationTool(ctx) {
         "The image to build from, by its name in the list of images they shared (any image they dropped in and said to build from, "
         + "even one not flagged as a reference). With use_reference for how closely: 'exact' or 'inspired' (the default).",
       ),
-      card_number: z.number().int().min(1).max(10).optional().describe(
-        "On a carousel: the one card to redraw (1 is the first), when they named one. Leave it out to redraw the whole carousel.",
-      ),
       own_ad_image_name: z.string().optional().describe(
         "Their own finished ad, by its name in the list of images they shared, when they want it to be this ad's picture as it is. "
         + "Nothing is drawn; the copy parts asked for are still rewritten.",
       ),
     }),
-    execute: async ({ ad_index, fields, regenerate_media: askedRedraw, overlay_mode, overlay_text, owner_said, image_direction, use_reference, new_angle, reference_image_name, own_ad_image_name, card_number }) => {
+    execute: async ({ ad_index, fields, regenerate_media: askedRedraw, overlay_mode, overlay_text, owner_said, image_direction, use_reference, new_angle, reference_image_name, own_ad_image_name }) => {
       const resolved = resolvePlanId(ctx);
       if (resolved.error) return resolved.error;
       const planId = resolved.planId;
@@ -217,17 +214,13 @@ export function createProposeAdRegenerationTool(ctx) {
          * is two takes, not the same brief billed twice. Every format redraws on the one writer.
          */
         const mediaType = await resolveAdMediaType(supabase, userId, box);
-        const carousel = mediaType === "carousel";
         // Blot makes no video yet: an uploaded clip is never redrawn, and nothing is spent finding that out.
         if (regenerate_media && mediaType === "video") {
           return JSON.stringify({ error: "video_coming_soon", hint: `Nothing was generated. ${VIDEO_COMING_SOON_REPLY} They can swap in another clip of their own on the Ads page, and the copy can still be rewritten.` });
         }
-        if (ownAdUrl && carousel) {
-          return JSON.stringify({ error: "own_ad_needs_a_single_image", hint: "Their own ad can replace a single-image ad here. For a carousel, tell them to swap it in on the Ads page." });
-        }
-        // A carousel is redrawn from its own cards; an ad to copy is a single image's.
-        if (carousel && regenerate_media && referenceUrl) {
-          return JSON.stringify({ error: "reference_needs_a_single_image", hint: "Nothing was generated. A carousel is redrawn from its own cards, not from an ad they shared. Tell them, and ask what they want different on the cards instead." });
+        // Blot draws single images: a carousel's cards are the owner's, and nothing is spent finding that out.
+        if ((regenerate_media || ownAdUrl) && mediaType === "carousel") {
+          return JSON.stringify({ error: "carousel_not_drawn", hint: `Nothing was generated. ${CAROUSEL_CARDS_REPLY} The copy can still be rewritten.` });
         }
 
         console.log("[creativePhase:tool] redo_ad with action propose", {
@@ -249,7 +242,7 @@ export function createProposeAdRegenerationTool(ctx) {
           supabase, userId, plan: auth.plan, box, creatives, ctx, fields: copyFields, redrawPicture: regenerate_media,
           ownerAsked: [owner_said, image_direction].filter((t) => t && t.trim()).join(" ") || null,
           overlayMode: overlay_mode || "keep", overlayText: overlay_text || null, newAngle: Boolean(new_angle),
-          referenceUrl, replicateExactly: use_reference === "exact", ownAdUrl, carousel, cardNumber: card_number || null,
+          referenceUrl, replicateExactly: use_reference === "exact", ownAdUrl,
         }).then((r) => [r.copyResult, r.mediaResult]).catch((err) => [copyFields.length ? { error: err?.message || "copy_regen_failed" } : null, regenerate_media ? { error: "media_regen_threw", message: err?.message || "Couldn't redraw that ad." } : null]);
 
         // Both halves failed (or the only one asked for did) — say so plainly and
@@ -325,15 +318,6 @@ export function createProposeAdRegenerationTool(ctx) {
                 : null,
               regenerate_media && !mediaFailed && !mediaResult?.reference_used
                 ? "This redraw used NO reference ad. Do not say you matched, copied, or followed a reference, a layout they shared, or an ad they dragged in — none reached the generator. Describe only what you actually asked for."
-                : null,
-              // A carousel's headlines ride in each card, never burned into the
-              // picture, so "keep the words" cannot mean on the image here. Left
-              // unsaid, the same sentence that lied about the reference lies about
-              // the words: the format simply has nowhere to put them.
-              regenerate_media && !mediaFailed && mediaResult?.mediaType === "carousel"
-                ? (mediaResult.card_redrawn
-                  ? `This is a CAROUSEL and only card ${mediaResult.card_redrawn} was redrawn, on the look of the others, which are as they were. Say so in one line.`
-                  : "This is a CAROUSEL, written and drawn again as a set: each card has its own picture, words and headline, card 1 set the look. Say what the swipe now argues in one line, not card by card.")
                 : null,
               unchanged.length > 0
                 ? `Name ONLY the parts that actually changed. ${unchanged.join(", ")} came back the same as what's on the ad — say that plainly in the same breath and mention they can hit the redraft button on that row for another take. Never imply a part changed when it didn't.`

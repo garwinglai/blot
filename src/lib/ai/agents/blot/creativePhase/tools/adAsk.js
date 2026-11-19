@@ -17,17 +17,7 @@ const HOW = "ONE short message in plain words, no bullets and no list of options
 const NO_PLUMBING = "Say nothing about what is saved, stored or on file.";
 
 /** The picture again, arguing the same thing. Pure. */
-export function pictureAsk({ mediaType = "image", short = false } = {}) {
-  // A carousel set in the Format with too few cards gets all of them made: there is no card to pick.
-  if (mediaType === "carousel" && short) {
-    return `${HOW}It is a carousel that needs its cards. Ask what the cards should show, or whether to leave them to you, and never which card. `
-      + `Like: "Anything you want the cards to show, or should I make them?" ${NO_PLUMBING}`;
-  }
-  // A carousel is redrawn from its own cards (regenerateV2Carousel): no ad to copy, no finished ad to drop in.
-  if (mediaType === "carousel") {
-    return `${HOW}It is a carousel. Ask whether to redo one card (which) or the whole swipe, and what they would change, or whether to leave it to you. `
-      + `They kept what the ad argues, so ask nothing about its angle. Like: "Want me to redo one card or the whole carousel? Tell me what you'd change, or I can take it from here." ${NO_PLUMBING}`;
-  }
+export function pictureAsk() {
   return `${HOW}Ask what they would like changed in the picture, or any idea for it: ${CHOICES}. `
     + `They kept what the ad argues, so ask nothing about its angle. `
     + `Like: "What would you change in the picture? Tell me, drop in an ad you like to build from, drop in your own finished ad, or I can take it from here." Their own ad is a separate choice from an ad they like: keep both. ${NO_PLUMBING}`;
@@ -49,7 +39,7 @@ export function wholeAdAsk({ currentAngle = null, adNumber = null } = {}) {
 export const REGEN_ANSWERS = "Their answer goes to redo_ad with action propose with regenerate_media true: what they described "
   + "as image_direction (their words quoted); an image they dropped in to build from as reference_image_name with "
   + "use_reference ('exact' when they want it copied, else 'inspired'); their own finished ad as own_ad_image_name; "
-  + "'up to you' as owner_said; on a carousel, the one card they named as card_number.";
+  + "'up to you' as owner_said.";
 
 /** How each kind of answer reaches make_ads with action draft_ad. */
 export const BUILD_ANSWERS = "Their answer goes to make_ads with action draft_ad: what they said quoted in owner_said, the angle "

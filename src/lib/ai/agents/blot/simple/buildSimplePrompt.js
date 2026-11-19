@@ -15,7 +15,7 @@ import { BLOT_PROMPT } from "@/lib/ai/agents/blot/blotPrompt";
 import { getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/planAccessors";
 import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
 import { renderPriorResearchBlock } from "@/lib/ads/research/priorResearch";
-import { formatEligibility, renderFormatMenu } from "@/playbooks/formatSelectionPlaybook";
+import { renderFormatMenu } from "@/playbooks/formatSelectionPlaybook";
 import { renderFormatCoverageBlock } from "@/lib/ads/creative/formatCoverage";
 import { THE_WORK } from "./theWork";
 
@@ -144,17 +144,6 @@ function buildSharedImagesBlock(sharedImages) {
   ].join("\n");
 }
 
-// [CREATIVE FORMAT] — the grounded format decider. Tells Blot to pick the format
-// that fits each angle's message rather than defaulting to a static. The build
-// makes single images and (behind its switch) carousels; video is coming soon, so
-// a clip only ever comes from the user.
-function buildFormatBlock(sharedImages) {
-  const eligibility = formatEligibility({
-    surface: "build",
-    assetCount: (Array.isArray(sharedImages) ? sharedImages : []).length,
-  });
-  return renderFormatMenu(eligibility);
-}
 
 // Instant Form guidance — only when the active plan is a leads campaign set to
 // the in-ad form destination. Keeps the hint off every non-leads turn. Frames
@@ -335,7 +324,8 @@ export function buildSimplePromptParts({
   // Only with a plan in scope: in plain chat a picture is the only thing that can be made, so the
   // menu and the history behind it were text about a choice nobody had (step 2, 2026-10-31).
   if (plan && mode !== "analyze" && !inCampaignFlow) {
-    convParts.push(buildFormatBlock(sharedImages));
+    // [CREATIVE FORMAT]: Blot draws single images only, so the block says there is no format to choose.
+    convParts.push(renderFormatMenu());
     // What this product has ALREADY been tested in, right after the menu of what
     // can be built. The menu without the history is how every campaign ended up
     // static: Blot could see its options but not that it had already spent three

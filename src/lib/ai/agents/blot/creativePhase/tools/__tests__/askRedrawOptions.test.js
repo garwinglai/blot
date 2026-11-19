@@ -44,18 +44,12 @@ describe("redo_ad with action ask", () => {
     expect(out.suggestion).toMatch(/make_ads with action draft_ad/);
   });
 
-  it("asks a built ad switched to a carousel about its cards, not about a new ad (live test 2026-10-05)", async () => {
-    creatives = [{ ad_index: 0, asset_id: "a0", media_type: "carousel", media: "carousel", cards: [{ asset_id: "a0" }], angle: { label: "Saves time" } }];
-    const out = await run({ ad_index: 0 });
-    expect(out.new_ad).toBeUndefined();
-    expect(out.suggestion).toMatch(/needs its cards/);
-    expect(out.suggestion).toMatch(/never which card/);
-  });
-
-  it("asks a carousel whether to redo one card or the whole swipe", async () => {
+  it("tells the owner Blot draws no carousel cards, and asks nothing about the picture (2026-11-19)", async () => {
     creatives = [built(0, "Saves time", { media: "carousel", media_type: "carousel", cards: [{ asset_id: "c1" }, { asset_id: "c2" }] })];
-    const { suggestion } = await run({ ad_index: 0 });
-    expect(suggestion).toMatch(/redo one card \(which\) or the whole swipe/);
-    expect(suggestion).toMatch(/card_number/);
+    const out = await run({ ad_index: 0 });
+    expect(out.media_type).toBe("carousel");
+    expect(out.new_ad).toBeUndefined();
+    expect(out.suggestion).toMatch(/does not draw carousel cards/);
+    expect(out.suggestion).not.toMatch(/card_number/);
   });
 });

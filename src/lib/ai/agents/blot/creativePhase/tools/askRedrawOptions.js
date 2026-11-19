@@ -18,8 +18,7 @@ import { resolveAdMediaType } from "../generation/regenerateV2";
 import { verifyPlan, resolvePlanId } from "./sharedHelpers";
 import { deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { pictureAsk, wholeAdAsk, REGEN_ANSWERS, BUILD_ANSWERS } from "./adAsk";
-import { MIN_CAROUSEL_CARDS } from "@/lib/ads/cohortDraft/cohortDraftShape";
-import { VIDEO_COMING_SOON_REPLY } from "@/lib/ads/creative/videoAdsEnabled";
+import { VIDEO_COMING_SOON_REPLY, CAROUSEL_CARDS_REPLY } from "@/lib/ads/creative/videoAdsEnabled";
 import { isButtonWholeAd } from "./buttonRequests";
 
 export function createAskRedrawOptionsTool(ctx) {
@@ -50,11 +49,11 @@ export function createAskRedrawOptionsTool(ctx) {
         const currentAngle = box?.angle?.label || null;
         const siblingAngles = (draft?.creatives || []).filter((c) => c?.ad_index !== adIndex && c?.angle?.label).map((c) => c.angle.label);
         // An ad not built yet is a new ad: what it argues and what it shows, then make_ads with action draft_ad.
-        // ⚠️ NOT A BUILT AD SWITCHED TO A CAROUSEL (live test 2026-10-05): its old picture is card 1 and
-        // it is short of cards, so it read as unbuilt and Blot asked about a whole new ad. It needs
-        // its cards, which the carousel redo writes.
-        const switched = box.media_type === "carousel" && Boolean(box.asset_id || (box.cards || []).some((c) => c?.asset_id));
-        if (deriveStatus(box) !== "complete" && !switched) {
+        // Blot draws no carousel cards: the owner fills a carousel with their own images.
+        if (box.media_type === "carousel") {
+          return JSON.stringify({ ad_index: adIndex, media_type: "carousel", suggestion: `${CAROUSEL_CARDS_REPLY} Ask nothing about the picture; the copy can still be rewritten.` });
+        }
+        if (deriveStatus(box) !== "complete") {
           return JSON.stringify({ ad_index: adIndex, new_ad: true, sibling_angles: siblingAngles, suggestion: `${wholeAdAsk({ adNumber: adIndex + 1 })} ${BUILD_ANSWERS}` });
         }
         // The drawer's "Entire ad" says so itself, whatever the model passed.
@@ -68,8 +67,7 @@ export function createAskRedrawOptionsTool(ctx) {
         if (mediaType === "video") {
           return JSON.stringify({ ad_index: adIndex, media_type: "video", suggestion: `This ad is their own video. ${VIDEO_COMING_SOON_REPLY} Ask nothing about the picture; they can swap in another clip on the Ads page, or have the copy rewritten.` });
         }
-        const short = mediaType === "carousel" && (box.cards || []).filter((c) => c?.asset_id).length < MIN_CAROUSEL_CARDS;
-        return JSON.stringify({ ad_index: adIndex, media_type: mediaType, current_angle: currentAngle, suggestion: `${pictureAsk({ mediaType, short })} ${REGEN_ANSWERS}` });
+        return JSON.stringify({ ad_index: adIndex, media_type: mediaType, current_angle: currentAngle, suggestion: `${pictureAsk()} ${REGEN_ANSWERS}` });
       } catch (err) {
         return JSON.stringify({ error: err?.message || "ask_redraw_options_failed" });
       }

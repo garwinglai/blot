@@ -8,7 +8,7 @@
  *
  * ⚠️ AN AD THE OWNER GAVE TO COPY IS REDONE HERE TOO (migration item 4, 2026-10-03): one dragged in
  * now, or the one the box was built from. It is read once for the writer and the drawing step sees
- * it, the same as chat. A carousel is redone in regenerateV2Carousel; a video is never redrawn (Blot makes no video yet).
+ * it, the same as chat. Blot redraws neither a carousel nor a video (it draws single images).
  * The owner's own finished image is redrawn here as well, around the product (item 6, 2026-10-05).
  */
 import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
@@ -29,11 +29,10 @@ import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
 import { meterFor } from "@/lib/billing/credits";
 import { resolveBoxMode } from "./buildCohortCreatives";
 import { boxReference, readBoxReference } from "./boxReference";
-import { regenerateV2Carousel } from "./regenerateV2Carousel";
 
 /**
  * What this ad is: a carousel the owner set (even with no cards yet), a video by its file, or an
- * image. Every redo but a video's runs here; a video is never redrawn (Blot makes no video yet).
+ * image. Only an image is redrawn: Blot draws no carousel cards and no video.
  */
 export async function resolveAdMediaType(supabase, userId, box) {
   if (box?.media_type === "carousel") return "carousel";
@@ -55,7 +54,7 @@ export function wordsFor({ overlayMode = "keep", overlayText = null, current = n
  * `save` is where the drawn picture goes (the assets library); a trial run passes its own.
  * @returns {Promise<{ copyResult: { values: object }|null, mediaResult: object|null, faults: string[] }>}
  */
-export async function regenerateV2({ supabase, userId, plan, box, creatives = [], ctx = null, fields = [], redrawPicture = false, ownerAsked = null, overlayMode: askedOverlay = "keep", overlayText = null, newAngle = false, referenceUrl = null, replicateExactly = false, ownAdUrl = null, carousel = false, cardNumber = null, save = saveImageToAssets }) {
+export async function regenerateV2({ supabase, userId, plan, box, creatives = [], ctx = null, fields = [], redrawPicture = false, ownerAsked = null, overlayMode: askedOverlay = "keep", overlayText = null, newAngle = false, referenceUrl = null, replicateExactly = false, ownAdUrl = null, save = saveImageToAssets }) {
   // A new argument brings its own words: the old ones argued the old thing (owner call 2026-10-02).
   const overlayMode = newAngle && askedOverlay === "keep" ? "new" : askedOverlay;
   const brandKit = ctx?.brandKit || await buildBrandKit(supabase, userId);
@@ -65,16 +64,6 @@ export async function regenerateV2({ supabase, userId, plan, box, creatives = []
   const copy = { headline: currentCopyValue(box, "headline"), primary_text: currentCopyValue(box, "primary_text"), description: currentCopyValue(box, "description") };
   const current = box?.overlay?.text ?? box?.angle?.hook ?? null;
   const meter = (kind) => meterFor({ userId, supabase, emitSSE: ctx?.emitSSE }, kind);
-  if (carousel && redrawPicture) {
-    const r = await regenerateV2Carousel({ supabase, userId, plan, box, creatives, ctx, research, brandKit, fields, ownerAsked, newAngle, cardNumber, meter, save });
-    // Lines the carousel did not write (one card redrawn) come from the writer, the same as any ad.
-    const missing = fields.filter((f) => !(f in r.copyValues));
-    const rest = missing.length
-      ? await regenerateV2({ supabase, userId, plan, box, creatives, ctx, fields: missing, ownerAsked, newAngle: false, save }).catch(() => null)
-      : null;
-    const values = { ...r.copyValues, ...(rest?.copyResult?.values || {}) };
-    return { copyResult: fields.length ? { values } : null, mediaResult: r.mediaResult, faults: rest?.faults || [] };
-  }
   if (ownAdUrl) return ownAdRedo({ supabase, userId, plan, box, creatives, research, copy, current, fields, ownerAsked, newAngle, ownAdUrl, meter, save });
   // The ad dragged in now wins over the one the box was built from.
   const given = referenceUrl ? { url: referenceUrl, mode: replicateExactly ? "exact" : "like" } : await boxReference(supabase, userId, box);
