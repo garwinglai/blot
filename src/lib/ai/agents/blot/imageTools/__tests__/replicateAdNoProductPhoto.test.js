@@ -22,7 +22,7 @@ const resolveBrandLogoUrl = vi.fn();
 
 // Drawn on the one writer since migration item 4 (2026-10-03): the reference is read and followed.
 vi.mock("../makeChatAds", () => ({ makeChatAds: (...a) => makeChatAds(...a) }));
-vi.mock("@/lib/ads/creative/v2/reference/readReference", () => ({ readReference: async () => ({ kind: "product hero", layout: "l", look: "k", photo: null, shows: "s", words: [] }) }));
+vi.mock("@/lib/ads/creative/v2/reference/readReference", () => ({ readReference: async () => ({ kind: "product hero", layout: "l", look: "k", photo: null, words: [] }) }));
 vi.mock("../resolveAdProduct", () => ({ resolveAdProduct: async (_c, { productImageUrls }) => ({ ok: true, productId: null, productUrls: productImageUrls, title: null }) }));
 vi.mock("../chatAdProgress", () => ({ chatAdProgress: () => ({ settle: () => {}, fail: () => {}, finish: () => {}, next: () => {} }) }));
 vi.mock("@/lib/ads/creative/resolveBrandLogo", () => ({
@@ -88,21 +88,21 @@ describe("no product photo, but a logo on file", () => {
   });
 });
 
-describe("no product photo and no logo either", () => {
+describe("no product photo and no logo either (2026-11-19)", () => {
   beforeEach(() => resolveBrandLogoUrl.mockResolvedValue(null));
 
-  it("still refuses — there is genuinely nothing of theirs to put in the ad", async () => {
+  it("asks first, without promising a logo it does not have", async () => {
     const out = JSON.parse(await run());
-
-    expect(out.error).toBe("No product image to feature.");
+    expect(out.needs_clarification).toBe("no_product_photo");
+    expect(out.what_we_would_do).not.toMatch(/logo/);
     expect(makeChatAds).not.toHaveBeenCalled();
   });
 
-  it("refuses even when the model claims consent, because consent cannot conjure artwork", async () => {
+  it("draws once the owner says go: the image model makes the hero, as every other path does", async () => {
     const out = JSON.parse(await run({ no_product_photo_ok: true }));
-
-    expect(out.error).toBe("No product image to feature.");
-    expect(makeChatAds).not.toHaveBeenCalled();
+    expect(out.needs_clarification).toBeUndefined();
+    expect(makeChatAds).toHaveBeenCalledTimes(1);
+    expect(makeChatAds.mock.calls[0][1].product.productUrls).toEqual([]);
   });
 });
 

@@ -8,7 +8,7 @@ import { referenceBlock, copiesReference, SCREEN_LINE } from "../referenceBrief"
 import { adWriterPrompt } from "../../writeAdIdeas";
 import { aspectFor } from "@/lib/ai/agents/blot/imageTools/replicateAd";
 
-const read = { kind: "product hero", layout: "Huge serif line top, product centered, price small bottom", look: "Black ground, cream type", photo: "Bottle on a plinth, hard side light", shows: "One serum bottle on a plinth", words: ["Glow like you mean it.", "$38"] };
+const read = { kind: "product hero", layout: "Huge serif line top, product centered, price small bottom", look: "Black ground, cream type", photo: "Close, low angle, hard side light", words: ["Glow like you mean it.", "$38"] };
 
 describe("the writer's brief", () => {
   it("names the mode and the reference's facts, and keeps its words out", () => {
@@ -17,7 +17,13 @@ describe("the writer's brief", () => {
     expect(exact).toMatch(/Layout: Huge serif line top/);
     expect(exact).toMatch(/exactly like this ad: the same kind of ad, the same layout and look/);
     expect(exact).toMatch(/belong to someone else and never appear/);
-    expect(referenceBlock({ mode: "like", read })).toMatch(/change what is in it, so the picture need not show the same items/);
+    expect(referenceBlock({ mode: "like", read })).toMatch(/change what is in it: the picture shows this business's own product, work or result/);
+    // Its shot, never its scene (dogfood 2026-11-19).
+    expect(exact).toMatch(/what the picture shows is its own product, its work or the result its buyer gets/);
+    expect(exact).toMatch(/Its people, place and objects, its words/);
+    // Only what may be copied is read: never who or what is in it (dogfood 2026-11-19).
+    expect(exact).toMatch(/How its photograph is shot: Close, low angle/);
+    expect(exact).not.toMatch(/Shows:/);
     expect(referenceBlock(null)).toBeNull();
   });
 

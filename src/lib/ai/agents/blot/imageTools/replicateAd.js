@@ -192,46 +192,27 @@ export function createReplicateAdTool(context) {
         // own" is impossible without the artwork, and the model resolves it by
         // keeping the reference brand's logo.
         //
-        // ⚠️ Resolved BEFORE the nothing-to-feature check, not after. It used to sit
-        // below, so a business whose only stored artwork is its logo was told "no
-        // product image to feature" and asked to go find an image it had already
-        // uploaded. The logo is the thing that makes a productless replication
-        // possible; the check cannot run before we know whether we have one.
+        // Resolved before the no-photo question, which says whether their logo goes in.
         const logoUrl = await resolveBrandLogoUrl(context?.supabase, context?.userId);
 
-        if (elementUrls.length === 0) {
-          if (!logoUrl) {
-            return JSON.stringify({
-              error: "No product image to feature.",
-              suggestion: "Ask the user which product this is for — they can @-mention it from their catalog.",
-            });
-          }
-          // A logo alone IS buildable — the drawing keys on whether
-          // there is a SUBJECT, and with only a logo it copies the layout, stamps
-          // the mark, and re-renders the hero area for this advertiser. The campaign
-          // path (generateOneCreative) already does exactly this.
-          //
-          // But the hero of the ad is then INVENTED, and that is the user's call to
-          // make, not ours — for a physical product it would be plainly wrong, and
-          // even for a service it is not something to discover after we spent the
-          // generation. So a plain call comes back with the question; only their
-          // explicit yes (no_product_photo_ok) renders.
-          if (!no_product_photo_ok) {
-            return JSON.stringify({
-              needs_clarification: "no_product_photo",
-              what_we_would_do:
-                "Copy the reference's layout and text placement, put their logo where the " +
-                "reference's logo is, and INVENT the hero image — there is no product photo " +
-                "on file to swap in.",
-              suggestion:
-                "Do NOT call this tool again yet. Tell the user, in one short line, that there " +
-                "is no product photo on file, so you would keep the layout and their logo but " +
-                "make up the main image — and ask whether to go ahead or whether they would " +
-                "rather send a screenshot or photo for that spot. If they say go, call " +
-                "make_ads with action copy_reference again with no_product_photo_ok: true. If they send an image, " +
-                "call it again plainly and the server will feature what they sent.",
-            });
-          }
+        // ⚠️ NO PRODUCT PHOTO IS THE OWNER'S CALL, LOGO OR NOT (2026-11-19). The layout route needed a
+        // subject to arrange, so an account with neither a photo nor a logo was refused even after the
+        // owner said go ahead. The image model draws the hero itself; it is then INVENTED, which for a
+        // physical product is plainly wrong, so a plain call asks first and only their explicit yes
+        // (no_product_photo_ok) draws.
+        if (elementUrls.length === 0 && !no_product_photo_ok) {
+          const mark = logoUrl ? ", put their logo where the reference's logo is," : "";
+          return JSON.stringify({
+            needs_clarification: "no_product_photo",
+            what_we_would_do: `Copy the reference's layout and text placement${mark} and INVENT the hero image — there is no product photo on file to swap in.`,
+            suggestion:
+              "Do NOT call this tool again yet. Tell the user, in one short line, that there " +
+              "is no product photo on file, so you would keep the layout but make up the main " +
+              "image — and ask whether to go ahead or whether they would rather send a " +
+              "screenshot or photo for that spot. If they say go, call make_ads with action " +
+              "copy_reference again with no_product_photo_ok: true. If they send an image, " +
+              "call it again plainly and the server will feature what they sent.",
+          });
         }
 
         // ⚠️ ON THE ONE WRITER (migration item 4, owner call 2026-10-03). The reference is read

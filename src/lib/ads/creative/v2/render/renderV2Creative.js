@@ -15,10 +15,10 @@ import { drawAd } from "@/lib/ads/creative/v3/drawAd";
 // Under the build's 4-minute lease and Vercel's 300s, with room for the upload and the save.
 const RENDER_BUDGET_MS = 190000;
 
-// An ad the owner gave to build from (referenceBrief.js): its look, never what belongs to its brand.
+// An ad the owner gave to build from (referenceBrief.js): its look, never its scene or its brand.
 const FOLLOW = {
-  exact: "an ad to follow exactly: its layout, look and kind of picture, never its words, logo or product",
-  like: "an ad to follow loosely: its structure, look and feel, never its words, logo or product",
+  exact: "an ad to follow exactly for its layout and look only, never its people, place, objects, words, logo or product",
+  like: "an ad to follow loosely for its structure and feel only, never its people, place, objects, words, logo or product",
 };
 
 /**
@@ -29,7 +29,7 @@ export function adImages({ productUrls = [], person = false, screenUrl = null, r
   return [
     ...productUrls.map((url) => ({ url, what: person ? "the person to feature, their face and likeness exactly as they look" : "the product, to show exactly as it looks" })),
     ...(screenUrl ? [{ url: screenUrl, what: "the owner's screenshot, the one screen in the ad, shown exactly as it is" }] : []),
-    ...(reference?.url ? [{ url: reference.url, what: FOLLOW[reference.mode] || FOLLOW.like }] : []),
+    ...(reference?.url ? [{ url: reference.url, what: FOLLOW[reference.mode] || FOLLOW.like, follow: true }] : []),
     ...(logoUrl ? [{ url: logoUrl, what: `the ${brandName || "brand"} logo, as it is` }] : []),
   ];
 }

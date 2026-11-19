@@ -17,7 +17,9 @@ describe("one drawing route: the image model, for every ad (owner call 2026-11-1
     expect(refs.map((r) => r.url)).toEqual(["p", "s", "r", "l"]);
     expect(refs[0].what).toMatch(/^the product, to show exactly as it looks/);
     expect(refs[1].what).toMatch(/screenshot, the one screen in the ad, shown exactly as it is/);
-    expect(refs[2].what).toMatch(/^an ad to follow exactly: .*never its words, logo or product/);
+    expect(refs[2]).toMatchObject({ follow: true });
+    // Its look, never its scene (dogfood 2026-11-19: its man and garden came back in a kitchen ad).
+    expect(refs[2].what).toMatch(/^an ad to follow exactly for its layout and look only, never its people, place, objects/);
     expect(refs[3].what).toBe("the Blot logo, as it is");
     expect(adImages({ reference: { url: "r", mode: "like" } })[0].what).toMatch(/^an ad to follow loosely/);
     // A headshot is a person to keep, not a product.

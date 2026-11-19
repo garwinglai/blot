@@ -37,6 +37,9 @@ export function lookPrompt({ ad, research, refs }) {
     `This is a finished Meta feed ad for this client, made by an image model from this prompt:\n${ad.image_prompt}`,
     ad.on_image == null ? "Any words on it are only the ones that prompt asks for." : `The words on it should read exactly: "${ad.on_image}".`,
     refs.length ? `After the ad come the reference images it was given: ${refs.map((r) => r.what).join(", ")}.` : null,
+    // ⚠️ A REFERENCE'S SCENE IS NOT THIS BUSINESS'S (dogfood 2026-11-19: its man and garden came back in a
+    // kitchen remodeler's ad, and nothing flagged it).
+    refs.some((r) => r.follow) ? "Its people, place and objects are this business's own: any copied from the ad it was given to follow are broken." : null,
     "Look at it as the person scrolling past would, and as the owner who has to stand behind it. Read every word and number visible anywhere in it, on props and screens too. Say what is broken, if anything: words misspelled, garbled, repeated or different from the ones above; a number or claim [THE CLIENT] does not support; the product drawn differently from its reference; the logo mangled; another company's brand or product anywhere in it; anything the prompt asks for that is missing or wrong; anything that says the opposite of the idea. Taste, layout and style are the image model's call. When something is broken, write one short edit instruction that fixes it, naming what to change and where, and say whether the fault is in the words.",
   ].filter(Boolean).join("\n\n");
 }
