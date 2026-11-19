@@ -1,24 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import { readFindings } from "@/lib/ads/report/readFindings";
 import ReportSection from "./ReportSection";
 import FindingRow from "./FindingRow";
 
 /**
  * What Blot found: the read as three to five rows, each a one-line point that opens to its why.
  *
- * ⚠️ RETURNS NULL FOR AN ESSAY. Reads written before 2026-11-18 are six-section markdown, and
- * readFindings declines them, so ReportTab falls back to the old render for those. Never force
- * an essay into rows: its headings are not findings.
+ * ⚠️ NEVER GIVEN AN ESSAY. Reads written before 2026-11-18 are six-section markdown, readFindings
+ * declines them, and ReportTab falls back to the old render. Never force an essay into rows: its
+ * headings are not findings.
  *
  * While the read streams every row stays open, so the words appear as Blot writes them and the
  * auto-scroll has something to follow. Settled, only the first is open.
  */
-export default function ReportFindings({ body, visuals, landingPages = [], streaming = false }) {
+export default function ReportFindings({ read, visuals, landingPages = [], streaming = false }) {
   const [openIndex, setOpenIndex] = useState(0);
-  const read = readFindings(body);
-  if (!read) return null;
+  // Mid-stream only the glance lines may have arrived; the section waits for its first row.
+  if (!read?.findings.length) return null;
 
   // A Page finding links to the page read the analysis quoted (the stored audit, never a new one).
   const pageAuditId = landingPages[0]?.audit_id || null;

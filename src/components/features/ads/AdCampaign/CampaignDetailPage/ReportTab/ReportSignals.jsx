@@ -1,10 +1,13 @@
 "use client";
 
 import { readReportSignals } from "@/lib/ads/report/readReportSignals";
-import ReportSection from "./ReportSection";
 
 /**
  * Two short lists: what is beating its band and what is missing it.
+ *
+ * ⚠️ NO TITLE AND NO DIVIDER: IT IS THE FOOT OF THE FUNNEL. It sits straight under the step cards
+ * because these are the same numbers judged against normal, and a ruled-off "Against normal"
+ * section read as a separate topic (owner, 2026-11-19). The two list labels carry it.
  *
  * ⚠️ WORKING COMES FIRST, AND NOT OUT OF POLITENESS. An owner reading a report is looking for
  * what to change, and a page that opens on problems teaches them the campaign is failing before
@@ -18,12 +21,10 @@ export default function ReportSignals({ facts }) {
   if (!read) return null;
 
   return (
-    <ReportSection title="Against normal">
-      <div className="grid gap-5 @min-[520px]:grid-cols-2">
-        <List title="Working well" rows={read.working} tone="sage" />
-        <List title="Needs adjustment" rows={read.needsWork} tone="apricot" />
-      </div>
-    </ReportSection>
+    <div className="mt-5 grid gap-5 @min-[520px]:grid-cols-2">
+      <List title="Working well" rows={read.working} tone="sage" />
+      <List title="Needs adjustment" rows={read.needsWork} tone="apricot" />
+    </div>
   );
 }
 

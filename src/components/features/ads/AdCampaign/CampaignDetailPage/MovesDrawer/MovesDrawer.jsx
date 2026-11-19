@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ChevronDownIcon } from "@heroicons/react/24/outline";
 import ReportMoves from "../ReportTab/ReportMoves";
+import { topMoveTitle } from "../ReportTab/reportMoveData";
 import MovesNav from "./MovesNav";
 import { useSectionScroll } from "./useSectionScroll";
 import { useDragHeight } from "./useDragHeight";
@@ -44,6 +45,9 @@ export default function MovesDrawer({ data, streaming, refreshing, analyzedAt, c
     questionCount > 0 && { key: "questions", label: "Questions", count: questionCount },
     completedCount > 0 && { key: "completed", label: "Completed", count: completedCount },
   ].filter(Boolean);
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const counts = streaming ? null : [actionCount > 0 && plural(actionCount, "action"), questionCount > 0 && plural(questionCount, "question")].filter(Boolean).join(" · ") || null;
+  const top = streaming ? null : topMoveTitle(moves);
   // A section that is not on the board (no actions this run) cannot be the marked one.
   const current = nav.some((n) => n.key === active) ? active : nav[0]?.key;
 
@@ -73,7 +77,13 @@ export default function MovesDrawer({ data, streaming, refreshing, analyzedAt, c
         aria-expanded={open}
         className="flex w-full items-center justify-between gap-3 py-3 pl-6 pr-4 text-left sm:pr-10"
       >
-        <span className="text-[13px] font-semibold text-ink">Recommendations</span>
+        {/* Folded, the header still says what is waiting: the counts, and the top card's title.
+            Open, the title stays plain, since the side nav already carries the counts. */}
+        <span className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
+          <span className="text-[13px] font-semibold text-ink">Recommendations</span>
+          {!open && counts && <span className="text-[12px] text-slate">{counts}</span>}
+          {!open && top && <span className="min-w-0 truncate text-[12px] text-ink/80">Top: {top}</span>}
+        </span>
         <ChevronDownIcon className={`h-4 w-4 shrink-0 text-slate transition-transform duration-200 motion-reduce:transition-none ${open ? "" : "rotate-180"}`} aria-hidden="true" />
       </button>
       <div

@@ -1,4 +1,17 @@
-import { groupMoves } from "./moveSort";
+import { groupMoves, SORTERS } from "./moveSort";
+
+/**
+ * The title of the card the board lists first, for the folded drawer's header. Same order as
+ * ReportMoves: the spend cap and platform cards pin on top, then the ranked board. Null when the
+ * first card has no written title, so the header never shows a raw action key.
+ */
+export function topMoveTitle(moves) {
+  if (!moves) return null;
+  const board = [...groupMoves(moves.executable || []), ...(moves.ledger || []).map((l) => ({ data: l }))]
+    .sort((x, y) => SORTERS.important(x.data, y.data));
+  const first = moves.accountCap || moves.platform?.[0] || board[0]?.data || moves.questions?.[0] || null;
+  return first?.signal_data?.title || first?.title || null;
+}
 
 /**
  * Split the campaign's findings into what the moves drawer shows and what stays with the read.

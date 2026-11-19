@@ -18,6 +18,9 @@ export function contract(read, splitRead) {
     // Findings format: null means the body is an essay (the old prompt) or drifted off format.
     findingsFormat: parsed != null,
     findings: parsed ? parsed.findings.map((f) => `${f.topic}/${f.severity}: ${f.point}`) : [],
+    // Which of Next/Spend/Funnel it wrote, and whether one leaked into the lifted verdict.
+    glance: parsed ? Object.keys(parsed.glance) : [],
+    glanceInVerdict: /^\*{0,2}(Next|Spend|Funnel):/im.test(split.headline || ""),
     bodyChars: (read.body || "").length,
     recs: (read.recommendations || []).map((r) => `${r.urgency}: ${r.title}`),
     advisories: (read.advisories || []).map((a) => `${a.kind}: ${a.title}`),
@@ -33,7 +36,7 @@ const PanelSchema = z.object({
   })),
 });
 
-const PANEL = `Three analysts each wrote a read of the same ad campaign on the same day, from the same data. You are judging them for an owner-operator spending real money who has a few minutes to read. Each read sits under blocks the report draws from the same data: spend, results and cost per result, results by day, the funnel table against normal bands, which rates beat or miss their band, and the landing page fixes as cards on the owner's board. A read that leaves those numbers to the blocks is not missing them. Some reads are an essay and some are a short list of findings, each with a one-line point and a few sentences of why; judge what each tells the owner, not its shape or length.
+const PANEL = `Three analysts each wrote a read of the same ad campaign on the same day, from the same data. You are judging them for an owner-operator spending real money who has a few minutes to read. Each read sits under blocks the report draws from the same data: spend, results and cost per result, results by day, the funnel table against normal bands, which rates beat or miss their band, and the landing page fixes as cards on the owner's board. A read that leaves those numbers to the blocks is not missing them. Some reads are an essay and some are a short list of findings, each with a one-line point and a few sentences of why, and some add Next, Spend and Funnel lines that the report shows beside the summary and those blocks. Judge what each tells the owner, not its shape or length.
 
 For each read:
 1. missed_points: decision points that BOTH of the other two reads make and this one does not. A decision point changes what the owner does or how soon: a move, its urgency, a new problem, money at risk, a call that can now be made. Extra detail or explanation is not a decision point. Only list a point if both others make it.

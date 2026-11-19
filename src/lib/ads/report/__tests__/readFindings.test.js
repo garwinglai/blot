@@ -30,6 +30,17 @@ describe("readFindings", () => {
     expect(ads.detail).toBe("Too little to grade.");
   });
 
+  it("lifts the glance lines out of the lead, bolded or not, and only above the findings", () => {
+    const read = readFindings(`Next: Keep it running and wait 3 days.\n**Spend:** $4.94 a lead, under your $8 goal.\nFunnel: Clicks are normal.\n\n${BODY}\nNext: not a glance line`);
+    expect(read.glance).toEqual({ next: "Keep it running and wait 3 days.", spend: "$4.94 a lead, under your $8 goal.", funnel: "Clicks are normal." });
+    expect(read.lead).toBe("");
+    expect(read.findings[1].detail).toContain("Next: not a glance line");
+  });
+
+  it("reads the glance lines mid-stream, before the first finding arrives", () => {
+    expect(readFindings("Next: Wait.\nSpend: Too early.")).toEqual({ lead: "", glance: { next: "Wait.", spend: "Too early." }, findings: [] });
+  });
+
   it("returns null for an old essay, so it still renders as written", () => {
     expect(readFindings("## Can you trust this\nTwo things sit between you and the numbers.")).toBeNull();
     expect(readFindings("Just a paragraph.")).toBeNull();

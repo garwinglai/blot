@@ -22,11 +22,11 @@ import { formatDateTime } from "@/lib/utils/dateFormat";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 
 const VERDICT = {
-  healthy: { label: "On track", dot: "bg-sage", text: "text-sage-deep", tip: "Working and efficient. No action needed right now." },
-  watch: { label: "Watching", dot: "bg-amber", text: "text-amber-deep", tip: "Fine for now, but something is drifting or concentrated. Worth keeping an eye on." },
-  warning: { label: "Needs attention", dot: "bg-apricot", text: "text-apricot", tip: "A real problem is dragging performance. Act on it soon." },
-  critical: { label: "Action needed", dot: "bg-apricot", text: "text-apricot-deep", tip: "Hard failure. Losing money, or Meta stopped or rejected delivery." },
-  unknown: { label: "Still reading", dot: "bg-slate", text: "text-slate", tip: "Not enough data yet, or the analysis didn't finish. Try Reanalyze." },
+  healthy: { label: "On track", dot: "bg-sage", text: "text-sage-deep", tint: "bg-sage/12", tip: "Working and efficient. No action needed right now." },
+  watch: { label: "Watching", dot: "bg-amber", text: "text-amber-deep", tint: "bg-amber/12", tip: "Fine for now, but something is drifting or concentrated. Worth keeping an eye on." },
+  warning: { label: "Needs attention", dot: "bg-apricot", text: "text-apricot", tint: "bg-apricot/12", tip: "A real problem is dragging performance. Act on it soon." },
+  critical: { label: "Action needed", dot: "bg-apricot", text: "text-apricot-deep", tint: "bg-apricot/20", tip: "Hard failure. Losing money, or Meta stopped or rejected delivery." },
+  unknown: { label: "Still reading", dot: "bg-slate", text: "text-slate", tint: "bg-slate/[0.06]", tip: "Not enough data yet, or the analysis didn't finish. Try Reanalyze." },
 };
 
 // The read comes from the live stream while analyzing, or persisted health afterward.
@@ -122,6 +122,10 @@ export default function ReportTab({ scrollRef, health, analyzedAt = null, readLo
   const waiting = streaming && !hasStreamRead;
 
   const view = deriveView({ health, stream });
+  // Parsed once: the findings, and the glance lines each block above shows as its own read.
+  // Null for an essay written before 2026-11-18, which renders the old way with no lines.
+  const read = readFindings(view.body);
+  const glance = read?.glance || {};
 
   const alerts = moveData?.alerts || [];
   const nothingToShow = !view.body && !moveData?.liveCount && !alerts.length;
@@ -145,11 +149,14 @@ export default function ReportTab({ scrollRef, health, analyzedAt = null, readLo
       */}
       {/*
         The verdict sits under its own "Quick summary" title, with the grade and date on the
-        title's edge: a lead line, then a bullet per point (ReportSummary).
+        title's edge: a lead line, then a bullet per point (ReportSummary). The card takes a light
+        wash of the verdict's color, the one place on the page the grade colors a surface.
       */}
       {!readLoading && view.headline ? (
         <ReportSection first title="Quick summary" aside={<ReportVerdict grade={view.compositeHealth} analyzedAt={analyzedAt} />}>
-          <ReportSummary text={view.headline} />
+          <div className={`rounded-xl px-5 py-4 ${(VERDICT[view.compositeHealth] || VERDICT.unknown).tint}`}>
+            <ReportSummary text={view.headline} next={glance.next} />
+          </div>
         </ReportSection>
       ) : (
         !readLoading && <ReportVerdict grade={view.compositeHealth} analyzedAt={analyzedAt} />
@@ -196,9 +203,9 @@ export default function ReportTab({ scrollRef, health, analyzedAt = null, readLo
                 )}
                 {/* Drawn from the facts, above the written read: the numbers first, then what
                     Blot makes of them. */}
-                <ReportMoney facts={view.facts} />
+                <ReportMoney facts={view.facts} line={glance.spend} />
                 <ReportTrend facts={view.facts} />
-                <ReportFunnel facts={view.facts} />
+                <ReportFunnel facts={view.facts} line={glance.funnel} />
                 <ReportSignals facts={view.facts} />
                 {/*
                   ⚠️ FINDINGS, OR THE OLD ESSAY. Reads written since 2026-11-18 are three to five
@@ -206,8 +213,8 @@ export default function ReportTab({ scrollRef, health, analyzedAt = null, readLo
                   essay that readFindings declines, so they keep the page section and the folded read
                   they were written for.
                 */}
-                {readFindings(view.body) ? (
-                  <ReportFindings body={view.body} visuals={view.visuals} landingPages={view.landingPages} streaming={!!streaming} />
+                {read ? (
+                  <ReportFindings read={read} visuals={view.visuals} landingPages={view.landingPages} streaming={!!streaming} />
                 ) : (
                   <>
                     <ReportLandingPage pages={view.landingPages} />

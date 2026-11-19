@@ -19,17 +19,22 @@ const ANY_HEADING = /^#{1,6}\s+/;
 const CREATIVE_FENCE = /```creative\s*\n([\s\S]*?)(?:```|$)/g;
 const TOPICS = ["Tracking", "Cost", "Funnel", "Ads", "Page", "Plan"];
 const SEVERITIES = new Set(["problem", "watch", "good", "note"]);
+// The three at-a-glance lines between the verdict and the findings, each shown beside its block.
+// Tolerates a bolded label ("**Next:**"), since that is the likeliest drift.
+const GLANCE = /^\*{0,2}(Next|Spend|Funnel):\*{0,2}\s*(.+)$/i;
 
 /**
  * @param {string} body - the stored or streaming body (the verdict paragraph already lifted off)
- * @returns {{lead: string, findings: Array<{topic: string, severity: string, point: string,
- *   detail: string, adRefs: string[]}>}|null} null when the body is not in the findings shape
+ * @returns {{lead: string, glance: {next?: string, spend?: string, funnel?: string},
+ *   findings: Array<{topic: string, severity: string, point: string, detail: string,
+ *   adRefs: string[]}>}|null} null when the body is not in the findings shape
  */
 export function readFindings(body) {
   if (typeof body !== "string" || !body.trim()) return null;
   const lines = body.split("\n");
   const sections = [];
   const lead = [];
+  const glance = {};
   let inFence = false;
 
   for (const line of lines) {
@@ -41,12 +46,19 @@ export function readFindings(body) {
     }
     // A heading that is not a finding means this is an essay (or a read that drifted off format).
     if (!inFence && ANY_HEADING.test(line.trim())) return null;
+    const g = !sections.length && GLANCE.exec(line.trim());
+    if (g) {
+      glance[g[1].toLowerCase()] = g[2].trim();
+      continue;
+    }
     (sections.length ? sections.at(-1).text : lead).push(line);
   }
-  if (!sections.length) return null;
+  // Mid-stream the glance lines arrive before the first finding, and they are already this shape.
+  if (!sections.length && !Object.keys(glance).length) return null;
 
   return {
     lead: lead.join("\n").trim(),
+    glance,
     findings: sections.map(({ topic, severity, text }) => ({ topic, severity, ...splitPoint(text.join("\n")) })),
   };
 }

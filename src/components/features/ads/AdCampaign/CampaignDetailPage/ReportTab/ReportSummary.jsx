@@ -10,13 +10,13 @@ function withHighlights(text) {
 }
 
 /**
- * The verdict as one short lead line, then a bullet per point.
+ * The verdict as one short lead line, a bullet per point, then what to do next (the Next line).
  *
  * ⚠️ IT WAS ONE 20px SEMIBOLD PARAGRAPH, and a five-sentence verdict at that size read as a wall
  * (owner, 2026-11-19). The lead keeps a step of weight over the bullets, and that is the only
  * emphasis besides the numbers.
  */
-export default function ReportSummary({ text }) {
+export default function ReportSummary({ text, next = null }) {
   const { lead, points } = splitSummary(text);
   return (
     <div className="max-w-[62ch]">
@@ -30,6 +30,13 @@ export default function ReportSummary({ text }) {
             </li>
           ))}
         </ul>
+      )}
+      {/* The stance for the whole campaign. The cards in Recommendations carry the moves. */}
+      {next && (
+        <p className="mt-3.5 border-t border-ink/10 pt-3 text-[14px] leading-relaxed text-ink">
+          <span className="font-semibold">What to do next: </span>
+          {withHighlights(next)}
+        </p>
       )}
     </div>
   );

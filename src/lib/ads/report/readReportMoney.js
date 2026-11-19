@@ -36,6 +36,8 @@ export function readReportMoney(facts) {
 
   const common = {
     spendCents,
+    // How long the money ran, so "$345 over 7 days" has its days on the page too.
+    daysWithSpend: num(facts?.maturity?.days_with_spend),
     results,
     resultNoun: noun,
     costPerResultCents: cents(e.result_cost_cents),

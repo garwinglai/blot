@@ -39,6 +39,13 @@ describe("the findings format", () => {
     expect(SYSTEM_PROMPT.indexOf("The verdict is the first paragraph")).toBeLessThan(SYSTEM_PROMPT.indexOf("## <Topic> · <severity>"));
   });
 
+  it("asks for the three glance lines the report places beside its blocks, between verdict and findings", () => {
+    for (const label of ["Next:", "Spend:", "Funnel:"]) expect(SYSTEM_PROMPT).toContain(`   ${label} <`);
+    const at = SYSTEM_PROMPT.indexOf("   Next: <");
+    expect(SYSTEM_PROMPT.indexOf("The verdict is the first paragraph")).toBeLessThan(at);
+    expect(at).toBeLessThan(SYSTEM_PROMPT.indexOf("## <Topic> · <severity>"));
+  });
+
   it("asks nothing to appear in every read, which would fight the three-to-five limit", () => {
     expect(FLAT).not.toMatch(/in every read/i);
   });

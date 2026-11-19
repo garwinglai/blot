@@ -56,7 +56,7 @@ describe("readReportFunnel", () => {
     // a healthy funnel, which is how a report teaches an owner to ignore it.
     const { rows } = readReportFunnel(FACTS);
     const page = rows.find((r) => r.key === "landing_page_views");
-    expect(page.normal).toBe("70% of clicks arrive");
+    expect(page.normal).toBe("70%");
     expect(page.standing).toBe("within");
   });
 
@@ -99,4 +99,17 @@ describe("readReportFunnel", () => {
     expect(readReportFunnel({})).toBeNull();
     expect(readReportFunnel({ funnel: { stages: [{ key: "impressions", count: 10 }] } })).toBeNull();
   });
+
+  it("prices every step from the spend, so a cost the read names is on the page", () => {
+    const facts = { ...FACTS, economics: { spend_cents: 34547 }, benchmarks: { ...FACTS.benchmarks, metrics: FACTS.benchmarks.metrics.map((m) => (m.key === "cpm" ? { ...m, position: "above" } : m)) } };
+    const { rows } = readReportFunnel(facts);
+    // $345.47 over 2,216 views is $155.90 per 1,000, the same arithmetic Meta uses for CPM.
+    expect(rows[0].cost).toEqual({ cents: 15590, per: "per 1,000 views (CPM)", standing: "high", normal: { low: 850, high: 2100 } });
+    expect(rows[1].cost).toMatchObject({ cents: 548, per: "per click", standing: null, normal: null });
+    expect(rows[3].cost).toMatchObject({ cents: 34547, per: "per lead" });
+    expect(rows[1].of).toBe("impressions");
+    // No spend on the sheet, no prices.
+    expect(readReportFunnel(FACTS).rows[0].cost).toBeNull();
+  });
 });
+

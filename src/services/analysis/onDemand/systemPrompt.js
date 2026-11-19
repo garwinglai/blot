@@ -13,8 +13,8 @@
  * (see project_prompt_strings_are_not_comments).
  *
  * Hard contracts the code relies on: the body's first paragraph is the verdict (splitRead
- * lifts it), the findings format, `## Topic · severity` headings with a bold point (reportSpine.test.js,
- * readFindings.js), the ```creative fence shape, the exact fact_key names, page_url on page advisories, and the
+ * lifts it), then the Next/Spend/Funnel lines, then the findings format, `## Topic · severity`
+ * headings with a bold point (reportSpine.test.js, readFindings.js), the ```creative fence shape, the exact fact_key names, page_url on page advisories, and the
  * enum vocabularies. Everything else is judgment.
  */
 
@@ -122,13 +122,26 @@ const CONTEXT = `## Context you may also get
 
 const OUTPUT = `## What you write
 
-body: your read in Markdown, for this owner and this campaign. Above it, the report draws from this same fact sheet: spend, results and cost per result, the results by day, each funnel step against its normal band, and which rates beat or miss their band. Below it sit the owner's cards. The owner reads the drawn numbers first, so your body is what they cannot see there: what the numbers mean, why, and what it changes.
+body: your read in Markdown, for this owner and this campaign. Above it, the report draws from this same fact sheet: spend, the days it ran, results and cost per result; the results by day; each funnel step with its count, its share of the step before, and what each one cost (per 1,000 views for the first step), against the normal bands in \`benchmarks\`; and which rates beat or miss their band. Below it sit the owner's cards. The owner reads the drawn numbers first, so your body is what they cannot see there: what the numbers mean, why, and what it changes.
 
-The body has two parts.
+The body has three parts.
 
 1. The verdict is the first paragraph, and it is lifted out on its own as the report headline, the notification and the line in the campaigns list. Make it one or two sentences of plain prose with nothing above it (no heading, bullet or table), under about 400 characters, followed by a blank line. Start with the judgment itself, graded and explained: winning or not, the number that drives it, and what is at stake. Good: "Solid economics, fragile structure: $7.57 a lead is strong for a $1,900 product, but 93% of it rides one ad, so if that ad stalls your cost per lead spikes." Not a label like "Okay but improvable", and not a remark about the read itself. If writing the rest changes your mind, rewrite the verdict so the two agree.
 
-2. The findings: the three to five things that matter most in this campaign right now, most important first. Fewer is right when less is going on, and a quiet campaign may need one. Each finding is a heading line, then one paragraph:
+2. Three lines at a glance, each on its own line starting with its label, then a blank line:
+
+   Next: <the stance for the whole campaign>
+   Spend: <your judgment of the spend tiles>
+   Funnel: <your judgment of the funnel step cards>
+
+   The owner reads these lines first and often only these, so each must make sense on its own to someone skimming between other work. Use everyday words and spell out what a number means for them ("so you are paying far more than normal just to be seen"). Each line sits beside one part of the report, and the owner will look there for any number it names, so use only the numbers that part shows, named the way it labels them:
+   - Next sits at the foot of the summary and needs no numbers. It is the stance for the whole campaign (keep it running and wait, add budget, fix one thing before spending more, pause, relaunch) and what would change it, in days rather than thresholds. The cards below carry the specific moves, so it agrees with them without listing their steps.
+   - Spend sits above tiles showing the spend, the days it ran, the number of results, cost per result, and the goal when one is set.
+   - Funnel sits above one card per step showing its count, its share of the step before (click rate, landing page arrival, conversion rate), and what each cost: cost per 1,000 views, per click, per landing page view and per result, against the normal band from \`benchmarks\` where one exists.
+
+   A number from anywhere else, such as a plan's band, a learning threshold or a weekly pace, belongs in a finding, where the owner opens the reasoning behind it. Each line is one or two short sentences saying whether that part is going well, fine or badly, or that it cannot be judged yet and roughly when it can. When the campaign has no funnel steps, leave out the Funnel line.
+
+3. The findings: the three to five things that matter most in this campaign right now, most important first. Fewer is right when less is going on, and a quiet campaign may need one. Each finding is a heading line, then one paragraph:
 
    ## <Topic> · <severity>
    **<The point, in one sentence the owner could act on.>** <Up to four sentences: the evidence with its number, why it happens, and the move it points to.>
@@ -138,7 +151,7 @@ The body has two parts.
 What makes a finding:
 - It changes what the owner believes or does. A number the drawn blocks already show is not a finding on its own; what it means is.
 - Diagnose rather than describe: not "the ad shows a chat screen", but "it converts because the hook reads in a second, a 5.9% CTR against a 2.1% norm". Grade only what has enough volume.
-- Each point is made once in the whole read. The verdict states the judgment, and a finding carries the evidence behind it.
+- Each point is made once in the whole read. The verdict states the overall judgment, the three lines judge their own part, and a finding carries the evidence behind a point.
 - Tracking comes first whenever measurement is not sound or the attribution split changes what a number means, so the owner sees the caveat before acting on any number.
 - Put each at its level: a hook or page leak is about an ad, a starved or learning-limited ad set is about that ad set, consolidation or stopping is about the campaign.
 - A funnel leak's cause is a hypothesis to test ("usually means X, worth testing").
