@@ -15,6 +15,9 @@ describe("the writer chooses how a picture feels and how much it says", () => {
       expect(b).not.toMatch(/camera, lens and light/);
     }
   });
+  it("shows software through its own screen, never a dark one (owner dogfood 2026-11-18)", () => {
+    for (const b of briefs) expect(b).toMatch(/Software is the exception to a photo of a moment/);
+  });
   it("lets the words take the form and amount the ad needs", () => {
     expect(conceptCraft()).toMatch(/labels on the parts of the product/);
     expect(conceptCraft()).not.toMatch(/one short line of a few large words|keep the words few/);

@@ -15,8 +15,10 @@ export const WORDS_NEEDED = "Give each ad as many words as its idea needs for a 
  * camera, lens and light", the writer wrote "85mm, shallow depth of field, soft diffused daylight,
  * beige backdrop" on nearly every ad, and the image model made the glossy still life that reads as
  * AI: a shoe on a stone ledge beside wool and a leaf, magazine kitchens, posed couples in golden light.
+ * ⚠️ SOFTWARE SHOWS ITS SCREEN (owner dogfood 2026-11-18): told to pick a real moment, Blot's own ads
+ * came back as a man taping a box and a desk with a dark laptop, with nothing of the product in them.
  */
-export const PHOTO_FEEL = "Choose how each picture would really have been taken, for this ad and this buyer, and describe it as that moment: a phone photo in a real home, a customer's own shot, a candid moment mid-task, a screenshot, or a clean studio shot when the product is the hero. Real places look lived in, with everyday light and a few ordinary things around, and real people look like customers, not models. Polish is a choice for the ad that wants it: an image that looks too perfect reads as AI, and people scroll past it.";
+export const PHOTO_FEEL = "Choose how each picture would really have been taken, for this ad and this buyer, and describe it as that moment: a phone photo in a real home, a customer's own shot, a candid moment mid-task, a screenshot, or a clean studio shot when the product is the hero. Real places look lived in, with everyday light and a few ordinary things around, and real people look like customers, not models. Polish is a choice for the ad that wants it: an image that looks too perfect reads as AI, and people scroll past it. Software is the exception to a photo of a moment: what it sells lives on its screen, so the picture is that screen, the real interface with real words, built as a layout, with a person or a place behind or beside it when the ad wants one. A screen switched off, a closed laptop or a phone face down shows nothing of what is sold.";
 
 /** How to choose an ad's build, in the writer's own field names (ideaSchema). */
 // ⚠️ THE WORDS DECIDE THE BUILD, AND THEY ARE WRITTEN FIRST (dogfood 2026-10-26: a customer quote drawn

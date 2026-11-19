@@ -42,7 +42,7 @@ export const adIdeaSchema = z.object({
     + "Say how it was really taken, as that moment (how the picture feels, above): a phone photo, a customer's own shot, a candid moment, or a clean studio shot when the product is the hero. "
     // ⚠️ A SCREEN'S CONTENT IS NEVER PHOTOGRAPHED (live test 2026-10-02): the image model paints
     // it as clip art. The photograph gets the device switched off, the layout draws the screen.
-    + "A phone, laptop or screen in the photograph is switched off: what a screen says is built by the layout, where its words come out real. "
+    + "A phone, laptop or screen in the photograph is switched off: what a screen says is built by the layout, where its words come out real, so an ad about software builds that screen in picture and never leaves it dark. "
     + "Null for a picture build, and when everything in a layout is type, a screen, a chart or numbers.",
   ),
   headline: z.string().describe("40 characters at most, so none of it is cut, shown under the image: the reason to act or the name of the thing, never a slogan."),
