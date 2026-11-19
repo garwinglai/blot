@@ -213,7 +213,10 @@ export default function ReportTab({ scrollRef, health, analyzedAt = null, readLo
                   essay that readFindings declines, so they keep the page section and the folded read
                   they were written for.
                 */}
-                {read ? (
+                {/* ⚠️ NEVER THE ESSAY WHILE IT PRINTS. Every new read is findings, and a body caught
+                    mid-word ("Ne", before its first label lands) is not yet either shape. Falling
+                    back to the essay there flashed raw markdown once per finding. */}
+                {read || streaming ? (
                   <ReportFindings read={read} visuals={view.visuals} landingPages={view.landingPages} streaming={!!streaming} />
                 ) : (
                   <>

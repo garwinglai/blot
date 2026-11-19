@@ -37,7 +37,10 @@ export function readFindings(body) {
   const glance = {};
   let inFence = false;
 
-  for (const line of lines) {
+  // Mid-stream the last line can be a heading still being written ("## Ads", "## Cost ·") that
+  // has not reached its severity yet. That is a finding arriving, not an essay heading.
+  const last = lines.length - 1;
+  for (const [i, line] of lines.entries()) {
     if (line.trim().startsWith("```")) inFence = !inFence;
     const m = !inFence && HEADING.exec(line.trim());
     if (m) {
@@ -45,7 +48,10 @@ export function readFindings(body) {
       continue;
     }
     // A heading that is not a finding means this is an essay (or a read that drifted off format).
-    if (!inFence && ANY_HEADING.test(line.trim())) return null;
+    if (!inFence && ANY_HEADING.test(line.trim())) {
+      if (i === last) continue;
+      return null;
+    }
     const g = !sections.length && GLANCE.exec(line.trim());
     if (g) {
       glance[g[1].toLowerCase()] = g[2].trim();

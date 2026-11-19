@@ -41,6 +41,15 @@ describe("readFindings", () => {
     expect(readFindings("Next: Wait.\nSpend: Too early.")).toEqual({ lead: "", glance: { next: "Wait.", spend: "Too early." }, findings: [] });
   });
 
+  it("keeps the rows while the next finding's heading is still being written", () => {
+    for (const partial of ["## Ads", "## Cost ·", "##"]) {
+      const read = readFindings(`${BODY}\n\n${partial}`);
+      expect(read?.findings).toHaveLength(2);
+    }
+    // A finished essay heading anywhere but the last line is still an essay.
+    expect(readFindings(`${BODY}\n\n## Since your last changes\nNothing changed.`)).toBeNull();
+  });
+
   it("returns null for an old essay, so it still renders as written", () => {
     expect(readFindings("## Can you trust this\nTwo things sit between you and the numbers.")).toBeNull();
     expect(readFindings("Just a paragraph.")).toBeNull();
