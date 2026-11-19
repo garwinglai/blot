@@ -29,7 +29,7 @@
  * row-level fill + per-box progress.
  */
 
-import { isV2 } from "@/lib/ads/creative/v2/flag";
+import { isDrawable } from "@/lib/ads/creative/v2/flag";
 import { deriveStatus, applyBind, missingForComplete } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
 import { buildBrandKit } from "@/lib/brand/buildBrandKit";
@@ -176,7 +176,7 @@ function agreedHookFor(box) {
 
 /**
  * The button this box ships with: the one agreed with its copy, else the generated one.
- * A v2 concept picks its own (designSchema draft.cta), so a software trial is not handed the
+ * A v2 concept picks its own (ideaSchema cta), so a software trial is not handed the
  * objective's "Shop now" (harness build 2026-09-30).
  */
 export const ctaFor = (box, generated) => box?.agreed_copy?.cta || generated || null;
@@ -454,7 +454,7 @@ async function buildCohortCreativesImpl({
       }
       // The writer could not write this ad (writeOpenBoxes logged why). Nothing old draws it: it
       // fails and stays open, so the next run or a retry writes it again.
-      if (mode !== "as_is" && !isV2(box.angle)) {
+      if (mode !== "as_is" && !isDrawable(box.angle)) {
         failures++;
         failedAds.push({ ad_index: box.ad_index, angle: box.angle?.label || null, reason: "ad_not_written" });
         await logEvent({

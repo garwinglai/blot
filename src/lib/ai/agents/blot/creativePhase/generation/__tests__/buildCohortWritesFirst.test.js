@@ -27,7 +27,7 @@ vi.mock("@/lib/billing/usageContext", () => ({ runWithUsageMeter: (_s, fn) => fn
 
 const { buildCohortCreatives } = await import("../buildCohortCreatives");
 
-const design = { picture: "A receipt torn in half", render: "designed", format: "f" };
+const design = { picture: "A receipt torn in half", image_prompt: "A receipt torn in half on a counter.", format: "f" };
 const run = () => buildCohortCreatives({ ctx: {}, supabase: {}, userId: "u", planId: "11111111-2222", plan: { id: "p", plan_data: {} } });
 
 beforeEach(() => {

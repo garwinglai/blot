@@ -1,6 +1,6 @@
 /**
  * The one ad the owner described, written by the one writer (writeAdIdeas, kind "described") and
- * drawn like any other ad: a picture or a layout, chosen by the writer.
+ * drawn like any other ad, by the image model.
  *
  * ⚠️ EXACTLY THEIR AD, IN EVERY PATH (owner calls 2026-10-10, 2026-10-11). Plain chat, a live
  * campaign and a campaign being built all come here. Nothing of Blot's is added, and the only words

@@ -34,6 +34,8 @@ describe("which open boxes the writer fills", () => {
     expect(needsWriting({ provided_image: { asset_id: "a", use: "replicate" } })).toBe(true);
     expect(needsWriting({ provided_image: { asset_id: "a", use: "like_this" } })).toBe(true);
     expect(needsWriting({ provided_image: { asset_id: "a", ad_ready: true } })).toBe(false);
-    expect(needsWriting({ angle: { design: { picture: "p" } } })).toBe(false);
+    expect(needsWriting({ angle: { design: { picture: "p", image_prompt: "p" } } })).toBe(false);
+    // Written for the old layout route, with no prompt: written again (owner call 2026-11-19).
+    expect(needsWriting({ angle: { design: { picture: "p" } } })).toBe(true);
   });
 });

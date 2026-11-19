@@ -4,7 +4,7 @@
  * what is in it. The reference's own words never carry over.
  */
 import { describe, it, expect } from "vitest";
-import { referenceBlock, copiesReference, deviceInPhoto, SCREEN_LINE } from "../referenceBrief";
+import { referenceBlock, copiesReference, SCREEN_LINE } from "../referenceBrief";
 import { adWriterPrompt } from "../../writeAdIdeas";
 import { adHtmlBrief } from "../../render/writeAdHtml";
 import { photoPrompt } from "../../render/renderV2Creative";
@@ -70,25 +70,15 @@ describe("fitting the device to the screenshot (trial 2026-10-03)", () => {
     expect(adHtmlBrief({ ad, brand: { name: "Blot" }, width: 1080, height: 1350, hasScreen: true, screenShape: "landscape" })).toMatch(/It is wide, so show it in a laptop, a browser window or a phone turned sideways/);
   });
 
-  it("sends back a photograph that holds its own device, only when a screenshot was given", () => {
-    const ads = [{ photo: "A wooden desk. A phone is centred in frame." }, { photo: "A wooden desk in morning light." }];
-    const faults = deviceInPhoto(ads, true);
-    expect(faults).toHaveLength(1);
-    expect(faults[0]).toMatch(/Idea 1's photograph holds a phone/);
-    expect(deviceInPhoto(ads, false)).toEqual([]);
-    expect(deviceInPhoto([{ photo: "A phone-snapshot of a wooden desk and a coffee cup. No text, logos or screens anywhere." }], true)).toEqual([]);
-  });
-
   it("asks for sizes in words when following a reference", () => {
     expect(referenceBlock({ mode: "like", read })).toMatch(/never in numbers/);
   });
 });
 
 describe("a picture laid out like a reference (trial 2026-10-03)", () => {
-  it("reads a share of the frame as layout, not a number the ad says, and still catches a real one", async () => {
-    const { checkV2Concepts, withoutLayoutShares } = await import("@/lib/ads/campaignFlow/strategy/checkAdCopy");
-    expect(withoutLayoutShares("Bottom 45% of the frame: cards. The top ~45% holds the headline.")).not.toMatch(/%/);
-    const concept = (picture, hook = "Your campaigns, reviewed by 9am.") => ({ id: "1", hook, design: { picture, render: "designed", photo: null }, draft: { headline: "h", primary_text: "p", description: "d", cta: "SIGN_UP" } });
+  it("reads only the prompt's quoted words as what the ad says, so a share of the frame is not a number", async () => {
+    const { checkV2Concepts } = await import("@/lib/ads/campaignFlow/strategy/checkAdCopy");
+    const concept = (image_prompt, hook = "Your campaigns, reviewed by 9am.") => ({ id: "1", hook, design: { picture: "p", image_prompt }, draft: { headline: "h", primary_text: "p", description: "d", cta: "SIGN_UP" } });
     expect(checkV2Concepts([concept("Bottom 45% of the frame: stacked cards.")], { sections: {} }).join(" ")).not.toMatch(/45%/);
     expect(checkV2Concepts([concept('A pill reads "Increase 45%".')], { sections: {} }).join(" ")).toMatch(/45%/);
     expect(checkV2Concepts([concept('A two-line hero headline in very large, heavy navy rounded sans-serif reading "Your campaigns, reviewed by 9am." Cards below.')], { sections: {} }).join(" ")).not.toMatch(/already says it/);

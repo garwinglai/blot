@@ -18,8 +18,8 @@ vi.mock("@/lib/ads/creative/v2/adProfile", () => ({ researchForAd: async () => (
 const { writeOpenBoxes } = await import("../writeOpenBoxes");
 const { otherAdLines } = await import("@/lib/ads/creative/v2/reviseAd");
 
-const idea = (n) => ({ who: "w", feel: "f", awareness: "problem_aware", argument: `Bet ${n}`, why: "y", format: "f", why_it_stops: "s", picture: `Picture ${n}`, on_image_words: `Words ${n}`, render: "designed", photo: null, headline: "h", primary_text: "p", description: "d", cta: "SHOP_NOW", kind: "chat_demo", hook_type: "bold_claim", offer: "none" });
-const built = { ad_index: 0, angle: { label: "Half the cost", hook: "Half.", design: { picture: "A receipt torn in half", render: "designed", format: "f" } }, asset_id: "a", cta: "SHOP_NOW", landing_url: "https://x.co", copy: { primary_texts: [{ text: "p" }], headlines: [{ text: "h" }] } };
+const idea = (n) => ({ who: "w", feel: "f", awareness: "problem_aware", argument: `Bet ${n}`, why: "y", format: "f", why_it_stops: "s", picture: `Picture ${n}`, on_image_words: `Words ${n}`, image_prompt: `Prompt ${n}`, headline: "h", primary_text: "p", description: "d", cta: "SHOP_NOW", kind: "chat_demo", hook_type: "bold_claim", offer: "none" });
+const built = { ad_index: 0, angle: { label: "Half the cost", hook: "Half.", design: { picture: "A receipt torn in half", image_prompt: "A receipt torn in half.", format: "f" } }, asset_id: "a", cta: "SHOP_NOW", landing_url: "https://x.co", copy: { primary_texts: [{ text: "p" }], headlines: [{ text: "h" }] } };
 
 beforeEach(() => {
   writeChatIdeas.mockReset().mockImplementation(async (_ctx, { count }) => ({ ideas: Array.from({ length: count }, (_, i) => idea(i + 1)) }));
@@ -59,12 +59,12 @@ describe("writeOpenBoxes", () => {
 
 describe("a picture the owner described (item 6)", () => {
   it("is written as exactly the ad they described, keeping the box's line and angle (owner call 2026-10-11)", async () => {
-    writeDescribedAd.mockReset().mockResolvedValue({ idea: { ...idea(1), build: "picture", image_prompt: "A dog asleep on the box", on_image_words: "Free." }, checkThese: [] });
+    writeDescribedAd.mockReset().mockResolvedValue({ idea: { ...idea(1), image_prompt: "A dog asleep on the box", on_image_words: "Free." }, checkThese: [] });
     saved = [{ ad_index: 0, angle: { label: "Free returns", hook: "Free.", picture_direction: "A dog asleep on the box" } }];
     await writeOpenBoxes({ supabase: {}, userId: "u", creativePhasePlanId: "p" }, { plan: { id: "p", plan_data: {} }, creatives: saved });
     expect(writeChatIdeas).not.toHaveBeenCalled();
     expect(writeDescribedAd.mock.calls[0][0]).toMatchObject({ description: "A dog asleep on the box", words: "Free.", copy: true });
-    expect(saved[0].angle).toMatchObject({ label: "Free returns", design: { build: "picture", image_prompt: "A dog asleep on the box" } });
+    expect(saved[0].angle).toMatchObject({ label: "Free returns", design: { image_prompt: "A dog asleep on the box" } });
   });
 });
 

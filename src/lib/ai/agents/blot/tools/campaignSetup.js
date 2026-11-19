@@ -23,7 +23,7 @@ import { isV2 } from "@/lib/ads/creative/v2/flag";
 async function described({ research, concept, description, meter }) {
   const asked = await wordsTheyAsked(description, { meter });
   const { idea } = await writeDescribedAd({ research, description, words: asked === null ? concept.hook || null : asked, meter });
-  return { hook: idea.on_image_words, build: idea.build, image_prompt: idea.image_prompt, photo: idea.photo, picture: idea.picture };
+  return { hook: idea.on_image_words, image_prompt: idea.image_prompt, picture: idea.picture };
 }
 
 function picturesTool(ctx) {

@@ -23,7 +23,7 @@ const { makeChatAds, CHAT_RENDER_BUDGET_MS } = await import("../makeChatAds");
 
 const idea = (over = {}) => ({
   who: "w", feel: "f", awareness: "problem_aware", argument: "Time saved", why: "y", format: "chat", why_it_stops: "s",
-  picture: 'A chat that says "Done by 9"', on_image_words: "Done by 9", render: "designed", photo: null,
+  picture: 'A chat that says "Done by 9"', on_image_words: "Done by 9", image_prompt: 'A phone showing a chat that says "Done by 9".',
   headline: "Done by 9am", primary_text: "pt", description: "d", cta: "SHOP_NOW", kind: "chat_demo", hook_type: "bold_claim", offer: "none", ...over,
 });
 const ctx = { supabase: {}, userId: "u", brandKit: { business_name: "Acme", colors: [{ role: "primary", hex: "#123456" }] }, conversation: null };
@@ -129,17 +129,6 @@ describe("what the drawing has and what is still off (reference trial 2026-10-03
     ] });
     expect(out.still_off).toEqual(['Ad 2: "Your ad fixes" is hidden under another element']);
     expect(chatAdResult({ ads: [{ entry: { id: "a" }, idea: { argument: "x" }, ad: {} }] }).still_off).toBeUndefined();
-  });
-});
-
-describe("a screenshot's photo note stays with the drawing (trial 2026-10-03)", () => {
-  it("never reaches the owner as a line to check, while a real flag does", async () => {
-    const photo = "A wooden desk with a closed laptop beside it.";
-    const { deviceInPhoto } = await import("@/lib/ads/creative/v2/reference/referenceBrief");
-    const [deviceNote] = deviceInPhoto([{ photo }], true);
-    writeAdIdeas.mockResolvedValue({ object: { buyer_read: "b", ads: [idea({ photo })] }, firstFaults: [], faults: [deviceNote, "1 says a number nothing gives"] });
-    const { checkThese } = await makeChatAds(ctx, { product, ownerSaid: "on a phone", count: 1, aspectRatio: "4:5", screenUrl: "https://x/s.png" });
-    expect(checkThese).toEqual(["1 says a number nothing gives"]);
   });
 });
 

@@ -16,13 +16,15 @@ describe("a described picture", () => {
   });
 
   it("draws a concept as the ad its owner described, keeping the concept's copy (owner call 2026-10-11)", () => {
-    const concept = { id: "o1", hook: "Chat with it like your media buyer", draft: { headline: "h" }, design: { picture: "x", photo: null, render: "designed" } };
-    const drawn = { hook: "Ai that runs your meta ads. Just chat with it.", build: "picture", image_prompt: "A split screen...", photo: null, picture: "A split screen." };
+    const concept = { id: "o1", hook: "Chat with it like your media buyer", draft: { headline: "h" }, design: { picture: "x", image_prompt: "x" } };
+    const drawn = { hook: "Ai that runs your meta ads. Just chat with it.", image_prompt: "A split screen...", picture: "A split screen." };
     const out = withOwnerPicture(concept, said, drawn);
     expect(out.hook).toBe(drawn.hook);
     expect(out.draft).toEqual(concept.draft);
-    expect(out.design).toMatchObject({ build: "picture", image_prompt: drawn.image_prompt, owner_described: true });
-    // Unwritten, their words are the layout's brief and its photograph, and the concept keeps its line.
-    expect(withOwnerPicture(concept, said)).toMatchObject({ hook: concept.hook, design: { picture: said, photo: said, owner_described: true } });
+    expect(out.design).toMatchObject({ image_prompt: drawn.image_prompt, owner_described: true });
+    // Unwritten, their words are the picture with no prompt yet, so the build writes it; the concept keeps its line.
+    const unwritten = withOwnerPicture(concept, said);
+    expect(unwritten).toMatchObject({ hook: concept.hook, design: { picture: said, owner_described: true } });
+    expect(unwritten.design.image_prompt).toBeUndefined();
   });
 });

@@ -59,7 +59,7 @@ export function withoutFaultedAds(object, check) {
 }
 
 /** An ad idea as the truth judge reads it: its words and what its picture asks for. Pure. */
-export const asJudged = (ad) => ({ on_image: ad.on_image_words, headline: ad.headline, primary_text: ad.primary_text, image_prompt: ad.image_prompt, photo: ad.photo, layout: ad.picture });
+export const asJudged = (ad) => ({ on_image: ad.on_image_words, headline: ad.headline, primary_text: ad.primary_text, image_prompt: ad.image_prompt });
 
 /**
  * The caller's judge and the truth judge, at once, as one list of { index, fault }.

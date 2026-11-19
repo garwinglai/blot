@@ -1,6 +1,6 @@
 /**
  * Ads made in chat, the way a campaign's are: the one writer (writeAdIdeas) writes them whole from
- * the business profile, choosing per ad a picture or a layout, and renderV2Creative draws them.
+ * the business profile, and renderV2Creative draws each with the image model.
  *
  * ⚠️ THE CHAT NEVER WRITES THE AD (project_one_ad_writer). It passes what the owner said, the ad
  * they described if they did, and on a live campaign what the results say.
@@ -16,13 +16,13 @@ import { researchForAd } from "@/lib/ads/creative/v2/adProfile";
 import { adsAlreadyMade, chatAdSummary } from "@/lib/ads/creative/v2/adsAlreadyMade";
 import { renderV2Creative } from "@/lib/ads/creative/v2/render/renderV2Creative";
 import { menuConcepts } from "@/lib/ads/campaignFlow/angles/menuPicks";
-import { checkV2Concepts, photoFaults } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
+import { checkV2Concepts } from "@/lib/ads/campaignFlow/strategy/checkAdCopy";
 import { repeatsAnAd } from "@/lib/ads/creative/v2/repeatsAnAd";
 import { judgeRepeats } from "@/lib/ads/creative/v2/sameBet";
 import { offeredBefore } from "@/lib/ads/creative/v2/offeredBefore";
 import { saysTheSame } from "@/lib/ads/creative/v2/repeatsAnAd";
 import { samePicture } from "@/lib/ads/creative/v2/reviseAd";
-import { copiesReference, deviceInPhoto } from "@/lib/ads/creative/v2/reference/referenceBrief";
+import { copiesReference } from "@/lib/ads/creative/v2/reference/referenceBrief";
 import { readOfferRecord } from "@/lib/ads/campaignFlow/offer/offerRecord";
 import { recordCheckRejection } from "@/lib/ads/campaignFlow/checkRejections";
 import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
@@ -95,7 +95,6 @@ export async function writeChatIdeas(context, { product, kind = "chat", angles =
     ...checkV2Concepts(menuConcepts(ideasToOptions(o.ads)), research, { offer: offer?.offer?.text || null, typed }),
     ...repeatsAnAd(o.ads, alreadyMade),
     ...copiesReference(o.ads, reference?.read),
-    ...deviceInPhoto(o.ads, screen),
     ...sameTake(o.ads, newTakeOf),
   ];
   // Ideas for a campaign's ad must be new bets; a reworded repeat takes judgment (sameBet.js).
@@ -110,10 +109,7 @@ export async function writeChatIdeas(context, { product, kind = "chat", angles =
   if (firstFaults.length) {
     await recordCheckRejection({ supabase: context.supabase, userId: context.userId, conversationId: context.conversationId, conversation: context.conversation, tool: `ad_writer:${kind}`, errors: firstFaults }).catch(() => {});
   }
-  // A device still in the photo, or a photo that shows less than its picture, is the drawing's to
-  // live with, not a line the owner can check.
-  const forDrawing = new Set([...deviceInPhoto(object.ads, screen), ...photoFaults(menuConcepts(ideasToOptions(object.ads)))]);
-  return { ideas: object.ads, checkThese: faults.filter((f) => !forDrawing.has(f)), research };
+  return { ideas: object.ads, checkThese: faults, research };
 }
 
 /** Draws written ideas side by side, each saved to the chat as its own card. */

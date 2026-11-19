@@ -10,7 +10,7 @@
  * A box built from an ad the owner gave to copy is written from that ad's read (migration item 4).
  * A picture the owner described is that ad, exactly as they described it (v3/describedAd).
  */
-import { isV2 } from "@/lib/ads/creative/v2/flag";
+import { isDrawable } from "@/lib/ads/creative/v2/flag";
 import { withIdea } from "@/lib/ads/creative/v2/ideaToBox";
 import { writeDescribedAd } from "@/lib/ads/creative/v3/describedAd";
 import { wordsTheyAsked } from "@/lib/ads/creative/v3/askedWords";
@@ -29,10 +29,10 @@ export function planProduct(plan) {
   return { productId: p?.id || null, productUrls: [], title: p?.title || null };
 }
 
-/** Open boxes Blot draws that have no v2 idea yet; not the owner's own finished image. Pure. */
+/** Open boxes Blot draws that have no drawable idea yet; not the owner's own finished image. Pure. */
 export function needsWriting(box) {
   const use = box?.provided_image ? box.provided_image.use || (box.provided_image.ad_ready === true ? "drop_in" : "seed") : null;
-  return deriveStatus(box) !== "complete" && !isV2(box?.angle) && use !== "drop_in";
+  return deriveStatus(box) !== "complete" && !isDrawable(box?.angle) && use !== "drop_in";
 }
 
 /**

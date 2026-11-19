@@ -42,25 +42,10 @@ export function copiesReference(ideas = [], read = null) {
 }
 
 /**
- * For a screenshot the owner gave to show on a phone or screen in the ad.
- * ⚠️ ONE DEVICE (reference trial 2026-10-03): the photo held a dark phone and the layout floated a
- * second device with the screenshot over it. The layout draws the device; the photo is the setting.
+ * For a screenshot the owner gave to show in the ad. The image model receives it and is told to show
+ * it exactly as it is (drawAd's reference images), so the writer places it and never retells it.
  */
-export const SCREEN_LINE = "[THE OWNER'S SCREENSHOT] The owner gave a screenshot of their product to show in the ad. The layout draws the one device that holds the real image, so the photograph is only the setting around it (a desk, a room, a surface) with no phone, laptop or screen of its own. Never describe what is on that screen in your own words.";
+export const SCREEN_LINE = "[THE OWNER'S SCREENSHOT] The owner gave a screenshot of their product to show in the ad. The image model receives it, so place it in the prompt as the one screen in the ad, on a phone, a laptop or a card that fits its shape, shown exactly as it is. Never describe what is on that screen in your own words.";
 
 /** A phone, laptop or other screen named in a description. */
 export const DEVICE = /\b(phones?|smartphones?|iphones?|laptops?|screens?|tablets?|ipads?|monitors?|computers?|displays?)\b/i;
-
-// "No screens anywhere" and a "phone snapshot" (how it is shot) name no device in the picture.
-const NOT_A_DEVICE = /\bno\b[^.]*|\b(?:smart)?phone[- ](?:snapshot|photo|camera|shot|picture)s?\b/gi;
-
-/** With the owner's screenshot, a photograph that holds a device of its own makes two devices. Pure. */
-export function deviceInPhoto(ideas = [], screen = false) {
-  if (!screen) return [];
-  return ideas.flatMap((idea, i) => {
-    const device = String(idea?.photo || "").replace(NOT_A_DEVICE, "").match(DEVICE);
-    return device
-      ? [`Idea ${i + 1}'s photograph holds a ${device[1].toLowerCase()}. The layout draws the one device with the owner's screenshot, so the photograph is only the setting around it: describe it with no phone, laptop or screen.`]
-      : [];
-  });
-}

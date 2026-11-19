@@ -42,7 +42,7 @@ function v2Lines(head, c) {
   return [
     head,
     `  angle: ${c.angle}`,
-    `  picture (${c.design.format}, ${c.design.render}): ${c.design.picture}`,
+    `  picture (${c.design.format}): ${c.design.picture}`,
     `  words on it: ${c.hook ? `"${c.hook}"` : "none"}`,
     c.draft?.headline ? `  drafted headline: "${c.draft.headline}"` : null,
     c.draft?.primary_text ? `  drafted primary text: "${c.draft.primary_text}"` : null,

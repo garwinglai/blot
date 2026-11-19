@@ -91,7 +91,7 @@ export async function renderV2Creative({ ad, brand, logoUrl = null, productUrls 
   const { width, height } = sizeFor(aspectRatio);
   // ⚠️ A PICTURE BUILD IS DRAWN WHOLE BY THE IMAGE MODEL, THE SAME WAY IN EVERY PATH (owner call
   // 2026-10-11). An ad the owner gave to copy, or a carousel card, is still laid out here.
-  if (ad.design.build === "picture" && ad.design.image_prompt && !reference && !card) {
+  if (ad.design.image_prompt && !reference && !card) {
     return drawPictureBuild({ ad, brand, logoUrl, productUrls, screenUrl, research, ctx, aspectRatio, meter, budgetMs });
   }
   // Any ad that shows something real gets a photograph, whether it fills the frame or sits in a

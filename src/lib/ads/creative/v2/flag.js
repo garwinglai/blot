@@ -15,3 +15,10 @@ export function creativeV2On() {
 
 /** Whether a concept, ad or box angle was written on the v2 road. Pure. */
 export const isV2 = (item) => Boolean(item?.design && typeof item.design === "object" && item.design.picture);
+
+/**
+ * Whether an angle can be drawn: written whole, with the image model's prompt. Pure.
+ * ⚠️ AN AD WRITTEN FOR THE OLD LAYOUT ROUTE HAS NONE (owner call 2026-11-19), so the build writes it
+ * again like any unwritten ad (writeOpenBoxes), keeping what it argues.
+ */
+export const isDrawable = (item) => isV2(item) && Boolean(item.design.image_prompt);

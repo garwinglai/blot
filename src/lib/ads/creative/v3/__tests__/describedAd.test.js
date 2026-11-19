@@ -18,7 +18,7 @@ describe("an ad the owner described is designed by the one writer, exactly as de
     expect(brief).toContain("Make that one ad, exactly as they described it");
     expect(brief).not.toContain("each a different bet");
     expect(brief).not.toContain("as many words as its idea needs");
-    expect(brief).toContain("Choose how each ad is built");
+    expect(brief).toContain("makes each whole ad in one go, words included, from image_prompt");
     expect(renderAdWriterBrief("described", { description: SAID, words: null, imageOnly: true })).toContain("THE OWNER ASKED FOR IMAGES");
   });
 

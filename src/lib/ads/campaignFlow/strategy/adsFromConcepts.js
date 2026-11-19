@@ -91,8 +91,9 @@ export function adsFromConcepts({ concepts = [], angles = [], images = null, wri
         // A described picture rides inside it (asDrawn), so it stays on the v2 road.
         design: drawn.design || null,
         // What the owner provided carries its own picture (run as it is, a reference, their
-        // description); every other picture is what the images step said.
-        ...(c.source ? pictureFields(c) : drawn.design?.owner_described ? pictureFields(null) : pictureFields(imageChoiceFor(images, c.id))),
+        // description); every other picture is what the images step said. A description not yet
+        // written into an image prompt keeps riding as picture_direction, so the build writes it.
+        ...(c.source ? pictureFields(c) : drawn.design?.owner_described && drawn.design.image_prompt ? pictureFields(null) : pictureFields(imageChoiceFor(images, c.id))),
       };
     }),
   };

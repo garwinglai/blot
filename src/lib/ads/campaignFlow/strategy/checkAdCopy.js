@@ -20,20 +20,20 @@ import { borrowedProof } from "@/lib/ads/creative/v2/borrowedProof";
 const COPY_FIELDS = [["hook", "hook"], ["primary_text", "primary text"], ["headline", "headline"], ["description", "description"]];
 
 /**
- * Every word a reader can see on a v2 ad, the words drawn inside its picture included. The layout
- * writer draws what `design.picture` says, so a number there reaches the feed as surely as one in
- * the headline (dogfood 2026-09-30: "Suggested $20/day shift" shipped inside a depicted screen).
+ * Every word a reader can see on a v2 ad, the words drawn inside its picture included. The image
+ * model draws what the prompt quotes, so a number there reaches the feed as surely as one in the
+ * headline (dogfood 2026-09-30: "Suggested $20/day shift" shipped inside a depicted screen).
  */
-const VISIBLE_FIELDS = [...COPY_FIELDS, ["picture", "picture"]];
+const VISIBLE_FIELDS = [...COPY_FIELDS, ["drawn", "words drawn in the picture"]];
 
 /** Em dashes and semicolons read as machine-written, and the renderer must never rewrite copy, so they are refused here. */
 const AI_PUNCTUATION = /[—;]/;
 
 /**
- * The words quoted inside a picture brief, the ones the layout writer sets as type. Pure.
+ * The words quoted inside an image prompt, the ones the image model draws. Pure.
  *
- * ⚠️ ONLY THE QUOTED WORDS. The rest of the brief is a note to a designer, and its dashes are never
- * set. But test set 2026-10-01: "'Day 12 — cabinets in'" was quoted, drawn exactly, and the canvas
+ * ⚠️ ONLY THE QUOTED WORDS. The rest of the prompt describes the picture, and its dashes are never
+ * drawn. But test set 2026-10-01: "'Day 12 — cabinets in'" was quoted, drawn exactly, and the canvas
  * check sent it back twice to a writer told to draw those words, so it shipped. An apostrophe
  * ("Meta's") is not a closing quote: a close must be followed by a space, punctuation or the end.
  */
@@ -46,7 +46,7 @@ function machinePunctuation(items, name) {
   return items.flatMap((item, i) => {
     // The argument names the ad in the owner's editor, so it is copy too (live test 2026-10-05: "— it recommends").
     const fields = [...COPY_FIELDS, ["angle", "argument"], ["drawn", "words inside the picture"]]
-      .filter(([k]) => AI_PUNCTUATION.test(String(k === "drawn" ? quotedInPicture(item.picture) : item[k] || ""))).map(([, label]) => label);
+      .filter(([k]) => AI_PUNCTUATION.test(String(item[k] || ""))).map(([, label]) => label);
     return fields.length
       ? [`${name(i)}'s ${fields.join(" and ")} uses an em dash or a semicolon. Ad copy reads as written by a machine with either one in it: use a full stop, a comma, or two sentences.`]
       : [];
@@ -151,29 +151,15 @@ function unmarkedQuote(items, research, name) {
 }
 
 /**
- * A picture that shows a set of shots over a photograph that is one shot. Pure.
- *
- * ⚠️ ONE PHOTOGRAPH PER AD, SO THE SET HAS TO BE IN IT (test set rounds 11 and 12, 2026-10-01).
- * Blot's "1 photo in, 20 ads out" board was written over a photo of the single product, twice, and
- * the layout could only fill the board with copies or drawn icons. Northgate's board, whose photo
- * described the whole set, came out with 40 different shots.
- */
-const SET = /\b(board|grid|wall|collage|mosaic)\b/i;
-// ⚠️ A COMPARISON TOO (round 15): "their shoe vs our shoe" over a photo of only ours left half the ad
-// empty. Both sides, or the before and the after, have to be in the one photograph.
-const COMPARE = /\b(vs\.?|versus|before|after|side[- ]by[- ]side|split)\b/i;
-const SHOTS = /\b(ads?|shots?|photos?|images?|creatives?|stills?|videos?)\b/i;
-const BOTH = /\b(both|two|split|side[- ]by[- ]side|left|right|before|after|pair|beside|next to|halves)\b/i;
-/**
  * A count of things the business never gave ("your 3 live campaigns"), in the words on the image or
- * the picture, which the layout then draws as a fact. The canvas check trusts the idea's own words,
- * so the idea is held to the facts here. Pure.
+ * drawn in the picture, which the image model then draws as a fact. So the idea is held to the facts
+ * here. Pure.
  */
 export function inventedCounts(items, research, typed, name) {
   const s = research?.sections || {};
   const theirs = new Set(`${JSON.stringify(s)} ${typed || ""}`.match(/\d+/g) || []);
   return items.flatMap((item, i) => {
-    const counts = [...new Set(countsIn(item?.hook, item?.picture))].filter((c) => !theirs.has(String(parseInt(c, 10))));
+    const counts = [...new Set(countsIn(item?.hook, item?.drawn))].filter((c) => !theirs.has(String(parseInt(c, 10))));
     return counts.length
       ? [`${name(i)} shows ${counts.map((c) => `"${c}"`).join(", ")}, a count nothing about this business gives. Show it without the number, or use one it has.`]
       : [];
@@ -187,32 +173,11 @@ export function inventedCounts(items, research, typed, name) {
 export function inventedMeasures(items, research, typed, name) {
   const theirs = new Set(measuresIn(JSON.stringify(research?.sections || {}), typed || ""));
   return items.flatMap((item, i) => {
-    const said = [item?.hook, item?.picture, item?.headline, item?.primary_text, item?.description].flatMap((t) => String(t || "").match(MEASURE) || []);
+    const said = [item?.hook, item?.drawn, item?.headline, item?.primary_text, item?.description].flatMap((t) => String(t || "").match(MEASURE) || []);
     const made = [...new Set(said)].filter((m) => !theirs.has(measuresIn(m)[0]));
     return made.length
       ? [`${name(i)} gives ${made.map((m) => `"${m}"`).join(", ")}, a measurement nothing about this business gives. This buyer can check it, so make the point without it, or use one the business has.`]
       : [];
-  });
-}
-
-function setWithoutPhoto(items, name) {
-  return items.flatMap((item, i) => {
-    // A picture build is drawn whole by the image model, with no layout to fill.
-    if (item?.build === "picture") return [];
-    const picture = item?.picture || ""; const photo = item?.photo;
-    // ⚠️ A BOARD OF SHOTS WITH NO PHOTO AT ALL (dogfood 2026-10-02): the layout filled the 20 tiles
-    // with words ("10 min", "different angle"). A board, wall or grid of ads or shots needs one.
-    if (SET.test(picture) && SHOTS.test(picture) && !photo) {
-      return [`${name(i)}'s picture shows a ${picture.match(SET)[1].toLowerCase()} of ads or shots, but it has no photo, so the layout can only fill it with words. Describe the whole set in its photo, every shot different.`];
-    }
-    if (!photo) return [];
-    if (SET.test(picture) && !SET.test(photo)) {
-      return [`${name(i)}'s picture shows a ${picture.match(SET)[1].toLowerCase()}, but its photo is one shot. The photo is the only real picture the ad gets, so describe the whole set in it, every shot different (and the original beside it, if the ad shows one becoming many).`];
-    }
-    if (COMPARE.test(picture) && !BOTH.test(photo)) {
-      return [`${name(i)}'s picture compares two things, but its photo shows one. The photo is the only real picture the ad gets, so put both sides in it, shown as real as each other.`];
-    }
-    return [];
   });
 }
 
@@ -342,31 +307,13 @@ export function checkHooks(concepts, research, { offer = null, typed = "" } = {}
  * refused 7 of 10 first-draft concepts as unsaid, and the retries opened "Blot runs / watches /
  * finds your Meta ads". Owner call the same day: light guardrails for edge cases, the model decides.
  */
-/**
- * A share of the frame in the picture's layout ("the bottom 45% of the frame", "top ~45%") is where
- * things sit, not a number the ad says (reference trial 2026-10-03: it was sent back as invented).
- * Removed before the number checks read the picture. Pure.
- */
-export const withoutLayoutShares = (picture) => String(picture || "")
-  .replace(/\b(?:the\s+)?(top|bottom|upper|lower|left|right|middle|centre|center)\s+(?:~|about\s+|roughly\s+)?\d+(?:\.\d+)?\s?%(?:\s+of\s+the\s+(?:frame|image|canvas|ad|picture|width|height|space))?/gi, "the $1 part")
-  .replace(/(?:~|about\s+|roughly\s+)?\d+(?:\.\d+)?\s?%\s+of\s+the\s+(?:frame|image|canvas|ad|picture|width|height|space)/gi, "part of the frame");
-
-const conceptItems = (concepts) => concepts.map((c) => ({ hook: c.hook, headline: c.draft?.headline, primary_text: c.draft?.primary_text, description: c.draft?.description, picture: withoutLayoutShares(c.design?.picture), photo: c.design?.photo, build: c.design?.build, angle: c.angle }));
-
-/**
- * The faults about how a picture's photograph is described: the writer's to fix, never a line for the
- * owner to check (dogfood 2026-10-26: "its picture compares two things, but its photo shows one"
- * reached Northgate's menu as a note). Pure.
- */
-export function photoFaults(concepts) {
-  return setWithoutPhoto(conceptItems(concepts), (i) => concepts[i].id || `Concept ${i + 1}`);
-}
+const conceptItems = (concepts) => concepts.map((c) => ({ hook: c.hook, headline: c.draft?.headline, primary_text: c.draft?.primary_text, description: c.draft?.description, drawn: quotedInPicture(c.design?.image_prompt), angle: c.angle }));
 
 export function checkV2Concepts(concepts, research, { offer = null, typed = "" } = {}) {
   const name = (i) => concepts[i].id || `Concept ${i + 1}`;
   const items = conceptItems(concepts);
   return [
-    ...checkLengths(items, { name }), ...machinePunctuation(items, name), ...missedThreshold(items, research, name, VISIBLE_FIELDS), ...speaksAsCustomer(items, name), ...misquoted(items, research, typed, name), ...inventedRate(items, research, { offer, typed }, name, VISIBLE_FIELDS), ...unmarkedQuote(items, research, name), ...setWithoutPhoto(items, name), ...spelledFigures(items, research, { offer, typed }, name, VISIBLE_FIELDS),
+    ...checkLengths(items, { name }), ...machinePunctuation(items, name), ...missedThreshold(items, research, name, VISIBLE_FIELDS), ...speaksAsCustomer(items, name), ...misquoted(items, research, typed, name), ...inventedRate(items, research, { offer, typed }, name, VISIBLE_FIELDS), ...unmarkedQuote(items, research, name), ...spelledFigures(items, research, { offer, typed }, name, VISIBLE_FIELDS),
     ...usesBannedWords(items, research, name, VISIBLE_FIELDS), ...inventedFigures(items, research, { offer, typed }, name, VISIBLE_FIELDS),
     ...inventedCounts(items, research, typed, name), ...borrowedProof(items, research, name), ...inventedMeasures(items, research, typed, name),
   ];
@@ -387,7 +334,7 @@ export function checkAdCopy(given, research, { offer = null, typed = "" } = {}) 
   // A v2 set was written whole at the concept step and the owner picked it on that basis, so it is
   // held to the facts only: what Meta cuts off, a banned word, a machine dash, an invented number.
   if (ads.some(isV2)) {
-    const seen = ads.map((ad) => ({ ...ad, picture: ad.design?.picture }));
+    const seen = ads.map((ad) => ({ ...ad, drawn: quotedInPicture(ad.design?.image_prompt) }));
     return [
       ...checkLengths(ads), ...machinePunctuation(seen, adLabel), ...missedThreshold(seen, research, adLabel, VISIBLE_FIELDS), ...speaksAsCustomer(seen, adLabel), ...misquoted(seen, research, typed, adLabel), ...inventedRate(seen, research, { offer, typed }, adLabel, VISIBLE_FIELDS), ...unmarkedQuote(seen, research, adLabel), ...spelledFigures(seen, research, { offer, typed }, adLabel, VISIBLE_FIELDS),
       ...usesBannedWords(seen, research, adLabel, VISIBLE_FIELDS), ...inventedFigures(seen, research, { offer, typed }, adLabel, VISIBLE_FIELDS),

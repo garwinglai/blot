@@ -45,7 +45,7 @@ export function untrueOnly(ads = []) {
  */
 export function judgePrompt({ ads, research, ownerSaid = null }) {
   const line = (label, v) => (v ? `${label}: "${v}"` : null);
-  const listed = ads.map((a, i) => [`Ad ${i + 1}`, line("On the image", a.on_image), line("Headline", a.headline), line("Primary text", a.primary_text), `Picture: ${[a.image_prompt, a.photo, a.layout].filter(Boolean).join(" / ")}`].filter(Boolean).join("\n")).join("\n\n");
+  const listed = ads.map((a, i) => [`Ad ${i + 1}`, line("On the image", a.on_image), line("Headline", a.headline), line("Primary text", a.primary_text), `Picture: ${a.image_prompt || ""}`].filter(Boolean).join("\n")).join("\n\n");
   const said = String(ownerSaid || "").trim();
   return [
     renderClientBlock(research.sections),

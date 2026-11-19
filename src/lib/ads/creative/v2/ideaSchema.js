@@ -22,28 +22,12 @@ export const adIdeaSchema = z.object({
   why: z.string().describe("Why this buyer acts on it, in one sentence."),
   format: z.string().describe("What kind of picture it is, in a few words: whatever works for this ad."),
   why_it_stops: z.string().describe("Why it stops the scroll, in one sentence."),
-  // ⚠️ PICTURE OR LAYOUT, CHOSEN PER AD, AND AS MANY WORDS AS IT NEEDS (owner call 2026-10-11). The
-  // old 8-word cap and "photo or designed" made every ad a busy layout; the chat's middle ground
-  // (v3/craft.js) graded best on all five businesses and is now every path's.
+  // ⚠️ AS MANY WORDS AS IT NEEDS (owner call 2026-10-11). The old 8-word cap made every ad one line.
   on_image_words: z.string().describe('Every word on the image, exactly, in reading order, each piece (a headline, a supporting line, a label, a caption) on its own line; "" when the picture says it alone.'),
-  // ⚠️ AFTER THE WORDS, NEVER BEFORE (dogfood 2026-10-26). Chosen first, the build was committed to
-  // "picture" before the words were written: a 16-word customer quote went to the image model, which
-  // dropped "showed up" from it. Key order decides what is thought first (project_analysis_one_verdict).
-  build: z.string().describe("picture or layout, chosen from the words you just wrote (how each ad is built, above)."),
-  image_prompt: z.string().nullable().describe("A picture build's whole ad, for the image model (how to write image_prompt, above). Null for a layout."),
-  picture: z.string().describe("A layout's brief for the designer, in one or two sentences they could build from, with the real words in any screen or conversation. For a picture build, one sentence on what it shows."),
-  photo: z.string().nullable().describe(
-    "A layout's photograph, whenever it shows anything real (the product, a person, a room, the photos inside a chat or a wall of product shots), "
-    + "as one photograph with no words, logos or text in it, under 50 words. Several real things are one photograph of all of them, and a board, a wall or a grid of many shots is one photograph with every shot in it different (setting, angle, light, props), never one shot repeated. When the ad shows one thing becoming many (one photo in, a board of ads out), the photograph holds both. "
-    // ⚠️ HOW IT WAS SHOT, CHOSEN PER AD (owner call 2026-10-01). Faces came back too polished to
-    // pass as real on the software ads. One look for every photo would be a template, so the idea
-    // names the way this ad would really be shot, and an editorial or studio shoot stays open.
-    + "Say how it was really taken, as that moment (how the picture feels, above): a phone photo, a customer's own shot, a candid moment, or a clean studio shot when the product is the hero. "
-    // ⚠️ A SCREEN'S CONTENT IS NEVER PHOTOGRAPHED (live test 2026-10-02): the image model paints
-    // it as clip art. The photograph gets the device switched off, the layout draws the screen.
-    + "A phone, laptop or screen in the photograph is switched off: what a screen says is built by the layout, where its words come out real, so an ad about software builds that screen in picture and never leaves it dark. "
-    + "Null for a picture build, and when everything in a layout is type, a screen, a chart or numbers.",
-  ),
+  // ⚠️ AFTER THE WORDS, NEVER BEFORE (dogfood 2026-10-26): the prompt sets the words already written.
+  // Key order decides what is thought first (project_analysis_one_verdict).
+  image_prompt: z.string().describe("The whole ad, for the image model (how to write image_prompt, above)."),
+  picture: z.string().describe("One sentence on what the ad shows, for the owner."),
   headline: z.string().describe("40 characters at most, so none of it is cut, shown under the image: the reason to act or the name of the thing, never a slogan."),
   primary_text: z.string().describe(
     "Shown above the image, and all of it shows: 125 characters at most, the point where Meta cuts to \"See more\". "

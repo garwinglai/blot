@@ -3,22 +3,22 @@
  * CONCEPT_CRAFT_V2, which shares its picture and word lines with these (craft.js).
  */
 import { renderClientBlock } from "@/lib/ads/campaignFlow/prompt/renderClientBlock";
-import { BUILD_CHOICE, PHOTO_FEEL, PICTURE_PROMPT } from "./craft";
+import { PHOTO_FEEL, PICTURE_PROMPT } from "./craft";
 
 const CLAIMS = "Every claim you add about the business (a number, a result, an ingredient, a feature, a review, a quote) comes from [THE CLIENT] and keeps the meaning it has there, also when you shorten it. A customer's words in quote marks are theirs exactly. That includes every word and number the picture shows, on a tag, a document, a package or a screen. Scenes, people and moments are yours to invent.";
 
 /**
- * The whole brief for one described ad (writeAdIdeas kind "described"): their ad, the build choice
- * and how to brief the image model, but not the how-many-words line, since the words are theirs.
+ * The whole brief for one described ad (writeAdIdeas kind "described"): their ad and how to brief
+ * the image model, but not the how-many-words line, since the words are theirs.
  * Pure.
  */
 export function describedWriterBrief(description, words = undefined) {
-  return [describedBrief(description, words), CLAIMS, BUILD_CHOICE, PHOTO_FEEL, PICTURE_PROMPT].join("\n\n");
+  return [describedBrief(description, words), CLAIMS, PHOTO_FEEL, PICTURE_PROMPT].join("\n\n");
 }
 
 /**
  * The writer's brief for an ad the owner described: make exactly that one ad, with exactly the
- * words they asked for (askedWords), and design it as any other ad, picture or layout.
+ * words they asked for (askedWords), and design it as any other ad.
  *
  * ⚠️ DESIGNED, NOT PASSED THROUGH (owner call 2026-10-11). Their words went to the image model as
  * its whole prompt, and a split ad came back as a generic AI ad with a stray "Shop Now". The

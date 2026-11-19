@@ -10,11 +10,11 @@ import { menuConcepts } from "@/lib/ads/campaignFlow/angles/menuPicks";
 import { renderConceptsBlock } from "@/lib/ads/campaignFlow/prompt/renderConceptsBlock";
 import { adsFromConcepts } from "@/lib/ads/campaignFlow/strategy/adsFromConcepts";
 
-const design = { format: "chat_demo", picture: "A founder asks why their cost per sale went up and gets a plain answer.", render: "designed", photo: null };
+const design = { format: "chat_demo", picture: "A founder asks why their cost per sale went up and gets a plain answer.", image_prompt: "A chat on a phone: the founder asks 'Why did my cost per sale go up?' and gets a plain answer." };
 const idea = (over = {}) => ({
   who: "solo founder", feel: "I can't tell which ad to kill", awareness: "problem_aware", argument: "Straight answers", why: "They want a call, not a chart.",
   format: "chat demo", why_it_stops: "It answers the question they ask every morning.", picture: design.picture, on_image_words: "",
-  build: "layout", image_prompt: null, photo: null, headline: "A straight answer, not a dashboard", primary_text: "Ask Blot about your ads and get a plain answer.",
+  image_prompt: design.image_prompt, headline: "A straight answer, not a dashboard", primary_text: "Ask Blot about your ads and get a plain answer.",
   description: "Free for 7 days", cta: "SIGN_UP", kind: "chat_demo", hook_type: "question", offer: "none", ...over,
 });
 const concept = (over = {}) => ({
@@ -50,17 +50,15 @@ describe("v2 concept", () => {
     const options = ideasToOptions([idea(), idea({ argument: "No retainer", on_image_words: "No retainer." }), idea({ argument: "straight  answers" })]);
     expect(options.map((o) => o.label)).toEqual(["Straight answers", "No retainer"]);
     expect(options[0].concepts).toHaveLength(2);
-    expect(options[0].concepts[0]).toMatchObject({ hook: "", design: { format: "chat demo", render: "designed" }, draft: { cta: "SIGN_UP" }, tags: { picture: "chat_demo", speaks_to: "solo founder" } });
+    expect(options[0].concepts[0]).toMatchObject({ hook: "", design: { format: "chat demo", image_prompt: design.image_prompt }, draft: { cta: "SIGN_UP" }, tags: { picture: "chat_demo", speaks_to: "solo founder" } });
     expect(options[0]).toMatchObject({ buyer_reason: "They want a call, not a chart.", awareness: "problem_aware", angle_strategy: null });
     expect(ideasToOptions([idea({ kind: "Chat Demo", hook_type: "bold claim", offer: "a free trial" })])[0].concepts[0].tags).toMatchObject({ picture: "chat_demo", hook_type: "bold_claim", offer: "none" });
     // A button or stage off Meta's lists never fails the menu: the button falls back at the build.
-    const offList = ideasToOptions([idea({ cta: "CALL_NOW", awareness: "kinda aware", render: "Designed" })])[0];
+    const offList = ideasToOptions([idea({ cta: "CALL_NOW", awareness: "kinda aware" })])[0];
     expect(offList.concepts[0].draft.cta).toBeNull();
-    expect(offList.concepts[0].design.render).toBe("designed");
     expect(offList.awareness).toBeNull();
-    // A picture build carries its prompt to the renderer; one with no prompt is laid out.
-    expect(ideasToOptions([idea({ build: "picture", image_prompt: "A cup on a porch." })])[0].concepts[0].design).toMatchObject({ build: "picture", render: "picture", image_prompt: "A cup on a porch." });
-    expect(ideasToOptions([idea({ build: "picture", image_prompt: null })])[0].concepts[0].design).toMatchObject({ build: "layout", render: "designed", image_prompt: null });
+    // Every ad carries its prompt to the image model, and nothing of a layout (owner call 2026-11-19).
+    expect(ideasToOptions([idea({ image_prompt: "A cup on a porch." })])[0].concepts[0].design).toEqual({ format: "chat demo", picture: design.picture, image_prompt: "A cup on a porch." });
     expect(ideasToOptions([idea({ cta: "book now" })])[0].concepts[0].draft.cta).toBe("BOOK_NOW");
     const more = ideasToAdditions([idea(), idea({ argument: "New one" })], ["Straight answers"]);
     expect(more.newAngles.map((a) => a.label)).toEqual(["New one"]);
@@ -80,10 +78,10 @@ describe("v2 concept", () => {
 
   it("holds numbers drawn inside the picture to the truth, and only those", () => {
     const research = { sections: { product: { price: "$79" } } };
-    const inPicture = (picture) => concept({ id: "10", design: { ...design, picture } });
+    const inPicture = (image_prompt) => concept({ id: "10", design: { ...design, image_prompt } });
     const invented = (c) => checkV2Concepts([c], research).some((f) => f.includes("nothing about this business says that number"));
     expect(invented(inPicture("A card with rows: 'Watching spend', 'Suggested $20/day shift'."))).toBe(true);
-    expect(invented(inPicture("A price card reading $79 a month."))).toBe(false);
+    expect(invented(inPicture("A price card reading '$79 a month'."))).toBe(false);
   });
 
   it("refuses a rate nothing on file gives, and a customer's words without quote marks", () => {
@@ -95,19 +93,7 @@ describe("v2 concept", () => {
     expect(faults({ primary_text: '"Our last contractor disappeared for two weeks mid-job." We show up daily.' }).some((f) => f.includes("without quotation marks"))).toBe(false);
   });
 
-  it("refuses a board whose photo is one shot", () => {
-    const board = (photo) => checkV2Concepts([concept({ id: "19", design: { ...design, picture: "One product photo turning into a board of 20 ads.", photo } })], {})
-      .some((f) => f.includes("photo is one shot"));
-    expect(board("A single studio shot of a skincare bottle.")).toBe(true);
-    expect(board("A plain shot of the bottle beside a grid of 20 different shots of it.")).toBe(false);
-    expect(checkV2Concepts([concept({ id: "23", design: { ...design, picture: "One photo in, a board of 20 ad creatives out.", photo: null } })], {}).some((f) => f.includes("has no photo"))).toBe(true);
-    expect(checkV2Concepts([concept({ id: "24", design: { ...design, picture: "A grid comparing the agency and Blot, row by row.", photo: null } })], {}).some((f) => f.includes("has no photo"))).toBe(false);
-  });
-
-  it("refuses a comparison whose photo shows one side, and a count spelled out that nothing gives", () => {
-    const one = (picture, photo) => checkV2Concepts([concept({ id: "21", design: { ...design, picture, photo } })], {}).some((f) => f.includes("its photo shows one"));
-    expect(one("Their shoe vs our shoe, split down the middle.", "The Wool Runner on a white seamless background.")).toBe(true);
-    expect(one("Left: a dull shot. Right: the same bottle, shot for ads.", "One photograph holding both shots of the bottle, side by side.")).toBe(false);
+  it("refuses a count spelled out that nothing gives", () => {
     const research = { sections: { facts: { count: 1, how_it_works: ["One crew does the whole job in 6 to 8 weeks."] } } };
     const spelled = (primary_text) => checkV2Concepts([concept({ id: "22", draft: { headline: "h", primary_text, description: "d" } })], research).some((f) => f.includes("a count nothing"));
     expect(spelled("One crew vs five subcontractors.")).toBe(true);
@@ -150,8 +136,8 @@ describe("v2 concept", () => {
     expect(close("Soft wool, no break-in.")).toBe(false);
   });
 
-  it("refuses a dash in the words a picture quotes, never in its note to the designer", () => {
-    const dashed = (picture) => checkV2Concepts([concept({ id: "11", design: { ...design, picture } })], {})
+  it("refuses a dash in the words a picture quotes, never in the rest of its prompt", () => {
+    const dashed = (image_prompt) => checkV2Concepts([concept({ id: "11", design: { ...design, image_prompt } })], {})
       .some((f) => f.includes("words inside the picture"));
     expect(quotedInPicture("A thread: 'Day 12 — cabinets in', 'Day 13, counters'.")).toBe("Day 12 — cabinets in\nDay 13, counters");
     expect(quotedInPicture("A screen reading 'Updated for Meta's changes — current.' Simple.")).toBe("Updated for Meta's changes — current.");
@@ -213,8 +199,9 @@ describe("the build keeps the concept's copy", () => {
     const { ads, fix } = adsFromConcepts({ concepts, angles: [{ label: "Straight answers" }], images, written: [] });
     expect(fix).toBeUndefined();
     expect(ads[0].design.picture).toBe("my dog asleep on the laptop");
-    expect(ads[0].design.photo).toBe("my dog asleep on the laptop");
-    expect(ads[0].picture_direction).toBeNull();
+    // Unwritten yet, so it keeps their words as the direction the build writes it from (writeOpenBoxes).
+    expect(ads[0].design.image_prompt).toBeUndefined();
+    expect(ads[0].picture_direction).toBe("my dog asleep on the laptop");
     expect(ads[0].headline).toBe(concepts[0].draft.headline);
   });
 

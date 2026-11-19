@@ -2,9 +2,9 @@
  * generateOneCreative — draws ONE box's ad for the campaign build (buildCohortCreatives).
  *
  * ⚠️ ONLY AN AD THE ONE WRITER WROTE IS DRAWN (migration item 6, 2026-10-05). The box's v2 angle
- * carries the picture, words and route written together, so the drawing is renderV2Creative and
+ * carries the picture and its words written together, so the drawing is renderV2Creative and
  * nothing else; the old art director, shot rotation and copy pass are gone. A box with no v2 idea
- * comes back `not_written` and the build leaves it open. The owner's own finished image (as-is)
+ * (or one written for the old layout route, with no image prompt) comes back `not_written`. The owner's own finished image (as-is)
  * draws nothing and only gets its copy written.
  *
  * Returns { imageResult, generatedCopy, instruction } or { error }. `instruction` is the exact
@@ -24,7 +24,7 @@ import { generateSingleAd } from "./generateSingleAd";
 import { logEvent } from "@/lib/utils/eventLog";
 import { DEFAULT_AD_IMAGE_ASPECT } from "@/lib/ads/creative/aspectRatio";
 import { fontFamilies } from "@/lib/brand/fontFamilies";
-import { isV2 } from "@/lib/ads/creative/v2/flag";
+import { isDrawable } from "@/lib/ads/creative/v2/flag";
 import { renderV2Creative } from "@/lib/ads/creative/v2/render/renderV2Creative";
 import { objectiveCta } from "@/lib/ads/creative/objectiveCta";
 import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
@@ -80,13 +80,14 @@ async function generateOneCreativeImpl({
     const generatedCopy = await generateSingleAd({ ctx: await ctxPromise, angle, adIndex: Number.isInteger(adIndex) ? adIndex : 0 });
     return { imageResult: { ok: true, url: (productImageUrls || [])[0] || null }, generatedCopy, instruction: null };
   }
-  if (!isV2(angle)) return { error: "not_written" };
+  if (!isDrawable(angle)) return { error: "not_written" };
 
   const resolvedCtx = await ctxPromise;
-  // A picture build's finished ad is looked at against the business's facts (renderV2Creative).
+  // The finished ad is looked at against the business's facts (drawAd).
   const productId = product?.product_id || product?.id || getPlanProduct(plan?.plan_data)?.product_id || null;
-  const research = angle?.design?.build !== "picture" ? null
-    : readResearch(ctx?.conversation, { productId }) || await buildAdProfile({ supabase, userId, brandKit: await buildBrandKit(supabase, userId), productId }).catch(() => null);
+  // A failed read draws anyway: the look then checks the words and the product, without the facts.
+  const research = readResearch(ctx?.conversation, { productId })
+    || await buildBrandKit(supabase, userId).then((brandKit) => buildAdProfile({ supabase, userId, brandKit, productId })).catch(() => null);
   const v2 = await renderV2Creative({
     ad: { ...angle, ...(agreedCopy && { headline: agreedCopy.headline, primary_text: agreedCopy.primary_text, description: agreedCopy.description }) },
     brand: { name: resolvedCtx?.business?.name || null, color: hexes(resolvedCtx?.brand?.visual?.colors)?.[0] || null, fonts: fontFamilies(resolvedCtx?.brand?.visual?.typography) },

@@ -17,7 +17,7 @@ vi.mock("@/lib/billing/usageContext", () => ({ runWithUsageMeter: (_s, fn) => fn
 
 const { generateOneCreative, sameImage } = await import("../generateOneCreative");
 
-const v2Angle = { label: "Half the cost", hook: "Half.", design: { picture: "A receipt torn in half", render: "designed", format: "f" } };
+const v2Angle = { label: "Half the cost", hook: "Half.", design: { picture: "A receipt torn in half", image_prompt: "A receipt torn in half.", format: "f" } };
 const base = { ctx: {}, supabase: {}, userId: "u", plan: { plan_data: { objective: "OUTCOME_SALES" } }, adIndex: 0, creativeCtx: { business: { name: "Acme" } } };
 
 beforeEach(() => {

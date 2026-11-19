@@ -24,7 +24,7 @@ import { z } from "zod";
 export const PICTURES = Object.freeze(["contrast", "problem_moment", "before_after", "payoff_in_use"]);
 
 /**
- * The kinds of picture a creative v2 concept is (creative/v2/designSchema). On that road the
+ * The kinds of picture a creative v2 concept is (creative/v2/ideaSchema `kind`). On that road the
  * concept picks its own picture, so the tag is its format rather than a generator layout.
  */
 export const FORMATS = Object.freeze([
