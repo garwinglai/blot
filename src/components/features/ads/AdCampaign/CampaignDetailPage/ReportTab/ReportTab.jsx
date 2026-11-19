@@ -15,7 +15,7 @@ import ReportFindings from "./ReportFindings";
 import { readFindings } from "@/lib/ads/report/readFindings";
 import ReportSection from "./ReportSection";
 import ReportSummary from "./ReportSummary";
-import { ReportEmpty, AnalysisThinker, AnalysisWriting } from "./ReportStates";
+import { ReportEmpty, AnalysisThinker } from "./ReportStates";
 import ReanalyzeCooldownModal from "./ReanalyzeCooldownModal";
 import { useStreamAutoScroll } from "./useStreamAutoScroll";
 import { formatDateTime } from "@/lib/utils/dateFormat";
@@ -221,10 +221,6 @@ export default function ReportTab({ scrollRef, health, analyzedAt = null, readLo
                     <ReportFullRead body={view.body} visuals={view.visuals} streaming={!!streaming} />
                   </>
                 )}
-                {/* Under the text, so it travels down with it and always marks the frontier.
-                    The auto-scroll keeps it in view unless the owner has scrolled up to read
-                    something — and then it is where they left it, still saying more is coming. */}
-                {hasStreamRead && <AnalysisWriting />}
                 {nothingToShow && !streaming && <p className="text-[13px] text-ink/70">Running as expected. Nothing to flag right now.</p>}
               </div>
             )}

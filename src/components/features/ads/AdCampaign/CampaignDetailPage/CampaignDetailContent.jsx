@@ -1303,6 +1303,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
         <MovesDrawer
           data={moveData}
           streaming={reportStreaming}
+          writing={!!(report.running && (report.stream?.headline || report.stream?.body))}
           refreshing={healthRefreshing}
           analyzedAt={health?.computed_at}
           campaignId={metaIdForFetch}

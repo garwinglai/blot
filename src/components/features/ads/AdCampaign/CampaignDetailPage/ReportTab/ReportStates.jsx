@@ -72,16 +72,21 @@ export function AnalysisThinker({ step = null, freshPages = false }) {
  * done, stuck, or finished a paragraph ago. The thinker covers the wait BEFORE the first word; from
  * the first word to the last there was no signal at all.
  *
- * The caret marks exactly where the next word will land, which is the one thing the moving text
- * cannot say for itself. The words beside it carry the meaning on their own, so a reader who has
- * turned motion off loses nothing.
+ * The words carry the meaning on their own, so a reader who has turned motion off loses nothing.
+ *
+ * ⚠️ IT RIDES ON THE DRAWER'S TOP EDGE (MovesDrawer), NOT UNDER THE TEXT. Under the text it was
+ * below the fold whenever the owner scrolled up to read, which is most of the time a read prints
+ * (owner, 2026-11-19). Pinned to the drawer it is always in view, open or folded, on every tab.
  */
 export function AnalysisWriting() {
   return (
-    <p className="mt-3 flex items-center gap-2 text-[11px] text-slate" aria-live="polite">
-      {/* Same caret as a streaming chat reply — one idea, one shape, wherever Blot is writing. */}
-      <span aria-hidden="true" className="inline-block w-[2px] h-[13px] bg-plum animate-typewriter-caret" />
-      Still writing
+    <p
+      className="flex items-center gap-2 rounded-full border border-slate/15 bg-card px-3 py-1.5 text-[11.5px] font-medium text-slate shadow-[0_4px_14px_-6px_rgba(0,0,0,0.25)]"
+      aria-live="polite"
+    >
+      {/* Same caret as a streaming chat reply: one idea, one shape, wherever Blot is writing. */}
+      <span aria-hidden="true" className="inline-block h-[13px] w-[2px] bg-plum animate-typewriter-caret" />
+      Blot is still writing
     </p>
   );
 }

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ChevronDownIcon } from "@heroicons/react/24/outline";
 import ReportMoves from "../ReportTab/ReportMoves";
 import { topMoveTitle } from "../ReportTab/reportMoveData";
+import { AnalysisWriting } from "../ReportTab/ReportStates";
 import MovesNav from "./MovesNav";
 import { useSectionScroll } from "./useSectionScroll";
 import { useDragHeight } from "./useDragHeight";
@@ -28,7 +29,7 @@ import { useDragHeight } from "./useDragHeight";
  * The top edge drags to set the body's height, and the height holds across tabs since the
  * drawer stays mounted under all three.
  */
-export default function MovesDrawer({ data, streaming, refreshing, analyzedAt, campaignId, onRefresh, onPlatformCta }) {
+export default function MovesDrawer({ data, streaming, writing = false, refreshing, analyzedAt, campaignId, onRefresh, onPlatformCta }) {
   const [open, setOpen] = useState(true);
   const { ref, active, onScroll, scrollTo } = useSectionScroll("actions");
   const drag = useDragHeight();
@@ -55,6 +56,13 @@ export default function MovesDrawer({ data, streaming, refreshing, analyzedAt, c
     <section className={`relative shrink-0 rounded-t-2xl border border-b-0 border-slate/20 bg-sand shadow-[0_-10px_30px_-12px_rgba(0,0,0,0.22)] ${drag.dragging ? "select-none" : ""}`}>
       {/* The brand streak that crosses the top edge now and then (globals.css, drawer-edge-sweep).
           Its own clip box sits over the border so the streak follows the rounded corners. */}
+      {/* While the read prints, the pill sits on the drawer's top edge, so it is in view open or
+          folded however far the owner has scrolled (AnalysisWriting). */}
+      {writing && (
+        <div className="pointer-events-none absolute bottom-full left-6 z-30 mb-2">
+          <AnalysisWriting />
+        </div>
+      )}
       <span aria-hidden="true" className="pointer-events-none absolute -inset-px z-20 overflow-hidden rounded-t-2xl">
         <span className="drawer-edge-sweep absolute left-0 top-0 h-[2px] w-2/5" />
       </span>

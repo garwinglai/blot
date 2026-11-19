@@ -77,4 +77,10 @@ describe("deriveMoves", () => {
     expect(moves.accountCap?.id).toBe("c");
     expect(liveCount).toBe(1);
   });
+
+  it("shows Blot is still writing on its top edge only while the read prints", () => {
+    const data = deriveMoves({ streaming: true });
+    expect(prose(render(data, { streaming: true, writing: true }))).toContain("Blot is still writing");
+    expect(prose(render(data, { streaming: true }))).not.toContain("still writing");
+  });
 });
