@@ -30,6 +30,7 @@ import { recordCheckRejection } from "@/lib/ads/campaignFlow/checkRejections";
 import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
 import { loadCustomerQuotes } from "@/services/brand/businessFacts";
 import { fontFamilies } from "@/lib/brand/fontFamilies";
+import { brandPrimary } from "@/lib/brand/brandStyle";
 import { meterFor } from "@/lib/billing/credits";
 import { emitGeneratedImage } from "./emitGeneratedImage";
 import { wordsTheyAsked } from "@/lib/ads/creative/v3/askedWords";
@@ -40,8 +41,6 @@ import { chatRenderBudget, writerDeadline } from "./turnClock";
 
 export { CHAT_RENDER_BUDGET_MS, chatRenderBudget } from "./turnClock";
 
-/** The kit's primary colour, however it was stored. Pure. */
-export const primaryHex = (c) => c?.primary?.[0]?.hex || (Array.isArray(c) ? (c.find((x) => x?.role === "primary") || c[0])?.hex : null) || null;
 
 // A test run (the chat trial script) sets comped: its cost is recorded and charged to nobody.
 const meterOf = (context) => (kind) => meterFor(context, kind, { comped: Boolean(context.comped) });
@@ -131,7 +130,7 @@ export async function drawChatAds(context, { ideas, product, aspectRatio, resear
     loadCustomerQuotes(context.supabase, { userId: context.userId }).catch(() => []),
   ]);
   const offer = readOfferRecord(context.conversation, { productId: product.productId });
-  const brand = { name: kit.business_name || null, color: primaryHex(kit.colors), fonts: fontFamilies(kit.typography) };
+  const brand = { name: kit.business_name || null, color: brandPrimary(kit.colors), fonts: fontFamilies(kit.typography) };
   const facts = [profile?.sections?.product?.price_display, offer?.offer?.text].filter(Boolean);
   return Promise.all(ideas.map(async (idea) => {
     const ad = ideaToAd(idea);

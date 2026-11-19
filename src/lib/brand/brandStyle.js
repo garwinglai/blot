@@ -35,6 +35,15 @@ export function brandColors(source, limit = 6) {
   return [...new Set(out.map((c) => c.toLowerCase()))].slice(0, limit);
 }
 
+/**
+ * The brand's one color: the kit's primary, else its first, however it was stored. Pure.
+ * One reading, so the ad writer, the chat and the drawing agree on which color is the brand's.
+ */
+export function brandPrimary(source) {
+  const primary = Array.isArray(source) ? source.find((c) => c?.role === "primary") || source[0] : source?.primary?.[0] || source;
+  return brandColors(primary, 1)[0] || null;
+}
+
 /** Font family names out of any of the stored typography shapes. */
 export function brandFonts(source, limit = 4) {
   const out = [];

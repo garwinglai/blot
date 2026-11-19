@@ -9,7 +9,7 @@
  * Nothing is written to the ad here: the cards come back for the approval card, like a single image.
  */
 import { z } from "zod";
-import { writeChatIdeas, primaryHex, chatRenderBudget } from "@/lib/ai/agents/blot/imageTools/makeChatAds";
+import { writeChatIdeas, chatRenderBudget } from "@/lib/ai/agents/blot/imageTools/makeChatAds";
 import { writeAdIdeas } from "@/lib/ads/creative/v2/writeAdIdeas";
 import { renderResearchBlock, RESEARCH_SCOPES } from "@/lib/ads/campaignFlow/prompt/renderResearchBlock";
 import { cardSchema, CAROUSEL_BRIEF } from "@/lib/ads/creative/v2/carousel/carouselIdea";
@@ -21,6 +21,7 @@ import { renderV2Carousel } from "@/lib/ads/creative/v2/carousel/renderV2Carouse
 import { otherAdLines } from "@/lib/ads/creative/v2/reviseAd";
 import { isV2 } from "@/lib/ads/creative/v2/flag";
 import { fontFamilies } from "@/lib/brand/fontFamilies";
+import { brandPrimary } from "@/lib/brand/brandStyle";
 import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
 import { loadCustomerQuotes } from "@/services/brand/businessFacts";
 import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
@@ -118,7 +119,7 @@ export async function regenerateV2Carousel({ supabase, userId, plan, box, creati
   const cardBudgetMs = index == null ? Math.floor((budget - 5000) / 2) : budget - 5000;
   const landed = new Map();
   const out = await renderV2Carousel({
-    idea, brand: { name: brandKit?.business_name || null, color: primaryHex(brandKit?.colors), fonts: fontFamilies(brandKit?.typography) },
+    idea, brand: { name: brandKit?.business_name || null, color: brandPrimary(brandKit?.colors), fonts: fontFamilies(brandKit?.typography) },
     logoUrl, productUrls: product.productUrls || [], facts: [research?.sections?.product?.price_display].filter(Boolean), quotes,
     ctx: context, meter: meter("image"), done: kept, look: index === 0 && oldFirst ? { url: oldFirst, html: looks[0] } : null, cardBudgetMs,
     onCard: async (i, drawn) => {

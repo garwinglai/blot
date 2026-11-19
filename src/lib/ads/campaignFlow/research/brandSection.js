@@ -10,6 +10,7 @@
  * angles were being copied from the pain points verbatim. See deriveBrandFeedstock.
  */
 import { getIndustryByLabel } from "@/playbooks/industriesMeta";
+import { brandPrimary } from "@/lib/brand/brandStyle";
 
 /**
  * Meta's special ad categories as this industry sees them: the ones it always carries, and
@@ -64,10 +65,13 @@ export function buildBrandSection(brandKit) {
     off_limits: rules(kit.restricted_topics, 8),
   };
 
+  // The brand's color, so every ad drawn for it carries it (owner call 2026-11-19).
+  const look = { color: brandPrimary(kit.colors) };
+
   const missing = [];
   if (!business.description) missing.push("business_description");
   if (!buyer.who) missing.push("buyer");
   if (!voice.examples.length && !voice.tone.length) missing.push("voice");
 
-  return { found: Boolean(brandKit), business, buyer, voice, special_ad_categories: specialAdCategoriesFor(business.industry), missing };
+  return { found: Boolean(brandKit), business, buyer, voice, look, special_ad_categories: specialAdCategoriesFor(business.industry), missing };
 }

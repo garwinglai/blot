@@ -30,6 +30,8 @@ function productGap(product, facts) {
   return "  Nothing on file describes this product itself beyond its name and price, so the ad shows it as it looks and claims nothing about it that a line below does not say.";
 }
 
+const brandColorLine = (brand) => (brand?.look?.color ? `Brand color: ${brand.look.color}` : null);
+
 export function renderClientBlock(sections) {
   const { brand = {}, facts = {}, product, page } = sections || {};
   const b = brand.business || {};
@@ -39,6 +41,7 @@ export function renderClientBlock(sections) {
   return [
     `[THE CLIENT] ${b.name || "This business"}${b.industry ? ` (${b.industry})` : ""}`,
     b.description ? `  ${b.description}` : null,
+    brandColorLine(brand),
     productLines(product),
     block("About this product:", facts.about_product),
     productGap(product, facts),
@@ -74,6 +77,7 @@ export function renderClientSummary(sections) {
   return [
     `[THE CLIENT] ${b.name || "This business"}${b.industry ? ` (${b.industry})` : ""}`,
     b.description ? `  ${b.description}` : null,
+    brandColorLine(brand),
     brand.buyer?.who ? `THE BUYER, in the owner's words: ${brand.buyer.who}` : null,
     v.words_to_avoid?.length ? `Never use: ${v.words_to_avoid.join(", ")}.` : null,
     v.off_limits?.length ? `Off-limits: ${v.off_limits.join("; ")}.` : null,

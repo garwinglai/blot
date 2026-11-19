@@ -15,10 +15,11 @@ import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
 import { buildAdProfile } from "@/lib/ads/creative/v2/adProfile";
 import { reviseAd, otherAdLines } from "@/lib/ads/creative/v2/reviseAd";
 import { renderV2Creative } from "@/lib/ads/creative/v2/render/renderV2Creative";
-import { ideaToAd, primaryHex, chatRenderBudget } from "@/lib/ai/agents/blot/imageTools/makeChatAds";
+import { ideaToAd, chatRenderBudget } from "@/lib/ai/agents/blot/imageTools/makeChatAds";
 import { writerDeadline } from "@/lib/ai/agents/blot/imageTools/turnClock";
 import { buildBrandKit } from "@/lib/brand/buildBrandKit";
 import { fontFamilies } from "@/lib/brand/fontFamilies";
+import { brandPrimary } from "@/lib/brand/brandStyle";
 import { getPlanProductForCreative } from "@/lib/ads/plan/planAccessors";
 import { currentCopyValue } from "@/lib/ads/cohortDraft/rowBaseline";
 import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
@@ -97,7 +98,7 @@ export async function regenerateV2({ supabase, userId, plan, box, creatives = []
   const [logoUrl, quotes] = await Promise.all([resolveBrandLogoUrl(supabase, userId).catch(() => null), loadCustomerQuotes(supabase, { userId }).catch(() => [])]);
   const price = research?.sections?.product?.price_display || null;
   const out = await renderV2Creative({
-    ad: { ...ad, hook }, brand: { name: brandKit?.business_name || null, color: primaryHex(brandKit?.colors), fonts: fontFamilies(brandKit?.typography) },
+    ad: { ...ad, hook }, brand: { name: brandKit?.business_name || null, color: brandPrimary(brandKit?.colors), fonts: fontFamilies(brandKit?.typography) },
     logoUrl, productUrls, facts: [price].filter(Boolean), quotes, ctx: { ...(ctx || {}), userId, supabase }, aspectRatio: "4:5",
     meter: meter("image"), budgetMs: chatRenderBudget(ctx), reference: reference && { url: reference.url, mode: reference.mode }, research,
   });
