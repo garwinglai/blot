@@ -64,10 +64,12 @@ export function photoPrompt(ad, withProduct, person = false) {
   // A person's photo (a headshot the owner gave) keeps their face and likeness, not a product's.
   const lead = !withProduct ? "" : person ? "Feature the person from the reference image, their face and likeness exactly as they look. " : "Use the product from the reference image exactly as it looks. ";
   const photo = ad.design.photo || ad.design.picture;
-  // The look comes from the idea's own photo line; this asks only that it reads as a real photograph.
-  // Positive and short: a named failure in an image prompt summons it (feedback 2026-09).
+  // ⚠️ THE LOOK IS THE IDEA'S OWN PHOTO LINE, NOTHING APPENDED (owner dogfood 2026-11-18). A tail asking
+  // for "the small imperfections of the moment" was taken literally: floating dust, a light leak,
+  // scuffed product, grimy walls and HDR contrast, which read as more AI, not less. A named flaw
+  // summons it (feedback 2026-09); only what code must guarantee is added here.
   const screens = DEVICE.test(photo) ? " Every screen in it is switched off and dark." : "";
-  return `${lead}${photo} A real photograph, with real textures, real light and the small imperfections of the moment.${screens} No text, words or logos anywhere.`;
+  return `${lead}${photo}${screens} No text, words or logos anywhere.`;
 }
 
 export async function photoFor({ ad, brand, productUrls, ctx, aspectRatio, meter, person = false }) {

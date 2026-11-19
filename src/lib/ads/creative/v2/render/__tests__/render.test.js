@@ -12,7 +12,7 @@ describe("creative v2 render", () => {
 
   it("asks the image model for a photograph with no words, the product locked when there is one", () => {
     expect(photoPrompt(ad(), true)).toMatch(/^Use the product from the reference image/);
-    expect(photoPrompt(ad(), false)).toBe("A bedroom at dawn. A real photograph, with real textures, real light and the small imperfections of the moment. No text, words or logos anywhere.");
+    expect(photoPrompt(ad(), false)).toBe("A bedroom at dawn. No text, words or logos anywhere.");
   });
 
   it("gives the layout the ad's words, one brand color, and the measured fault on a rewrite", () => {
