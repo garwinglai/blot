@@ -92,7 +92,7 @@ async function main() {
       const c = run.contract[r.who];
       const ranks = grades.map((g) => g.find((x) => x.who === r.who)?.best_for_owner_rank).join("/");
       const misses = grades.map((g) => g.find((x) => x.who === r.who)?.missed_points.length).join("/");
-      console.log(`  ${r.who.padEnd(6)} rank ${ranks}  misses ${misses}  verdict ${c.verdictChars}ch  body ${c.bodyChars}ch  offList ${c.offListHeadings.length}  inOrder ${c.inOrder}  health ${r.read.composite_health}`);
+      console.log(`  ${r.who.padEnd(6)} rank ${ranks}  misses ${misses}  verdict ${c.verdictChars}ch  body ${c.bodyChars}ch  findings ${c.findingsFormat ? c.findings.length : "no"}  health ${r.read.composite_health}`);
     }
     fs.writeFileSync(path.join(outDir, refreshNew ? "compare-live-refresh.json" : "compare-live.json"), JSON.stringify(out, null, 2));
   }

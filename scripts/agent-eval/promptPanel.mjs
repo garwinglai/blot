@@ -5,21 +5,19 @@
 
 import { z } from "zod";
 
-const SPINE = ["## Can you trust this", "## What it's costing", "## Where it's leaking", "## Against your plan", "## Which ads are working", "## Since your last changes"];
-
+import { readFindings } from "@/lib/ads/report/readFindings";
 
 /** Deterministic contract checks: what the code downstream needs from any read. */
 export function contract(read, splitRead) {
   // A saved read already has its verdict lifted into `headline` (reason.js coerce).
-  const headline = read.headline || splitRead(read.body || "").headline;
-  const headings = [...(read.body || "").matchAll(/^## .+$/gm)].map((m) => m[0].trim());
-  const offList = headings.filter((h) => !SPINE.includes(h));
-  const order = headings.filter((h) => SPINE.includes(h)).map((h) => SPINE.indexOf(h));
+  const split = read.headline ? { headline: read.headline, body: read.body || "" } : splitRead(read.body || "");
+  const parsed = readFindings(split.body);
   return {
-    verdict: headline || null,
-    verdictChars: (headline || "").length,
-    offListHeadings: offList,
-    inOrder: order.every((v, i) => i === 0 || v > order[i - 1]),
+    verdict: split.headline || null,
+    verdictChars: (split.headline || "").length,
+    // Findings format: null means the body is an essay (the old prompt) or drifted off format.
+    findingsFormat: parsed != null,
+    findings: parsed ? parsed.findings.map((f) => `${f.topic}/${f.severity}: ${f.point}`) : [],
     bodyChars: (read.body || "").length,
     recs: (read.recommendations || []).map((r) => `${r.urgency}: ${r.title}`),
     advisories: (read.advisories || []).map((a) => `${a.kind}: ${a.title}`),
@@ -35,7 +33,7 @@ const PanelSchema = z.object({
   })),
 });
 
-const PANEL = `Three analysts each wrote a read of the same ad campaign on the same day, from the same data. You are judging them for an owner-operator spending real money who has a few minutes to read.
+const PANEL = `Three analysts each wrote a read of the same ad campaign on the same day, from the same data. You are judging them for an owner-operator spending real money who has a few minutes to read. Each read sits under blocks the report draws from the same data: spend, results and cost per result, results by day, the funnel table against normal bands, which rates beat or miss their band, and the landing page fixes as cards on the owner's board. A read that leaves those numbers to the blocks is not missing them. Some reads are an essay and some are a short list of findings, each with a one-line point and a few sentences of why; judge what each tells the owner, not its shape or length.
 
 For each read:
 1. missed_points: decision points that BOTH of the other two reads make and this one does not. A decision point changes what the owner does or how soon: a move, its urgency, a new problem, money at risk, a call that can now be made. Extra detail or explanation is not a decision point. Only list a point if both others make it.
@@ -49,6 +47,7 @@ export async function panel(reads, { meter, generateObjectWithFallback }) {
     written_read: r.read.body, verdict: r.read.composite_health, recommendations: r.read.recommendations, advisories: r.read.advisories,
   }, null, 2)}`)].join("\n\n");
   const { object } = await generateObjectWithFallback("analysis", { schema: PanelSchema, messages: [{ role: "user", content }], maxOutputTokens: 6000, meter });
-  return object.reads.map((g) => ({ ...g, who: order[labels.indexOf(g.label)]?.who }));
+  // The model answers "READ X" as often as "X", and the exact match dropped those grades.
+  return object.reads.map((g) => ({ ...g, who: order[labels.indexOf(String(g.label).replace(/^READ\s+/i, "").trim())]?.who }));
 }
 

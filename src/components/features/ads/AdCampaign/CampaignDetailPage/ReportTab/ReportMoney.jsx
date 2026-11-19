@@ -1,6 +1,7 @@
 "use client";
 
 import { readReportMoney } from "@/lib/ads/report/readReportMoney";
+import ReportSection from "./ReportSection";
 
 /**
  * Where the money went and what came back.
@@ -21,13 +22,12 @@ export default function ReportMoney({ facts }) {
   if (!m) return null;
 
   return (
-    <section className="mt-6">
-      <h3 className="text-[13px] font-semibold text-ink">Where your money went, and what came back</h3>
-      <div className="mt-3 flex flex-col gap-2">
+    <ReportSection title="Spend and results">
+      <div className="flex flex-col gap-2">
         {m.shape === "revenue" ? <RevenueBars m={m} /> : <CountBars m={m} />}
       </div>
       <Note m={m} />
-    </section>
+    </ReportSection>
   );
 }
 
@@ -111,6 +111,13 @@ function Note({ m }) {
       <p className="mt-2.5 text-[12.5px] leading-relaxed text-ink">
         {verdict} Whether the business made money depends on your margin, which is not linked yet.
         Add it once and both blank bars fill in, here and on every future read.
+      </p>
+    );
+  }
+  if (m.countsDisagree) {
+    return (
+      <p className="mt-2.5 text-[12.5px] leading-relaxed text-slate">
+        The {m.resultNoun} count doesn&apos;t add up yet (see below), so this cost per {m.resultNoun.replace(/s$/, "")} isn&apos;t reliable.
       </p>
     );
   }

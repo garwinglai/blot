@@ -57,9 +57,22 @@ describe("the recommendation board", () => {
    */
   it("keeps all three controls on every open move", () => {
     const text = prose(render({ executable }));
-    expect(text).toContain("Next");
+    expect(text).toContain("Do it for me");
     expect(text).toContain("Not now");
     expect(text).toContain("Ask Blot");
+  });
+
+  /**
+   * ⚠️ THE MAIN BUTTON SAYS WHO DOES THE WORK. Owner's call, 2026-11-18: a move Blot can make on
+   * Meta is "Do it for me"; a fix off Meta (the page, the pixel) is the owner's to make, so its
+   * main button records that they made it. "Next" on both promised the same help for both.
+   */
+  it("lets the owner mark an off-Meta fix done, and never offers to do it for them", () => {
+    const ledger = [{ id: "l1", kind: "manual_task", status: "open", title: "Reconcile the ad price with the page", created_at: "2026-10-08T10:00:00Z", signal_data: { priority_rank: 1 } }];
+    const text = prose(render({ ledger }));
+    expect(text).toContain("Mark done");
+    expect(text).not.toContain("Do it for me");
+    expect(text).not.toContain("Next");
   });
 
   it("renders nothing at all when there is no live move and no history", () => {

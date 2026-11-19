@@ -121,7 +121,7 @@ export default function ReportActionItem({ action, campaignId, onStatusChange, o
             onClick={handleNextSteps}
             className="inline-flex items-center gap-1 rounded-md bg-plum px-2.5 py-1.5 text-[12px] font-medium text-paper transition-colors hover:bg-plum/90"
           >
-            Next
+            Do it for me
             <ArrowRightIcon className="w-3.5 h-3.5" />
           </button>
           <button

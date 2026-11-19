@@ -13,10 +13,6 @@ import { patchLedger } from "./ledgerApi";
 // rides into chat. An OPEN question renders as ReportQuestionItem instead, which answers in place.
 // This card still draws a question once it is answered or passed on.
 
-// What the owner's message bubble reads: a short question plus the card title (see withTopic).
-// The card sends ledgerItemId, so the route already hands Blot the title, detail and signal data.
-// A short opener also gets a short answer.
-const SEED = "Okay, I'm ready. What's next?";
 
 export default function ReportLedgerItem({ item, campaignId, onStatusChange, ordinal = null }) {
   const { openPanel } = useWorkspace();
@@ -60,7 +56,6 @@ export default function ReportLedgerItem({ item, campaignId, onStatusChange, ord
   // Open the pinned chat seeded for THIS item so Blot works the exact ledger row (it resolves
   // item.id and records the outcome there), with ledgerItemId so the tool knows which row to update.
   const open = (text, intent) => sendToBlot({ text, campaignId, ledgerItemId: item.id, intent });
-  const handlePrimary = () => open(withTopic(SEED, item.title), "proceed");
   const handleChat = () => {
     setConfirmOpen(false);
     open(withTopic(
@@ -114,7 +109,9 @@ export default function ReportLedgerItem({ item, campaignId, onStatusChange, ord
   return (
     <div className="flex gap-2.5">
       {/* ⚠️ The tick outranks the number: a check-off is a control, an ordinal is a label. */}
-      {canTick || !ordinal || state !== "open"
+      {/* Open, the number shows its rank and "Mark done" is the control. Done, the tick takes the
+          number's place and stays clickable so the owner can undo their own tick. */}
+      {state !== "open" || !ordinal
         ? <MoveIcon state={state} label={item.title} busy={loading} onToggle={canTick ? handleToggleDone : null} />
         : <MoveOrdinal n={ordinal} />}
       <div className="flex-1 min-w-0">
@@ -128,7 +125,7 @@ export default function ReportLedgerItem({ item, campaignId, onStatusChange, ord
           <ResolvedFooter state={state} at={resolvedAt} onAskBlot={handleChat} />
         ) : (
           <>
-            {/* Its own line. The Next / Not now / Ask Blot row is already as wide as a 300px card allows. */}
+            {/* Its own line. The Mark done / Not now / Ask Blot row is already as wide as a 300px card allows. */}
             {pageAuditId && (
               <button
                 type="button"
@@ -140,13 +137,17 @@ export default function ReportLedgerItem({ item, campaignId, onStatusChange, ord
               </button>
             )}
             <div className="mt-2.5 flex items-center gap-1">
+              {/* ⚠️ MARK DONE, NOT "NEXT". This is a fix off Meta (the page, the pixel, the offer) that
+                  only the owner can make, so the main button records that they made it. A button that
+                  opened chat promised Blot would do work it cannot do. Ask Blot still opens the chat
+                  for help with how. */}
               <button
                 type="button"
-                onClick={handlePrimary}
-                className="inline-flex items-center gap-1 rounded-md bg-plum px-2.5 py-1 text-[12px] font-medium text-paper transition-colors hover:bg-plum/90"
+                onClick={handleToggleDone}
+                disabled={loading}
+                className="inline-flex items-center gap-1 rounded-md bg-plum px-2.5 py-1 text-[12px] font-medium text-paper transition-colors hover:bg-plum/90 disabled:opacity-60"
               >
-                Next
-                <ArrowRightIcon className="w-3.5 h-3.5" />
+                Mark done
               </button>
               <button
                 type="button"

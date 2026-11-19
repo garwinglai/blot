@@ -24,7 +24,7 @@ describe("the report while Blot analyzes", () => {
   it("keeps the checklist alone while the numbers are ready but the read has not started", () => {
     const html = render({ running: true, error: null, stream: { headline: null, body: "", facts: { funnel: {} }, step: "pages" } });
     expect(html).toContain("Checking your landing page");
-    expect(html).not.toContain("Blot&#x27;s full read");
+    expect(html).not.toContain("The full analysis");
   });
 
   it("prints the report once the read starts", () => {
@@ -35,5 +35,23 @@ describe("the report while Blot analyzes", () => {
 
   it("shows the stored report when nothing is running", () => {
     expect(render(idle)).toContain("The old verdict from yesterday.");
+  });
+});
+
+describe("the read's two shapes", () => {
+  const withBody = (body) => ({ ...health, signals: { break_even: { headline: "Verdict.", body } } });
+  const idle = { running: false, stream: null, error: null };
+
+  it("draws a findings read as rows under What Blot found", () => {
+    const html = renderToStaticMarkup(h(ReportTab, { health: withBody("## Tracking · problem\n**The lead event fires on page views.** Check it."), moveData: { alerts: [] }, report: idle }));
+    expect(html).toContain("What Blot found");
+    expect(html).toContain("The lead event fires on page views.");
+    expect(html).not.toContain("The full analysis");
+  });
+
+  it("keeps an old essay in the folded full analysis", () => {
+    const html = renderToStaticMarkup(h(ReportTab, { health: withBody("## Can you trust this\nTwo things."), moveData: { alerts: [] }, report: idle }));
+    expect(html).toContain("The full analysis");
+    expect(html).not.toContain("What Blot found");
   });
 });

@@ -16,6 +16,8 @@
  */
 
 /** A stage's rate is stored as a ratio (0.0284); the table shows a percentage. */
+import { readTrust, isDeliveryStage, mayJudge } from "./readTrust";
+
 const asPct = (ratio) => (typeof ratio === "number" && Number.isFinite(ratio) ? ratio * 100 : null);
 const num = (n) => (typeof n === "number" && Number.isFinite(n) ? n : null);
 
@@ -42,24 +44,30 @@ export function readReportFunnel(facts) {
   const band = (key) => metrics.find((m) => m?.key === key) || null;
   const arrival = facts?.funnel?.page_arrival || null;
 
+  const trust = readTrust(facts);
   const rows = stages.map((s, i) => {
     const pct = asPct(s?.rate);
+    // Over 100% only because Meta credits a step to an earlier click. A percentage there reads as
+    // a result, so the step says what happened in words instead.
+    const overflow = s?.more_than_inflow === true;
     return {
       key: s?.key || `stage_${i}`,
       label: s?.label || "",
       count: num(s?.count),
       // The first step has no rate: everyone who saw the ad is where the funnel starts.
-      ratePct: i === 0 ? null : pct,
+      ratePct: i === 0 || overflow ? null : pct,
+      overflow,
       normal: normalFor(s, band, arrival),
-      // Only stated when a band exists to state it against, so a step with no comparison
-      // reads as "no view" rather than as "fine".
-      standing: standingFor(s, pct, band, arrival),
+      // Only stated when a band exists to state it against AND the data can carry a judgment, so
+      // a step with no comparison reads as "no view" rather than as "fine".
+      standing: overflow || !mayJudge(trust, isDeliveryStage(s?.key)) ? null : standingFor(s, pct, band, arrival),
     };
   });
 
   return {
     rows,
     takeaway: takeawayFor(facts, arrival),
+    caution: cautionFor(trust, stages),
     basisLabel: facts?.benchmarks?.basis_label || null,
   };
 }
@@ -105,4 +113,20 @@ function takeawayFor(facts, arrival) {
   const wasted = num(arrival.excess_wasted_cents);
   const money = wasted ? ` That is about $${(wasted / 100).toFixed(2)} of clicks you paid for and lost.` : "";
   return `${clicks} people clicked and ${views} arrived.${money}`;
+}
+
+/**
+ * The line that stops the owner reading a number the data cannot carry yet. Counts that contradict
+ * each other come first: they break the result numbers however long the campaign runs.
+ */
+function cautionFor(trust, stages) {
+  if (trust.countsDisagree) {
+    const noun = (stages[stages.length - 1]?.label || "result").toLowerCase();
+    return `These counts don't add up: ${trust.countsDisagree}. The ${noun} event is likely firing on the wrong step, so ${noun} can't be trusted yet. Clicks and page views are fine to read.`;
+  }
+  if (!trust.deliveryReadable) {
+    const when = trust.deliveryDays ? ` About ${trust.deliveryDays} more ${trust.deliveryDays === 1 ? "day" : "days"} of delivery.` : "";
+    return `Too early to compare with normal.${when}`;
+  }
+  return null;
 }

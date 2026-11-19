@@ -77,7 +77,7 @@ async function main() {
       const c = day.contract[r.who];
       const ranks = grades.map((g) => g.find((x) => x.who === r.who)?.best_for_owner_rank).join("/");
       const misses = grades.map((g) => g.find((x) => x.who === r.who)?.missed_points.length).join("/");
-      console.log(`  ${r.who.padEnd(6)} rank ${ranks || "-"}  misses ${misses || "-"}  verdict ${c.verdictChars}ch  body ${c.bodyChars}ch  offList ${c.offListHeadings.length}  inOrder ${c.inOrder}`);
+      console.log(`  ${r.who.padEnd(6)} rank ${ranks || "-"}  misses ${misses || "-"}  verdict ${c.verdictChars}ch  body ${c.bodyChars}ch  findings ${c.findingsFormat ? c.findings.length : "no"}`);
     }
   }
   fs.writeFileSync(path.join(fromDir, `compare-${tag}.json`), JSON.stringify(out, null, 2));

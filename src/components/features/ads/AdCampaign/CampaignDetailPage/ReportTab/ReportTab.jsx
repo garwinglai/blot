@@ -2,7 +2,7 @@
 
 import { InformationCircleIcon } from "@heroicons/react/24/outline";
 import Tooltip from "@/components/ui/Tooltip";
-import ReportBody from "./ReportBody";
+import ReportFullRead from "./ReportFullRead";
 import ReportFunnel from "./ReportFunnel";
 import ReportMoney from "./ReportMoney";
 import ReportTrend from "./ReportTrend";
@@ -11,6 +11,9 @@ import PriorKnowledge from "../PriorKnowledge";
 import MorningCheckNote from "./MorningCheckNote";
 import ReportAlerts from "./ReportAlerts";
 import ReportLandingPage from "./ReportLandingPage";
+import ReportFindings from "./ReportFindings";
+import { readFindings } from "@/lib/ads/report/readFindings";
+import ReportSection from "./ReportSection";
 import { ReportEmpty, AnalysisThinker, AnalysisWriting } from "./ReportStates";
 import ReanalyzeCooldownModal from "./ReanalyzeCooldownModal";
 import { useStreamAutoScroll } from "./useStreamAutoScroll";
@@ -31,7 +34,7 @@ const NUM_SPLIT = /(\$[\d,]+(?:\.\d+)?|\d+(?:\.\d+)?%|\d+(?:\.\d+)?x)/g;
 const isNum = (s) => /^(?:\$[\d,]+(?:\.\d+)?|\d+(?:\.\d+)?%|\d+(?:\.\d+)?x)$/.test(s);
 function withHighlights(text) {
   if (!text) return text;
-  return text.split(NUM_SPLIT).map((part, i) => (isNum(part) ? <strong key={i} className="font-medium text-ink">{part}</strong> : part));
+  return text.split(NUM_SPLIT).map((part, i) => (isNum(part) ? <strong key={i} className="font-bold text-ink">{part}</strong> : part));
 }
 
 // The read comes from the live stream while analyzing, or persisted health afterward.
@@ -148,21 +151,24 @@ export default function ReportTab({ scrollRef, health, analyzedAt = null, readLo
         a board of actions with nothing saying how the campaign is doing or when it was last
         read. One glance should answer both before anything else.
       */}
-      {!readLoading && <ReportVerdict grade={view.compositeHealth} analyzedAt={analyzedAt} />}
       {/*
-        ⚠️ THE READ'S OPENING LINE IS THE VERDICT IN A SENTENCE, so it is set as one. It used to
-        sit at 13px under a heading called "Blot's report", below the whole action board, which
-        is where a summary goes to be skipped.
+        ⚠️ THE READ'S OPENING LINE IS THE VERDICT IN A SENTENCE, so it is the biggest type on the
+        page, under its own "Quick summary" title with the grade and date riding the title's edge.
+        At 17.5px medium it sat too close to the body to scan, and the page had no title at all.
       */}
-      {!readLoading && view.headline && (
-        <p className="mt-3 max-w-[60ch] text-[17.5px] font-medium leading-normal text-ink">
-          {withHighlights(view.headline)}
-        </p>
+      {!readLoading && view.headline ? (
+        <ReportSection first title="Quick summary" aside={<ReportVerdict grade={view.compositeHealth} analyzedAt={analyzedAt} />}>
+          <p className="max-w-[58ch] text-[20px] font-semibold leading-[1.4] tracking-tight text-ink">
+            {withHighlights(view.headline)}
+          </p>
+        </ReportSection>
+      ) : (
+        !readLoading && <ReportVerdict grade={view.compositeHealth} analyzedAt={analyzedAt} />
       )}
       {/* A quiet morning writes no new read, so today's check rides above the read it checked. */}
       {!readLoading && !streaming && !historicalAt && <MorningCheckNote checks={health?.morningChecks} />}
 
-      <div className="mt-8 min-w-0">
+      <div className="mt-2 min-w-0">
         {historicalAt && (
           <div className="mb-4 flex items-center justify-between gap-2 rounded-lg border border-slate/12 bg-slate/[0.03] px-3 py-2">
             <span className="text-[12px] text-slate">Viewing your analysis from {formatDateTime(historicalAt)}</span>
@@ -185,7 +191,7 @@ export default function ReportTab({ scrollRef, health, analyzedAt = null, readLo
                 <AnalysisThinker step={stream.step} freshPages={!!stream.refreshPages} />
               </div>
             ) : (
-              <div className="mt-7">
+              <div>
                 {alerts.length > 0 && (
                   <div className="mb-6">
                     <ReportAlerts alerts={alerts} />
@@ -205,18 +211,20 @@ export default function ReportTab({ scrollRef, health, analyzedAt = null, readLo
                 <ReportTrend facts={view.facts} />
                 <ReportFunnel facts={view.facts} />
                 <ReportSignals facts={view.facts} />
-                <ReportLandingPage pages={view.landingPages} />
                 {/*
-                  ⚠️ THE PROSE COMES LAST, UNDER ITS OWN NAME. The figures are the report; the
-                  written read is Blot's argument about them, and an owner who wants the argument
-                  is looking for it rather than scrolling past it to reach the numbers.
+                  ⚠️ FINDINGS, OR THE OLD ESSAY. Reads written since 2026-11-18 are three to five
+                  findings, drawn as rows, with the page as one of them. Older reads are a six-section
+                  essay that readFindings declines, so they keep the page section and the folded read
+                  they were written for.
                 */}
-                {view.body && (
-                  <h2 className="mt-9 text-[13px] font-semibold uppercase tracking-[0.06em] text-slate">
-                    Blot&apos;s full read
-                  </h2>
+                {readFindings(view.body) ? (
+                  <ReportFindings body={view.body} visuals={view.visuals} landingPages={view.landingPages} streaming={!!streaming} />
+                ) : (
+                  <>
+                    <ReportLandingPage pages={view.landingPages} />
+                    <ReportFullRead body={view.body} visuals={view.visuals} streaming={!!streaming} />
+                  </>
                 )}
-                <ReportBody body={view.body} visuals={view.visuals} />
                 {/* Under the text, so it travels down with it and always marks the frontier.
                     The auto-scroll keeps it in view unless the owner has scrolled up to read
                     something — and then it is where they left it, still saying more is coming. */}

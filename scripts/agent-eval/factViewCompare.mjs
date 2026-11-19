@@ -79,7 +79,7 @@ async function main() {
       const c = contract(r.read, splitRead);
       const ranks = grades.map((g) => g.find((x) => x.who === r.who)?.best_for_owner_rank).join("/");
       const misses = grades.map((g) => g.find((x) => x.who === r.who)?.missed_points.length).join("/");
-      console.log(`  ${r.who.padEnd(9)} rank ${ranks}  misses ${misses}  body ${c.bodyChars}ch  inOrder ${c.inOrder}  health ${r.read.composite_health}`);
+      console.log(`  ${r.who.padEnd(9)} rank ${ranks}  misses ${misses}  body ${c.bodyChars}ch  findings ${c.findingsFormat ? c.findings.length : "no"}  health ${r.read.composite_health}`);
     }
   }
   console.log(`\n[views] done, $${(await spentSince(admin, runStart)).toFixed(2)}`);

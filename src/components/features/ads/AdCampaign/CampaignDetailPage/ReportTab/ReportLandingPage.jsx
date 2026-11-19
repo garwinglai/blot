@@ -5,6 +5,7 @@ import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { presentVerdict, effortLabel, groupBySeverity } from "@/components/features/platform/panels/LandingPanel/auditPresentation";
 import { hostOf } from "@/lib/utils/webUrl";
 import { ageInWords } from "@/lib/utils/ageInWords";
+import ReportSection from "./ReportSection";
 
 /**
  * The page the money lands on, inside the campaign report.
@@ -35,14 +36,13 @@ export default function ReportLandingPage({ pages = [] }) {
   if (!pages?.length) return null;
 
   return (
-    <div className="mt-8 border-t border-slate/10 pt-6">
-      <h3 className="text-[14px] font-semibold text-ink">{pages.length > 1 ? "The pages the ads land on" : "The page the ads land on"}</h3>
-      <div className="mt-4 space-y-7">
+    <ReportSection title={pages.length > 1 ? "Landing pages" : "Landing page"}>
+      <div className="space-y-7">
         {pages.map((page) => (
           <Page key={page.audit_id} page={page} onOpen={() => openPanel("landing", { auditId: page.audit_id, auditOnly: true })} />
         ))}
       </div>
-    </div>
+    </ReportSection>
   );
 }
 
@@ -69,7 +69,10 @@ function Page({ page, onOpen }) {
       </p>
 
       <p className={`mt-2.5 text-[13px] font-medium ${TONE[verdict?.tone] || "text-ink"}`}>{verdict?.label}</p>
-      {page.summary && <p className="mt-1 text-[13px] text-ink/75 leading-relaxed">{page.summary}</p>}
+      {/* ⚠️ THE SUMMARY ONLY STANDS IN FOR MISSING FINDINGS. It is a paragraph that restates the
+          numbered fixes under it, which made this the densest block on the page. The Landing
+          panel behind the button still shows it in full. */}
+      {page.summary && !groups.length && <p className="mt-1 text-[13px] text-ink/75 leading-relaxed">{page.summary}</p>}
 
       {groups.map((group) => (
         <div key={group.severity} className="mt-4">

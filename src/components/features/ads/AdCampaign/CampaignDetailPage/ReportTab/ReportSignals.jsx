@@ -1,6 +1,7 @@
 "use client";
 
 import { readReportSignals } from "@/lib/ads/report/readReportSignals";
+import ReportSection from "./ReportSection";
 
 /**
  * Two short lists: what is beating its band and what is missing it.
@@ -17,10 +18,12 @@ export default function ReportSignals({ facts }) {
   if (!read) return null;
 
   return (
-    <section className="mt-6 grid gap-5 @min-[520px]:grid-cols-2">
-      <List title="Working well" rows={read.working} tone="sage" />
-      <List title="Needs adjustment" rows={read.needsWork} tone="apricot" />
-    </section>
+    <ReportSection title="Against normal">
+      <div className="grid gap-5 @min-[520px]:grid-cols-2">
+        <List title="Working well" rows={read.working} tone="sage" />
+        <List title="Needs adjustment" rows={read.needsWork} tone="apricot" />
+      </div>
+    </ReportSection>
   );
 }
 

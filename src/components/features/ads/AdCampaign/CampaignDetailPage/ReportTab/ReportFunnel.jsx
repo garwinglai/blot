@@ -1,6 +1,7 @@
 "use client";
 
 import { readReportFunnel } from "@/lib/ads/report/readReportFunnel";
+import ReportSection from "./ReportSection";
 
 /**
  * Where people drop off: every step of the funnel, drawn from the fact sheet the analysis
@@ -27,15 +28,10 @@ export default function ReportFunnel({ facts }) {
   if (!read) return null;
 
   return (
-    <section className="mt-6">
-      <h3 className="text-[13px] font-semibold text-ink">Where people drop off</h3>
-      <p className="mt-1 text-[12px] leading-relaxed text-slate">
-        Each step against what it normally does.
-      </p>
-
+    <ReportSection title="Where people drop off" note="Each step against what it normally does.">
       {/* Its own scroller: a four-column table cannot shrink to a narrow panel, and the page
           body must never scroll sideways. */}
-      <div className="mt-3 overflow-x-auto">
+      <div className="overflow-x-auto">
         <table className="w-full min-w-[380px] border-collapse">
           <thead>
             <tr>
@@ -53,7 +49,9 @@ export default function ReportFunnel({ facts }) {
                   {r.count == null ? "" : r.count.toLocaleString()}
                 </td>
                 <td className="py-2 pl-2 text-right text-[12.5px] tabular-nums text-ink">
-                  {r.ratePct == null ? (
+                  {r.overflow ? (
+                    <span className="text-slate">more than came in</span>
+                  ) : r.ratePct == null ? (
                     <span className="text-slate">everyone starts here</span>
                   ) : (
                     <span className="inline-flex items-center gap-1.5">
@@ -73,9 +71,12 @@ export default function ReportFunnel({ facts }) {
         </table>
       </div>
 
+      {read.caution && (
+        <p className="mt-3 rounded-md bg-amber/12 px-3 py-2 text-[12.5px] leading-relaxed text-amber-deep">{read.caution}</p>
+      )}
       {read.takeaway && <p className="mt-2.5 text-[12.5px] leading-relaxed text-ink">{read.takeaway}</p>}
       {read.basisLabel && <p className="mt-2 text-[11px] text-slate">Normal here is an {read.basisLabel}.</p>}
-    </section>
+    </ReportSection>
   );
 }
 

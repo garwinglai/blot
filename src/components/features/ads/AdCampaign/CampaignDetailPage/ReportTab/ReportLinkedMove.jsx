@@ -14,7 +14,7 @@ import { MoveIcon, AskBlotButton, ResolvedFooter, DismissMoveModal, CardAge, res
  * more into the split it was meant to fix. So the owner gets the whole move, or neither.
  *
  * The steps still execute one at a time through chat, each behind its own approval card.
- * "Next" hands Blot the entire group.
+ * "Do it for me" hands Blot the entire group.
  */
 export default function ReportLinkedMove({ actions, campaignId, onStatusChange, ordinal = null }) {
   const { money } = useMoney();
@@ -109,7 +109,7 @@ export default function ReportLinkedMove({ actions, campaignId, onStatusChange, 
                 onClick={() => openChat(partial ? "Let's finish this." : "Okay, I'm ready. What's next?", "proceed")}
                 className="inline-flex items-center gap-1 rounded-md bg-plum px-2.5 py-1 text-[12px] font-medium text-paper transition-colors hover:bg-plum/90"
               >
-                {partial ? "Finish" : "Next"}
+                {partial ? "Finish" : "Do it for me"}
                 <ArrowRightIcon className="w-3.5 h-3.5" />
               </button>
               <button

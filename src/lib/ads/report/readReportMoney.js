@@ -16,6 +16,8 @@
  * written read cannot disagree.
  */
 
+import { readTrust } from "./readTrust";
+
 const cents = (n) => (typeof n === "number" && Number.isFinite(n) && n >= 0 ? n : null);
 const num = (n) => (typeof n === "number" && Number.isFinite(n) ? n : null);
 
@@ -40,6 +42,9 @@ export function readReportMoney(facts) {
     // ⚠️ A COST PER RESULT ON TOO FEW RESULTS IS NOISE. The analyzer already decided that, so
     // the flag rides along rather than being re-derived at a second threshold.
     lowConfidence: e.low_confidence === true,
+    // Counts that contradict each other (more leads than clicks) break the cost per result outright,
+    // which is a stronger claim than "too few".
+    countsDisagree: readTrust(facts).countsDisagree != null,
   };
 
   // Nothing here is priced in money on the way out, so the flow would be half empty.

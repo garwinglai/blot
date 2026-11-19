@@ -14,6 +14,8 @@
  * Pure.
  */
 
+import { readTrust, isDeliveryMetric, mayJudge } from "./readTrust";
+
 const num = (n) => (typeof n === "number" && Number.isFinite(n) ? n : null);
 
 /**
@@ -25,9 +27,14 @@ export function readReportSignals(facts) {
   const working = [];
   const needsWork = [];
 
+  const trust = readTrust(facts);
   for (const m of metrics) {
     const value = num(m?.your_value);
-    if (value == null || !m?.position || m.position === "within") continue;
+    // ⚠️ THE FACT SHEET SAYS "in_range", NOT "within". Only "within" was skipped, so a click rate
+    // sitting inside its band was filed under Needs adjustment. Both mean normal.
+    if (value == null || !m?.position || m.position === "within" || m.position === "in_range") continue;
+    // A rate the data cannot carry yet is not graded at all (see readTrust).
+    if (!mayJudge(trust, isDeliveryMetric(m.key))) continue;
     // The pairing: beating a band you want to be high, or one you want to be low.
     const good = m.lower_is_better ? m.position === "below" : m.position === "above";
     (good ? working : needsWork).push({

@@ -1,6 +1,7 @@
 "use client";
 
 import { readReportTrend, formatTrendValue } from "@/lib/ads/report/readReportTrend";
+import ReportSection from "./ReportSection";
 
 /**
  * The money, day by day, against the line it has to clear.
@@ -21,13 +22,11 @@ export default function ReportTrend({ facts }) {
   const linePct = t.line == null ? null : Math.min(100, (t.line / t.max) * 100);
 
   return (
-    <section className="mt-6">
-      <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-[13px] font-semibold text-ink">{t.label}, by day</h3>
-        {t.lineLabel && <span className="text-[11.5px] text-plum">{t.lineLabel}</span>}
-      </div>
-
-      <div className="relative mt-3 h-20">
+    <ReportSection
+      title={`${t.label} by day`}
+      aside={t.lineLabel && <span className="text-[11.5px] text-plum">{t.lineLabel}</span>}
+    >
+      <div className="relative h-20">
         {/* The bar to beat. Drawn across the bars rather than described beside them. */}
         {linePct != null && (
           <div className="absolute inset-x-0 z-10 border-t border-dashed border-plum/70" style={{ bottom: `${linePct}%` }} />
@@ -49,7 +48,7 @@ export default function ReportTrend({ facts }) {
           {t.blankDays} {t.blankDays === 1 ? "day" : "days"} brought nothing back at all.
         </p>
       )}
-    </section>
+    </ReportSection>
   );
 }
 
