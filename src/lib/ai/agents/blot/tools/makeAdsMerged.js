@@ -71,7 +71,7 @@ export function createMakeAdsMergedTool(ctx = {}) {
       // same on every turn, and it answers why it cannot act.
       chat: {
         ...(ctx.oneBlot
-          ? { tool: createMakeAdsTool(ctx), fields: SHARED, args: (i) => ({ ...product(i), ads: i.ads }) }
+          ? { tool: createMakeAdsTool(ctx), fields: SHARED, args: (i) => ({ ...product(i), screen_image_url: i.screen_image_url, ads: i.ads }) }
           : { tool: createGenerateAdTool(ctx), fields: SHARED, args: (i) => asGenerateAd(i, ctx.userMessage) }),
         ...(held && { why: HELD_DURING_BUILD }),
       },
