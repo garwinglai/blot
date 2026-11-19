@@ -33,7 +33,6 @@ import { writeOwnerIdeas } from "@/lib/ads/creative/v2/writeOwnerIdea";
 import { ideaConcepts } from "@/lib/ads/campaignFlow/angles/menuPicks";
 import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
 import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
-import { fontFamilies } from "@/lib/brand/fontFamilies";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { meterFor } from "@/lib/billing/credits";
 
@@ -54,7 +53,6 @@ const BRANDS = {
 };
 const wanted = (arg("brands") || Object.keys(BRANDS).join(",")).split(",");
 const { data: users } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
-const hex = (c) => c?.primary?.[0]?.hex || (Array.isArray(c) ? (c.find((x) => x?.role === "primary") || c[0])?.hex : null) || null;
 
 async function productFor(userId, productId, title = null) {
   let q = admin.from("products").select("id, title, description, product_type, price_cents, aov_cents, margin_percent, product_url, units_sold_30d").eq("user_id", userId);
@@ -106,14 +104,12 @@ async function runBrandMetered(key, b, user, meter) {
 
   const logoUrl = await resolveBrandLogoUrl(admin, user.id);
   const grounding = row ? await fetchProductGrounding(admin, user.id, row.id).catch(() => null) : null;
-  const brand = { name: kit.business_name, color: hex(kit.colors), fonts: fontFamilies(kit.typography) };
-  const price = research.sections.product?.price_display;
 
   // The owner's own idea, through the same write-up the picker now uses, as one more ad in idea shape.
   const ownConcept = b.own && !earlier ? (await writeOwnerIdeas(ideaConcepts([b.own]), { research, productTitle: row?.title, meter }))[0] : null;
   const ownIdea = ownConcept?.design ? {
     from_owner: true, owner_said: b.own, who: "", feel: "", awareness: "", argument: ownConcept.angle, why: "", format: ownConcept.design.format,
-    why_it_stops: "", picture: ownConcept.design.picture, on_image_words: ownConcept.hook, build: ownConcept.design.build, image_prompt: ownConcept.design.image_prompt, photo: ownConcept.design.photo,
+    why_it_stops: "", picture: ownConcept.design.picture, on_image_words: ownConcept.hook, image_prompt: ownConcept.design.image_prompt,
     headline: ownConcept.draft.headline, primary_text: ownConcept.draft.primary_text, description: ownConcept.draft.description, cta: ownConcept.draft.cta || "",
   } : null;
   const allIdeas = [...object.ads, ...(ownIdea ? [ownIdea] : [])];
@@ -128,12 +124,12 @@ async function runBrandMetered(key, b, user, meter) {
     const r0 = Date.now();
     try {
       const out = await renderV2Creative({
-        ad, brand, logoUrl, productUrls: grounding?.image_url ? [grounding.image_url] : [], facts: [price], quotes: research.sections.facts?.customer_words || [],
-        ctx: { userId: user.id, supabase: admin }, aspectRatio: "4:5", meter, research,
+        ad, brandName: kit.business_name, logoUrl, productUrls: grounding?.image_url ? [grounding.image_url] : [], research,
+        ctx: { userId: user.id, supabase: admin }, aspectRatio: "4:5", meter,
       });
       const url = out.imageResult?.url;
       if (url) fs.writeFileSync(`${dir}/ad${i + 1}.png`, Buffer.from(await (await fetch(url)).arrayBuffer()));
-      return { n: i + 1, ...idea, option: option?.label, file: url ? `ad${i + 1}.png` : null, faults_left: out.overflow || [], seconds: Math.round((Date.now() - r0) / 1000) };
+      return { n: i + 1, ...idea, option: option?.label, file: url ? `ad${i + 1}.png` : null, faults_left: out.still || [], seconds: Math.round((Date.now() - r0) / 1000) };
     } catch (err) {
       // A bare "fetch failed" hides which request died; undici puts it in the cause.
       const cause = err?.cause ? ` (cause: ${err.cause.code || ""} ${err.cause.message || err.cause})` : "";

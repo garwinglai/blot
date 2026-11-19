@@ -18,13 +18,13 @@ vi.mock("@/lib/brand/buildBrandKit", () => ({ buildBrandKit: async () => ({ busi
 const readReference = vi.fn();
 vi.mock("@/lib/ads/creative/v2/reference/readReference", () => ({ readReference: (...a) => readReference(...a) }));
 
-const { regenerateV2, wordsFor } = await import("../regenerateV2");
+const { regenerateV2, wordsChoice } = await import("../regenerateV2");
 const { reviseBrief, currentAdLines } = await import("@/lib/ads/creative/v2/reviseBrief");
 const { otherAdLines, samePicture } = await import("@/lib/ads/creative/v2/reviseAd");
 
 const idea = {
   who: "w", feel: "f", awareness: "problem_aware", argument: "Time saved", why: "y", format: "chat", why_it_stops: "s",
-  picture: "A phone chat", on_image_words: "New words", render: "designed", photo: null,
+  picture: "A phone chat", on_image_words: "New words", image_prompt: 'A phone chat reading "New words".',
   headline: "New headline", primary_text: "New primary", description: "New desc", cta: "SHOP_NOW", kind: "chat_demo", hook_type: "bold_claim", offer: "none",
 };
 const v2Box = {
@@ -53,15 +53,22 @@ describe("the owner's own finished image, redrawn (item 6)", () => {
   });
 });
 
-describe("the words on a redrawn picture", () => {
-  it("keeps the current words, sets theirs, or none", () => {
-    expect(wordsFor({ overlayMode: "keep", current: "Done by 9", written: "New" })).toBe("Done by 9");
-    expect(wordsFor({ overlayMode: "new", overlayText: "50% off", current: "Done by 9" })).toBe("50% off");
-    expect(wordsFor({ overlayMode: "new", current: "Done by 9", written: "New" })).toBe("New");
-    expect(wordsFor({ overlayMode: "none", current: "Done by 9", written: "New" })).toBe("");
+describe("the words on a redrawn picture, chosen before the writer (owner call 2026-11-19)", () => {
+  it("keeps the current words, sets theirs, or none, and says so to the writer", () => {
+    expect(wordsChoice({ overlayMode: "keep", current: "Done by 9" })).toEqual({ ask: null, words: "Done by 9", rewrite: false });
+    expect(wordsChoice({ overlayMode: "new", overlayText: "50% off", current: "Done by 9" })).toEqual({ ask: 'The words on the new picture are exactly: "50% off".', words: "50% off", rewrite: false });
+    expect(wordsChoice({ overlayMode: "none", current: "Done by 9" })).toEqual({ ask: "The new picture carries no words at all.", words: "", rewrite: false });
+    expect(wordsChoice({ overlayMode: "new", current: "Done by 9" })).toEqual({ ask: null, words: null, rewrite: true });
   });
   it("an ad with no words on record gets the writer's", () => {
-    expect(wordsFor({ overlayMode: "keep", current: null, written: "New" })).toBe("New");
+    expect(wordsChoice({ overlayMode: "keep", current: null })).toMatchObject({ words: null, rewrite: true });
+  });
+  it("reaches the writer, which sets them in the prompt the image model draws", async () => {
+    writeAdIdeas.mockResolvedValueOnce({ object: { ads: [idea] }, faults: [] });
+    await regenerateV2({ ...args, redrawPicture: true, overlayText: "50% off" });
+    const prompt = writeAdIdeas.mock.calls.at(-1)[0].prompt;
+    expect(prompt).toContain('The words on the new picture are exactly: "50% off".');
+    expect(renderV2Creative.mock.calls.at(-1)[0].ad.hook).toBe("50% off");
   });
 });
 
@@ -128,7 +135,7 @@ describe("regenerateV2", () => {
   });
 
   it("passes on a fault still on the picture after its redraws", async () => {
-    renderV2Creative.mockResolvedValue({ imageResult: { ok: true, url: "https://fal/x.png" }, instruction: "i", overflow: ['"Done by 9" runs outside its box'] });
+    renderV2Creative.mockResolvedValue({ imageResult: { ok: true, url: "https://fal/x.png" }, instruction: "i", still: ['"Done by 9" runs outside its box'] });
     const r = await regenerateV2({ ...args, redrawPicture: true });
     expect(r.mediaResult.still_off).toEqual(['"Done by 9" runs outside its box']);
   });

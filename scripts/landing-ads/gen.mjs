@@ -76,16 +76,13 @@ async function makeAd(spec, shots) {
   const written = await writeAdIdeas({ prompt, schema: chatIdeasSchema(1, { copy: false }), check, meter, repairs: 1 });
   const idea = written.object.ads[0];
   const ad = ideaToAd(idea);
-  const facts = [research.sections.product?.price_display].filter(Boolean);
-  const quotes = b.facts.customer_words || [];
-  const brand = { name: b.name, color: b.color, fonts: b.fonts };
-  const out = await renderV2Creative({ ad, brand, productUrls, facts, quotes, ctx, aspectRatio: spec.ratio, meter, budgetMs: 240000, reference });
+  const out = await renderV2Creative({ ad, brandName: b.name, productUrls, reference, research, ctx, aspectRatio: spec.ratio, meter, budgetMs: 240000 });
   if (!out.imageResult?.ok) throw new Error(out.imageResult?.error || "no picture");
   const png = Buffer.from(await (await fetch(out.imageResult.url)).arrayBuffer());
   const file = `${OUT}/${spec.out}.png`;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, png);
-  return { out: spec.out, biz: spec.biz, asked: spec.asked, idea, faults_left: out.overflow || [], copy_faults: written.faults, file };
+  return { out: spec.out, biz: spec.biz, asked: spec.asked, idea, faults_left: out.still || [], copy_faults: written.faults, file };
 }
 
 const startedAt = new Date().toISOString();
@@ -93,7 +90,7 @@ const wanted = ADS.filter((a) => !only || only.includes(a.out));
 const results = await runWithUsageMeter(meter, async () => {
   const shots = {};
   for (const key of new Set(wanted.map((a) => a.productShot).filter(Boolean))) shots[key] = await productShot(key);
-  // A few at a time: each ad holds a Chromium page and several Opus calls.
+  // A few at a time: each ad is a drawing and an Opus look or two.
   const done = [];
   const queue = [...wanted];
   await Promise.all(Array.from({ length: Number(arg("parallel", 6)) }, async () => {
@@ -101,7 +98,7 @@ const results = await runWithUsageMeter(meter, async () => {
       const spec = queue.shift();
       const t = Date.now();
       try {
-        // One more go on a failure: a page that times out loading its fonts or photo is not the ad's fault.
+        // One more go on a failure: a drawing that times out is not the ad's fault.
         const made = await makeAd(spec, shots).catch((err) => { console.log(`retry ${spec.out}: ${err?.message || err}`); return makeAd(spec, shots); });
         done.push({ ...made, seconds: Math.round((Date.now() - t) / 1000) });
         console.log(`ok ${spec.out} ${Math.round((Date.now() - t) / 1000)}s`);
@@ -125,5 +122,4 @@ if (process.argv.includes("--install")) {
 }
 const { data: spent } = await admin.from("credit_ledger").select("est_cost_usd").eq("user_id", user.id).gte("created_at", startedAt);
 console.log(`spend $${(spent || []).reduce((a, r) => a + Number(r.est_cost_usd || 0), 0).toFixed(2)}`);
-// The shared Chromium keeps the process alive after the last ad.
 process.exit(0);

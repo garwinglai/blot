@@ -10,11 +10,10 @@ const nextConfig = {
   devIndicators: {
     position: "top-right",
   },
-  // Chromium ships its own binary and must not be bundled (creative v2 renders designed ads in it).
   // firecrawl-js does an optional `import("undici")` (for a crawl watcher we never use, inside a
   // try/catch). Bundled, webpack tries to resolve it and floods the dev log with "Can't resolve
   // 'undici'" on every route that reaches Firecrawl. Loaded by Node instead, the import just fails quietly.
-  serverExternalPackages: ["@sparticuz/chromium", "puppeteer-core", "@mendable/firecrawl-js"],
+  serverExternalPackages: ["@mendable/firecrawl-js"],
   // Force-include files the tracer can't discover by following JS requires.
   //
   // sharp: the platform binding dlopens libvips-cpp.so from a separate package
@@ -28,13 +27,6 @@ const nextConfig = {
       "./node_modules/@img/sharp-linux-*/**",
       "./node_modules/@img/sharp-darwin-*/**",
     ],
-    // @sparticuz/chromium reads its compressed browser from bin/ by a path built at runtime,
-    // so the tracer never sees it. Without this every designed ad fails on Vercel with
-    // "The input directory .../@sparticuz/chromium/bin does not exist". API routes only (67MB).
-    // ./fonts/ lands at /var/task/fonts, a folder the Lambda Chromium's fontconfig reads. Its only
-    // font is Open Sans, which has no ★, ✓ or →, so those drew as blank space on every ad (production
-    // 2026-10-10: a five-star row came out empty). DejaVu Sans is the fallback for any such symbol.
-    "/api/**": ["./node_modules/@sparticuz/chromium/bin/**", "./fonts/**"],
   },
   images: {
     remotePatterns: [

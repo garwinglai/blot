@@ -4,8 +4,8 @@
  *
  * ⚠️ BLOT DECIDES THE ANGLE, THE WRITER MAKES THE AD (one angle engine, owner call 2026-10-30). The
  * chat talks the angles through (ANGLE_THINKING in oneBlot.js), and passes
- * the ones chosen. makeChatAds writes each on the v2 road (picture or layout, words, copy) and draws
- * it. On a live campaign the writer also reads the campaign's history, so the ad is a new test.
+ * the ones chosen. makeChatAds writes each on the v2 road (its picture, words and copy) and the
+ * image model draws it. On a live campaign the writer also reads the campaign's history, so the ad is a new test.
  * There is no words gate: the writer writes the words, the owner sees the finished ad, and nothing
  * reaches Meta without add_ad_to_campaign's approval. `owner_said` stays a quote, not a checkbox.
  */
@@ -49,7 +49,7 @@ export function createGenerateAdTool(context) {
       const aspectRatio = AD_IMAGE_ASPECTS.includes(aspect_ratio) ? aspect_ratio : DEFAULT_AD_IMAGE_ASPECT;
       const n = chosen.length || Math.min(Math.max(Number(count) || 1, 1), MAX_CHAT_ADS);
       // ⚠️ A SCREENSHOT IS PLACED, NEVER REPAINTED (migration item 4, 2026-10-03): it went to the old
-      // art director, which redrew it. The layout puts the real image inside a drawn phone or screen.
+      // art director, which redrew it. The image model gets it named as the screen to show as it is.
       const screenUrl = screen_image_url || null;
       // Resolved before any spinner shows: no product is a question, not a failed ad.
       const product = await resolveAdProduct(context, { productImageUrls: product_image_urls, productIds: product_ids, productName: product_name, screen: Boolean(screenUrl) })

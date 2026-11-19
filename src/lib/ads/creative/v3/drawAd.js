@@ -33,6 +33,19 @@ export async function refsForTheLook(refs = [], { rasterize = rasterizeVectorUrl
   return read.filter((r) => r.url);
 }
 
+/**
+ * The images the image model is given, each named by its place in the list. Pure.
+ * ⚠️ NAMED, BECAUSE AN UNNAMED IMAGE IS ANYONE'S (owner call 2026-11-19). With only a product and a
+ * logo the prompt could say which was which; an ad to follow or a screenshot beside them could be
+ * read as the product. Google's guidance for several images is to say what each one is. `editing`: image 1 is the ad being fixed.
+ */
+export function namedImages(refs = [], { editing = false } = {}) {
+  const lines = [editing ? "image 1 is the ad to edit" : null, ...refs.map((r, i) => `image ${i + 1 + (editing ? 1 : 0)} is ${r.what}`)].filter(Boolean);
+  return lines.length ? `The images given: ${lines.join("; ")}.` : "";
+}
+
+const withImages = (prompt, refs, opts) => [namedImages(refs, opts), prompt].filter(Boolean).join("\n\n");
+
 const asImage = (u) => ({ type: "image", image: String(u).startsWith("data:") ? u : new URL(u) });
 
 async function look({ ad, url, research, refs, meter, abortSignal }) {
@@ -83,12 +96,12 @@ export async function drawAd({ ad, research, refs, ctx, aspectRatio = "4:5", met
       }
     }
   };
-  const first = await draw({ prompt: ad.image_prompt, imageUrls: refUrls, aspectRatio, ctx, timeoutMs: budgetMs ? Math.max(MIN_DRAW_MS, left() - LOOK_MS) : null });
+  const first = await draw({ prompt: withImages(ad.image_prompt, refs), imageUrls: refUrls, aspectRatio, ctx, timeoutMs: budgetMs ? Math.max(MIN_DRAW_MS, left() - LOOK_MS) : null });
   if (!first.ok) throw new Error(first.error);
   const t1 = Date.now();
   const seen = await seeing(first.url);
   const t2 = Date.now();
-  const again = seen.in_the_words ? { prompt: ad.image_prompt, imageUrls: refUrls } : { prompt: seen.fix, imageUrls: [first.url, ...refUrls] };
+  const again = seen.in_the_words ? { prompt: withImages(ad.image_prompt, refs), imageUrls: refUrls } : { prompt: withImages(seen.fix, refs, { editing: true }), imageUrls: [first.url, ...refUrls] };
   // A fix is drawn only when it and its look fit; an unseen fix never ships (the swoosh, above).
   const fixFits = left() > (t1 - t0) + LOOK_MS;
   const fixed = seen.fix && fixFits ? await draw({ ...again, aspectRatio, ctx, timeoutMs: budgetMs ? Math.max(MIN_DRAW_MS, left() - LOOK_MS) : null }) : null;

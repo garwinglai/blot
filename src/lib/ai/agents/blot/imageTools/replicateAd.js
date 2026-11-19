@@ -206,7 +206,7 @@ export function createReplicateAdTool(context) {
               suggestion: "Ask the user which product this is for — they can @-mention it from their catalog.",
             });
           }
-          // A logo alone IS buildable — the layout keys on whether
+          // A logo alone IS buildable — the drawing keys on whether
           // there is a SUBJECT, and with only a logo it copies the layout, stamps
           // the mark, and re-renders the hero area for this advertiser. The campaign
           // path (generateOneCreative) already does exactly this.
@@ -235,7 +235,7 @@ export function createReplicateAdTool(context) {
         }
 
         // ⚠️ ON THE ONE WRITER (migration item 4, owner call 2026-10-03). The reference is read
-        // into plain facts the writer follows, and the layout sees the image itself: "exact" keeps
+        // into plain facts the writer follows, and the image model sees the image itself: "exact" keeps
         // its layout and look with their words and product, "inspired" keeps its structure and feel
         // and changes what is in it. Its words, claims and brand never carry over (copiesReference,
         // and the usual checks hold every word to this business's facts).

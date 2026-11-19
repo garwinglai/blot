@@ -26,9 +26,6 @@ import { copiesReference } from "@/lib/ads/creative/v2/reference/referenceBrief"
 import { readOfferRecord } from "@/lib/ads/campaignFlow/offer/offerRecord";
 import { recordCheckRejection } from "@/lib/ads/campaignFlow/checkRejections";
 import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
-import { loadCustomerQuotes } from "@/services/brand/businessFacts";
-import { fontFamilies } from "@/lib/brand/fontFamilies";
-import { brandPrimary } from "@/lib/brand/brandStyle";
 import { meterFor } from "@/lib/billing/credits";
 import { emitGeneratedImage } from "./emitGeneratedImage";
 import { wordsTheyAsked } from "@/lib/ads/creative/v3/askedWords";
@@ -115,21 +112,17 @@ export async function writeChatIdeas(context, { product, kind = "chat", angles =
 /** Draws written ideas side by side, each saved to the chat as its own card. */
 export async function drawChatAds(context, { ideas, product, aspectRatio, research = null, reference = null, screenUrl = null }) {
   const meter = meterOf(context);
-  const kit = context.brandKit || {};
-  const [profile, logoUrl, quotes] = await Promise.all([
+  const [profile, logoUrl] = await Promise.all([
     research || researchForAd(context, product.productId),
     resolveBrandLogoUrl(context.supabase, context.userId).catch(() => null),
-    loadCustomerQuotes(context.supabase, { userId: context.userId }).catch(() => []),
   ]);
-  const offer = readOfferRecord(context.conversation, { productId: product.productId });
-  const brand = { name: kit.business_name || null, color: brandPrimary(kit.colors), fonts: fontFamilies(kit.typography) };
-  const facts = [profile?.sections?.product?.price_display, offer?.offer?.text].filter(Boolean);
+  const brandName = context.brandKit?.business_name || null;
   return Promise.all(ideas.map(async (idea) => {
     const ad = ideaToAd(idea);
     try {
       const out = await renderV2Creative({
-        ad, brand, logoUrl, productUrls: product.productUrls, facts, quotes,
-        ctx: context, aspectRatio, meter: meter("image"), budgetMs: chatRenderBudget(context), reference, screenUrl, person: Boolean(product.person), research: profile,
+        ad, brandName, logoUrl, productUrls: product.productUrls, person: Boolean(product.person), screenUrl, reference, research: profile,
+        ctx: context, aspectRatio, meter: meter("image"), budgetMs: chatRenderBudget(context),
       });
       if (!out.imageResult?.ok || !out.imageResult.url) return { entry: null, idea, ad, error: out.imageResult?.error || "The picture didn't render." };
       const entry = await emitGeneratedImage({
@@ -137,8 +130,8 @@ export async function drawChatAds(context, { ideas, product, aspectRatio, resear
         prompt: chatAdSummary(idea), generationPrompt: out.instruction,
         sourceImageUrl: product.productUrls[0] || null, width: out.imageResult.width, height: out.imageResult.height, renderLog: out.log || null,
       });
-      // A measured fault still on the picture after its redraws is said, not shipped silently.
-      return { entry, idea, ad, stillOff: out.overflow || [] };
+      // What the look still sees on the picture after its fix is said, not shipped silently.
+      return { entry, idea, ad, stillOff: out.still || [] };
     } catch (err) {
       return { entry: null, idea, ad, error: err?.message || "The picture didn't render." };
     }
@@ -148,7 +141,7 @@ export async function drawChatAds(context, { ideas, product, aspectRatio, resear
 /**
  * ⚠️ AN AD THE OWNER DESCRIBED IS MADE EXACTLY, AND DESIGNED (owner calls 2026-10-10, 2026-10-11).
  * The writer makes that one ad, nothing of Blot's added, with only the words they wrote, and builds
- * it as a picture or a layout. Dogfood 2026-10-10: "a child grabbing an UNREAL from a basket" came
+ * it for the image model. Dogfood 2026-10-10: "a child grabbing an UNREAL from a basket" came
  * back with a headline, a kicker, a pill, body copy and a logo. Sent straight to the image model, a
  * split ad came back as a generic AI ad. What the facts do not support in their words is said.
  */

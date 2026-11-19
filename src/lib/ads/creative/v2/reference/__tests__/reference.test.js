@@ -6,8 +6,6 @@
 import { describe, it, expect } from "vitest";
 import { referenceBlock, copiesReference, SCREEN_LINE } from "../referenceBrief";
 import { adWriterPrompt } from "../../writeAdIdeas";
-import { adHtmlBrief } from "../../render/writeAdHtml";
-import { photoPrompt } from "../../render/renderV2Creative";
 import { aspectFor } from "@/lib/ai/agents/blot/imageTools/replicateAd";
 
 const read = { kind: "product hero", layout: "Huge serif line top, product centered, price small bottom", look: "Black ground, cream type", photo: "Bottle on a plinth, hard side light", shows: "One serum bottle on a plinth", words: ["Glow like you mean it.", "$38"] };
@@ -37,37 +35,17 @@ describe("the writer's brief", () => {
 });
 
 describe("the drawing step", () => {
-  const ad = { label: "a", hook: "Wool. Not plastic.", design: { format: "hero", picture: "A shoe", render: "photo" } };
-  const base = { ad, brand: { name: "Allbirds" }, width: 1080, height: 1350, hasLogo: true, hasPhoto: true };
-
-  it("follows the attached ad by mode, and places a screenshot as the real image", () => {
-    expect(adHtmlBrief({ ...base, reference: { url: "https://r", mode: "exact" } })).toMatch(/Rebuild its layout and look exactly/);
-    expect(adHtmlBrief({ ...base, reference: { url: "https://r", mode: "like" } })).toMatch(/Keep its structure and its look and feel/);
-    expect(adHtmlBrief(base)).not.toMatch(/attached/);
-    const screen = adHtmlBrief({ ...base, hasScreen: true });
-    expect(screen).toMatch(/screenshot is at SCREEN_URL/);
-    expect(screen).toMatch(/The only images are PHOTO_URL, LOGO_URL, SCREEN_URL/);
-  });
-
-  it("keeps a person's likeness rather than calling them the product", () => {
-    expect(photoPrompt({ design: { photo: "A founder at a desk" } }, true, true)).toMatch(/^Feature the person from the reference image/);
-    expect(photoPrompt({ design: { photo: "A shoe" } }, true)).toMatch(/^Use the product/);
-  });
-
   it("draws in the still shape nearest the reference's", () => {
     expect(aspectFor("1:1")).toBe("1:1");
     expect(aspectFor("16:9")).toBe("1:1");
     expect(aspectFor("9:16")).toBe("4:5");
     expect(aspectFor(null)).toBe("4:5");
   });
-});
 
-describe("fitting the device to the screenshot (trial 2026-10-03)", () => {
-  it("reads the shape, and the layout picks a device it fills", async () => {
-    const { shapeOf } = await import("../../render/renderV2Creative");
-    expect([shapeOf("16:9"), shapeOf("9:16"), shapeOf("1:1"), shapeOf(null)]).toEqual(["landscape", "portrait", "square", null]);
-    const ad = { label: "a", hook: "h", design: { format: "f", picture: "p", render: "designed" } };
-    expect(adHtmlBrief({ ad, brand: { name: "Blot" }, width: 1080, height: 1350, hasScreen: true, screenShape: "landscape" })).toMatch(/It is wide, so show it in a laptop, a browser window or a phone turned sideways/);
+  it("has the writer place the owner's screenshot as the one screen, never retold", () => {
+    expect(SCREEN_LINE).toMatch(/The image model receives it/);
+    expect(SCREEN_LINE).toMatch(/shown exactly as it is/);
+    expect(SCREEN_LINE).toMatch(/Never describe what is on that screen in your own words/);
   });
 
   it("asks for sizes in words when following a reference", () => {

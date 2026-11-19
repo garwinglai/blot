@@ -2,7 +2,7 @@
  * An ad the owner gave to build from, read into plain facts the writer can follow: its layout, its
  * look, how its photograph is shot, what it shows and the words on it (migration item 4).
  *
- * The drawing step sees the image itself (writeAdHtml); the writer reads these facts, so the idea
+ * The image model sees the image itself (renderV2Creative adImages); the writer reads these facts, so the idea
  * it writes already fits the reference's structure. Fails open to null: the ad is still written
  * and drawn, with the drawing step following the image alone.
  */

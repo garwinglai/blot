@@ -2,7 +2,7 @@
  * The brief for redoing one ad on a draft (reviseAd), kept apart so the writer's briefs can read it
  * without importing the writer. Pure.
  */
-const PART_NAMES = { picture: "the picture", headline: "the headline", primary_text: "the primary text", description: "the description", cta: "the button" };
+const PART_NAMES = { picture: "the picture", words: "the words on the image", headline: "the headline", primary_text: "the primary text", description: "the description", cta: "the button" };
 
 /** The ad as it runs now, in the lines the writer reads. Pure. */
 export function currentAdLines({ argument, words, picture, headline, primaryText, description }) {

@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
 import { pickFactPages } from "../pickFactPages";
-import { fontFamilies } from "../fontFamilies";
 import { buildFactsSection } from "@/lib/ads/campaignFlow/research/factsSection";
 
 describe("pickFactPages", () => {
@@ -20,16 +19,6 @@ describe("pickFactPages", () => {
 
   it("returns nothing for a bad address", () => {
     expect(pickFactPages(home, "not a url")).toEqual([]);
-  });
-});
-
-describe("fontFamilies", () => {
-  it("reads chosen fonts and ignores style labels", () => {
-    expect(fontFamilies(["fonts", "Inter", "Fraunces"])).toEqual(["Inter", "Fraunces"]);
-    expect(fontFamilies(["styles", "Sans-Serif", "Modern"])).toEqual([]);
-    expect(fontFamilies({ mode: "fonts", values: ["Inter"] })).toEqual(["Inter"]);
-    expect(fontFamilies([{ family: "Geist" }, { family: "Geist" }])).toEqual(["Geist"]);
-    expect(fontFamilies(null)).toEqual([]);
   });
 });
 

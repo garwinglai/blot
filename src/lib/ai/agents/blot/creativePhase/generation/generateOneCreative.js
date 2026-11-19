@@ -10,10 +10,7 @@
  * Returns { imageResult, generatedCopy, instruction } or { error }. `instruction` is the exact
  * text the image model received.
  */
-import { formatMoney } from "@/lib/utils/money";
 import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
-import { loadCustomerQuotes } from "@/services/brand/businessFacts";
-import { hexes } from "@/lib/ads/creative/brandColors";
 import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
 import { getPlanProduct } from "@/lib/ads/plan/planAccessors";
 import { buildBrandKit } from "@/lib/brand/buildBrandKit";
@@ -23,7 +20,6 @@ import { buildCreativePhaseContext } from "../buildCreativePhaseContext";
 import { generateSingleAd } from "./generateSingleAd";
 import { logEvent } from "@/lib/utils/eventLog";
 import { DEFAULT_AD_IMAGE_ASPECT } from "@/lib/ads/creative/aspectRatio";
-import { fontFamilies } from "@/lib/brand/fontFamilies";
 import { isDrawable } from "@/lib/ads/creative/v2/flag";
 import { renderV2Creative } from "@/lib/ads/creative/v2/render/renderV2Creative";
 import { objectiveCta } from "@/lib/ads/creative/objectiveCta";
@@ -90,17 +86,12 @@ async function generateOneCreativeImpl({
     || await buildBrandKit(supabase, userId).then((brandKit) => buildAdProfile({ supabase, userId, brandKit, productId })).catch(() => null);
   const v2 = await renderV2Creative({
     ad: { ...angle, ...(agreedCopy && { headline: agreedCopy.headline, primary_text: agreedCopy.primary_text, description: agreedCopy.description }) },
-    brand: { name: resolvedCtx?.business?.name || null, color: hexes(resolvedCtx?.brand?.visual?.colors)?.[0] || null, fonts: fontFamilies(resolvedCtx?.brand?.visual?.typography) },
-    logoUrl: await resolveBrandLogoUrl(supabase, userId),
-    productUrls: referenceUrls,
-    facts: [resolvedCtx?.product?.price_display, (resolvedCtx?.product?.price_cents > 0 ? formatMoney(resolvedCtx.product.price_cents, resolvedCtx?.market?.currency || "USD", { precision: "auto" }) : null), resolvedCtx?.offer?.description],
-    quotes: await loadCustomerQuotes(supabase, { userId }),
+    brandName: resolvedCtx?.business?.name || null, logoUrl: await resolveBrandLogoUrl(supabase, userId), productUrls: referenceUrls,
+    reference: referenceUrl ? { url: referenceUrl, mode: replicateExactly ? "exact" : "like" } : null, research,
     ctx, aspectRatio, meter: meterFor(ctx, "image"),
-    reference: referenceUrl ? { url: referenceUrl, mode: replicateExactly ? "exact" : "like" } : null,
-    research,
   });
-  if (v2.overflow?.length) {
-    logEvent({ level: "warn", source: "creative_v2", eventType: "layout_overflow", message: "A designed ad still had text outside its box after one rewrite.", context: { adIndex, overflow: v2.overflow }, userId }).catch(() => {});
+  if (v2.still?.length) {
+    logEvent({ level: "warn", source: "creative_v2", eventType: "picture_still_off", message: "A drawn ad still had what its look found after the fix.", context: { adIndex, still: v2.still }, userId }).catch(() => {});
   }
   // The box's copy and button are its agreed_copy (ctaFor at bind); the objective's button is the fallback.
   return { imageResult: v2.imageResult, generatedCopy: { cta: objectiveCta(plan?.plan_data?.objective || plan?.objective) }, instruction: v2.instruction };

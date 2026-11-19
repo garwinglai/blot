@@ -18,12 +18,9 @@ import { renderV2Creative } from "@/lib/ads/creative/v2/render/renderV2Creative"
 import { ideaToAd, chatRenderBudget } from "@/lib/ai/agents/blot/imageTools/makeChatAds";
 import { writerDeadline } from "@/lib/ai/agents/blot/imageTools/turnClock";
 import { buildBrandKit } from "@/lib/brand/buildBrandKit";
-import { fontFamilies } from "@/lib/brand/fontFamilies";
-import { brandPrimary } from "@/lib/brand/brandStyle";
 import { getPlanProductForCreative } from "@/lib/ads/plan/planAccessors";
 import { currentCopyValue } from "@/lib/ads/cohortDraft/rowBaseline";
 import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
-import { loadCustomerQuotes } from "@/services/brand/businessFacts";
 import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
 import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
 import { meterFor } from "@/lib/billing/credits";
@@ -41,13 +38,20 @@ export async function resolveAdMediaType(supabase, userId, box) {
   return (asset?.mime_type || "").startsWith("video/") ? "video" : "image";
 }
 
-/** The words the new picture carries, by what the owner chose. Pure. */
-export function wordsFor({ overlayMode = "keep", overlayText = null, current = null, written = "" }) {
+/**
+ * The words the new picture carries, by what the owner chose, said to the writer before it writes
+ * the prompt. Pure.
+ * ⚠️ BEFORE THE WRITER, NOT AFTER (owner call 2026-11-19). Code set the chosen words over a layout
+ * after the writer had finished; the image model draws the words the prompt quotes, so a choice
+ * made afterwards never reached the picture. `words` is what the look checks the new ad against;
+ * `rewrite` means the writer writes new ones.
+ */
+export function wordsChoice({ overlayMode = "keep", overlayText = null, current = null }) {
   const explicit = typeof overlayText === "string" && overlayText.trim() ? overlayText.trim() : null;
-  if (overlayMode === "none") return "";
-  if (explicit) return explicit;
-  if (overlayMode === "keep" && current) return current;
-  return written || "";
+  if (overlayMode === "none") return { ask: "The new picture carries no words at all.", words: "", rewrite: false };
+  if (explicit) return { ask: `The words on the new picture are exactly: "${explicit}".`, words: explicit, rewrite: false };
+  if (overlayMode === "keep" && current) return { ask: null, words: current, rewrite: false };
+  return { ask: null, words: null, rewrite: true };
 }
 
 /**
@@ -69,9 +73,12 @@ export async function regenerateV2({ supabase, userId, plan, box, creatives = []
   const given = referenceUrl ? { url: referenceUrl, mode: replicateExactly ? "exact" : "like" } : await boxReference(supabase, userId, box);
   const reference = redrawPicture ? await readBoxReference(given, { meter: meter("creative") }) : null;
 
+  const chosen = wordsChoice({ overlayMode, overlayText, current });
   const { idea, faults } = await reviseAd({
-    research, box, copy, words: current, parts: [...(newAngle ? ["angle"] : []), ...(redrawPicture ? ["picture"] : []), ...fields],
-    ownerAsked, otherAds: otherAdLines(creatives, box?.ad_index), meter: meter("creative"), reference,
+    research, box, copy, words: current,
+    parts: [...(newAngle ? ["angle"] : []), ...(redrawPicture ? ["picture"] : []), ...(redrawPicture && chosen.rewrite ? ["words"] : []), ...fields],
+    ownerAsked: redrawPicture ? [ownerAsked, chosen.ask].filter(Boolean).join(" ") || null : ownerAsked,
+    otherAds: otherAdLines(creatives, box?.ad_index), meter: meter("creative"), reference,
     deadline: writerDeadline(ctx, { drawing: redrawPicture }),
   });
   const ad = await ideaToAd(idea);
@@ -83,13 +90,12 @@ export async function regenerateV2({ supabase, userId, plan, box, creatives = []
   const mode = resolveBoxMode(box, providedId ? await resolveAssetUrls(supabase, userId, [providedId]) : {});
   const seedUrls = mode.mode === "seed" ? mode.seedUrls || [] : [];
   const productUrls = [...seedUrls, product?.image_url].filter(Boolean).slice(0, 1);
-  const hook = wordsFor({ overlayMode, overlayText, current, written: ad.hook });
-  const [logoUrl, quotes] = await Promise.all([resolveBrandLogoUrl(supabase, userId).catch(() => null), loadCustomerQuotes(supabase, { userId }).catch(() => [])]);
-  const price = research?.sections?.product?.price_display || null;
+  const hook = chosen.words ?? ad.hook;
+  const logoUrl = await resolveBrandLogoUrl(supabase, userId).catch(() => null);
   const out = await renderV2Creative({
-    ad: { ...ad, hook }, brand: { name: brandKit?.business_name || null, color: brandPrimary(brandKit?.colors), fonts: fontFamilies(brandKit?.typography) },
-    logoUrl, productUrls, facts: [price].filter(Boolean), quotes, ctx: { ...(ctx || {}), userId, supabase }, aspectRatio: "4:5",
-    meter: meter("image"), budgetMs: chatRenderBudget(ctx), reference: reference && { url: reference.url, mode: reference.mode }, research,
+    ad: { ...ad, hook }, brandName: brandKit?.business_name || null, logoUrl, productUrls,
+    reference: reference && { url: reference.url, mode: reference.mode }, research,
+    ctx: { ...(ctx || {}), userId, supabase }, aspectRatio: "4:5", meter: meter("image"), budgetMs: chatRenderBudget(ctx),
   });
   if (!out.imageResult?.ok || !out.imageResult.url) {
     return { copyResult: fields.length ? { values } : null, mediaResult: { error: out.imageResult?.error || "image_generation_failed", message: "The image didn't come back this time, so nothing changed. Try again." }, faults };
@@ -110,7 +116,7 @@ export async function regenerateV2({ supabase, userId, plan, box, creatives = []
       // The picture the new image was drawn from, written with it on approval, so the next
       // regenerate starts from this picture and not the one it replaced (live test 2026-10-02).
       angle: { ...(box?.angle || {}), ...(newAngle && { label: idea.argument, buyer_reason: idea.why || null }), hook: hook || null, design: ad.design },
-      words_carried: hook || null, reference_used: Boolean(reference), still_off: out.overflow || [], direction_used: ownerAsked || null,
+      words_carried: hook || null, reference_used: Boolean(reference), still_off: out.still || [], direction_used: ownerAsked || null,
     },
     faults,
   };
@@ -136,7 +142,7 @@ async function ownAdRedo({ supabase, userId, plan, box, creatives, research, cop
   });
   const copyResult = fields.length ? { values } : null;
   if (!saved?.success || !saved?.data?.id) return { copyResult, mediaResult: { error: "asset_save_failed", message: "Their ad couldn't be saved. Try again." }, faults: written.faults };
-  const design = { ...(box?.angle?.design || {}), picture: "The owner's own finished ad, used as it is.", render: "photo", photo: null };
+  const design = { format: box?.angle?.design?.format || null, picture: "The owner's own finished ad, used as it is." };
   return {
     copyResult,
     mediaResult: {

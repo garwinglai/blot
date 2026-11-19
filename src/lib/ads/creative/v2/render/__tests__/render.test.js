@@ -1,128 +1,52 @@
-import { describe, it, expect } from "vitest";
-import { sizeFor, photoPrompt } from "../renderV2Creative";
-import { adHtmlBrief } from "../writeAdHtml";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const ad = (over = {}) => ({ hook: "4am me vs 4am her", design: { format: "before_after", render: "photo", picture: "Split bedroom.", photo: "A bedroom at dawn.", ground: "#1F2E27" }, ...over });
+const drawAd = vi.fn();
+vi.mock("@/lib/ads/creative/v3/drawAd", () => ({ drawAd: (...a) => drawAd(...a) }));
+const { renderV2Creative, adImages } = await import("../renderV2Creative");
+const { namedImages } = await vi.importActual("@/lib/ads/creative/v3/drawAd");
 
-describe("creative v2 render", () => {
-  it("sizes the page to the ad's ratio, portrait by default", () => {
-    expect(sizeFor("1:1")).toEqual({ width: 1080, height: 1080 });
-    expect(sizeFor(undefined)).toEqual({ width: 1080, height: 1350 });
-  });
+const ad = { hook: "Lighter.\nLasts all day.", design: { format: "product close-up", picture: "The shoe with two labels.", image_prompt: 'The shoe on a wooden floor, labelled "Lighter." and "Lasts all day."' } };
 
-  it("asks the image model for a photograph with no words, the product locked when there is one", () => {
-    expect(photoPrompt(ad(), true)).toMatch(/^Use the product from the reference image/);
-    expect(photoPrompt(ad(), false)).toBe("A bedroom at dawn. No text, words or logos anywhere.");
-  });
-
-  it("gives the layout the ad's words, one brand color, and the measured fault on a rewrite", () => {
-    const brief = adHtmlBrief({ ad: ad({ headline: "Sleep past sunrise" }), brand: { name: "Fernway", color: "#8FA58A", fonts: ["Fraunces"] }, width: 1080, height: 1350, hasLogo: true, hasPhoto: true, overflow: ['"4am me" runs outside its box or off the canvas'] });
-    expect(brief).toContain('Words on the image, exactly: "4am me vs 4am her"');
-    expect(brief).toContain('headline "Sleep past sunrise"');
-    expect(brief).toContain("Its color is #8FA58A, for a touch or two");
-    expect(brief).toContain("Fraunces");
-    expect(brief).toContain("PHOTO_URL");
-    expect(brief).toContain("without the name set again");
-    expect(brief).toContain('"4am me"');
-    expect(brief).not.toMatch(/ground is #/);
-    const layout = adHtmlBrief({ ad: ad({ design: { ...ad().design, render: "designed" } }), brand: { name: "Fernway" }, width: 1080, height: 1350, hasLogo: false, hasPhoto: true, hasProduct: true });
-    expect(layout).toContain("Use it once, large, as the picture");
-    expect(layout).not.toContain("PRODUCT_URL. Wherever");
-    const bare = adHtmlBrief({ ad: ad({ hook: "" }), brand: { name: "Blot" }, width: 1080, height: 1350, hasLogo: false, hasPhoto: false });
-    expect(bare).toContain("No large words on the image");
-    expect(bare).toContain('Set "Blot" small');
-  });
+beforeEach(() => {
+  drawAd.mockReset().mockResolvedValue({ url: "https://fal/ad.png", width: 1856, height: 2304, seconds: { draw: 30, look: 20, fix: 0 }, fix: "", kept: "first", still: [] });
 });
 
-describe("numbers the layout added", () => {
-  it("names a figure on the canvas that the ad's own words never had, and nothing else", async () => {
-    const { inventedOnCanvas } = await import("../inventedOnCanvas");
-    const words = ["Work. Travel. Weekend. One shoe.", "The shoe with three short lines beneath."];
-    expect(inventedOnCanvas("Work. Travel. Weekend. One shoe. $110 MERINO WOOL RUNNER", words)[0]).toContain('"$110"');
-    expect(inventedOnCanvas("Agency-level ads for $79 a month", ["Agency-level ads for $79 a month"])).toEqual([]);
-    expect(inventedOnCanvas("anything $5", null)).toEqual([]);
-    // The product's own price is a fact the render is handed, so a true "$98" stays.
-    expect(inventedOnCanvas("One shoe. $98", [...words, "$98.00"])).toEqual([]);
-    // Plain numbers a layout made up, and the same kinds when the ad's words carry them.
-    expect(inventedOnCanvas("Est. reach 24k. 7.1 kg CO2e. Book a free 15-min call.", words)[0]).toMatch(/"24k".*"7.1".*"15-min"/);
-    expect(inventedOnCanvas("4.9 stars. Done in 6-8 weeks. Step 01.", ["4.9 stars from 312 reviews", "6 to 8 weeks"])).toEqual([]);
+describe("one drawing route: the image model, for every ad (owner call 2026-11-19)", () => {
+  it("names each image by what it is for, in the order the model gets them", () => {
+    const refs = adImages({ productUrls: ["p"], screenUrl: "s", reference: { url: "r", mode: "exact" }, logoUrl: "l", brandName: "Blot" });
+    expect(refs.map((r) => r.url)).toEqual(["p", "s", "r", "l"]);
+    expect(refs[0].what).toMatch(/^the product, to show exactly as it looks/);
+    expect(refs[1].what).toMatch(/screenshot, the one screen in the ad, shown exactly as it is/);
+    expect(refs[2].what).toMatch(/^an ad to follow exactly: .*never its words, logo or product/);
+    expect(refs[3].what).toBe("the Blot logo, as it is");
+    expect(adImages({ reference: { url: "r", mode: "like" } })[0].what).toMatch(/^an ad to follow loosely/);
+    // A headshot is a person to keep, not a product.
+    expect(adImages({ productUrls: ["face"], person: true })[0].what).toMatch(/^the person to feature, their face and likeness/);
   });
 
-  it("names an em dash or semicolon the layout drew, and leaves an en dash alone", async () => {
-    const { punctuationOnCanvas } = await import("../inventedOnCanvas");
-    expect(punctuationOnCanvas("Agencies said no.\nSorry — your budget's too small for us to take on.")[0]).toContain("Sorry");
-    expect(punctuationOnCanvas("Fast; simple")).toHaveLength(1);
-    expect(punctuationOnCanvas("Cold Traffic – Video 2\nTurn this ad off.")).toEqual([]);
-    const { postFrameOnCanvas } = await import("../inventedOnCanvas");
-    expect(postFrameOnCanvas("Harbor Kitchen & Bath\nSponsored\nOur last contractor...")).toHaveLength(1);
-    expect(postFrameOnCanvas("One crew. One price.")).toEqual([]);
+  it("tells the image model which image is which, the ad being fixed first when it edits", () => {
+    const refs = [{ url: "p", what: "the product" }, { url: "l", what: "the logo" }];
+    expect(namedImages(refs)).toBe("The images given: image 1 is the product; image 2 is the logo.");
+    expect(namedImages(refs, { editing: true })).toBe("The images given: image 1 is the ad to edit; image 2 is the product; image 3 is the logo.");
+    expect(namedImages([])).toBe("");
   });
 
-  it("names a placeholder, and stars the ad was never given", async () => {
-    const { placeholderOnCanvas } = await import("../inventedOnCanvas");
-    expect(placeholderOnCanvas("AGENCY\n$X / month", ["Retainer, every month. Or $1,800, once."])[0]).toContain('"$X"');
-    expect(placeholderOnCanvas("★★★★★\nWe got rejected from all the agencies", ["We got rejected from all the agencies"])).toHaveLength(1);
-    expect(placeholderOnCanvas("4.9 ★★★★★ 312 reviews", ["4.9 stars from 312 Google reviews"])).toEqual([]);
-    expect(placeholderOnCanvas("Xbox", ["Xbox"])).toEqual([]);
-    expect(placeholderOnCanvas("Quoted price $ •••,•••", ["The price we quote"])[0]).toContain("placeholder");
-  });
-});
-
-describe("a price's period", () => {
-  it("names a price shown per month, week or hour that the ad never priced that way", async () => {
-    const { priceUnitOnCanvas, punctuationOnCanvas } = await import("../inventedOnCanvas");
-    expect(priceUnitOnCanvas("Flat $1,800 / month", ["$1,800 flat for one shoot day"])[0]).toContain("$1800 per month");
-    expect(priceUnitOnCanvas("$79/mo", ["Blot is $79 a month."])).toEqual([]);
-    expect(priceUnitOnCanvas("$1,800 flat", ["$1,800 flat"])).toEqual([]);
-    // A dash drawn alone as a bullet is not punctuation.
-    expect(punctuationOnCanvas("—\nJuggling subcontractors\n—\nThe price can change")).toEqual([]);
-  });
-});
-
-describe("quotes on the image", () => {
-  it("holds a quote to a customer's exact words and refuses a credit", async () => {
-    const { quoteOnCanvas } = await import("../inventedOnCanvas");
-    const real = ["We actually got rejected from all the agencies because our ad spend was too little. We decided to try Blot."];
-    expect(quoteOnCanvas("“\nWe got rejected from every agency. Our ad spend was too little.", real)[0]).toContain("no customer said it");
-    expect(quoteOnCanvas("“We actually got rejected from all the agencies because our ad spend was too little.”", real)).toEqual([]);
-    expect(quoteOnCanvas("It sees everything. You decide.\na founder on Blot", real)[0]).toContain("credits a quote");
-    expect(quoteOnCanvas("“Spend's too low.” vs “You're in.”", real)).toEqual([]);
-    expect(quoteOnCanvas("VERIFIED BLOT CUSTOMER", real)[0]).toContain("credits a quote");
-    expect(quoteOnCanvas("A real customer, in their own words.", real)).toEqual([]);
-    expect(quoteOnCanvas("Real customer. Verified result.", real)[0]).toContain("credits a quote");
-    expect(quoteOnCanvas("“Anything at all said here today.”", null)).toEqual([]);
+  it("draws the writer's prompt with the words it should read, and says what the look still sees", async () => {
+    drawAd.mockResolvedValueOnce({ url: "https://fal/ad.png", seconds: { draw: 30, look: 20, fix: 25 }, fix: "Respell 'merino'", kept: "fix", still: ["The logo is small"] });
+    const out = await renderV2Creative({ ad, productUrls: ["https://cat/shoe.png"], logoUrl: "https://cdn/logo.png", brandName: "Allbirds", research: { sections: { brand: {} } } });
+    const args = drawAd.mock.calls[0][0];
+    expect(args.ad).toEqual({ image_prompt: ad.design.image_prompt, on_image: ad.hook });
+    expect(args.refs.map((r) => r.url)).toEqual(["https://cat/shoe.png", "https://cdn/logo.png"]);
+    expect(out.imageResult).toMatchObject({ ok: true, url: "https://fal/ad.png" });
+    expect(out.still).toEqual(["The logo is small"]);
+    expect(out.log).toMatchObject({ total_s: 75, fixed_for: "Respell 'merino'", kept: "fix" });
+    expect(out.instruction).toContain(ad.design.image_prompt);
   });
 
-  it("gives the layout the quotes only when the idea uses a customer's words", async () => {
-    const { usesCustomerWords } = await import("../renderV2Creative");
-    const q = ["We actually got rejected from all the agencies because our ad spend was too little."];
-    expect(usesCustomerWords('A card with the quote "We actually got rejected from all the agencies".', q)).toBe(true);
-    expect(usesCustomerWords('Two chats. Left reads "Build my campaign", right reads "Here is a draft".', q)).toBe(false);
-  });
-});
-
-describe("the layout reply", () => {
-  it("is the page even when the reply ran out before its closing fence", async () => {
-    const { pick } = await import("../writeAdHtml");
-    expect(pick("Here it is\n```html\n<html><body>Hi</body></html>\n```\nDone")).toBe("<html><body>Hi</body></html>");
-    expect(pick("```html\n<html><body><div>cut off")).toBe("<html><body><div>cut off");
-  });
-});
-
-describe("a dropped connection", () => {
-  it("is tried once more, and any other failure is not", async () => {
-    const { onceMoreOnReset } = await import("../onceMoreOnReset");
-    let n = 0;
-    const flaky = () => { n += 1; if (n === 1) throw Object.assign(new TypeError("fetch failed"), { cause: { code: "UND_ERR_SOCKET" } }); return "ok"; };
-    expect(await onceMoreOnReset(flaky, { waitMs: 0 })).toBe("ok");
-    await expect(onceMoreOnReset(() => { throw new Error("422 bad image"); }, { waitMs: 0 })).rejects.toThrow("422");
-  });
-});
-
-describe("a screen in a photograph (live test 2026-10-02)", () => {
-  it("is asked for switched off, since the layout draws what a screen says", async () => {
-    const { photoPrompt } = await import("../renderV2Creative");
-    expect(photoPrompt({ design: { photo: "A wooden desk at dawn, coffee, a phone beside it." } }, false)).toMatch(/Every screen in it is switched off and dark\./);
-    expect(photoPrompt({ design: { photo: "A wool sneaker on a mossy rock." } }, false)).not.toMatch(/screen/);
+  it("hands back a failed drawing as a failure, never a picture", async () => {
+    drawAd.mockRejectedValueOnce(new Error("fal 422"));
+    const out = await renderV2Creative({ ad });
+    expect(out.imageResult).toEqual({ ok: false, error: "fal 422" });
+    expect(out.still).toEqual([]);
   });
 });

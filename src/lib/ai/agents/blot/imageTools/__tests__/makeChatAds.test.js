@@ -61,8 +61,7 @@ describe("makeChatAds", () => {
     const out = await makeChatAds(ctx, { product, ownerSaid: "go", aspectRatio: "4:5" });
     const args = renderV2Creative.mock.calls[0][0];
     expect(args).toMatchObject({ productUrls: ["https://x/p.png"], logoUrl: "https://x/logo.png", budgetMs: CHAT_RENDER_BUDGET_MS, aspectRatio: "4:5" });
-    expect(args.brand).toMatchObject({ name: "Acme", color: "#123456" });
-    expect(args.facts).toContain("$49");
+    expect(args.brandName).toBe("Acme");
     expect(emitGeneratedImage.mock.calls[0][0]).toMatchObject({ prompt: 'Time saved. On the image: "Done by 9"', generationPrompt: expect.stringMatching(/^\[creative v2/) });
     expect(out.ads[0].entry).toEqual({ id: "img_1" });
   });

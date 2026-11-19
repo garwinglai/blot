@@ -10,12 +10,12 @@ export const CHAT_RENDER_BUDGET_MS = 150000;
 const TURN_MS = 300000;
 const REPLY_RESERVE_MS = 60000;
 const MOST_RENDER_MS = 190000;
-// What one ad's drawing needs at the least: a picture drawn and looked at, or a first layout.
+// What one ad's drawing needs at the least: a picture drawn and looked at.
 const DRAW_RESERVE_MS = 100000;
 
 /**
  * ⚠️ THE DRAWING GETS WHAT IS LEFT OF THE TURN (reference trial 2026-10-03). A fixed 150s shipped a
- * Blot reference ad with its headline under a card when the next layout would have fit: the read
+ * Blot reference ad with its headline under a card when the next redraw would have fit: the read
  * and the writer had been quick. A slow writer, the other way, left 150s too much. A run with no
  * turn (a trial script, a campaign build) keeps 150s. Pure.
  */
