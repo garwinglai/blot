@@ -5,10 +5,8 @@ import { ChevronDownIcon } from "@heroicons/react/24/outline";
 import ReportActionItem from "./ReportActionItem";
 import ReportLedgerItem from "./ReportLedgerItem";
 import { resolvedAtOf } from "./reportMoveParts";
+import { MoveCard } from "./MoveSection";
 
-function Card({ children }) {
-  return <div className="rounded-xl border border-slate/12 bg-card/60 px-3.5 py-3">{children}</div>;
-}
 
 const recencyOf = (row) => new Date(resolvedAtOf(row) || row.created_at || 0).getTime();
 
@@ -54,13 +52,13 @@ export default function ReportHistorySection({ title, section, moves = [], ledge
       {open && (
         <div className="mt-3 space-y-3">
           {rows.map(({ _type, data }) => (
-            <Card key={data.id}>
+            <MoveCard key={data.id} muted>
               {_type === "move" ? (
                 <ReportActionItem action={data} campaignId={campaignId} />
               ) : (
                 <ReportLedgerItem item={data} campaignId={campaignId} />
               )}
-            </Card>
+            </MoveCard>
           ))}
         </div>
       )}

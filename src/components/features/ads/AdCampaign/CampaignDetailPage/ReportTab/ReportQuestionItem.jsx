@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Input } from "@/components/ui/Input";
 import { useMoney } from "@/contexts/CurrencyContext";
-import { MoveOrdinal, AskBlotButton, DismissMoveModal, CardAge, sendToBlot, withTopic } from "./reportMoveParts";
+import { MoveOrdinal, DismissMoveModal, sendToBlot, withTopic } from "./reportMoveParts";
+import MoveCardFrame, { PrimaryButton, QuietButton } from "./MoveCardFrame";
 import { patchLedger } from "./ledgerApi";
 
 // What the field hints, by the unit the analyzer said the answer is in.
@@ -36,6 +37,7 @@ export default function ReportQuestionItem({ item, campaignId, onStatusChange, o
   const [saving, setSaving] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [error, setError] = useState(null);
+  const formId = useId();
 
   const handleChat = () => {
     setConfirmOpen(false);
@@ -62,12 +64,24 @@ export default function ReportQuestionItem({ item, campaignId, onStatusChange, o
   }
 
   return (
-    <div className="flex gap-2.5">
-      {ordinal && <MoveOrdinal n={ordinal} />}
-      <div className="flex-1 min-w-0">
-        <p className="text-[13px] font-semibold leading-snug text-ink">{item.title}</p>
-        {item.detail && <p className="mt-1 text-[12px] text-ink/55 leading-relaxed">{item.detail}</p>}
-        <form onSubmit={handleSubmit} className="mt-2.5 flex items-center gap-2">
+    <>
+      <MoveCardFrame
+        mark={ordinal ? <MoveOrdinal n={ordinal} /> : null}
+        title={item.title}
+        at={item.created_at}
+        error={error && !confirmOpen ? error : null}
+        onAskBlot={handleChat}
+        actions={
+          <>
+            {/* Outside the form but bound to it, so Submit sits in the same row as every other
+                card's main button and Enter in the box still submits. */}
+            <PrimaryButton type="submit" form={formId} disabled={saving || !answer.trim()}>{saving ? "Saving…" : "Submit"}</PrimaryButton>
+            <QuietButton onClick={() => setConfirmOpen(true)}>Not now</QuietButton>
+          </>
+        }
+      >
+        {item.detail && <p>{item.detail}</p>}
+        <form id={formId} onSubmit={handleSubmit} className="mt-1">
           <Input
             value={answer}
             onChange={(e) => setAnswer(e.target.value)}
@@ -75,29 +89,10 @@ export default function ReportQuestionItem({ item, campaignId, onStatusChange, o
             aria-label={`Your answer: ${item.title}`}
             disabled={saving}
             maxLength={1000}
-            className="h-8 text-[13px]"
+            className="h-9 text-[13px]"
           />
-          <button
-            type="submit"
-            disabled={saving || !answer.trim()}
-            className="h-8 shrink-0 rounded-md bg-plum px-3 text-[12px] font-medium text-paper transition-colors hover:bg-plum/90 disabled:opacity-50"
-          >
-            {saving ? "Saving…" : "Submit"}
-          </button>
         </form>
-        {error && !confirmOpen && <p className="mt-1.5 text-[11px] text-apricot">{error}</p>}
-        <div className="mt-1.5 flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setConfirmOpen(true)}
-            className="rounded-md px-2 py-1 -ml-2 text-[12px] font-medium text-slate transition-colors hover:text-ink"
-          >
-            Not now
-          </button>
-          <AskBlotButton onClick={handleChat} className="ml-auto" />
-        </div>
-        <CardAge createdAt={item.created_at} />
-      </div>
+      </MoveCardFrame>
 
       <DismissMoveModal
         isOpen={confirmOpen}
@@ -111,6 +106,6 @@ export default function ReportQuestionItem({ item, campaignId, onStatusChange, o
         error={error}
         confirmLabel="Skip"
       />
-    </div>
+    </>
   );
 }

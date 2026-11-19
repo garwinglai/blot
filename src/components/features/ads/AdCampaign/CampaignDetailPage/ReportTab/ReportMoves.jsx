@@ -72,7 +72,11 @@ export default function ReportMoves({ streaming, refreshing = false, accountCap 
     <div>
       {actionTotal > 0 && (
         <MoveSection title="Actions" section="actions" controls={controls}>
-          {accountCap && <ReportAccountCapItem finding={accountCap} campaignId={campaignId} />}
+          {accountCap && (
+            <Card>
+              <ReportAccountCapItem finding={accountCap} campaignId={campaignId} />
+            </Card>
+          )}
           {platform.map((p) => (
             <Card key={p.id}>
               <ReportPlatformItem finding={p} onAction={onPlatformCta} />

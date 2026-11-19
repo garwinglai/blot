@@ -1,7 +1,8 @@
 "use client";
 
-export function MoveCard({ children }) {
-  return <div className="rounded-xl border border-slate/12 bg-card px-3.5 py-3">{children}</div>;
+/** The box every Recommendations card sits in. History cards sit a shade quieter. */
+export function MoveCard({ children, muted = false }) {
+  return <div className={`rounded-xl border border-slate/12 px-4 py-3.5 ${muted ? "bg-card/60" : "bg-card"}`}>{children}</div>;
 }
 
 /**

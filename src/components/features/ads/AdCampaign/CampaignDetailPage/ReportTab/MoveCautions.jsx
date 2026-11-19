@@ -30,9 +30,9 @@ export default function MoveCautions({ action }) {
   const lines = (action.signal_data?.cautions || []).map((c) => cautionLine(c, money)).filter(Boolean);
   if (!lines.length) return null;
   return (
-    <div className="mt-1 space-y-0.5">
+    <div className="space-y-0.5">
       {lines.map((line) => (
-        <p key={line} className="text-[12px] leading-relaxed text-apricot">{line}</p>
+        <p key={line} className="text-apricot-deep">{line}</p>
       ))}
     </div>
   );

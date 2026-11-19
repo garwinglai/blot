@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { useMoney } from "@/contexts/CurrencyContext";
 import { doneLine } from "./MoveChange";
-import { ArrowRightIcon } from "@heroicons/react/24/outline";
-import { MoveIcon, AskBlotButton, ResolvedFooter, DismissMoveModal, CardAge, resolvedAtOf, sendToBlot, withTopic, MoveOrdinal } from "./reportMoveParts";
+import { MoveIcon, DismissMoveModal, resolvedAtOf, sendToBlot, withTopic, MoveOrdinal } from "./reportMoveParts";
+import MoveCardFrame, { PrimaryButton, QuietButton } from "./MoveCardFrame";
 
 /**
  * Two or more moves that are one decision, as a single card.
@@ -70,61 +70,44 @@ export default function ReportLinkedMove({ actions, campaignId, onStatusChange, 
   }
 
   return (
-    <div className="flex gap-2.5">
-      {ordinal && state === "open" ? <MoveOrdinal n={ordinal} /> : <MoveIcon state={state} />}
-      <div className="flex-1 min-w-0">
-        <p className={`text-[13px] font-semibold leading-snug ${isHistory ? "text-ink/70" : "text-ink"}`}>{title}</p>
-
-        <ol className="mt-2 space-y-1">
+    <>
+      <MoveCardFrame
+        mark={ordinal && state === "open" ? <MoveOrdinal n={ordinal} /> : <MoveIcon state={state} />}
+        title={title}
+        muted={isHistory}
+        at={isHistory ? null : lead.created_at}
+        error={error}
+        resolved={isHistory ? { state, at: resolvedAtOf(lead) } : null}
+        onAskBlot={() => openChat(isHistory ? "How's this tracking?" : "What's this about?", "explain")}
+        actions={
+          <>
+            <PrimaryButton onClick={() => openChat(partial ? "Let's finish this." : "Okay, I'm ready. What's next?", "proceed")} arrow>
+              {partial ? "Finish" : "Do it for me"}
+            </PrimaryButton>
+            <QuietButton onClick={() => setConfirmOpen(true)}>Not now</QuietButton>
+          </>
+        }
+      >
+        <ol className="space-y-1">
           {steps.map((a, i) => (
-            <li key={a.id} className="flex gap-1.5 text-[12px] leading-relaxed">
+            <li key={a.id} className="flex gap-1.5">
               <span className="tabular-nums text-slate">{i + 1}.</span>
-              <span className={a.status === "executed" ? "text-slate line-through" : "text-ink/70"}>
+              <span className={a.status === "executed" ? "text-slate line-through" : ""}>
                 {/* The step's exact change, or what was actually done once it ran. */}
                 {(a.status === "executed" && a.signal_data?.executed && doneLine(a.signal_data.executed, money)) || a.proposed_value?.summary || a.signal_data?.title || a.action_type}
               </span>
             </li>
           ))}
         </ol>
-
         {!isHistory && (
-          <p className="mt-2 text-[12px] leading-relaxed text-slate">
+          <p className="text-slate">
             {partial
               ? `Step ${executedCount} is done. Finish the rest, or this leaves your campaign worse off than before you started.`
               : "Both steps go together. Doing only one leaves the campaign worse off than doing neither."}
           </p>
         )}
-        {lead.signal_data?.goal && !isHistory && !partial && (
-          <p className="mt-1 text-[12px] text-ink/55 leading-relaxed">{lead.signal_data.goal}</p>
-        )}
-        {error && <p className="mt-1.5 text-[11px] text-apricot">{error}</p>}
-
-        {isHistory ? (
-          <ResolvedFooter state={state} at={resolvedAtOf(lead)} onAskBlot={() => openChat("How's this tracking?", "explain")} />
-        ) : (
-          <>
-            <div className="mt-2.5 flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => openChat(partial ? "Let's finish this." : "Okay, I'm ready. What's next?", "proceed")}
-                className="inline-flex items-center gap-1 rounded-md bg-plum px-2.5 py-1 text-[12px] font-medium text-paper transition-colors hover:bg-plum/90"
-              >
-                {partial ? "Finish" : "Do it for me"}
-                <ArrowRightIcon className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmOpen(true)}
-                className="rounded-md px-2 py-1 text-[12px] font-medium text-slate transition-colors hover:text-ink"
-              >
-                Not now
-              </button>
-              <AskBlotButton onClick={() => openChat("What's this about?", "explain")} className="ml-auto" />
-            </div>
-            <CardAge createdAt={lead.created_at} />
-          </>
-        )}
-      </div>
+        {lead.signal_data?.goal && !isHistory && !partial && <p>{lead.signal_data.goal}</p>}
+      </MoveCardFrame>
 
       <DismissMoveModal
         isOpen={confirmOpen}
@@ -138,6 +121,6 @@ export default function ReportLinkedMove({ actions, campaignId, onStatusChange, 
         error={error}
         confirmLabel="Dismiss both"
       />
-    </div>
+    </>
   );
 }

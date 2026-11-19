@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRightIcon } from "@heroicons/react/24/outline";
 import MoveChange from "./MoveChange";
 import MoveCautions from "./MoveCautions";
-import { MoveIcon, MoveOrdinal, AskBlotButton, ResolvedFooter, DismissMoveModal, CardAge, resolvedAtOf, sendToBlot, withTopic } from "./reportMoveParts";
+import { MoveIcon, MoveOrdinal, DismissMoveModal, resolvedAtOf, sendToBlot, withTopic } from "./reportMoveParts";
+import MoveCardFrame, { PrimaryButton, QuietButton } from "./MoveCardFrame";
 
 // The card is just the directive + the decision. Title = the model's short imperative
 // (signal_data.title), falling back to a generic per-action label. The reasoning
@@ -94,46 +94,28 @@ export default function ReportActionItem({ action, campaignId, onStatusChange, o
     });
   }
 
-  /**
-   * ⚠️ A ROW, NOT A CARD, AND THE BUTTONS DECIDE WHERE IT WRAPS. Eight of these used to be
-   * eight bordered boxes in two columns, which pushed the read most of a screen down. As rows
-   * the title and the buttons share one line once there is room for both, and the panel is
-   * drag-resizable — so the strip carries `w-full` and drops under the text below ~560px
-   * rather than squeezing three controls into a column of crushed words.
-   */
   return (
-    <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
-      {ordinal && state === "open" ? <MoveOrdinal n={ordinal} /> : <MoveIcon state={state} />}
-      <div className="min-w-[12rem] flex-1">
-        <p className={`text-[13px] font-semibold leading-snug ${isHistory ? "text-ink/70" : "text-ink"}`}>{title}</p>
+    <>
+      <MoveCardFrame
+        mark={ordinal && state === "open" ? <MoveOrdinal n={ordinal} /> : <MoveIcon state={state} />}
+        title={title}
+        muted={isHistory}
+        at={isHistory ? null : action.created_at}
+        error={error}
+        resolved={isHistory ? { state, at: resolvedAt } : null}
+        onAskBlot={handleChat}
+        actions={
+          <>
+            <PrimaryButton onClick={handleNextSteps} arrow>Do it for me</PrimaryButton>
+            <QuietButton onClick={() => setConfirmOpen(true)}>Not now</QuietButton>
+          </>
+        }
+      >
         <MoveChange action={action} />
         {!isHistory && <MoveCautions action={action} />}
-        {action.signal_data?.goal && !isHistory && <p className="mt-1 text-[12px] text-ink/55 leading-relaxed">{action.signal_data.goal}</p>}
-        {isCleared && action.resolution_reason && <p className="mt-1 text-[12px] text-ink/55 leading-relaxed">Cleared: {action.resolution_reason}</p>}
-        {error && <p className="text-[11px] text-apricot mt-1.5">{error}</p>}
-        {isHistory && <ResolvedFooter state={state} at={resolvedAt} onAskBlot={handleChat} />}
-        {!isHistory && <CardAge createdAt={action.created_at} />}
-      </div>
-      {!isHistory && (
-        <div className="flex w-full shrink-0 items-center gap-1 @min-[560px]:w-auto @min-[560px]:self-center">
-          <button
-            type="button"
-            onClick={handleNextSteps}
-            className="inline-flex items-center gap-1 rounded-md bg-plum px-2.5 py-1.5 text-[12px] font-medium text-paper transition-colors hover:bg-plum/90"
-          >
-            Do it for me
-            <ArrowRightIcon className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setConfirmOpen(true)}
-            className="rounded-md px-2 py-1.5 text-[12px] font-medium text-slate transition-colors hover:text-ink"
-          >
-            Not now
-          </button>
-          <AskBlotButton onClick={handleChat} className="ml-auto @min-[560px]:ml-0" />
-        </div>
-      )}
+        {action.signal_data?.goal && !isHistory && <p>{action.signal_data.goal}</p>}
+        {isCleared && action.resolution_reason && <p>Cleared: {action.resolution_reason}</p>}
+      </MoveCardFrame>
 
       <DismissMoveModal
         isOpen={confirmOpen}
@@ -146,6 +128,6 @@ export default function ReportActionItem({ action, campaignId, onStatusChange, o
         loading={loading}
         error={error}
       />
-    </div>
+    </>
   );
 }

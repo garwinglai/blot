@@ -4,7 +4,6 @@ import Image from "next/image";
 import { ChatBubbleLeftIcon, CheckCircleIcon } from "@heroicons/react/24/outline";
 import { CheckCircleIcon as CheckCircleSolidIcon, XCircleIcon as XCircleSolidIcon } from "@heroicons/react/24/solid";
 import { Modal } from "@/components/ui/Modal";
-import { relativeTime } from "@/lib/utils/dateFormat";
 
 // Shared chrome for the report's move cards (executable actions AND ledger items). Both read
 // like a to-do list — a gray empty check while open, a filled green check once the owner does it,
@@ -14,12 +13,6 @@ import { relativeTime } from "@/lib/utils/dateFormat";
 // state: "open" | "done" | "cleared" | "dismissed"
 const ICONS = { open: CheckCircleIcon, done: CheckCircleSolidIcon, cleared: CheckCircleSolidIcon, dismissed: XCircleSolidIcon };
 const ICON_COLORS = { open: "text-slate/35", done: "text-sage-deep", cleared: "text-slate", dismissed: "text-apricot-deep" };
-const RESOLVED_LABEL = {
-  done: { text: "Done by you", color: "text-sage-deep" },
-  cleared: { text: "Cleared by", color: "text-slate", brand: true },
-  dismissed: { text: "Dismissed", color: "text-apricot-deep" },
-};
-
 /** Blot's logo mark, inline with text and sized to it. Ships both marks; the `.dark` class swaps
  *  which one shows (light mark on light, white mark on dark) — reads in both themes. */
 export function BlotMark() {
@@ -61,8 +54,6 @@ export function MoveIcon({ state, onToggle = null, label = "", busy = false }) {
   );
 }
 
-/** How long a still-open card has been on the board — so persistence reads as continuity, not
- *  staleness. Sits under the card's buttons, right-aligned. */
 /**
  * The move's place in Blot's ranking, as the row's leading mark.
  *
@@ -84,11 +75,6 @@ export function MoveOrdinal({ n }) {
   );
 }
 
-export function CardAge({ createdAt }) {
-  if (!createdAt) return null;
-  return <p className="mt-2 text-right text-[11px] text-slate">Flagged {relativeTime(createdAt)}</p>;
-}
-
 /** The "Ask Blot" affordance — same look everywhere it appears. */
 export function AskBlotButton({ onClick, className = "" }) {
   return (
@@ -100,22 +86,6 @@ export function AskBlotButton({ onClick, className = "" }) {
       <ChatBubbleLeftIcon className="w-3.5 h-3.5" />
       Ask Blot
     </button>
-  );
-}
-
-/** Footer for a resolved card (done / cleared / dismissed): the status word, WHEN the action was
- *  taken, and an Ask Blot follow-up. */
-export function ResolvedFooter({ state, at, onAskBlot }) {
-  const label = RESOLVED_LABEL[state] || RESOLVED_LABEL.done;
-  return (
-    <div className="mt-2.5 flex items-center justify-between gap-2">
-      <span className={`text-[11px] font-medium ${label.color}`}>
-        {label.text}
-        {label.brand && <> <BlotMark /></>}
-        {at && <span className="font-normal text-slate"> · {relativeTime(at)}</span>}
-      </span>
-      <AskBlotButton onClick={onAskBlot} />
-    </div>
   );
 }
 

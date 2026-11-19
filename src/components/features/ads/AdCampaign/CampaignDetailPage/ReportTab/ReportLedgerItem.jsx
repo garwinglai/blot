@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { ArrowRightIcon } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
-import { MoveIcon, AskBlotButton, ResolvedFooter, DismissMoveModal, CardAge, resolvedAtOf, sendToBlot, withTopic, MoveOrdinal } from "./reportMoveParts";
+import { MoveIcon, DismissMoveModal, resolvedAtOf, sendToBlot, withTopic, MoveOrdinal } from "./reportMoveParts";
+import MoveCardFrame, { PrimaryButton, QuietButton } from "./MoveCardFrame";
 import { patchLedger } from "./ledgerApi";
 
 // A ledger item is a non-executable next-step Blot surfaced — a check to confirm, a question it
@@ -107,61 +108,45 @@ export default function ReportLedgerItem({ item, campaignId, onStatusChange, ord
   }
 
   return (
-    <div className="flex gap-2.5">
-      {/* ⚠️ The tick outranks the number: a check-off is a control, an ordinal is a label. */}
-      {/* Open, the number shows its rank and "Mark done" is the control. Done, the tick takes the
-          number's place and stays clickable so the owner can undo their own tick. */}
-      {state !== "open" || !ordinal
-        ? <MoveIcon state={state} label={item.title} busy={loading} onToggle={canTick ? handleToggleDone : null} />
-        : <MoveOrdinal n={ordinal} />}
-      <div className="flex-1 min-w-0">
-        <p className={`text-[13px] font-semibold leading-snug ${isHistory ? "text-ink/70" : "text-ink"}`}>{item.title}</p>
-        {item.detail && state === "open" && <p className="mt-1 text-[12px] text-ink/55 leading-relaxed">{item.detail}</p>}
-        {resolved && item.answer_text && <p className="mt-1 text-[12px] text-ink/55 leading-relaxed">You said: {item.answer_text}</p>}
-        {resolved && item.monitor_note && <p className="mt-1 text-[12px] text-ink/55 leading-relaxed">Monitoring: {item.monitor_note}</p>}
-        {isCleared && item.resolution_reason && <p className="mt-1 text-[12px] text-ink/55 leading-relaxed">Cleared: {item.resolution_reason}</p>}
-        {error && <p className="text-[11px] text-apricot mt-1">{error}</p>}
-        {isHistory ? (
-          <ResolvedFooter state={state} at={resolvedAt} onAskBlot={handleChat} />
-        ) : (
+    <>
+      <MoveCardFrame
+        // ⚠️ The tick outranks the number: a check-off is a control, an ordinal is a label. Open,
+        // the number shows its rank and "Mark done" is the control. Done, the tick takes the
+        // number's place and stays clickable so the owner can undo their own tick.
+        mark={state !== "open" || !ordinal
+          ? <MoveIcon state={state} label={item.title} busy={loading} onToggle={canTick ? handleToggleDone : null} />
+          : <MoveOrdinal n={ordinal} />}
+        title={item.title}
+        muted={isHistory}
+        at={isHistory ? null : item.created_at}
+        error={error}
+        resolved={isHistory ? { state, at: resolvedAt } : null}
+        onAskBlot={handleChat}
+        actions={
           <>
-            {/* Its own line. The Mark done / Not now / Ask Blot row is already as wide as a 300px card allows. */}
-            {pageAuditId && (
-              <button
-                type="button"
-                onClick={() => openPanel("landing", { auditId: pageAuditId, auditOnly: true })}
-                className="mt-1.5 inline-flex items-center gap-1 text-[12px] font-medium text-plum transition-colors hover:text-plum/80"
-              >
-                View page analysis
-                <ArrowRightIcon className="w-3 h-3" />
-              </button>
-            )}
-            <div className="mt-2.5 flex items-center gap-1">
-              {/* ⚠️ MARK DONE, NOT "NEXT". This is a fix off Meta (the page, the pixel, the offer) that
-                  only the owner can make, so the main button records that they made it. A button that
-                  opened chat promised Blot would do work it cannot do. Ask Blot still opens the chat
-                  for help with how. */}
-              <button
-                type="button"
-                onClick={handleToggleDone}
-                disabled={loading}
-                className="inline-flex items-center gap-1 rounded-md bg-plum px-2.5 py-1 text-[12px] font-medium text-paper transition-colors hover:bg-plum/90 disabled:opacity-60"
-              >
-                Mark done
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmOpen(true)}
-                className="rounded-md px-2 py-1 text-[12px] font-medium text-slate transition-colors hover:text-ink"
-              >
-                Not now
-              </button>
-              <AskBlotButton onClick={handleChat} className="ml-auto" />
-            </div>
-            <CardAge createdAt={item.created_at} />
+            {/* ⚠️ MARK DONE, NOT "NEXT". A fix off Meta (the page, the pixel, the offer) only the
+                owner can make, so the main button records that they made it. Ask Blot still
+                opens the chat for help with how. */}
+            <PrimaryButton onClick={handleToggleDone} disabled={loading}>Mark done</PrimaryButton>
+            <QuietButton onClick={() => setConfirmOpen(true)}>Not now</QuietButton>
           </>
+        }
+      >
+        {item.detail && state === "open" && <p>{item.detail}</p>}
+        {resolved && item.answer_text && <p>You said: {item.answer_text}</p>}
+        {resolved && item.monitor_note && <p>Monitoring: {item.monitor_note}</p>}
+        {isCleared && item.resolution_reason && <p>Cleared: {item.resolution_reason}</p>}
+        {pageAuditId && !isHistory && (
+          <button
+            type="button"
+            onClick={() => openPanel("landing", { auditId: pageAuditId, auditOnly: true })}
+            className="inline-flex items-center gap-1 self-start font-medium text-plum transition-colors hover:text-plum/80"
+          >
+            View page analysis
+            <ArrowRightIcon className="h-3 w-3" aria-hidden="true" />
+          </button>
         )}
-      </div>
+      </MoveCardFrame>
 
       <DismissMoveModal
         isOpen={confirmOpen}
@@ -174,6 +159,6 @@ export default function ReportLedgerItem({ item, campaignId, onStatusChange, ord
         loading={loading}
         error={error}
       />
-    </div>
+    </>
   );
 }

@@ -45,13 +45,13 @@ export default function MoveChange({ action }) {
   if (line) {
     return (
       <>
-        <p className="mt-1 text-[12px] leading-relaxed text-ink/70">Done: {line}</p>
+        <p>Done: {line}</p>
         {done.differs && recommended && (
-          <p className="mt-0.5 text-[12px] leading-relaxed text-ink/55">Blot recommended: {recommended}</p>
+          <p className="text-slate">Blot recommended: {recommended}</p>
         )}
       </>
     );
   }
   if (!recommended || action.status !== "pending") return null;
-  return <p className="mt-1 text-[12.5px] leading-relaxed text-ink/80">{recommended}</p>;
+  return <p>{recommended}</p>;
 }
