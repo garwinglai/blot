@@ -234,3 +234,9 @@ export function ownerSaidGo(history, { buttonLabel = null } = {}) {
   if (offered.includes(said) || (offeredButton && buttonLabel && said === normalizeSaid(buttonLabel))) return true;
   return GO.test(said) && !QUALIFIED.test(said) && said.split(" ").length <= 5;
 }
+
+/**
+ * What the owner said in this chat, newest last and bounded, for the claims check (judgeClaims):
+ * a claim they made here is theirs to make. Pure.
+ */
+export const ownerSaidInChat = (history, current) => String(ownerTyped(withCurrentUserMessage(history, current)) || "").slice(-3000);

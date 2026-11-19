@@ -33,7 +33,7 @@ import { fontFamilies } from "@/lib/brand/fontFamilies";
 import { meterFor } from "@/lib/billing/credits";
 import { emitGeneratedImage } from "./emitGeneratedImage";
 import { wordsTheyAsked } from "@/lib/ads/creative/v3/askedWords";
-import { theirOwnWords } from "@/lib/ai/agents/blot/simple/ownerQuote";
+import { theirOwnWords, ownerSaidInChat } from "@/lib/ai/agents/blot/simple/ownerQuote";
 import { writeDescribedAd } from "@/lib/ads/creative/v3/describedAd";
 
 import { chatRenderBudget, writerDeadline } from "./turnClock";
@@ -104,7 +104,11 @@ export async function writeChatIdeas(context, { product, kind = "chat", angles =
   ];
   // Ideas for a campaign's ad must be new bets; a reworded repeat takes judgment (sameBet.js).
   const judge = alreadyMade.length ? (o) => judgeRepeats(o.ads, alreadyMade, { meter }) : null;
-  const written = await writeAdIdeas({ prompt, schema: carousel ? carouselIdeasSchema(count) : chatIdeasSchema(count, { copy }), check, judge, research, meter, repairs: 1, deadline: writerDeadline(context, { drawing: true }) });
+  // ⚠️ WHAT THE OWNER SAID HERE IS THEIRS TO CLAIM, ON EVERY PATH (2026-11-18). Only plain chat passed
+  // it, so on a live campaign "we now ship in 2 days" was judged against the 5-7 days on file and
+  // rewritten away, as "1 day" became "7 days" in plain chat on 2026-10-26.
+  const ownerWords = ownerSaidInChat(context.history, context.userMessage);
+  const written = await writeAdIdeas({ prompt, schema: carousel ? carouselIdeasSchema(count) : chatIdeasSchema(count, { copy }), check, judge, research, ownerSaid: ownerWords, meter, repairs: 1, deadline: writerDeadline(context, { drawing: true }) });
   // Each ad fills a box by position, so a repeat stays, its fault reported.
   const { firstFaults, object, faults } = written;
   if (firstFaults.length) {
@@ -162,7 +166,7 @@ async function makeDescribedAds(context, { product, description, count, aspectRa
   const meter = meterOf(context)("creative");
   const [research, words] = await Promise.all([researchForAd(context, product.productId), wordsTheyAsked(description, { meter })]);
   const offer = readOfferRecord(context.conversation, { productId: product.productId });
-  const { idea, checkThese } = await writeDescribedAd({ research, description, words, copy: Boolean(context.activeCampaignId), offer: offer?.offer?.text || null, screen: Boolean(screenUrl), meter, deadline: writerDeadline(context, { drawing: true }) });
+  const { idea, checkThese } = await writeDescribedAd({ research, description, words, copy: Boolean(context.activeCampaignId), offer: offer?.offer?.text || null, screen: Boolean(screenUrl), ownerSaid: ownerSaidInChat(context.history, context.userMessage), meter, deadline: writerDeadline(context, { drawing: true }) });
   progress?.next?.();
   const ads = await drawChatAds(context, { ideas: Array.from({ length: count }, () => idea), product, aspectRatio, research, screenUrl });
   return { ads, checkThese, askAfter: words === null ? DESCRIBED_ASK : null };

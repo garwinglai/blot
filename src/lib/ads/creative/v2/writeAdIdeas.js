@@ -22,7 +22,9 @@ export function adWriterPrompt({ kind = "menu", research, productTitle = null, o
   return [
     renderResearchBlock(research, { productTitle, scope: RESEARCH_SCOPES.CREATIVE, creativeV2: true }),
     renderOfferBlock(offer),
-    asked ? `[THE OWNER ASKED] What they said in this chat about the ads, in their words: "${asked}"` : null,
+    // ⚠️ WHAT THE OWNER STATES IS CURRENT (owner dogfood 2026-11-18): told "we now have a 14 day
+    // trial", the writer set the 7 days on file. Their word about their own business wins.
+    asked ? `[THE OWNER ASKED] What they said in this chat about the ads, in their words: "${asked}" A fact they state here about their business (a price, a trial, an offer, a turnaround) is current and wins over [THE CLIENT].` : null,
     // An ad the owner gave to build from, and a screenshot of theirs to show (migration item 4).
     referenceBlock(reference),
     screen ? SCREEN_LINE : null,

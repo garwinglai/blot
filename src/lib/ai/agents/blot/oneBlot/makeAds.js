@@ -27,7 +27,7 @@ import { drawChatAds } from "../imageTools/makeChatAds";
 import { chatAdProgress } from "../imageTools/chatAdProgress";
 import { writerDeadline } from "../imageTools/turnClock";
 import { chatAdResult } from "../imageTools/generateAdSchema";
-import { ownerTyped, withCurrentUserMessage } from "../simple/ownerQuote";
+import { ownerSaidInChat } from "../simple/ownerQuote";
 import { ANGLE_FIELD } from "./oneBlot";
 
 const MAX_ADS = 5;
@@ -49,8 +49,7 @@ export function adBrief(ad) {
   ].filter(Boolean).join(" ");
 }
 
-/** What the owner said in this chat, newest last and bounded, for the truth check. Pure. */
-export const ownerSaidInChat = (history, current) => String(ownerTyped(withCurrentUserMessage(history, current)) || "").slice(-3000);
+export { ownerSaidInChat };
 
 /**
  * An ad the owner described goes to the described-ad writer, which makes exactly that and reads the
@@ -70,7 +69,8 @@ async function writeOneAd(ad, { research, ownerSaid, meter, deadline }) {
   const brief = adBrief(ad);
   // ⚠️ THE ANGLE IS BLOT'S AND THE OWNER'S, NOT THE OWNER'S WORDS (owner call 2026-11-04). It went in
   // as [THE OWNER ASKED] "in their words", so the writer could set Blot's summary on the image.
-  const prompt = adWriterPrompt({ kind: "chat", research, productTitle: research?.sections?.product?.title || null, angles: [brief], count: 1, imageOnly: true });
+  // Their own words go in too (the angle is Blot's summary): a fact they stated wins over the file.
+  const prompt = adWriterPrompt({ kind: "chat", research, productTitle: research?.sections?.product?.title || null, ownerAsked: ownerSaid, angles: [brief], count: 1, imageOnly: true });
   const check = (o) => checkV2Concepts(menuConcepts(ideasToOptions(o.ads)), research, { offer: null, typed: brief });
   const { object, faults } = await writeAdIdeas({ prompt, schema: chatIdeasSchema(1, { copy: false }), check, research, ownerSaid, meter, repairs: 1, deadline });
   const words = String(ad.words || "").trim();

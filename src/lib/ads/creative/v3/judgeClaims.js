@@ -11,12 +11,30 @@ import { z } from "zod";
 import { generateObjectWithFallback } from "@/lib/ai/core/router";
 import { renderClientBlock } from "@/lib/ads/campaignFlow/prompt/renderClientBlock";
 
+/**
+ * ⚠️ EACH CLAIM ENDS IN ITS VERDICT (owner dogfood 2026-11-18). Problems were bare strings, and the
+ * judge wrote claims it had cleared into the list too: "14-day trial ... the owner has stated it in
+ * this chat and it is theirs to claim. No problem." Every string counted as a fault, so the ad was
+ * rewritten to the 7 days on file. The reason comes first and `untrue` last, so the verdict follows
+ * from it, and only an untrue claim is a problem.
+ */
 const verdictSchema = z.object({
   ads: z.array(z.object({
     n: z.number().describe("The ad's number."),
-    problems: z.array(z.string()).describe("Each untrue claim, quoted, and why. Empty when there are none."),
+    problems: z.array(z.object({
+      claim: z.string().describe("The claim, quoted."),
+      why: z.string().describe("What [THE CLIENT] or the owner's words say about it."),
+      untrue: z.boolean().describe("True when a customer who checked would catch it as untrue; false when it is supported."),
+    })).describe("Each claim you would flag as untrue. Empty when there are none."),
   })),
 });
+
+/** The ads with an untrue claim, each problem as one line. Pure. */
+export function untrueOnly(ads = []) {
+  return ads
+    .map((a) => ({ n: a.n, problems: (a.problems || []).filter((p) => p?.untrue === true).map((p) => `"${p.claim}": ${p.why}`) }))
+    .filter((a) => a.problems.length);
+}
 
 /**
  * ⚠️ THE BAR IS "A CUSTOMER WOULD CATCH IT", STATED (speed audit 2026-10-11). Without it the judge
@@ -53,7 +71,7 @@ export async function judgeClaims({ ads, research, ownerSaid = null, meter = nul
       providerOptions: { anthropic: { thinking: { type: "adaptive" }, effort: "medium" } },
       ...(meter ? { meter } : { unmetered: "simple ad truth judge" }),
     }, "claude-sonnet-5");
-    return object.ads.filter((a) => a.problems.length);
+    return untrueOnly(object.ads);
   } catch (err) {
     console.warn("[judgeClaims] judge failed, ads go on unjudged:", err?.message || err);
     return [];

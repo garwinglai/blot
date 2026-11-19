@@ -36,7 +36,8 @@ describe("the writer reads the angle as settled, not as the owner's words (owner
     await createMakeAdsTool({ history: [], userMessage: "make it" }).execute({ ads: [{ angle: "Founders turned away by agencies" }] });
     const { prompt } = writeAdIdeas.mock.calls[0][0];
     expect(prompt).toMatch(/THE ANGLES, settled with the owner in this chat:\n1\. Founders turned away by agencies/);
-    expect(prompt).not.toMatch(/\[THE OWNER ASKED\]/);
+    // Their own words are there (not Blot's angle): what they state about the business wins.
+    expect(prompt).toMatch(/\[THE OWNER ASKED\][^\n]*"make it"[^\n]*wins over \[THE CLIENT\]/);
     expect(prompt).not.toMatch(/The primary text, 125 characters|Each ad is a different bet|Six ads with one skeleton/);
   });
 });
