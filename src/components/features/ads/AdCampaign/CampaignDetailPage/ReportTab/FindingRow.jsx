@@ -15,6 +15,10 @@ const SEVERITY = {
   note: { dot: "bg-slate/40", tag: "text-slate" },
 };
 
+// ⚠️ ONE GRID FOR THE ROW AND ITS WHY: dot, tag, point, chevron. The why sits in the point's
+// column, so it lines up by construction. A hand-summed indent was off by half a rem twice.
+const GRID = "grid grid-cols-[0.5rem_4.5rem_minmax(0,1fr)_1rem] gap-x-3 px-4";
+
 // The why is short prose. Bold is the only markup it should carry, so only that is styled.
 const MD = {
   p: ({ children }) => <p className="mb-2 last:mb-0">{children}</p>,
@@ -33,17 +37,18 @@ export default function FindingRow({ finding, first, open, onToggle, creatives =
         onClick={onToggle || undefined}
         disabled={!onToggle}
         aria-expanded={open}
-        className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors enabled:hover:bg-slate/[0.03] disabled:cursor-default"
+        className={`${GRID} w-full items-center py-3.5 text-left outline-none transition-colors enabled:hover:bg-slate/[0.03] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-plum/30 disabled:cursor-default`}
       >
         <span className={`h-2 w-2 shrink-0 rounded-full ${s.dot}`} aria-hidden="true" />
-        <span className={`w-[4.5rem] shrink-0 text-[11px] font-semibold uppercase tracking-[0.06em] ${s.tag}`}>{finding.topic}</span>
-        <span className="min-w-0 flex-1 text-[13.5px] font-medium leading-snug text-ink">{finding.point}</span>
+        <span className={`text-[11px] font-semibold uppercase tracking-[0.06em] ${s.tag}`}>{finding.topic}</span>
+        <span className="min-w-0 text-[13.5px] font-medium leading-snug text-ink">{finding.point}</span>
         {onToggle && (
           <ChevronDownIcon className={`h-4 w-4 shrink-0 text-slate transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} aria-hidden="true" />
         )}
       </button>
       {open && (finding.detail || ads.length > 0 || pageAuditId) && (
-        <div className="flex flex-col gap-3 pb-4 pl-4 pr-4 text-[13px] leading-relaxed text-ink/80 @min-[520px]:pl-[6.75rem]">
+        <div className={`${GRID} pb-4`}>
+          <div className="col-span-4 flex flex-col gap-3 text-[13px] leading-relaxed text-ink/80 @min-[520px]:col-span-1 @min-[520px]:col-start-3">
           {finding.detail && <ReactMarkdown components={MD}>{finding.detail}</ReactMarkdown>}
           {ads.length > 0 && (
             <div className="flex flex-wrap gap-3">
@@ -65,6 +70,7 @@ export default function FindingRow({ finding, first, open, onToggle, creatives =
               <ArrowRightIcon className="h-3 w-3" />
             </button>
           )}
+          </div>
         </div>
       )}
     </div>

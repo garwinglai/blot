@@ -14,6 +14,7 @@ import ReportLandingPage from "./ReportLandingPage";
 import ReportFindings from "./ReportFindings";
 import { readFindings } from "@/lib/ads/report/readFindings";
 import ReportSection from "./ReportSection";
+import ReportSummary from "./ReportSummary";
 import { ReportEmpty, AnalysisThinker, AnalysisWriting } from "./ReportStates";
 import ReanalyzeCooldownModal from "./ReanalyzeCooldownModal";
 import { useStreamAutoScroll } from "./useStreamAutoScroll";
@@ -27,15 +28,6 @@ const VERDICT = {
   critical: { label: "Action needed", dot: "bg-apricot", text: "text-apricot-deep", tip: "Hard failure. Losing money, or Meta stopped or rejected delivery." },
   unknown: { label: "Still reading", dot: "bg-slate", text: "text-slate", tip: "Not enough data yet, or the analysis didn't finish. Try Reanalyze." },
 };
-
-// Catch the money: bold dollar / percent / multiple figures in the headline so the eye
-// lands on the number that drives the verdict. The body handles its own emphasis (markdown).
-const NUM_SPLIT = /(\$[\d,]+(?:\.\d+)?|\d+(?:\.\d+)?%|\d+(?:\.\d+)?x)/g;
-const isNum = (s) => /^(?:\$[\d,]+(?:\.\d+)?|\d+(?:\.\d+)?%|\d+(?:\.\d+)?x)$/.test(s);
-function withHighlights(text) {
-  if (!text) return text;
-  return text.split(NUM_SPLIT).map((part, i) => (isNum(part) ? <strong key={i} className="font-bold text-ink">{part}</strong> : part));
-}
 
 // The read comes from the live stream while analyzing, or persisted health afterward.
 // `visuals.creatives` lets the body's ```creative fences resolve a ref → image.
@@ -152,15 +144,12 @@ export default function ReportTab({ scrollRef, health, analyzedAt = null, readLo
         read. One glance should answer both before anything else.
       */}
       {/*
-        ⚠️ THE READ'S OPENING LINE IS THE VERDICT IN A SENTENCE, so it is the biggest type on the
-        page, under its own "Quick summary" title with the grade and date riding the title's edge.
-        At 17.5px medium it sat too close to the body to scan, and the page had no title at all.
+        The verdict sits under its own "Quick summary" title, with the grade and date on the
+        title's edge: a lead line, then a bullet per point (ReportSummary).
       */}
       {!readLoading && view.headline ? (
         <ReportSection first title="Quick summary" aside={<ReportVerdict grade={view.compositeHealth} analyzedAt={analyzedAt} />}>
-          <p className="max-w-[58ch] text-[20px] font-semibold leading-[1.4] tracking-tight text-ink">
-            {withHighlights(view.headline)}
-          </p>
+          <ReportSummary text={view.headline} />
         </ReportSection>
       ) : (
         !readLoading && <ReportVerdict grade={view.compositeHealth} analyzedAt={analyzedAt} />
