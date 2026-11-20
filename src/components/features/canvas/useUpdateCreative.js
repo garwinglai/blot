@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useAssets } from "@/hooks";
+import uploadEditedImage from "./uploadEditedImage";
 
 /**
  * "Use this version": commit the edited picture back onto the creative it came
@@ -36,6 +37,9 @@ export default function useUpdateCreative({ chatEdit, adEdit, proposalEdit, imag
         setError("Couldn't read the edited image. Try a different image source.");
         return;
       }
+      // Straight to storage: a full-size picture inside the request body is over
+      // Vercel's 4.5 MB limit and the save came back 413.
+      const stagedPath = await uploadEditedImage(dataUrl);
 
       // Proposal edit: the image is a suggestion on an approval card, not the
       // ad's image. Save it to the library (bind: false leaves the ad alone) and
@@ -47,7 +51,7 @@ export default function useUpdateCreative({ chatEdit, adEdit, proposalEdit, imag
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             ad_index: proposalEdit.adIndex,
-            image_data_url: dataUrl,
+            staged_path: stagedPath,
             bind: false,
             edit_prompt: image?.prompt || null,
             source_asset_id: source.assetId || null,
@@ -83,7 +87,7 @@ export default function useUpdateCreative({ chatEdit, adEdit, proposalEdit, imag
             ad_index: adEdit.adIndex,
             // Carousel: rebind ONE card instead of the ad's single asset.
             ...(Number.isInteger(adEdit.cardIndex) ? { card_index: adEdit.cardIndex } : {}),
-            image_data_url: dataUrl,
+            staged_path: stagedPath,
             // Provenance for the new asset: the AI instruction that produced this
             // image (null for a pure crop / text overlay) and the asset it came
             // from, so the details panel can link back to the original.
@@ -106,7 +110,7 @@ export default function useUpdateCreative({ chatEdit, adEdit, proposalEdit, imag
       const res = await updateGeneratedImageUrl({
         message_id: chatEdit.messageId,
         entry_id: chatEdit.entryId,
-        image_data_url: dataUrl,
+        staged_path: stagedPath,
         // These are new pixels, so the entry's old prompt no longer explains
         // them. When the canvas edit carried an AI instruction, it becomes the
         // entry's prompt (the previous one is kept as edited_from_prompt).

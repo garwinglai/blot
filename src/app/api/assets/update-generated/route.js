@@ -2,7 +2,8 @@
  * POST /api/assets/update-generated
  *
  * Replace the IMAGE of a chat_messages.metadata.generated_images envelope entry
- * with an edited version from the Canvas (a data URL). Powers the "Update
+ * with an edited version from the Canvas (a staged upload the browser put straight
+ * into storage: a full-size picture in a request body is over Vercel's 4.5 MB limit). Powers the "Update
  * creative" button: the user opens a chat creative in the canvas, reworks it
  * (resize, text, crop), and commits the result back onto the SAME card — same
  * entry id, same creative_context, new image.
@@ -14,7 +15,7 @@
  * edits don't clutter the library; the bytes are swept when the conversation is
  * deleted (same lifecycle as the original generated image).
  *
- * Body:   { message_id: uuid, entry_id: string, image_data_url: string,
+ * Body:   { message_id: uuid, entry_id: string, staged_path: string,
  *            edit_prompt?: string }
  * Returns: { success: true, url }
  */
@@ -27,22 +28,9 @@ import {
   validateGeneratedImages,
 } from "@/lib/ai/shared/generatedImagesEnvelope";
 import { chatGeneratedPrefix } from "@/services/assets/persistGeneratedImage";
+import { claimStagedImage, isOwnStagedPath } from "@/services/assets/stagedImage";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MAX_BYTES = 15 * 1024 * 1024; // matches upload + persist ceilings
-const MIME_EXT = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
-
-// Decode a `data:image/<png|jpeg|webp>;base64,...` URL into { mime, buffer },
-// or null if it's malformed, the wrong type, or over the size ceiling.
-function decodeDataUrl(dataUrl) {
-  const m =
-    typeof dataUrl === "string" &&
-    dataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,(.+)$/);
-  if (!m) return null;
-  const buffer = Buffer.from(m[2], "base64");
-  if (buffer.length === 0 || buffer.length > MAX_BYTES) return null;
-  return { mime: m[1], buffer };
-}
 
 export async function POST(request) {
   try {
@@ -58,19 +46,15 @@ export async function POST(request) {
       return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
     }
 
-    const { message_id, entry_id, image_data_url, edit_prompt = null } = body || {};
+    const { message_id, entry_id, staged_path, edit_prompt = null } = body || {};
     if (!message_id || !UUID_PATTERN.test(message_id)) {
       return NextResponse.json({ error: "Invalid message_id" }, { status: 400 });
     }
     if (!entry_id || typeof entry_id !== "string") {
       return NextResponse.json({ error: "Invalid entry_id" }, { status: 400 });
     }
-    const decoded = decodeDataUrl(image_data_url);
-    if (!decoded) {
-      return NextResponse.json(
-        { error: "Invalid or oversized image_data_url" },
-        { status: 400 },
-      );
+    if (!isOwnStagedPath(user.id, staged_path)) {
+      return NextResponse.json({ error: "Invalid staged_path" }, { status: 400 });
     }
 
     // Load the message + verify the user owns its conversation.
@@ -105,17 +89,15 @@ export async function POST(request) {
       );
     }
 
-    // Write the edited bytes to the conversation-scoped chat-generated bucket. A
+    // Copy the staged upload into the conversation-scoped chat-generated folder. A
     // fresh file id busts caches and leaves the original image untouched.
-    const ext = MIME_EXT[decoded.mime] || "png";
-    const storagePath = `${chatGeneratedPrefix(user.id, message.conversation_id)}/${randomUUID()}.${ext}`;
-    const { error: uploadErr } = await supabase.storage
-      .from("assets")
-      .upload(storagePath, decoded.buffer, { contentType: decoded.mime, upsert: false });
-    if (uploadErr) {
-      console.error("[update-generated] storage upload:", uploadErr.message);
-      return NextResponse.json({ error: "Storage upload failed" }, { status: 500 });
+    const claimed = await claimStagedImage(supabase, user.id, staged_path,
+      (ext) => `${chatGeneratedPrefix(user.id, message.conversation_id)}/${randomUUID()}.${ext}`);
+    if (!claimed.ok) {
+      console.error("[update-generated] claim:", claimed.error);
+      return NextResponse.json({ error: claimed.error }, { status: claimed.status });
     }
+    const storagePath = claimed.path;
 
     const { data: signed, error: signErr } = await supabase.storage
       .from("assets")

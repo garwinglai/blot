@@ -6,6 +6,7 @@ import { buildBrandKit } from "@/lib/brand/buildBrandKit";
 import { buildCanvasEditInstruction } from "@/lib/ads/creative/buildCanvasEditInstruction";
 import { directCanvasEdit, referenceNote, markNote } from "@/lib/ai/agents/blot/imageTools/directCanvasEdit";
 import { recomposeInstruction, MODEL_ASPECTS } from "@/lib/ads/creative/reframe";
+import { AD_IMAGE_RESOLUTION } from "@/lib/ads/creative/aspectRatio";
 import { describeMarkedArea } from "@/lib/ads/creative/describeMarkedArea";
 import { pasteBackEdit } from "@/services/canvas/pasteBackEdit";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
@@ -111,6 +112,7 @@ export async function POST(request) {
         timeoutMs: RESHAPE_TIMEOUT_MS,
         maxRetries: RESHAPE_MAX_RETRIES,
         meter,
+        resolution: AD_IMAGE_RESOLUTION,
       });
     } else if (action === "upscale") {
       result = await upscaleImage({ imageUrl, meter });
@@ -148,6 +150,10 @@ export async function POST(request) {
         imageUrls: [imageUrl, marked, reference].filter(Boolean),
         instruction: [written, ...notes].filter(Boolean).join(" "),
         meter,
+        // Same size every ad is drawn at. Unset, Nano Banana drew at 1K, so each edit
+        // halved the picture (1856x2304 in, 928x1152 out) and an edited ad fell under
+        // Meta's 1080x1350.
+        resolution: AD_IMAGE_RESOLUTION,
       });
       if (result.ok && marked && maskImageUrl) {
         const pasted = await pasteBackEdit({ supabase, userId: user.id, sourceUrl: imageUrl, resultUrl: result.url, maskDataUrl: maskImageUrl });

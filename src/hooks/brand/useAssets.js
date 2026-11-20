@@ -268,11 +268,11 @@ export function useAssets() {
    * button. Does NOT touch the asset library, so callers don't mutate the assets
    * cache; the chat surface refreshes via the blot:generation-complete event.
    */
-  const updateGeneratedImageUrl = useCallback(async ({ message_id, entry_id, image_data_url, edit_prompt = null }) => {
+  const updateGeneratedImageUrl = useCallback(async ({ message_id, entry_id, staged_path, edit_prompt = null }) => {
     const res = await fetch("/api/assets/update-generated", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message_id, entry_id, image_data_url, edit_prompt }),
+      body: JSON.stringify({ message_id, entry_id, staged_path, edit_prompt }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {

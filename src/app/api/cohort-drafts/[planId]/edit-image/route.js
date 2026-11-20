@@ -5,8 +5,9 @@
  *
  * The user opens an ad's image in the Canvas (Edit button on the asset), reworks
  * it (text, crop, background), and clicks "Update creative". The flattened result
- * arrives here as a data URL. We:
- *   1. upload the edited bytes into the user's assets bucket,
+ * arrives here as a staged upload (the browser put it straight into storage, since a
+ * full-size ad in a request body is over Vercel's 4.5 MB limit). We:
+ *   1. check the staged file and copy it into the user's assets folder,
  *   2. INSERT a brand-new `assets` row (fresh UUID) — the OLD asset is never
  *      touched or overwritten, so the original stays in the library,
  *   3. point the ad's `asset` row at the new asset id (applyRowUpdate) and persist.
@@ -20,10 +21,10 @@
  * where writing to the ad is the approve button's job and nothing else's.
  *
  * Mirrors the row PATCH endpoint's auth + draft load; the only extra work is
- * turning the data URL into a durable asset first. Returns the updated draft (so
+ * turning the staged upload into a durable asset first. Returns the updated draft (so
  * the editor re-renders) plus the new asset (so the assets cache can absorb it).
  *
- * Body:   { ad_index: number, image_data_url: string, card_index?: number,
+ * Body:   { ad_index: number, staged_path: string, card_index?: number,
  *            edit_prompt?: string, source_asset_id?: string, bind?: boolean }
  * Returns: { draft, asset } — `draft` is null when bind is false.
  */
@@ -34,23 +35,10 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import { loadDraftRow } from "@/lib/ads/cohortDraft/draftStore";
 import { saveCreatives, CreativeLaunchedError } from "@/lib/ads/cohortDraft/draftSave";
 import { applyRowUpdate } from "@/lib/ads/cohortDraft/cohortDraftShape";
+import { claimStagedImage, isOwnStagedPath } from "@/services/assets/stagedImage";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MAX_BYTES = 15 * 1024 * 1024; // matches the assets upload ceiling
 const SIGNED_URL_TTL_SECONDS = 31_536_000; // 1 year
-const MIME_EXT = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
-
-// Decode a `data:image/<png|jpeg|webp>;base64,...` URL into { mime, buffer }, or
-// null if it's malformed, the wrong type, or over the size ceiling.
-function decodeDataUrl(dataUrl) {
-  const m =
-    typeof dataUrl === "string" &&
-    dataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,(.+)$/);
-  if (!m) return null;
-  const buffer = Buffer.from(m[2], "base64");
-  if (buffer.length === 0 || buffer.length > MAX_BYTES) return null;
-  return { mime: m[1], buffer };
-}
 
 export async function POST(request, { params }) {
   try {
@@ -90,12 +78,9 @@ export async function POST(request, { params }) {
     const sourceAssetId = typeof body?.source_asset_id === "string" ? body.source_asset_id : null;
     // Default true — every existing caller edits an image that IS the ad's.
     const bind = body?.bind !== false;
-    const decoded = decodeDataUrl(body?.image_data_url);
-    if (!decoded) {
-      return NextResponse.json(
-        { error: "Invalid or oversized image_data_url" },
-        { status: 400 },
-      );
+    const stagedPath = body?.staged_path;
+    if (!isOwnStagedPath(user.id, stagedPath)) {
+      return NextResponse.json({ error: "Invalid staged_path" }, { status: 400 });
     }
 
     // ── Load the draft (and confirm the ad exists) BEFORE spending a storage
@@ -121,18 +106,17 @@ export async function POST(request, { params }) {
       );
     }
 
-    // ── Upload the edited bytes into the assets bucket under the user's prefix. A
+    // ── Check the staged upload and copy it into the user's assets folder. A
     // timestamp + random id keeps the path unique and never collides with the
     // original image's object.
-    const ext = MIME_EXT[decoded.mime] || "png";
-    const storagePath = `${user.id}/${Date.now()}_${randomUUID()}.${ext}`;
-    const { error: uploadErr } = await supabase.storage
-      .from("assets")
-      .upload(storagePath, decoded.buffer, { contentType: decoded.mime, upsert: false });
-    if (uploadErr) {
-      console.error("[edit-image upload]", uploadErr.message);
-      return NextResponse.json({ error: "Storage upload failed" }, { status: 500 });
+    const claimed = await claimStagedImage(supabase, user.id, stagedPath,
+      (ext) => `${user.id}/${Date.now()}_${randomUUID()}.${ext}`);
+    if (!claimed.ok) {
+      console.error("[edit-image claim]", claimed.error);
+      return NextResponse.json({ error: claimed.error }, { status: claimed.status });
     }
+    const { path: storagePath, mime, size } = claimed;
+    const ext = storagePath.split(".").pop();
 
     const { data: signed, error: signErr } = await supabase.storage
       .from("assets")
@@ -150,9 +134,9 @@ export async function POST(request, { params }) {
         user_id: user.id,
         file_name: `canvas-edit_${Date.now()}.${ext}`,
         file_type: "image",
-        file_size: decoded.buffer.byteLength,
+        file_size: size,
         storage_path: storagePath,
-        mime_type: decoded.mime,
+        mime_type: mime,
         source_url: signed.signedUrl,
         description: "Edited in canvas",
         ...(editPrompt ? { generation_prompt: editPrompt } : {}),
