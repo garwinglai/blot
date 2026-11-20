@@ -67,7 +67,7 @@ export function objectSnapshot(obj, campaignName, accountId) {
   return { account: { id: accountId, canDeliver: true }, clock: { hour: 0 }, campaigns: [campaign] };
 }
 
-async function ownersOf(admin, adAccountId) {
+export async function ownersOf(admin, adAccountId) {
   const bare = String(adAccountId).replace(/^act_/, "");
   const { data } = await admin.from("user_integrations").select("user_id, access_token")
     .eq("platform", "meta").eq("is_active", true).in("ad_account_id", [bare, `act_${bare}`]);

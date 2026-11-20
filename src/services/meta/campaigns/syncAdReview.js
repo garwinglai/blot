@@ -1,10 +1,10 @@
 /**
- * Notify the user once when a pushed campaign's ads clear Meta review.
+ * Notify the user once when a pushed campaign's ads clear Meta review: a bell
+ * notification and an email (email_preferences.ads_approved, on by default).
  *
  * Meta reviews ads at CREATION (on push), even while everything is paused — not
- * at go-live. There is no "approved" webhook (only ad_review_feedback, which
- * fires on REJECTION and is handled in /api/webhooks/meta), so approval is
- * detected by polling each ad's effective_status: PENDING_REVIEW / IN_PROCESS
+ * at go-live. No webhook carries "approved": a ping only says something changed,
+ * so approval is always decided by reading each ad's effective_status: PENDING_REVIEW / IN_PROCESS
  * (still in review, even while paused) -> an approved state (ACTIVE if the user
  * went live, or a paused state if they haven't yet).
  *
@@ -13,12 +13,18 @@
  * moment its approval notification exists — so polling stops per campaign once
  * detected. Rejected/stuck campaigns simply age out of the window.
  *
- * Driven by the hourly cron /api/cron/sync-ad-review.
+ * Driven two ways: a Meta webhook (an ad's status changed or it finished
+ * publishing, see services/meta/campaigns/reviewPing) for speed, and the hourly cron
+ * /api/cron/sync-ad-review as the backup, because Meta promises nothing about
+ * delivery and does not name approval as an effective_status trigger.
  */
 
 import { createMetaClient } from "@/services/integrations/meta";
 import { AD_READ_STATUSES } from "../statusFilters";
 import { AD_REVIEW_PENDING_STATES } from "@/lib/ads/adReviewStatus";
+import { maybeSendAlert } from "@/services/email/campaignAlerts";
+import { approvedCopy } from "./approvedCopy";
+import { notifyOnce, alreadyNotified } from "./notifyOnce";
 
 const LOOKBACK_MS = 4 * 86400000;
 const NOTIF_TYPE = "meta_review_approved";
@@ -29,6 +35,8 @@ const REJECTED_NOTIF_TYPE = "meta_review_rejected";
 const APPROVED_STATES = new Set([
   "ACTIVE", "WITH_ISSUES", "PAUSED", "CAMPAIGN_PAUSED", "ADSET_PAUSED",
 ]);
+// Delivering now, as opposed to approved but still paused ("go live later").
+const LIVE_STATES = new Set(["ACTIVE", "WITH_ISSUES"]);
 // Ad is still in Meta's review queue. effective_status surfaces these even while
 // the ad is paused (review gates delivery), so their absence is our approval cue.
 // Shared with the header chip that reports review live, so the cron and the
@@ -75,14 +83,7 @@ export async function syncAdReviewStatus(supabase, userId, accessToken, adAccoun
 
   for (const campaign of campaigns) {
     // Already told the user this campaign's ads were approved — never refire.
-    const { data: existing } = await supabase
-      .from("notifications")
-      .select("id")
-      .eq("user_id", userId)
-      .eq("campaign_id", campaign.id)
-      .eq("type", NOTIF_TYPE)
-      .maybeSingle();
-    if (existing) continue;
+    if (await alreadyNotified(supabase, userId, campaign.id, NOTIF_TYPE)) continue;
 
     let ads = [];
     try {
@@ -117,10 +118,9 @@ export async function syncAdReviewStatus(supabase, userId, accessToken, adAccoun
     }
     if (anyPending) continue; // some approved, some still in review — wait for the full set
 
-    const title = "Your ads passed Meta review";
-    const body = `Meta finished reviewing your ads for "${campaign.name}" and approved them. Open the campaign to go live or check performance.`;
+    const { title, body, emailBody } = approvedCopy(campaign.name, ads.some((a) => LIVE_STATES.has(a.effective_status)));
 
-    const { error } = await supabase.from("notifications").insert({
+    const { won, error } = await notifyOnce(supabase, {
       user_id: userId,
       campaign_id: campaign.id,
       title,
@@ -129,10 +129,20 @@ export async function syncAdReviewStatus(supabase, userId, accessToken, adAccoun
       is_critical: false,
       metadata: { campaign_name: campaign.name },
     });
-    if (error) {
-      console.warn(`[syncAdReview] notification insert failed for ${campaign.id}:`, error.message);
-      continue;
-    }
+    if (error) console.warn(`[syncAdReview] notification insert failed for ${campaign.id}:`, error);
+    if (!won) continue;
+
+    // Email too: the header promises "we'll notify you when they're live", and an
+    // owner waiting out a 24-hour review is not sitting in Blot. Only the caller that
+    // won the notification sends it, so a webhook burst and the hourly backup racing
+    // on the same approval email once.
+    await maybeSendAlert(supabase, userId, "ads_approved", {
+      title,
+      body: emailBody,
+      campaignName: campaign.name,
+      ctaPath: `/home?panel=campaigns&cid=${encodeURIComponent(campaign.id)}`,
+      ctaLabel: "Open the campaign",
+    });
 
     approved.push({ campaignId: campaign.id, name: campaign.name });
   }
@@ -145,17 +155,10 @@ export async function syncAdReviewStatus(supabase, userId, accessToken, adAccoun
 // One critical notification when a campaign's ads were all rejected at review.
 // Deduped on its own type so it fires once and never collides with the approval poll.
 async function notifyAllRejectedOnce(supabase, userId, campaign) {
-  const { data: existing } = await supabase
-    .from("notifications")
-    .select("id")
-    .eq("user_id", userId)
-    .eq("campaign_id", campaign.id)
-    .eq("type", REJECTED_NOTIF_TYPE)
-    .maybeSingle();
-  if (existing) return;
+  if (await alreadyNotified(supabase, userId, campaign.id, REJECTED_NOTIF_TYPE)) return;
 
   const body = `Meta reviewed the ads for "${campaign.name}" and didn't approve any of them, so the campaign can't deliver. Open it in Blot to see why and fix or replace the ads.`;
-  const { error } = await supabase.from("notifications").insert({
+  const { error } = await notifyOnce(supabase, {
     user_id: userId,
     campaign_id: campaign.id,
     title: "Your ads were rejected by Meta",
@@ -164,9 +167,7 @@ async function notifyAllRejectedOnce(supabase, userId, campaign) {
     is_critical: true,
     metadata: { campaign_name: campaign.name },
   });
-  if (error) {
-    console.warn(`[syncAdReview] rejected notification insert failed for ${campaign.id}:`, error.message);
-  }
+  if (error) console.warn(`[syncAdReview] rejected notification insert failed for ${campaign.id}:`, error);
 }
 
 async function fetchReviewCandidates(supabase) {

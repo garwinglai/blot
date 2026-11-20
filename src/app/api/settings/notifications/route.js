@@ -4,6 +4,7 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 const DEFAULT_PREFS = {
   account_issues: true,
   ad_rejections: true,
+  ads_approved: true,
   performance_alerts: true,
   action_recommendations: true,
 };
@@ -21,7 +22,9 @@ export async function GET() {
     .maybeSingle();
 
   return NextResponse.json({
-    preferences: bp?.email_preferences || DEFAULT_PREFS,
+    // Defaults under the saved row, so a category added later (ads_approved) shows
+    // on for owners who saved settings before it existed, matching what is sent.
+    preferences: { ...DEFAULT_PREFS, ...(bp?.email_preferences || {}) },
   });
 }
 
@@ -41,7 +44,7 @@ export async function PATCH(request) {
     .eq("user_id", user.id)
     .maybeSingle();
 
-  const current = bp?.email_preferences || { ...DEFAULT_PREFS };
+  const current = { ...DEFAULT_PREFS, ...(bp?.email_preferences || {}) };
   current[category] = enabled;
 
   await supabase

@@ -5,6 +5,7 @@ import DesktopNotificationToggle from "./DesktopNotificationToggle";
 
 const CATEGORIES = [
   { key: "account_issues", label: "Account issues", description: "Token expiration and account restrictions" },
+  { key: "ads_approved", label: "Ads approved", description: "When Meta finishes reviewing your ads and they can run" },
   { key: "ad_rejections", label: "Ad rejections", description: "When Meta rejects an ad during review" },
   { key: "performance_alerts", label: "Performance alerts", description: "Campaign health checks and spend cap warnings" },
   { key: "action_recommendations", label: "Action recommendations", description: "Budget, creative, and targeting suggestions" },

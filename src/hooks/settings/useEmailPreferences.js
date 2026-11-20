@@ -7,6 +7,7 @@ const fetcher = (url) => fetch(url).then((r) => r.json());
 const DEFAULT_PREFS = {
   account_issues: true,
   ad_rejections: true,
+  ads_approved: true,
   performance_alerts: true,
   action_recommendations: true,
 };

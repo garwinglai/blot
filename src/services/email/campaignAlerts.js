@@ -3,6 +3,7 @@ import { getResendClient, getAppUrl } from "./resend";
 const DEFAULT_PREFS = {
   account_issues: true,
   ad_rejections: true,
+  ads_approved: true,
   performance_alerts: true,
   action_recommendations: true,
   // Fired when a customer list flips from matching → ready. The cron that polled
