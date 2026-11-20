@@ -63,8 +63,7 @@ export function summarizeAdReview(ads) {
  * cleared — the normal case, not the edge case. Naming the number is what makes
  * "two of these are already spending" readable at a glance, without a hover.
  *
- * The 24-hour estimate lives in reviewChipDetail instead, behind the hover: it
- * answers a follow-up question ("how long?"), not the headline one.
+ * The 24-hour estimate lives in reviewChipDetail, the line shown under the chip.
  */
 export function reviewChipLabel(summary) {
   if (!summary) return null;
@@ -80,8 +79,9 @@ export function reviewChipLabel(summary) {
 }
 
 /**
- * The hover text behind the chip's help icon: what the state means, how long it
- * takes, and what the ads that aren't in it are doing.
+ * The line shown under the chip: what the state means, how long it takes, what
+ * happens next, and what the ads that aren't in it are doing. Shown, not hovered:
+ * owners read "in review" as "broken" when the why sits behind an icon.
  *
  * ⚠️ A rejection is not a wait, here either. The timing sentence exists only on
  * the review path — folding "usually within 24 hours" into a rejection would
@@ -100,9 +100,13 @@ export function reviewChipDetail(summary) {
   // Everything not in the queue is either already running or refused. Saying so
   // is the point: it turns "in review" from a stop sign into a partial state.
   const delivering = total - inReview - rejected;
-  let detail = "Meta checks new ads before they can run, usually within 24 hours.";
+  // "Notify" is the bell: the hourly review sync writes one notification when the
+  // last ad clears (services/meta/campaigns/syncAdReview). It is in-app only, so the
+  // copy says nothing about email.
+  let detail = "Your ads are on Meta, and Meta is checking them before they can run. "
+    + "This usually takes 24 hours or less. We'll notify you when they're live.";
   if (delivering > 0) {
-    detail += ` ${delivering} ${delivering === 1 ? "ad is" : "ads are"} already delivering.`;
+    detail += ` ${delivering} ${delivering === 1 ? "ad is" : "ads are"} already running.`;
   }
   if (rejected > 0) {
     detail += ` ${rejected} ${rejected === 1 ? "was" : "were"} rejected and cannot run.`;

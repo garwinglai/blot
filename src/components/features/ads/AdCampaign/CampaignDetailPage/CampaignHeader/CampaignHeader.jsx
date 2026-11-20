@@ -98,7 +98,7 @@ export default function CampaignHeader({ campaign, product, onLinkProduct, wentL
           spends on ads that already cleared. Its own line, since the label runs
           long. */}
       {(showReview || showNotSpending) && (
-        <div className="mt-2 flex items-center flex-wrap gap-x-2.5 gap-y-1.5 text-xs text-slate">
+        <div className="mt-2 flex items-start flex-wrap gap-x-2.5 gap-y-1.5 text-xs text-slate">
           <ReviewChip summary={adReview} />
           {showNotSpending && (
             <span className="inline-flex items-center gap-1.5 text-slate">

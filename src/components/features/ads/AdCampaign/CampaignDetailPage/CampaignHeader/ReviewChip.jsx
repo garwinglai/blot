@@ -1,16 +1,16 @@
 "use client";
 
-import { ClockIcon, ExclamationTriangleIcon, QuestionMarkCircleIcon } from "@heroicons/react/24/outline";
-import Tooltip from "@/components/ui/Tooltip";
+import { ClockIcon, ExclamationTriangleIcon } from "@heroicons/react/24/outline";
 import { reviewChipLabel, reviewChipDetail } from "@/lib/ads/adReviewStatus";
 
 /**
- * "2 of 3 ads in review" plus a help icon, beside the campaign's status, not
- * instead of it. A campaign mid-review still spends on ads that already cleared,
- * so it must never replace "Live on Meta".
+ * "All 3 ads in review" as a chip, with what that means written out beneath it,
+ * beside the campaign's status, not instead of it. A campaign mid-review still
+ * spends on ads that already cleared, so it must never replace "Live on Meta".
  *
- * The count is in the label. The explanation sits behind the help icon, which is
- * a real button so keyboards can reach it. It has no click action.
+ * The explanation is shown, not hidden behind a help icon. A small chip with the
+ * why on hover read as "something is wrong" to owners who had just pushed, which
+ * is the moment they most need to know this is normal and how long it takes.
  *
  * Renders nothing once everything has cleared.
  */
@@ -22,22 +22,16 @@ export default function ReviewChip({ summary }) {
   const Icon = rejected ? ExclamationTriangleIcon : ClockIcon;
 
   return (
-    <span
-      className={`inline-flex items-center gap-1 rounded-full py-0.5 pl-1.5 pr-1 ${
-        rejected ? "bg-apricot/25" : "bg-grape/15"
-      }`}
-    >
-      <Icon className="w-3 h-3 shrink-0 text-slate" aria-hidden />
-      <span className="text-[11px] font-medium text-ink whitespace-nowrap">{label}</span>
-      <Tooltip label={reviewChipDetail(summary)}>
-        <button
-          type="button"
-          aria-label={`What does "${label}" mean?`}
-          className="inline-flex shrink-0 text-slate hover:text-slate focus-visible:text-slate transition-colors"
-        >
-          <QuestionMarkCircleIcon className="w-3.5 h-3.5" aria-hidden />
-        </button>
-      </Tooltip>
-    </span>
+    <div className="flex flex-col items-start gap-1.5 min-w-0">
+      <span
+        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 ${
+          rejected ? "bg-apricot/25" : "bg-grape/15"
+        }`}
+      >
+        <Icon className="w-4 h-4 shrink-0 text-ink" aria-hidden />
+        <span className="text-[13px] font-semibold text-ink whitespace-nowrap">{label}</span>
+      </span>
+      <p className="text-xs text-slate leading-relaxed max-w-[52ch]">{reviewChipDetail(summary)}</p>
+    </div>
   );
 }

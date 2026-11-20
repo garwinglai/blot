@@ -83,15 +83,15 @@ describe("summarizeAdReview", () => {
   // are doing, since the label itself no longer carries that.
   it("explains the wait and accounts for every other ad", () => {
     expect(detail([ad("PENDING_REVIEW"), ad("ACTIVE"), ad("ACTIVE")]))
-      .toBe("Meta checks new ads before they can run, usually within 24 hours. 2 ads are already delivering.");
+      .toBe("Your ads are on Meta, and Meta is checking them before they can run. This usually takes 24 hours or less. We'll notify you when they're live. 2 ads are already running.");
     expect(detail([ad("PENDING_REVIEW"), ad("ACTIVE")]))
-      .toBe("Meta checks new ads before they can run, usually within 24 hours. 1 ad is already delivering.");
+      .toBe("Your ads are on Meta, and Meta is checking them before they can run. This usually takes 24 hours or less. We'll notify you when they're live. 1 ad is already running.");
     // Nothing has cleared, so there is no "already delivering" clause to add.
     expect(detail([ad("PENDING_REVIEW"), ad("PENDING_REVIEW")]))
-      .toBe("Meta checks new ads before they can run, usually within 24 hours.");
+      .toBe("Your ads are on Meta, and Meta is checking them before they can run. This usually takes 24 hours or less. We'll notify you when they're live.");
     // Queued AND rejected: both get accounted for, the rejection without a clock.
     expect(detail([ad("PENDING_REVIEW"), ad("DISAPPROVED"), ad("ACTIVE")]))
-      .toBe("Meta checks new ads before they can run, usually within 24 hours. 1 ad is already delivering. 1 was rejected and cannot run.");
+      .toBe("Your ads are on Meta, and Meta is checking them before they can run. This usually takes 24 hours or less. We'll notify you when they're live. 1 ad is already running. 1 was rejected and cannot run.");
     expect(detail(null)).toBeNull();
   });
 
