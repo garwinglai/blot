@@ -72,18 +72,20 @@ function Frame({ url, isVideo, onEnlarge, onEdit, disabled }) {
   };
   return (
     <div
-      className="group relative aspect-square w-full max-w-[280px] overflow-hidden rounded-md border border-hairline bg-paper"
+      // The frame takes the ad's own shape: a 4:5 or 9:16 ad shown in a square was
+      // cut off, and the owner judged a picture they could not fully see.
+      className="group relative w-full max-w-[280px] overflow-hidden rounded-md border border-hairline bg-paper"
     >
       <button
         type="button"
         onClick={stop(onEnlarge)}
         aria-label="Enlarge"
-        className="block w-full h-full cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-plum/30"
+        className="block w-full cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-plum/30"
       >
         {isVideo ? (
-          <video src={`${url}#t=0.1`} muted playsInline preload="metadata" className="w-full h-full object-cover" />
+          <video src={`${url}#t=0.1`} muted playsInline preload="metadata" className="block w-full h-auto" />
         ) : (
-          <img src={url} alt="" className="w-full h-full object-cover" />
+          <img src={url} alt="" className="block w-full h-auto" />
         )}
         <div className="absolute inset-0 bg-coal/0 group-hover:bg-coal/20 transition-colors flex items-center justify-center pointer-events-none">
           <ArrowsPointingOutIcon className="w-5 h-5 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
