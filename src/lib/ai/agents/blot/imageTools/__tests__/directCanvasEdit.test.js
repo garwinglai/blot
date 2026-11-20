@@ -35,6 +35,28 @@ describe("surgical edits", () => {
   });
 });
 
+describe("layout edits", () => {
+  // "make the notification box smaller" was read as surgical, got "same framing",
+  // and the model obeyed the lock: three versions of one unchanged picture.
+  it("do NOT get the preserve lock, whose 'same framing' forbids the resize", async () => {
+    ok({ scope: "layout", instruction: "Shrink the notification panel to about two thirds of its height." });
+    const out = await run("make the notification box smaller");
+    expect(out.instruction).not.toContain("Change only what this instruction asks for");
+    expect(out.scope).toBe("layout");
+  });
+
+  it("get a lock that demands a visible move and keeps every element's look", async () => {
+    ok({ scope: "layout", instruction: "Inset the notification panel from every edge." });
+    const out = await run("more margin around the box");
+    expect(out.instruction).toMatch(/must visibly change/);
+    expect(out.instruction).toMatch(/same words, styling, and proportions/);
+  });
+
+  it("is a scope the model can return", () => {
+    expect(canvasEditSchema.shape.scope.options).toContain("layout");
+  });
+});
+
 describe("styling edits", () => {
   it("do NOT get the preserve lock — it would fight the change they asked for", async () => {
     ok({ scope: "styling", instruction: "Set the headline on staggered blocks.", text_to_render: "by 3 get 1 free" });

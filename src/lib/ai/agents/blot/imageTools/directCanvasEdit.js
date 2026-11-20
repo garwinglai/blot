@@ -42,12 +42,15 @@ const TIMEOUT_MS = 20000;
 
 export const canvasEditSchema = z.object({
   scope: z
-    .enum(["surgical", "styling"])
+    .enum(["surgical", "layout", "styling"])
     .describe(
-      "surgical = a targeted change to what is already there (lighting, colour, removing or "
-      + "moving an object, resizing existing text). styling = something is being ADDED or "
-      + "RESTYLED and needs to be designed (new text, a badge, a button, a restyle of existing "
-      + "text). When in doubt, surgical: a needless restyle wrecks an ad someone already liked.",
+      "surgical = a targeted change to what is already there that leaves the layout as it is "
+      + "(lighting, colour, removing an object, fixing a word). layout = an existing element is "
+      + "made bigger or smaller, moved, or given more or less room around it (a panel, a "
+      + "headline, a button, the product). styling = something is being ADDED or RESTYLED and "
+      + "needs to be designed (new text, a badge, a button, a restyle of existing text). When "
+      + "in doubt, surgical: a needless restyle wrecks an ad someone already liked. A resize "
+      + "or a move is never in doubt: it is layout.",
     ),
   text_to_render: z
     .string()
@@ -77,6 +80,16 @@ export const canvasEditSchema = z.object({
 const PRESERVE =
   "Change only what this instruction asks for. Everything else in the image stays exactly as it "
   + "is: same subject, same framing, same lighting, same colours, same existing text.";
+
+// A layout edit moves or resizes something, so "same framing" would forbid the very
+// change asked for, and the model obeys the lock and hands back the same picture
+// (a "make the box smaller" that came back unchanged, 2026-11-19). The lock here
+// keeps every element's LOOK and lets the layout move.
+const LAYOUT_LOCK =
+  "This is a layout change: the size and position of that element must visibly change. "
+  + "Keep what everything looks like: the same photo, subject, lighting, colours, and the "
+  + "same words, styling, and proportions inside every element. Where moving or shrinking "
+  + "something uncovers background, continue the existing photo naturally there.";
 
 const CRAFT =
   "Any text must be large enough to read as a small square in a phone feed, fully inside the "
@@ -173,10 +186,15 @@ function buildPrompt({ prompt, brand, hasReference, markedWhere }) {
         + "the reference — its background, its framing, its text — belongs in the result.\n"
       : null,
     "[FIRST, DECIDE THE SCOPE]",
-    "Most edits are SURGICAL: fix the lighting, remove that object, make it warmer, make the "
-    + "existing headline bigger. For those, do not art direct. Restate their ask precisely enough "
+    "Most edits are SURGICAL: fix the lighting, remove that object, make it warmer, fix a "
+    + "word. For those, do not art direct. Restate their ask precisely enough "
     + "that the model cannot misread which element they mean, and stop. Adding a treatment nobody "
     + "asked for is how an editor ruins an ad its owner was happy with.",
+    "LAYOUT is when an element that is already there is resized, moved, or given more or less "
+    + "room around it. Say which element, where it ends up, and how big, so the change is plain "
+    + "at a glance on a phone. State sizes and gaps as a share of the frame (\"about 6% of the "
+    + "image width on every side\", \"about a third smaller\"), never in pixels: the model cannot "
+    + "measure pixels, and a few pixels is a change nobody can see.",
     "Reach for STYLING only when something is being added or restyled and therefore has to be "
     + "designed: new text, a badge, a button, or an explicit request to make existing text look "
     + "better.",
@@ -260,6 +278,7 @@ export async function directCanvasEdit({ prompt, imageUrl, markedImageUrl = null
     // Deterministic, and only on a surgical edit — a styling edit legitimately
     // changes how part of the image looks, so locking it fights the request.
     if (object.scope === "surgical") parts.push(PRESERVE);
+    if (object.scope === "layout") parts.push(LAYOUT_LOCK);
 
     return { instruction: parts.join(" "), scope: object.scope };
   } catch (err) {
