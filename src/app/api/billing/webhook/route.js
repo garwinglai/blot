@@ -104,7 +104,9 @@ export async function POST(request) {
         if (!userId) break;
 
         const line = inv.lines?.data?.[0];
-        const { plan, interval } = await resolveInvoicePlan(stripe, inv);
+        // The plan they're on is the fallback when the price isn't one we know.
+        const { data: current } = await admin.from("user_credits").select("plan").eq("user_id", userId).maybeSingle();
+        const { plan, interval } = await resolveInvoicePlan(stripe, inv, { currentPlan: current?.plan });
 
         // The CREDIT cycle, about a month whatever the interval (invoicePlan.js).
         const cycle = invoiceCreditCycle(line, interval);

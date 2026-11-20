@@ -72,7 +72,8 @@ export async function POST(request) {
       // The same plan, interval and credit cycle the webhook writes (invoicePlan.js), so a
       // semi-annual buyer gets a monthly cycle whichever of the two lands first.
       const line = inv.lines?.data?.[0];
-      const resolved = await resolveInvoicePlan(stripe, inv);
+      const { data: current } = await admin.from("user_credits").select("plan").eq("user_id", user.id).maybeSingle();
+      const resolved = await resolveInvoicePlan(stripe, inv, { currentPlan: current?.plan });
       const plan = session.metadata?.plan || resolved.plan;
       const cycle = invoiceCreditCycle(line, resolved.interval);
       await recordSubscriptionInvoice({

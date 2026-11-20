@@ -49,10 +49,29 @@ describe("resolveInvoicePlan", () => {
   it("falls back to the invoice lines when the subscription can't be retrieved", async () => {
     const failing = { subscriptions: { retrieve: async () => { throw new Error("no such sub"); } } };
     const inv = { subscription: "sub_1", lines: { data: [{ price: semiannualPrice }] } };
-    // Plan can't be resolved without an env match or metadata, so this lands on
-    // the documented last-resort default rather than inventing a plan.
+    // No env match, no metadata, no current plan: the plan is unknown, and says so.
+    // The interval Stripe's own data gave is kept.
     const r = await resolveInvoicePlan(failing, inv);
-    expect(r).toEqual({ plan: "pro", interval: "monthly" });
+    expect(r).toEqual({ plan: null, interval: "semiannual" });
+  });
+
+  // A $59 Light renewal on a grandfathered price used to fall through to "pro" and
+  // grant 6,000 credits (2026-11-19). The plan they're on is the truth for a renewal.
+  it("uses the plan the customer is on when the price isn't one we know", async () => {
+    const r = await resolveInvoicePlan(stripeWith({ id: "price_old_light" }, {}), invoice, { currentPlan: "light" });
+    expect(r).toEqual({ plan: "light", interval: "monthly" });
+  });
+
+  it("never guesses the biggest plan", async () => {
+    for (const currentPlan of [undefined, null, "free", "nonsense"]) {
+      const r = await resolveInvoicePlan(stripeWith({ id: "price_unknown" }, {}), invoice, { currentPlan });
+      expect(r.plan).toBeNull();
+    }
+  });
+
+  it("still lets a known price win over the plan on file (an upgrade renews at the new plan)", async () => {
+    const r = await resolveInvoicePlan(stripeWith({ id: "price_x" }, { plan: "pro" }), invoice, { currentPlan: "light" });
+    expect(r.plan).toBe("pro");
   });
 
   it("assumes monthly only when nothing at all says otherwise", async () => {

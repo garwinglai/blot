@@ -12,6 +12,7 @@ import {
   intervalForStripePrice,
   billingIntervalFromPrice,
   nextCreditCycleEnd,
+  PAID_PLAN_IDS,
 } from "./creditConfig";
 
 /**
@@ -45,13 +46,15 @@ export function resolvePlanAndInterval(price, metadata) {
  * semi-annual invoice's line period is 6 months, and storing that as the credit
  * period would hand the user one grant to cover half a year.
  */
-export async function resolveInvoicePlan(stripe, inv) {
+export async function resolveInvoicePlan(stripe, inv, { currentPlan = null } = {}) {
+  let found = null; // the interval, kept even when the plan didn't resolve
   const subId = typeof inv.subscription === "string" ? inv.subscription : inv.subscription?.id;
   if (subId) {
     try {
       const sub = await stripe.subscriptions.retrieve(subId);
       const { plan, interval } = resolvePlanAndInterval(sub.items?.data?.[0]?.price, sub.metadata);
       if (plan) return { plan, interval };
+      found = interval;
     } catch { /* fall through to the line scan */ }
   }
   for (const line of inv.lines?.data || []) {
@@ -62,8 +65,16 @@ export async function resolveInvoicePlan(stripe, inv) {
       : null);
     const { plan, interval } = resolvePlanAndInterval(price, null);
     if (plan) return { plan, interval };
+    found = found || interval;
   }
-  return { plan: "pro", interval: "monthly" };
+  // ⚠️ NEVER GUESS THE BIGGEST PLAN. This used to return "pro" here, so any price
+  // the config didn't know (a grandfathered price, a recreated one, an unset
+  // STRIPE_PRICE_*) paid out Pro's credits: a $59 Light renewal granted 6,000
+  // credits and relabelled the account Pro (2026-11-19). The plan the customer is
+  // already on is the truth for a renewal. With no plan at all, null: the payment
+  // is still recorded and nothing is granted until someone looks.
+  const plan = PAID_PLAN_IDS.includes(currentPlan) ? currentPlan : null;
+  return { plan, interval: found || "monthly" };
 }
 
 /**

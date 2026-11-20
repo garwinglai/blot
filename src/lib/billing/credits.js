@@ -9,6 +9,7 @@ import { getStripe } from "@/services/stripe";
 import {
   TRIAL_GRANT,
   PLANS,
+  PAID_PLAN_IDS,
   planById,
   REFERRAL_REWARD,
   REFERRAL_FRIEND_REWARD,
@@ -982,7 +983,7 @@ export async function recordTopupPayment({ userId, paymentIntentId, amountUsd, c
  *     full monthly grant here would double the credits.
  */
 export async function recordSubscriptionInvoice({
-  userId, invoiceId, amountUsd, plan = "pro", billingReason = "subscription_cycle", periodStart, periodEnd,
+  userId, invoiceId, amountUsd, plan = null, billingReason = "subscription_cycle", periodStart, periodEnd,
 }) {
   if (!userId || !invoiceId) return;
   const admin = createAdminClient();
@@ -1010,6 +1011,14 @@ export async function recordSubscriptionInvoice({
   // Upgrade proration: revenue is recorded above; credits are the delta, granted
   // separately (and idempotently) by the change-plan flow. Do NOT grant a month here.
   if (isUpgradeProration) return;
+
+  // Paid, but we can't tell for which plan (resolveInvoicePlan returns null rather
+  // than guessing). Revenue is recorded above; granting a guess would either short
+  // them or hand out a bigger plan's credits. Loud, so the price config gets fixed.
+  if (!PAID_PLAN_IDS.includes(plan)) {
+    console.error(`[billing] invoice ${invoiceId} for ${userId}: plan unknown (${plan}), no credits granted. Check STRIPE_PRICE_* against this subscription's price.`);
+    return;
+  }
 
   const granted = await grantMonthlyCredits({ userId, plan, periodStart, periodEnd });
   await admin.from("payments").update({ credits_granted: granted || 0 }).eq("stripe_invoice_id", invoiceId);
