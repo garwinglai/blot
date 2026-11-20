@@ -30,7 +30,18 @@ describe("the writer chooses how a picture feels and how much it says", () => {
       expect(b).not.toMatch(/\blayout: a designer|Choose how each ad is built/);
     }
   });
-  it("dresses the designed parts in the brand's color, named by its hex", () => {
-    for (const b of briefs) expect(b).toMatch(/When \[THE CLIENT\] gives a brand color, the designed parts of the ad wear it/);
+  it("keeps the brand color a highlight, named by its hex, never the ground", () => {
+    for (const b of briefs) {
+      expect(b).toMatch(/When \[THE CLIENT\] gives a brand color, it is a highlight, named in the prompt by its hex, on a small share of the frame/);
+      expect(b).toMatch(/Backgrounds, panels and bands take their color from the subject itself/);
+    }
+  });
+  // Owner blind test 2026-11-20 (6-0): told only "large enough to read", the image model set
+  // headlines and buttons that filled the frame.
+  it("briefs proportions like a designer: margins, a headline within a quarter, parts at real size", () => {
+    for (const b of briefs) {
+      expect(b).toMatch(/the headline the largest type yet filling no more than about a quarter of the frame/);
+      expect(b).toMatch(/buttons, cards and screens at the size they really are on a phone/);
+    }
   });
 });
