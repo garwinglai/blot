@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import DatePresetFilter from "../DatePresetFilter";
+import UpdatedStamp from "./UpdatedStamp";
 
 const TABS = [
   { id: "report", label: "Blot's Analysis" },
@@ -18,6 +19,8 @@ export default function CampaignTabs({
   onDatePresetChange,
   startDate,
   rightSlot,
+  fetchedAt = null,
+  onRefresh = null,
 }) {
   // Date range only applies to the raw-data Campaign tab. The Report tab carries
   // its own analyze freshness + reanalyze control.
@@ -85,6 +88,7 @@ export default function CampaignTabs({
         ))}
       </div>
       <div className="flex items-center gap-3">
+        {showDatePicker && <UpdatedStamp fetchedAt={fetchedAt} onRefresh={onRefresh} />}
         {showDatePicker && (
           <DatePresetFilter value={datePreset} onChange={onDatePresetChange} startDate={startDate} />
         )}

@@ -15,7 +15,10 @@ export default function AdSetsTab({ campaignId, datePreset, objective }) {
   // table stays one tap away for comparing many rows at once.
   const [viewMode, setViewMode] = useState("card"); // "card" | "table"
   const tableScrollRef = useHorizontalWheelScroll();
-  const { adsets, isLoading, error, mutate } = useMetaAdSets({ campaignId, datePreset });
+  // `follow`: read the numbers the campaign page fetched for every level at once
+  // (useCampaignMetaNumbers), so this tab never shows a newer or older moment
+  // than the others.
+  const { adsets, isLoading, error, mutate } = useMetaAdSets({ campaignId, datePreset, follow: true });
   const { processedAdSets, sortConfig, handleSort, clearAllFilters } = useAdSetsTableState(adsets, objective);
 
   // On/off for every ad set in this list. Owned here rather than per row so an

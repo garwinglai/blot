@@ -5,7 +5,8 @@ import { useMetaAds } from "@/hooks";
 import { TableLoading, TableError, TableEmpty, AdPreview } from "../shared";
 
 export default function AssetsTab({ campaignId, datePreset }) {
-  const { ads, isLoading, error } = useMetaAds({ campaignId, datePreset });
+  // `follow`: same shared read as the Ads tab (useCampaignMetaNumbers).
+  const { ads, isLoading, error } = useMetaAds({ campaignId, datePreset, follow: true });
 
   if (isLoading) return <TableLoading message="Loading creatives..." />;
   if (error) return <TableError message={error} />;

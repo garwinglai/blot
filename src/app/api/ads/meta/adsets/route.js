@@ -55,6 +55,8 @@ export async function GET(request) {
       adsets,
       count: adsets.length,
       campaignId: campaignId || null,
+      // When Meta was asked. The page shows the oldest of its levels as "Updated".
+      fetchedAt: new Date().toISOString(),
     });
   } catch (err) {
     const { error: errMsg, status: errStatus } = await handleMetaError(err, { supabase, integrationId: integration?.id, metadata: integration?.metadata });

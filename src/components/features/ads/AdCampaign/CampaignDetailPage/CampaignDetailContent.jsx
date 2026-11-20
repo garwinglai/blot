@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import useCampaignTrail from "./useCampaignTrail";
 import { CurrencyProvider } from "@/contexts/CurrencyContext";
-import { useMetaCampaign, useMetaAds, useCampaignHealth, useProducts } from "@/hooks";
+import { useCampaignMetaNumbers, useCampaignHealth, useProducts } from "@/hooks";
 import { useCampaign, useCampaignPlan, useCampaignAnalysis } from "@/hooks/campaign";
 import { useBrandKit } from "@/hooks/brand";
 import { usePlanDashboardData } from "@/hooks/plan";
@@ -15,6 +15,7 @@ import { useCustomerLists } from "@/hooks/integrations/useCustomerLists";
 import { resolveListFromPlan } from "@/lib/audiences/resolveListFromPlan";
 import { getIndustryByLabel, resolveMetaSpecialCategories } from "@/playbooks/industriesMeta";
 import CampaignHeader from "./CampaignHeader";
+import { metaStage } from "./CampaignHeader/metaStage";
 import PlanLinkFooter from "./PlanLinkFooter";
 import { statusToastFor } from "./shared";
 import { DrawerBoundary } from "./SettingsKit";
@@ -154,7 +155,17 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
   });
   const fetchMetaId = showBrief ? null : metaIdForFetch;
 
-  const { campaign: metaCampaign, accountStatus, isLoading: metaLoading, error: metaError, mutate: mutateMetaCampaign } = useMetaCampaign(fetchMetaId, { datePreset });
+  // ⚠️ The ONE place this page asks Meta for numbers. Campaign, ad sets and ads
+  // come back together so the tabs (which read with `follow`) always add up.
+  const metaNumbers = useCampaignMetaNumbers(fetchMetaId, {
+    datePreset,
+    pollMs: (ads) => {
+      const pending = summarizeAdReview(ads);
+      return pending && pending.inReview > 0 ? 120_000 : 0;
+    },
+  });
+  const { campaign: metaCampaign, accountStatus, isLoading: metaLoading, error: metaError, mutate: mutateMetaCampaign } = metaNumbers.campaign;
+  const liveAds = metaNumbers.ads.ads;
   const { health, diagnoses, actions, dismissed, ledger, ledgerDismissed, completed, ledgerCompleted, analysisHistory, mutate: refreshHealth } = useCampaignHealth(fetchMetaId);
 
   // Meta review, live, for the header chip.
@@ -162,20 +173,17 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
   // ⚠️ The count comes from the ads. Meta has no campaign-level review status: a
   // campaign mid-review reads ACTIVE with an ad PENDING_REVIEW underneath.
   //
-  // Same SWR key CampaignTabView preloads and AdsTab reads, so the cache is
-  // shared. Polls only while an ad is pending, because review clears on Meta's
-  // schedule.
-  const { ads: liveAds } = useMetaAds({
-    campaignId: fetchMetaId,
-    datePreset,
-    // A function, so each response decides the next poll. It returns 0 once
-    // nothing is in review, which stops polling.
-    refreshInterval: (latest) => {
-      const pending = summarizeAdReview(latest?.ads);
-      return pending && pending.inReview > 0 ? 120_000 : 0;
-    },
-  });
+  // Polls only while an ad is pending, because review clears on Meta's schedule.
+  // The poll refreshes every level together (useCampaignMetaNumbers), so the ads
+  // never run ahead of the ad set and campaign totals.
   const adReview = useMemo(() => summarizeAdReview(liveAds), [liveAds]);
+  // Meta's own delivery word (Preparing / Learning / Learning limited) for the
+  // header, from the same ad sets the Ad Sets tab shows.
+  const liveAdSets = metaNumbers.adsets.adsets;
+  const stage = useMemo(
+    () => metaStage(liveAdSets, dbRecord?.went_live_at || metaCampaign?.startTime || metaCampaign?.createdTime),
+    [liveAdSets, dbRecord?.went_live_at, metaCampaign?.startTime, metaCampaign?.createdTime]
+  );
 
   // Report controls (window filter + Reanalyze) live in the tabs row; the body is
   // ReportTab. The hook owns the state and only acts while the Report tab shows.
@@ -1116,6 +1124,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
           onLinkProduct={plan?.status === "pushed" ? null : () => setLinkProductOpen(true)}
           wentLiveAt={dbRecord?.went_live_at}
           adReview={adReview}
+          stage={showBrief ? null : stage}
           onRename={handleRenameCampaign}
           canEditName={showBrief && plan?.status !== "pushed"}
           chatCampaignId={dbRecord?.id || campaignId}
@@ -1128,6 +1137,8 @@ export default function CampaignDetailContent({ campaignId, initialTab, initialS
             onTabChange={chooseTab}
             datePreset={datePreset}
             onDatePresetChange={setDatePreset}
+            fetchedAt={metaNumbers.fetchedAt}
+            onRefresh={metaNumbers.refresh}
             startDate={campaign?.startTime}
             rightSlot={
               reportActive ? (

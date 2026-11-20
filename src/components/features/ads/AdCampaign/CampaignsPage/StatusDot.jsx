@@ -58,6 +58,9 @@ const PILL_FILL = {
 
 /**
  * @param {"inline"|"pill"} variant
+ * @param {string|null} detail — Meta's delivery word, after the status:
+ *   "Live on Meta · Learning". Never replaces it, so "is this running" is always
+ *   the first word read.
  *
  * `inline` is the list-cell form: a small dot and quiet text, sized to sit in a
  * table row without shouting over the campaign names beside it.
@@ -65,10 +68,11 @@ const PILL_FILL = {
  * `pill` is for the campaign's own page, where "is this spending my money right
  * now" is the first question. Same words and colour logic, with more weight.
  */
-export default function StatusDot({ status, variant = "inline" }) {
+export default function StatusDot({ status, variant = "inline", detail = null }) {
   const key = (status || "").toLowerCase();
   const tone = TONES[key] || "bg-slate/30";
-  const label = LABELS[key] || status || "Unknown";
+  const base = LABELS[key] || status || "Unknown";
+  const label = detail ? `${base} · ${detail}` : base;
 
   if (variant === "pill") {
     return (

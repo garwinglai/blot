@@ -32,7 +32,10 @@ export default function AdsTab({ campaignId, datePreset, objective }) {
   const [viewMode, setViewMode] = useState("card"); // "card" | "table"
   const [adSetFilter, setAdSetFilter] = useState("all");
   const tableScrollRef = useHorizontalWheelScroll();
-  const { ads, isLoading, error, mutate } = useMetaAds({ campaignId, datePreset });
+  // `follow`: read the numbers the campaign page fetched for every level at once
+  // (useCampaignMetaNumbers), so this tab never shows a newer or older moment
+  // than the others.
+  const { ads, isLoading, error, mutate } = useMetaAds({ campaignId, datePreset, follow: true });
   const { processedAds, sortConfig, handleSort, clearAllFilters } = useAdsTableState(ads, objective);
 
   // On/off for every ad in this list. Owned here rather than per row so an

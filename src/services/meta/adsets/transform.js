@@ -40,6 +40,11 @@ function mapStatus(effectiveStatus) {
   return statusMap[effectiveStatus] || "Unknown";
 }
 
+export function normalizeLearningStatus(status) {
+  if (!status) return null;
+  return status === "FAIL" ? "LEARNING_LIMITED" : status;
+}
+
 function mapOptimizationGoal(goal) {
   const goalMap = {
     APP_INSTALLS: "App Installs",
@@ -149,7 +154,10 @@ export function transformAdSet(adset, insights = null) {
     promotedObject: adset.promoted_object || null,
     learningStageInfo: adset.learning_stage_info || null,
     isLearning: adset.learning_stage_info?.status === "LEARNING",
-    learningStatus: adset.learning_stage_info?.status || null,
+    // ⚠️ Meta sends LEARNING / SUCCESS / FAIL. FAIL is what Ads Manager calls
+    // "Learning limited", and every reader here checks LEARNING_LIMITED, so it is
+    // named once, here. Before this the limited state never reached any screen.
+    learningStatus: normalizeLearningStatus(adset.learning_stage_info?.status),
     issuesInfo: adset.issues_info || [],
     hasIssues: adset.issues_info && adset.issues_info.length > 0,
     attributionSpec: adset.attribution_spec || null,

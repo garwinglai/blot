@@ -16,12 +16,10 @@ export function adSetHealth(adset, recentSpend) {
   if (recentSpend === 0 && adset.status === "Active" && isEstablished(adset)) {
     return { label: "Not spending", tone: "text-apricot-deep" };
   }
-  if (adset.isLearning) {
-    return {
-      label: adset.learningStatus === "LEARNING_LIMITED" ? "Learning limited" : "Learning",
-      tone: "text-slate",
-    };
-  }
+  // ⚠️ Read learningStatus, not isLearning. isLearning is LEARNING only, so
+  // checking it first hid "Learning limited" from every card.
+  if (adset.learningStatus === "LEARNING_LIMITED") return { label: "Learning limited", tone: "text-slate" };
+  if (adset.learningStatus === "LEARNING") return { label: "Learning", tone: "text-slate" };
   return null;
 }
 

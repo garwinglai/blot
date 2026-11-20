@@ -41,6 +41,8 @@ export async function GET(request, { params }) {
 
     return NextResponse.json({
       campaign,
+      // When Meta was asked. The page shows the oldest of its levels as "Updated".
+      fetchedAt: new Date().toISOString(),
       accountStatus: {
         canDeliver: accountStatus.canDeliver,
         deliveryIssue: accountStatus.deliveryIssue,
