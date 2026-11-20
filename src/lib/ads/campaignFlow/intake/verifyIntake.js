@@ -96,7 +96,7 @@ function ownerChoseDestination(transcript, read) {
  * "signsup"/"signups", "lead"/"leads"). Below four letters nothing is tolerated, because
  * at that length a near miss is a different word, not a typo.
  */
-function sameWord(a, b) {
+export function sameWord(a, b) {
   if (a === b) return true;
   if (a.length < 4 || b.length < 4 || Math.abs(a.length - b.length) > 2) return false;
   let shared = 0;
@@ -105,8 +105,8 @@ function sameWord(a, b) {
 }
 
 /** Words that anchor nothing: a quote made only of these is not evidence of anything. */
-const FILLER = new Set(["the", "a", "an", "and", "or", "for", "to", "of", "my", "our", "your", "more", "some", "just", "want", "get", "with", "from", "them", "that", "this"]);
-const wordsIn = (text) => (String(text || "").match(/[a-z0-9]+/g) || []);
+export const FILLER = new Set(["the", "a", "an", "and", "or", "for", "to", "of", "my", "our", "your", "more", "some", "just", "want", "get", "with", "from", "them", "that", "this"]);
+export const wordsIn = (text) => (String(text || "").match(/[a-z0-9]+/g) || []);
 
 /**
  * Did this quote come from the owner, rather than from the model's imagination?

@@ -22,13 +22,17 @@ import { ideaToConcept } from "@/lib/ads/creative/v2/ideasToMenu";
 import { startImageProgress } from "../imageTools/imageProgress";
 import { writeAdsForTool, withNotes } from "./writeAdsForTool";
 import { ownerTyped, withCurrentUserMessage } from "./ownerQuote";
+import { theirPicture } from "./theirPicture";
+import { describedPicture } from "@/lib/ads/creative/v3/describedAd";
+import { withOwnerPicture } from "@/lib/ads/creative/v2/ownerPicture";
+import { meterFor } from "@/lib/billing/credits";
 import { ANGLE_FIELD, ANGLE_NAME } from "../oneBlot/oneBlot";
 
 const angleSchema = z.object({
   name: z.string().max(60).describe(ANGLE_NAME),
   angle: z.string().max(2000).describe(ANGLE_FIELD),
   words: z.string().max(500).optional().describe("Exact words for the ad, ONLY when you and the owner settled them."),
-  picture: z.string().max(2000).optional().describe("What was agreed about the picture, ONLY when it was settled."),
+  picture: z.string().max(2000).optional().describe("What the owner said the picture shows, copied from their message in their own words. Only when they described the picture; an idea or words alone leave the picture to you, so leave this out."),
   their_own: z.boolean().optional().describe("True when the angle is the owner's own idea."),
 });
 
@@ -57,9 +61,13 @@ export function createChooseCampaignAnglesTool(ctx) {
       if (angles.length > runs) {
         return JSON.stringify({ recorded: false, too_many: true, budget_runs: runs, do_this_next: `Their budget runs ${runs} ads well and they chose ${angles.length}. Tell them in one line and ask which to drop. Record nothing until they answer.` });
       }
-      const options = angles.map((a) => ({ label: a.name.trim(), argument: a.angle.trim(), buyer_reason: null, angle_strategy: null, awareness: null, words: a.words?.trim() || null, picture: a.picture?.trim() || null, ...(a.their_own && { from_owner: true }) }));
-      const labels = options.map((o) => o.label);
       const typed = ownerTyped(withCurrentUserMessage(ctx.history, ctx.userMessage)) || "";
+      // ⚠️ A PICTURE THEY DESCRIBED IS THEIR AD (2026-11-20): only their own words count as theirs
+      // (theirPicture), and those are written by the described-ad writer, beside the set's writer.
+      const pictures = angles.map((a) => theirPicture(a.picture, typed));
+      const options = angles.map((a, i) => ({ label: a.name.trim(), argument: a.angle.trim(), buyer_reason: null, angle_strategy: null, awareness: null, words: a.words?.trim() || null, picture: pictures[i], ...(a.their_own && { from_owner: true }) }));
+      const labels = options.map((o) => o.label);
+      const drawnFor = pictures.map((p, i) => (p ? describedPicture({ research, description: p, hook: options[i].words, meter: meterFor(ctx, "creative") }).catch(() => null) : null));
       const facts = { offer: offerText(readOfferRecord(ctx.conversation, { productId })), typed };
       const numbered = (o) => numberConcepts((o.ads || []).map((ad) => ({ angle: ad.argument, ...ideaToConcept(ad) })), labels);
       const progress = startImageProgress(ctx, [angles.length === 1 ? "Writing your ad" : `Writing your ${angles.length} ads`]);
@@ -70,7 +78,9 @@ export function createChooseCampaignAnglesTool(ctx) {
         });
         const { concepts: all, unknown } = numbered(input);
         if (unknown) { progress.clear(); return fail("The ads came back under the wrong angles. Try once more."); }
-        const concepts = onePerAngle(all);
+        const drawn = await Promise.all(drawnFor);
+        // Their picture over the set writer's, copy kept; a failed described write keeps the set's ad.
+        const concepts = onePerAngle(all).map((c) => (drawn[c.angle_index] ? withOwnerPicture(c, pictures[c.angle_index], drawn[c.angle_index]) : c));
         const missing = labels.filter((_, i) => !concepts.some((c) => c.angle_index === i));
         if (missing.length) { progress.clear(); return fail(`No ad came back for: ${missing.join(", ")}. Try once more.`); }
         const chosenBy = blotPicked ? "blot" : "owner";

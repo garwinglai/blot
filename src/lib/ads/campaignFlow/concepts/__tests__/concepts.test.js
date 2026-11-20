@@ -10,6 +10,14 @@ vi.mock("@/lib/ai/agents/blot/simple/writeAdsForTool", () => ({
   writeAdsForTool: async () => ({ ads: written.ads, leftover: [] }),
   withNotes: (result) => result,
 }));
+// The described-ad writer, standing for what it wrote from the owner's picture.
+const describedCalls = vi.hoisted(() => []);
+vi.mock("@/lib/ads/creative/v3/describedAd", () => ({
+  describedPicture: async (args) => {
+    describedCalls.push(args);
+    return { hook: "AI that runs your meta ads", image_prompt: `THEIR AD: ${args.description}`, picture: "Their split screen." };
+  },
+}));
 import { numberConcepts, conceptsSettled, chosenConcepts } from "../conceptsRecord";
 import { checkHooks } from "../../strategy/checkAdCopy";
 import { createChooseCampaignAnglesTool, onePerAngle } from "@/lib/ai/agents/blot/simple/chooseCampaignAngles";
@@ -109,6 +117,36 @@ describe("choose_campaign_angles", () => {
     written.ads = [ad("One", "A line.")];
     const out = JSON.parse(await createChooseCampaignAnglesTool(ctxFor(store({ fail: true }))).execute({ angles: [{ name: "One", angle: "o" }], blot_picked: true }));
     expect(out.recorded).toBe(false);
+  });
+
+  /**
+   * ⚠️ A PICTURE THEY DESCRIBED IS THEIR AD (campaign 5acaa445, 2026-11-20): the chat carried its own
+   * paraphrase as the picture, and made one up where they described none, and the set's writer drew both.
+   */
+  it("writes a picture they described as their ad, and leaves an invented one to Blot", async () => {
+    const db = store();
+    const said = `Ad 1 is AI to run meta ads. Image should be split screen. Left side says "AI that runs your meta ads" Underneath that show 2 buttons approve and deny. On the right side, show an ad image for running shoes of your choice.
+Ad 2 target last minute black friday businesses. Mention black friday is coming, let ai manage your ads while you manage orders.`;
+    const ctx = { ...ctxFor(db), userMessage: said };
+    describedCalls.length = 0;
+    written.ads = [ad("Split Screen", "Blot's line."), ad("Black Friday Rush", "Blot's other line.")];
+    const theirs = `Image should be split screen. Left side says "AI that runs your meta ads" Underneath that show 2 buttons approve and deny. On the right side, show an ad image for running shoes of your choice.`;
+    const out = JSON.parse(await createChooseCampaignAnglesTool(ctx).execute({
+      angles: [
+        { name: "Split Screen", angle: "AI that runs your Meta ads", picture: theirs, their_own: true },
+        { name: "Black Friday Rush", angle: "Black Friday sellers", picture: "Black Friday urgency theme, a busy store owner handling orders while the ads run themselves.", their_own: true },
+      ],
+      blot_picked: false,
+    }));
+    expect(out.recorded).toBe(true);
+    expect(describedCalls.map((c) => c.description)).toEqual([theirs]);
+    const [one, two] = chosenConcepts(db.row.metadata.campaign_concepts);
+    expect(one.design).toMatchObject({ owner_described: true, image_prompt: `THEIR AD: ${theirs}` });
+    expect(one.hook).toBe("AI that runs your meta ads");
+    // The copy the set's writer wrote stays with their picture.
+    expect(one.draft.headline).toBe("H");
+    expect(two.design.owner_described).toBeUndefined();
+    expect(db.row.metadata.campaign_angle_pick.chosen[1].picture).toBeNull();
   });
 
   it("keeps the first ad per angle when the writer wrote two", () => {

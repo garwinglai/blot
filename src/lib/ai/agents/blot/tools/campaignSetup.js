@@ -15,16 +15,8 @@ import { createChooseCampaignAnglesTool } from "@/lib/ai/agents/blot/simple/choo
 import { readResearch } from "@/lib/ads/campaignFlow/research/researchRecord";
 import { chosenConcepts, readConceptsRecord } from "@/lib/ads/campaignFlow/concepts/conceptsRecord";
 import { persistImageChoices, persistImagesConfirmed } from "@/lib/ads/campaignFlow/images/imagesRecord";
-import { writeDescribedAd } from "@/lib/ads/creative/v3/describedAd";
-import { wordsTheyAsked } from "@/lib/ads/creative/v3/askedWords";
+import { describedPicture } from "@/lib/ads/creative/v3/describedAd";
 import { isV2 } from "@/lib/ads/creative/v2/flag";
-
-/** A described picture written once as the ad they described, so the build draws it their way. */
-async function described({ research, concept, description, meter }) {
-  const asked = await wordsTheyAsked(description, { meter });
-  const { idea } = await writeDescribedAd({ research, description, words: asked === null ? concept.hook || null : asked, meter });
-  return { hook: idea.on_image_words, image_prompt: idea.image_prompt, picture: idea.picture };
-}
 
 function picturesTool(ctx) {
   const { productId } = ctx.campaignSetup || {};
@@ -48,7 +40,7 @@ function picturesTool(ctx) {
         const concept = concepts.find((x) => x.id === String(ad));
         const choice = { ...c, concept_id: String(ad) };
         if (c.source !== "describe" || !concept || !isV2(concept)) return choice;
-        return { ...choice, drawn: await described({ research, concept, description: c.description, meter: null }).catch(() => undefined) };
+        return { ...choice, drawn: await describedPicture({ research, description: c.description, hook: concept.hook || null }).catch(() => undefined) };
       }));
       const rest = concepts.filter((c) => !read.some((r) => r.concept_id === c.id)).map((c) => ({ concept_id: c.id, source: "generate", by_default: true }));
       await persistImageChoices({ ...io, choices: [...read, ...rest], nowIso: new Date().toISOString() });
