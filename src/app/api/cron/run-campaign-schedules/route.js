@@ -116,10 +116,10 @@ export async function GET(request) {
       }
     }
   } catch (err) {
-    // Couldn't even work out what was due. Page the team: this is not a degraded
-    // feature, it is every scheduled report silently not arriving.
+    // Couldn't even work out what was due. Logged and recorded in the heartbeat, but
+    // no email: the owner turned this alert off (it fired every five minutes while
+    // the database was down, 2026-12-31).
     console.error("[scheduler] sweep failed:", err?.message);
-    await alertOps(`scheduler sweep FAILED: ${err?.message}`);
     await recordCronRun({ name: "run-campaign-schedules", startedAt, ok: false, errors: [err?.message] });
     return NextResponse.json({ ok: false, error: err?.message }, { status: 500 });
   }
